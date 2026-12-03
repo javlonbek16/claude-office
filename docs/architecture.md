@@ -516,6 +516,8 @@ Ma'lum merge xavfi: main ish daraxtida `prototype/` va `design/` commit qilinmag
 
 Hodisa: drawer'ni raqam tugmasi bilan ochishda raqam terminalga ham ketgan (BUG-1). Natijada QA testida `1` auth-service team-lead pane'iga tushgan.
 
+**Umumiy kataloglar (2026-12-03, ms-playwright hodisasidan keyin):** repo'dan tashqaridagi umumiy kataloglarni (`~/.cache`, `~/.local`, boshqalarning `/tmp` papkalari) o'chirish, tozalash yoki qayta o'rnatish faqat foydalanuvchi "ha" desa qilinadi. `playwright install` (`npx playwright install`, `playwright-core cli.js install` va boshqa ko'rinishlari) ham shu qoidaga kiradi, chunki u o'rnatishdan keyin boshqa versiyalarning brauzerlarini avtomatik o'chiradi (GC). Hodisa: Firefox o'rnatilganda chromium va headless-shell o'chib ketgan. Brauzer tekshiruvlari tizimdagi `/usr/bin/google-chrome` bilan qilinadi.
+
 Dev server qoidalari: faqat `127.0.0.1` ga bind qilinadi. Mehmon rejimi sinovi (`OFFICE_GUEST=1`, HOST 0.0.0.0) qisqa bo'ladi va darhol to'xtatiladi. Yangi port olishdan oldin `ss -ltn` va `tailscale serve status` tekshiriladi.
 
 Portlar: 7796 — dizayn mockup, 7781–7784 — QA sandbox. Bo'sh portlar (2026-12-03 tekshirildi): 7789.
