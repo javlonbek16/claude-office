@@ -168,12 +168,19 @@ export function createScene(container, opts = {}) {
       const kit = await loadHumanKit(humansBase);
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
-      holdRender++;
-      timed("humansBuild", () => agents.setKit(kit));
+      // 1) bitta vaqtinchalik odam bilan shader'lar parallel kompilyatsiya (asosiy oqim to'silmaydi)
+      const w = timed("humansWarmup", () => agents.warmup(kit));
+      w.object.position.set(0, -50, 0);
+      scene.add(w.object);
       const tp = performance.now();
-      await precompile(people);
+      await precompile(w.object);
       startup.compilePeopleWait = Math.round(performance.now() - tp);
-      holdRender--;
+      w.object.removeFromParent(); w.dispose();
+      // 2) odamlar bo'laklab: har task'da 2 ta, oralarida kadr chiziladi
+      const yieldFn = () => new Promise((r) => setTimeout(r, 0)).then(() => { invalid = true; wake(); });
+      const tb = performance.now();
+      await agents.setKit(kit, { per: 2, yieldFn });
+      startup.humansBuildWall = Math.round(performance.now() - tb);
       invalid = true; wake();
     } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
     if (!disposed) emit("ready");
