@@ -29,7 +29,8 @@ function instanced(geo, material, cap, name) {
 // Holat → rang intensivligi, asosiy opacity va animatsiya turi (0 statik, 1 nafas 2.4 s, 2 puls 1 s)
 const RING = {
   busy: { i: 1.25, a: 0.75, mode: 1 }, waiting: { i: 1.6, a: 1.0, mode: 2 }, idle: { i: 1.0, a: 0.4, mode: 0 },
-  error: { i: 1.4, a: 0.9, mode: 2 }, talk: { i: 1.1, a: 0.7, mode: 1 },
+  // error (to'xtagan servis) uzoq davom etadigan holat — statik: o'zi alohida kadr talab qilmasin (jim holatda 0 fps)
+  error: { i: 1.6, a: 1.0, mode: 0 }, talk: { i: 1.1, a: 0.7, mode: 1 },
 };
 export function createRings(cap = 64) {
   const tex = ringTexture();
