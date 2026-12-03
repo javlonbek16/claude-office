@@ -40,6 +40,9 @@ const HUMAN_LOD_PX = PX_PER_M_REF * 1.6;               // shundan kichik masshta
  *          reducedMotion?: boolean, timeOfDay?: 'day'|'night'|'evening'|'auto', autoQuality?: boolean}} [opts]
  */
 export function createScene(container, opts = {}) {
+  // Startup profili: har bosqichning sinxron vaqti (ms) — stats().startup (long task'larni topish uchun)
+  const startup = {};
+  const timed = (name, fn) => { const t0 = performance.now(); const r = fn(); startup[name] = Math.round(((startup[name] || 0) + performance.now() - t0) * 10) / 10; return r; };
   readTokens();
   const assetsBase = opts.assetsBase ?? "models/";
   const furnitureBase = opts.furnitureBase ?? `${assetsBase}furniture/`;
@@ -55,7 +58,7 @@ export function createScene(container, opts = {}) {
   container.appendChild(canvas);
 
   let pipe;
-  try { pipe = createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion }); }
+  try { pipe = timed("pipeline", () => createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion })); }
   catch (err) { canvas.remove(); return deadScene(err); }
   const { scene } = pipe;
   const rig = createCameraRig(canvas);
@@ -92,7 +95,7 @@ export function createScene(container, opts = {}) {
     nPods = pods;
     layout = computeLayout(nPods);
     if (room) room.dispose();
-    room = buildRoom(layout, M);
+    room = timed("room", () => buildRoom(layout, M));
     world.add(room.group);
     rebuildFurniture();
     pipe.fitLights(layout);
@@ -107,14 +110,33 @@ export function createScene(container, opts = {}) {
     pipe.renderer.shadowMap.needsUpdate = true;
     invalid = true;
   }
+  // Pol AO: birinchi kadrni to'smaydi — bake bo'sh vaqtda (requestIdleCallback) qilinadi va layout hash bo'yicha
+  // keshlanadi (ofis almashtirishda qayta bake qilinmaydi). Shader o'zgarmasin deb aoMap doim bor (1×1 oq zaxira).
+  const aoBlank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  aoBlank.needsUpdate = true;
+  M.floor.aoMap = aoBlank;
+  M.floor.aoMapIntensity = 1;
+  const aoCache = new Map();                           // hash → CanvasTexture (oxirgi 3 tasi)
+  let aoJob = 0;
+  function scheduleAO() {
+    const R = layout.rack, extra = [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }];
+    const key = JSON.stringify([layout.room.W, layout.room.D, layout.placements, extra, !!lib]);
+    const apply = (tex) => { if (M.floor.aoMap !== tex) { M.floor.aoMap = tex; invalid = true; wake(); } };
+    if (aoCache.has(key)) return apply(aoCache.get(key));
+    const job = ++aoJob, L = layout, lb = lib;
+    const run = () => {
+      if (disposed || job !== aoJob) return;
+      const tex = timed("floorAO", () => bakeFloorAO(L, lb || {}, extra));
+      aoCache.set(key, tex);
+      if (aoCache.size > 3) { const [k, t] = aoCache.entries().next().value; if (t !== tex) t.dispose(); aoCache.delete(k); }
+      apply(tex);
+    };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 800 }); else setTimeout(run, 50);
+  }
   function rebuildFurniture() {
     if (furn) { furn.dispose(); furn = null; }
-    if (lib) { furn = buildFurniture(lib, layout.placements, kmat); world.add(furn.group); }
-    const R = layout.rack;
-    if (M.floor.aoMap) M.floor.aoMap.dispose();
-    M.floor.aoMap = bakeFloorAO(layout, lib || {}, [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }]);
-    M.floor.aoMapIntensity = 1;
-    M.floor.needsUpdate = true;
+    if (lib) { furn = timed("furniture", () => buildFurniture(lib, layout.placements, kmat)); world.add(furn.group); }
+    scheduleAO();
   }
   function updateRackRing() {
     const dead = services.some((s) => !s.running);
@@ -134,7 +156,10 @@ export function createScene(container, opts = {}) {
       rebuildFurniture();
       pipe.renderer.shadowMap.needsUpdate = true;
       holdRender++;
+      timed("compileWorldSync", () => 0);
+      const tw = performance.now();
       await precompile(world);
+      startup.compileWorldWait = Math.round(performance.now() - tw);
       holdRender--;
       invalid = true; wake();
     } catch (err) { emit("error", { stage: "assets", err }); }
@@ -143,10 +168,19 @@ export function createScene(container, opts = {}) {
       const kit = await loadHumanKit(humansBase);
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
-      holdRender++;
-      agents.setKit(kit);
-      await precompile(people);
-      holdRender--;
+      // 1) bitta vaqtinchalik odam bilan shader'lar parallel kompilyatsiya (asosiy oqim to'silmaydi)
+      const w = timed("humansWarmup", () => agents.warmup(kit));
+      w.object.position.set(0, -50, 0);
+      scene.add(w.object);
+      const tp = performance.now();
+      await precompile(w.object);
+      startup.compilePeopleWait = Math.round(performance.now() - tp);
+      w.object.removeFromParent(); w.dispose();
+      // 2) odamlar bo'laklab: har task'da 2 ta, oralarida kadr chiziladi
+      const yieldFn = () => new Promise((r) => setTimeout(r, 0)).then(() => { invalid = true; wake(); });
+      const tb = performance.now();
+      await agents.setKit(kit, { per: 2, yieldFn });
+      startup.humansBuildWall = Math.round(performance.now() - tb);
       invalid = true; wake();
     } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
     if (!disposed) emit("ready");
@@ -377,6 +411,7 @@ export function createScene(container, opts = {}) {
     // draw() animating'ni yangilagan bo'lishi mumkin (idle → busy): rejim chizilgandan keyin qayta baholanadi
     const live = now < interactiveUntil || animating || Math.abs(eveningTarget - evening) > 1e-3 || fx.envelopes.active;
     if (live || invalid || holdRender) wake();
+    else mode = "idle";                                // loop to'xtadi — stats() darhol idle/0 ko'rsatsin
   }
   function draw(now) {
     const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0.016;
@@ -395,7 +430,11 @@ export function createScene(container, opts = {}) {
     if (pipe.Q.humanShadow && animating) pipe.renderer.shadowMap.needsUpdate = true;
     const ri = pipe.renderer.info;
     ri.reset();
+    const tf = performance.now();
     pipe.render(camera);
+    const dr = Math.round(performance.now() - tf);
+    if (startup.firstDraw == null) startup.firstDraw = dr;
+    if (dr > (startup.maxDraw || 0)) { startup.maxDraw = dr; startup.maxDrawAt = stats.rendered; }   // sinxron shader kompilyatsiyasi shu yerda ko'rinadi
     Object.assign(stats, { calls: ri.render.calls, tris: ri.render.triangles, frameMs: performance.now() - t0, mode });
     stats.rendered++;
     invalid = false;
@@ -478,7 +517,7 @@ export function createScene(container, opts = {}) {
     },
     on(name, cb) { (listeners[name] ||= []).push(cb); return () => { listeners[name] = (listeners[name] || []).filter((f) => f !== cb); }; },
     // mode — joriy rejim (oxirgi chizilgan kadrniki emas); idle'da fps 0
-    stats: () => ({ ...stats, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
+    stats: () => ({ ...stats, startup: { ...startup }, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
     /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
     get _debug() {
       return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx,
@@ -504,6 +543,7 @@ export function createScene(container, opts = {}) {
       for (const m of kmat.all()) m.dispose();
       for (const v of Object.values(M)) { if (v && v.isTexture) v.dispose(); else if (v && v.isMaterial) { for (const x of Object.values(v)) if (x && x.isTexture) x.dispose(); v.dispose(); } }
       proxyGeo.dispose(); rackGeo.dispose(); proxyMat.dispose();
+      aoJob++; for (const t of aoCache.values()) t.dispose(); aoBlank.dispose();
       for (const L of labels.values()) L.el.remove();
       labels.clear();
       pipe.dispose();

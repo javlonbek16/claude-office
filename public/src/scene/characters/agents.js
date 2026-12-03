@@ -84,7 +84,26 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     ents,
     get kit() { return kit; },
     /** Odam modellari tayyor: placeholder'lar odamga almashadi. Yangi obyektlar ro'yxatini qaytaradi (compileAsync uchun). */
-    setKit(k) { kit = k; for (const e of ents.values()) buildBody(e); },
+    /**
+     * Odam modellari tayyor: placeholder'lar bo'laklab odamga almashadi (har task'da `per` ta — long task bo'lmasin).
+     * yieldFn — keyingi task'gacha kutish (kadr chizilishi uchun).
+     */
+    async setKit(k, { per = 2, yieldFn = null } = {}) {
+      kit = k;
+      let n = 0;
+      for (const e of [...ents.values()]) {
+        if (!ents.has(e.role) || e.H) continue;
+        buildBody(e);
+        if (yieldFn && ++n % per === 0) await yieldFn();
+      }
+    },
+    /** Shader'larni oldindan kompilyatsiya qilish uchun bitta vaqtinchalik odam (LOD0 va LOD1 ko'rinadigan holda) */
+    warmup(k) {
+      const H = makeHuman(k, lookFor("team-lead"), "#888888", 3);
+      H.setShadow(shadows);
+      H.root.traverse((o) => { if (o.isMesh) o.visible = true; });
+      return { object: H.root, dispose: () => disposeHuman(H) };
+    },
     setShadows(on) { shadows = on; for (const e of ents.values()) if (e.H) e.H.setShadow(on); },
     setStations(list) {
       stations = list;
