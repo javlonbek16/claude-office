@@ -22,15 +22,20 @@ function acquire() {
   return new Promise((resolve) => queue.push(() => { active++; resolve(); }));
 }
 
-// {ok, stdout, timedOut} — poller xatoni bo'sh natijadan ajratishi uchun
+// {ok, stdout, stderr, timedOut, code} — code: spawn xatosi (masalan "ENOENT") yoki null. poller xatoni bo'sh natijadan ajratishi uchun. Hech qachon throw qilmaydi:
+// buyruq topilmasa (ENOENT) callback'da, noto'g'ri argument (masalan \0 li satr) execFile'da sinxron xato — ikkalasi ok:false
 async function runFull(cmd, args, opts = {}) {
   const { unlimited, ...execOpts } = opts;
   if (!unlimited) await acquire();
   try {
     return await new Promise((resolve) => {
-      execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 8000, ...execOpts }, (err, stdout, stderr) => {
-        resolve({ ok: !err, stdout: err ? "" : String(stdout), stderr: String(stderr || ""), timedOut: !!(err && err.killed) });
-      });
+      try {
+        execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 8000, ...execOpts }, (err, stdout, stderr) => {
+          resolve({ ok: !err, stdout: err ? "" : String(stdout), stderr: String(stderr || ""), timedOut: !!(err && err.killed), code: err && typeof err.code === "string" ? err.code : null });
+        });
+      } catch {
+        resolve({ ok: false, stdout: "", stderr: "", timedOut: false, code: null });
+      }
     });
   } finally {
     if (!unlimited) release();

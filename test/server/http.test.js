@@ -44,7 +44,7 @@ async function serve(handler, fn) {
 
 test("ETag/Last-Modified va 304; yangi MIME turlari; traversal", async () => {
   const { root, pub } = tmpTree();
-  const handler = createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: { "a.js": "server.js" } });
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: { "a.js": "server.js" }, owner: false });
   await serve(handler, async (req) => {
     const r = await req("/");
     assert.strictEqual(r.status, 200);
@@ -243,7 +243,7 @@ test("xavfsizlik sarlavhalari: hamma javobda; CSP faqat login sahifasida (L4)", 
     assert.strictEqual(r.headers["x-frame-options"], "DENY", p);
     assert.strictEqual(r.headers["referrer-policy"], "no-referrer", p);
   };
-  await serve(createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {} }), async (req) => {
+  await serve(createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, owner: false }), async (req) => {
     for (const p of ["/", "/src/main.js", "/health", "/nope", "/../server.js"]) {
       const r = await req(p);
       generic(r, p);

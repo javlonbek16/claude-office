@@ -37,6 +37,8 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |
+| `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | Egasi tokeni fayli (4-bo'lim, "Egasi tokeni"); faqat `OFFICE_OWNER_TOKEN=on` da o'qiladi. `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
+| `OFFICE_OWNER_TOKEN` | o'chiq | Feature flag: faqat aniq `on` egasi tokenini yoqadi (ishga tushishda bitta info qatori). Berilmasa yoki boshqa qiymat — token yo'q, avvalgi xatti-harakat. `on` + `OFFICE_GUEST=1` — server ishga tushmaydi |
 
 Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` shu yerda).
 
@@ -72,12 +74,34 @@ Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` 
   - proxy sarlavhasi bo'lsa (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`, `Tailscale-*`);
   - `Host` aynan `127.0.0.1|localhost|[::1]:<PORT>` bo'lmasa;
   - WS `Origin` bo'lsa va aynan `http://<lokal host>:<PORT>` bo'lmasa.
+- `OFFICE_OWNER_TOKEN=on` bo'lsa bundan tashqari WS'ga egasi tokeni kerak (`co_owner` cookie yoki `X-Office-Token`), aks holda 403 — pastda "Egasi tokeni".
 - Mehmonsiz serverning oldiga hech qachon proxy, `tailscale serve` yoki Funnel qo'yilmaydi (2026-12-03 hodisasi: login'siz dev server 7799 orqali internetga chiqqan, `docs/security-review.md` C1).
 - Taqiqlangan portlar (dev/test server ishga tushirilmaydi): **7788** — ishlab turgan nusxa, **7799** — Funnel mehmon porti, shuningdek Funnel'dagi boshqa portlar (3200, 3410, 3500, 3600, 7890, 10000).
 - Dev nusxalar faqat `127.0.0.1` va **7801+** portlarda. Port olishdan oldin `ss -ltn` va `tailscale serve status` bilan tekshiring. QA sandbox: 7781–7784.
 - Pane allowlist: `input`, `task`, `model`, `scroll`, `fit`, `watch`, `answer_permission` faqat joriy ofisning agent yoki servis pane'iga (`security.isOfficePane`); boshqa pane rad etiladi.
 - Haqiqiy cp-* ofislarga testdan kiritish yuborilmaydi: test serveri sandbox muhitida, brauzer testlari `tools/qa/ws-guard.js` bilan.
 - CSP (`OFFICE_CSP`): sarlavha faqat statik HTML javoblarida (304 da ham), JS/CSS/rasm/`/health` da yo'q. Inline `<script>` lar (redirect, importmap) `script-src` ga `sha256-...` hash bilan qo'shiladi (fayl size+mtime bo'yicha keshlanadi), `unsafe-inline`/`unsafe-eval` yo'q; `'wasm-unsafe-eval'` bor (sahnadagi meshopt dekoderi WebAssembly ishlatadi). `connect-src 'self'` shu host'dagi `ws:` ni ham qamraydi (CSP3). Login sahifasining CSP'si alohida (`server/auth.js`), o'zgarmaydi. Tartib: avval `report` da 3D klient konsolida buzilishlar yo'qligini tekshiring, keyin `enforce`.
+
+### Egasi tokeni
+
+Mehmonsiz rejimda localhost'dagi boshqa sayt yoki jarayon ofisga ulana olmasin (`docs/security-review.md` H1). Kod: `server/owner.js`.
+
+**Opt-in, standart o'chiq.** Faqat `OFFICE_OWNER_TOKEN=on` bilan yoqiladi (ishga tushishda bitta info qatori: `egasi tokeni yoqilgan`). Berilmasa (yoki boshqa qiymat): token fayli yaratilmaydi, egasi sahifasi yo'q, WS tokensiz (faqat lokal guard), `/owner` va `/owner/code` — 404, `/auth/status` — `{"mode":"owner","ok":true}`. Yoqishdan oldin jonli `cpanel-office` `owner-token` ni qo'llab-quvvatlashi shart (`docs/deploy-checklist.md`). Quyidagilar faqat `on` holatiga tegishli.
+
+- **Fayl:** `OFFICE_OWNER_TOKEN_FILE` (standart `$XDG_CONFIG_HOME/cpanel/office-owner.token`, yo'l `HOME`dan ishga tushganda olinadi — QA sandbox o'z faylini oladi). Ichida 32 bayt hex (64 belgi). Yo'q bo'lsa server o'zi yaratadi (0600, vaqtinchalik fayl -> rename). Bor bo'lsa: egasi joriy foydalanuvchi, huquqlar 0600 (guruh/boshqalarga hech narsa), symlink emas — aks holda server `exit 1`.
+- **Muddat va almashtirish:** token muddatsiz. Faqat tashqaridan almashtiriladi (`cpanel-office owner-token new`, yangi faylni rename bilan yozadi). Server faylni ko'pi bilan 5 s da bir marta tekshiradi va o'zgarsa qayta o'qiydi — restart kerak emas. Almashtirilgach eski cookie va eski token 403 oladi. Fayl buzilsa yoki huquqi ochilsa — hamma so'rov rad etiladi (logda sabab).
+- **Brauzerga kirish (`cpanel-office`):**
+  1. `POST /owner/code`, `Content-Type: application/json`, sarlavha `X-Office-Token: <token>` -> `{"code":"<32 hex>"}`. Kod 60 s amal qiladi, bir martalik, bir vaqtda ko'pi bilan 20 ta.
+  2. Brauzerda `http://127.0.0.1:<PORT>/#c=<code>` ochiladi. Cookie'siz `/` egasi sahifasini (`server/owner.html`) beradi: u kodni `POST /owner` (`{"code":...}`) ga yuboradi, kodni manzildan o'chiradi va sahifani yangilaydi.
+  3. Server `co_owner` cookie beradi (HttpOnly, SameSite=Strict, Path=/, 30 kun). Qiymati — `HMAC-SHA256(token, "co_owner-v1")`, tokenning o'zi emas.
+  - `/owner/code` 404/405 qaytarsa (eski server yoki flag yoqilmagan) — oddiy URL ochiladi.
+- **Cookie'siz:** `/` va `/index.html` o'rniga egasi sahifasi ("Ofisni cpanel-office orqali oching"). JS/CSS/modellar/vendor fayllari cookie'siz ham beriladi (maxfiy narsa yo'q). WS — 403.
+- **CLI va QA:** HTTP va WS so'roviga `X-Office-Token: <token>` sarlavhasi cookie o'rnida ishlaydi. Tokenni buyruq argumentiga yozmang (`ps` da ko'rinadi): `curl -H @<(printf 'X-Office-Token: %s' "$(cat "$F")") ...`.
+- **Cheklovlar:** `/owner` va `/owner/code` faqat lokal so'rov (proxy sarlavhasi, begona Host yoki Origin — 403), faqat `POST` (aks holda 405) va aynan `Content-Type: application/json` (aks holda 415). Noto'g'ri token/kod — 403/401; minutiga 10 ta xatodan keyin noto'g'rilari 429 oladi. To'g'ri token va yaroqli kod limitdan o'tadi (boshqa lokal foydalanuvchi egasini to'sa olmasin). Body ≤ 1 KB.
+- **Holat:** `GET /auth/status` -> `{"mode":"owner"|"guest","ok":bool}` (no-store). `ok` — WS upgrade bilan bir xil tekshiruv. Mehmon rejimida kirishsiz ham ochiq.
+- **`OFFICE_OWNER_TOKEN=on` + `OFFICE_GUEST=1`:** server ishga tushmaydi (`exit 1`) — mehmon serverida egasi rejimi yo'q.
+- **Mehmon rejimi:** egasi tokeni umuman ishlatilmaydi, `co_owner` qabul qilinmaydi, `/owner*` — 404.
+- **Diqqat:** localhost'da cookie portga bog'lanmaydi. `127.0.0.1` dagi hamma portlar (7788, dev 7801+, QA 7781+) bitta `co_owner` ni bo'lishadi: boshqa portdagi server o'z cookie'sini yozsa, asosiy ofis cookie'si almashadi va qayta `cpanel-office` orqali kirish kerak bo'ladi. Dev/QA serverlarda alohida `OFFICE_OWNER_TOKEN_FILE` yoki `X-Office-Token` ishlating; haqiqiy `~/.config/cpanel/office-owner.token` ni testlarda ishlatmang.
 
 ## 5. Yig'ish
 

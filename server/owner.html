@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Claude Office</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { font: 400 14px/20px "Inter", "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #E6E9F0;
+    background: radial-gradient(ellipse 55% 45% at 50% 46%, rgba(201, 164, 126, .16), transparent 70%),
+      radial-gradient(ellipse 30% 25% at 38% 38%, rgba(240, 145, 107, .14), transparent 70%),
+      radial-gradient(ellipse at 50% 40%, #161A23, #0B0D12 75%) fixed; }
+  main { min-height: 100vh; display: grid; place-items: center; padding: 32px; box-sizing: border-box; }
+  .card { width: min(380px, 100%); box-sizing: border-box; padding: 36px; border-radius: 20px; text-align: center;
+    background: rgba(28, 33, 44, .72); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 24px 64px rgba(0, 0, 0, .45); }
+  .mark { width: 48px; height: 48px; margin: 0 auto 16px; border-radius: 12px; background: #F0916B; }
+  h1 { font-weight: 600; font-size: 24px; line-height: 32px; color: #F5F7FA; margin: 0 0 8px; }
+  p { margin: 0; font-size: 13px; line-height: 18px; color: #98A0B3; }
+  code { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; color: #F0916B; }
+  .fail { display: none; }
+  body[data-state="fail"] .wait { display: none; }
+  body[data-state="fail"] .fail { display: block; }
+</style>
+</head>
+<body data-state="fail">
+<main>
+  <div class="card">
+    <div class="mark" aria-hidden="true"></div>
+    <h1>Claude Office</h1>
+    <p class="wait" role="status">Kirilmoqda…</p>
+    <p class="fail" role="alert">Ofisni cpanel-office orqali oching (terminalda: <code>cpanel-office</code>)</p>
+  </div>
+</main>
+<script>
+(function () {
+  var body = document.body;
+  var m = /^#c=([0-9a-f]{32})$/.exec(location.hash);
+  if (!m) return;
+  body.setAttribute("data-state", "wait");
+  // kod bir martalik — manzil satridan darhol olib tashlanadi
+  history.replaceState(null, "", location.pathname + location.search);
+  var fail = function () { body.setAttribute("data-state", "fail"); };
+  fetch("owner", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: m[1] })
+  }).then(function (r) {
+    if (r.status === 204) location.reload(); else fail();
+  }, fail);
+})();
+</script>
+</body>
+</html>

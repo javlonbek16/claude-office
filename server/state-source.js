@@ -21,7 +21,7 @@ function parseTextRows(out) {
 
 // JSON agenti -> matn yo'li bilan aynan bir xil shakl
 function mapJsonAgent(a) {
-  const t = a.tokens || {};
+  const t = (a.tokens && typeof a.tokens === "object") ? a.tokens : {};
   const str = (x) => (x == null ? "" : String(x));
   return {
     role: str(a.role), pane: str(a.pane), state: str(a.state), when: str(a.since), what: str(a.what),
@@ -40,7 +40,9 @@ function parseAllJson(stdout, sessList) {
   const out = new Map();
   for (const sess of sessList) {
     const o = data.offices[sess];
-    out.set(sess, o && !o.error && Array.isArray(o.agents) ? o.agents.map(mapJsonAgent) : null);
+    // obyekt bo'lmagan agent yozuvlari (null, satr) tashlanadi
+    const agents = o && !o.error && Array.isArray(o.agents) ? o.agents.filter((a) => a && typeof a === "object") : null;
+    out.set(sess, agents && agents.length ? agents.map(mapJsonAgent) : null);
   }
   return out;
 }
@@ -142,10 +144,18 @@ function parseWindows(out) {
   return res;
 }
 
-function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD }) {
+function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = console.warn }) {
+  let tmuxMissingWarned = false;
   async function listOffices() {
     const r = await runFull("tmux", ["list-sessions", "-F", "#{session_name}"]);
     if (r.timedOut) return null; // oxirgi ro'yxat saqlanadi
+    // tmux o'rnatilmagan (ENOENT, stderr bo'sh) — ofis yo'q; bitta ogohlantirish
+    if (!r.ok && r.code === "ENOENT") {
+      if (!tmuxMissingWarned) warn("state-source: tmux topilmadi (ENOENT) — ofislar ro'yxati bo'sh");
+      tmuxMissingWarned = true;
+      return [];
+    }
+    if (r.ok) tmuxMissingWarned = false;
     if (!r.ok) {
       // tmux serveri umuman yo'q — ofis ham yo'q; boshqa xato (socket, resurs) — oxirgi ro'yxat saqlanadi
       return /no server running|error connecting to|No such file or directory/i.test(r.stderr || "") ? [] : null;
@@ -194,7 +204,8 @@ function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD }) {
   const heads = createGitHeads();
   const gitBranch = (dir) => heads.branch(dir);
 
-  // sessList -> Map<sess, state|null> (null — xato, poller oxirgi holatni saqlaydi)
+  // sessList -> Map<sess, state|null> (null — xato, poller oxirgi holatni saqlaydi).
+  // Bitta ofisni yig'ishdagi xato faqat shu ofisni null qiladi, qolganlariga ta'sir qilmaydi
   async function fetchStates(sessList) {
     if (!sessList.length) return new Map();
     const rows = await fetchRows(sessList);
@@ -203,7 +214,9 @@ function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD }) {
     const out = new Map();
     await Promise.all(sessList.map(async (s) => {
       const r = rows.get(s);
-      out.set(s, r ? await assemble(s, r, snapshot) : null);
+      let st = null;
+      if (r) try { st = await assemble(s, r, snapshot); } catch {}
+      out.set(s, st);
     }));
     return out;
   }
