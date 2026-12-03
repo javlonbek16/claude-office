@@ -10,6 +10,9 @@
 #   tools/qa/sandbox.sh state <rol> <busy|waiting|idle|off> [what]
 #   tools/qa/sandbox.sh helper <rol> <tur> [off]   yordamchi (subagent) ko'rsatish / olib tashlash
 #   tools/qa/sandbox.sh pane <rol|foreign|srv:echo>  pane id
+#   tools/qa/sandbox.sh permission <rol> <fixture|off>  ruxsat dialogini ko'rsatish: rol waiting bo'ladi, pane'ga
+#                                              test/fixtures/permission/<fixture>(.txt|.ansi) chiqariladi va pane tugma kutadi
+#   tools/qa/sandbox.sh keys <rol>             permission'dan keyin pane'ga kelgan tugmalar (hex, har read uchun bir qator)
 #   tools/qa/sandbox.sh status                 cpanel-state natijasi (shim orqali)
 #   tools/qa/sandbox.sh env                    QA serverini ishga tushirish uchun env satri
 #
@@ -46,6 +49,8 @@ REAL_TMUX="${QA_REAL_TMUX:-$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v
 # haqiqiy tmux binarini chaqirib jonli serverga ulana olmaydi. TMUX bo'shatiladi (aks holda tmux $TMUX socket'iga ulanadi).
 TMUXDIR="$ROOT/tmux"
 T() { TMUX= TMUX_TMPDIR="$TMUXDIR" "$REAL_TMUX" -L "$SOCK" "$@"; }
+
+FIXDIR="$(cd "$(dirname "$0")/../.." && pwd)/test/fixtures/permission"
 
 pane_of() { T list-panes -s -t "$SESS" -F '#{pane_id}|#{@role}|#{window_name}' | awk -F'|' -v r="$1" '$2==r || $3==r {print $1; exit}'; }
 
@@ -202,10 +207,32 @@ helper() {
   echo "OK: $r yordamchisi $type (10 daqiqa ko'rinadi; yangilash uchun qayta chaqiring)"
 }
 
+# Ruxsat dialogi fixture'i: Claude'siz sandbox'da server detektori pane matnidan dialogni topadi va ruxsat paneli chiqadi.
+# Pane matnni ko'rsatib, kelgan har bir tugmani (Enter va strelkalar ham) hex ko'rinishida keys/<rol>.log ga yozadi.
+permission() {
+  local r="$1" fx="${2:-}" p f
+  p="$(pane_of "$r")"; [ -n "$p" ] || { echo "rol topilmadi: $r" >&2; exit 1; }
+  if [ "$fx" = off ]; then
+    T send-keys -t "$p" C-c; T send-keys -t "$p" -l "clear"; T send-keys -t "$p" Enter
+    state "$r" off >/dev/null; echo "OK: $r → dialog olib tashlandi, off"; return
+  fi
+  for f in "$fx" "$FIXDIR/$fx.txt" "$FIXDIR/$fx.ansi" "$FIXDIR/$fx"; do [ -f "$f" ] && break; f=""; done
+  [ -n "$f" ] || { echo "fixture topilmadi: $fx (katalog: $FIXDIR)" >&2; ls "$FIXDIR" >&2; exit 1; }
+  local log="$ROOT/sandbox/keys/$r.log"
+  mkdir -p "$ROOT/sandbox/keys"; : > "$log"
+  T send-keys -t "$p" C-c
+  T send-keys -t "$p" -l "clear; cat '$f'; while IFS= read -r -s -n1 -d '' k; do printf '%s' \"\$k\" | od -An -tx1 >> '$log'; done"
+  T send-keys -t "$p" Enter
+  state "$r" waiting "ruxsat (fixture: $(basename "$f"))" >/dev/null
+  echo "OK: $r → waiting, pane $p da $(basename "$f"); tugmalar: $0 keys $r"
+}
+
 case "${1:-}" in
   up) up "${2:-4}" ;;
   down) if [ "${2:-}" = --legacy ]; then down_legacy; else down "${2:-}"; fi ;;
   who) qa_servers ;;
+  permission) permission "${2:-}" "${3:-}" ;;
+  keys) cat "$ROOT/sandbox/keys/${2:-}.log" 2>/dev/null || echo "(tugma kelmagan)" ;;
   state) state "$2" "$3" "${4:-}" ;;
   helper) helper "$2" "$3" "${4:-on}" ;;
   pane) if [ "$2" = foreign ]; then T display -p -t "$FOREIGN" '#{pane_id}'; else pane_of "$2"; fi ;;
