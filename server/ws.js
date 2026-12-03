@@ -4,7 +4,9 @@
 
 const path = require("path");
 const { WebSocketServer } = require("ws");
-const { isOfficePane, isLocalRequest, isLocalOrigin } = require("./security");
+const config = require("./config");
+const security = require("./security");
+const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -166,22 +168,42 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
 const MAX_PAYLOAD = 64 * 1024;
 const MAX_GUESTS = 20;
 
-function attachWs({ server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port, maxGuests = MAX_GUESTS }) {
+// Mehmon IP'si — login bilan bir xil manba (security.clientIp, XFF faqat ishonchli proxy'dan)
+const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PROXIES });
+
+function attachWs({
+  server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port,
+  maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
+}) {
   const clients = new Set();
+  const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
   const router = createRouter({ guest, home, poller, actions, answerPermission, warn });
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_PAYLOAD,
-    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
-    verifyClient: ({ origin, req }) => {
-      if (guest) return clients.size < maxGuests && guestAuthed(req) && sameHostOrigin(origin, req.headers.host);
+    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas).
+    // Rad etish kodi: 401 — mehmon kirmagan, 403 — begona Origin yoki lokal bo'lmagan/proxy so'rov, 503 — umumiy mehmon
+    // limiti, 429 — IP limiti. cb sinxron chaqiriladi: connection shu tick'da keladi (IP hisobi shunga tayanadi)
+    verifyClient: ({ origin, req }, cb) => {
+      if (guest) {
+        if (!guestAuthed(req)) return cb(false, 401);
+        if (!sameHostOrigin(origin, req.headers.host)) return cb(false, 403);
+        if (clients.size >= maxGuests) return cb(false, 503);
+        if ((perIp.get(clientIp(req)) || 0) >= maxPerIp) return cb(false, 429);
+        return cb(true);
+      }
       const p = port || req.socket.localPort;
-      return isLocalRequest(req, p) && isLocalOrigin(origin, p);
+      return isLocalRequest(req, p) && isLocalOrigin(origin, p) ? cb(true) : cb(false, 403);
     },
   });
 
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws, req) => {
     const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false };
+    // verifyClient va connection bir xil tick'da (sinxron) — tekshiruv va hisob orasida boshqa ulanish kirmaydi
+    if (guest) {
+      client.ip = clientIp(req);
+      perIp.set(client.ip, (perIp.get(client.ip) || 0) + 1);
+    }
     client.send = (obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
     if (!guest) client.mirror = makeMirror(client.send);
     clients.add(client);
@@ -191,12 +213,33 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, answerPer
 
     // protokol xatosi (masalan maxPayload'dan katta xabar) — ws ulanishni o'zi yopadi, process tushmasin
     ws.on("error", (err) => warn(`ws: ${err && err.message}`));
+    // Mehmon xabar tezligi (config.GUEST_MSG_*): token bucket; ortiqchasi jim tashlanadi, ko'p tashlansa 1008
+    const rate = guest ? { n: config.GUEST_MSG_BURST, at: now(), dropped: 0, since: now() } : null;
     ws.on("message", (raw) => {
+      if (rate) {
+        if (ws.readyState !== 1) return;
+        const t = now();
+        rate.n = Math.min(config.GUEST_MSG_BURST, rate.n + ((t - rate.at) * config.GUEST_MSG_PER_SEC) / 1000);
+        rate.at = t;
+        if (rate.n < 1) {
+          if (t - rate.since > config.GUEST_MSG_DROP_WINDOW_MS) { rate.since = t; rate.dropped = 0; }
+          if (++rate.dropped > config.GUEST_MSG_DROP_CLOSE) {
+            warn(`ws: mehmon xabar tezligi oshdi (${client.ip}) — ulanish yopildi`);
+            ws.close(1008, "rate limit");
+          }
+          return;
+        }
+        rate.n -= 1;
+      }
       router.handle(client, raw).catch((err) => warn(`ws: ${err && err.message}`));
     });
     ws.on("close", () => {
       client.closed = true;
       clients.delete(client);
+      if (guest) {
+        const n = (perIp.get(client.ip) || 1) - 1;
+        if (n > 0) perIp.set(client.ip, n); else perIp.delete(client.ip);
+      }
       poller.unsubscribe(client);
       if (client.mirror) client.mirror.close().catch(() => {});
     });

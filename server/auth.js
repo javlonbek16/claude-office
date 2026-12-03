@@ -9,7 +9,7 @@ const security = require("./security");
 const TOKEN_TTL = 12 * 3600 * 1000;
 const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
 const SWEEP_MS = 60 * 1000;       // eskirgan yozuvlarni tozalash — ko'pi bilan minutiga bir marta
-// Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova sahifalariga CSP qo'yilmaydi
+// Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova CSP'si — http.js (OFFICE_CSP)
 const LOGIN_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; "
   + "font-src 'self'; frame-ancestors 'none'; form-action 'self'";
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
@@ -68,6 +68,21 @@ function guestView(o) {
   };
 }
 
+// Xaritaga hajm chegarasi bilan yozish: kalit oxiriga o'tadi, to'lsa boshidagi (eng eski) yozuv o'chiriladi.
+// Token muddati ham, urinish yozuvining eskirishi ham oxirgi yozilgan vaqtdan hisoblanadi — boshidagi yozuv birinchi
+// eskiradi, ya'ni avval eskirganlar, keyin eng eskilari o'chadi.
+// keep(val) true bo'lgan yozuvlar (bloklangan IP'lar) faqat hammasi shunday bo'lsa o'chiriladi — aks holda ko'p IP'li
+// hujumchi ularni siqib chiqarib blokni bekor qilardi
+function capSet(map, key, val, max, keep) {
+  map.delete(key);
+  while (map.size >= max) {
+    let victim = map.keys().next().value;
+    if (keep) for (const [k, v] of map) if (!keep(v)) { victim = k; break; }
+    map.delete(victim);
+  }
+  map.set(key, val);
+}
+
 // Login shabloni: __LOGIN_STATE__ ("" | "error" | "locked") va <!--ERR--> (xato matni, HTML-escape qilingan)
 function renderLogin(template, state = "", err = "") {
   return template
@@ -82,10 +97,26 @@ function createAuth({
   log = console.log,
   delayMs = 400,
   now = Date.now,
+  globalPerMin = config.LOGIN_GLOBAL_PER_MIN,
+  globalDelayMs = config.LOGIN_GLOBAL_DELAY_MS,
+  maxTokens = config.GUEST_TOKENS_MAX,
+  maxFails = config.LOGIN_FAILS_MAX,
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until, at}
   const loginBusy = new Set();   // hozir tekshirilayotgan /login so'rovlari (ip)
+  // Umumiy /login limiti (token bucket, barcha IP'lar uchun): sig'im globalPerMin, minutiga globalPerMin to'ladi.
+  // Tugasa so'rov rad etilmaydi (aks holda bir necha o'nlab IP hamma mehmonni bloklaydi) — parol tekshiruvi
+  // globalDelayMs ga sekinlashadi
+  const bucket = { n: globalPerMin, at: now() };
+  function takeGlobal() {
+    const t = now();
+    bucket.n = Math.min(globalPerMin, bucket.n + ((t - bucket.at) * globalPerMin) / 60000);
+    bucket.at = t;
+    if (bucket.n < 1) return false;
+    bucket.n -= 1;
+    return true;
+  }
   let template = "";
   try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
@@ -116,20 +147,22 @@ function createAuth({
     sweep();
     if (url.pathname === "/login" && req.method === "POST") {
       const ip = clientIp(req);
-      const tooMany = () => {
+      const tooMany = (err = "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring") => {
         req.resume();
         res.writeHead(429, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": LOGIN_CSP });
-        res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring"));
+        res.end(page("locked", err));
         return true;
       };
       // Lock tekshiruvi va urinish hisobi so'rov boshida (kutishdan oldin) — parallel so'rovlar limitni chetlab o'tmasin.
       // To'g'ri parol hisobni o'chiradi.
       const f = loginFails.get(ip) || { n: 0, until: 0, at: 0 };
       if (f.until > now()) return tooMany();
+      // Umumiy limit tugagan — qo'shimcha kutish, keyin oddiy tekshiruv (IP qoidalari o'zgarmaydi)
+      const wait = delayMs + (takeGlobal() ? 0 : globalDelayMs);
       f.n += 1;
       f.at = now();
       if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
-      loginFails.set(ip, f);
+      capSet(loginFails, ip, f, maxFails, (x) => x.until > now());
       // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
       if (loginBusy.has(ip)) return tooMany();
       loginBusy.add(ip);
@@ -146,12 +179,12 @@ function createAuth({
         }
         loginFails.delete(ip);
         const tok = crypto.randomBytes(32).toString("hex");
-        guestTokens.set(tok, now() + TOKEN_TTL);
+        capSet(guestTokens, tok, now() + TOKEN_TTL, maxTokens);
         log(`mehmon: kirdi (${ip})`);
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
         res.end();
-      }, delayMs));
+      }, wait));
       return true;
     }
     if (guestAuthed(req)) return false;

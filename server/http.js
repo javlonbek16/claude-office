@@ -1,6 +1,7 @@
 // HTTP: statik fayllar (ETag/Last-Modified bilan 304), vendor fayllar (xterm, three.js whitelist), /health.
 "use strict";
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { isLocalRequest } = require("./security");
@@ -28,31 +29,76 @@ function notModified(req, etag, mtimeMs) {
   return !Number.isNaN(ims) && Math.floor(mtimeMs / 1000) * 1000 <= ims;
 }
 
-function serveFile(req, res, file, type) {
+// Asosiy ilova HTML'i uchun CSP (B5). Inline <script> lar (redirect, importmap) sha256 hash bilan ruxsat etiladi.
+// connect-src 'self' — CSP3 bo'yicha shu host'dagi ws: ham kiradi (Chrome, Firefox), shuning uchun ws:// alohida yozilmaydi.
+const CSP_HEADER = { report: "Content-Security-Policy-Report-Only", enforce: "Content-Security-Policy" };
+const appCsp = (hashes) => [
+  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self'",
+  "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'", "worker-src 'self' blob:",
+  "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "form-action 'self'",
+].join("; ");
+
+// src'siz har bir <script> tanasi (">" va "</script>" orasidagi aynan matn) uchun "sha256-<base64>"
+function inlineScriptHashes(html) {
+  const out = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (/(?:^|\s)src\s*=/i.test(m[1])) continue;
+    out.push("sha256-" + crypto.createHash("sha256").update(m[2], "utf8").digest("base64"));
+  }
+  return [...new Set(out)];
+}
+
+// Fayl bo'yicha kesh (size + mtimeMs): har so'rovda qayta o'qilmaydi
+const hashCache = new Map();
+function htmlHashes(file, st, cb) {
+  const c = hashCache.get(file);
+  if (c && c.size === st.size && c.mtimeMs === st.mtimeMs) return cb(null, c.hashes);
+  fs.readFile(file, "utf8", (err, html) => {
+    if (err) return cb(err);
+    const hashes = inlineScriptHashes(html);
+    hashCache.set(file, { size: st.size, mtimeMs: st.mtimeMs, hashes });
+    cb(null, hashes);
+  });
+}
+
+// csp — "report" | "enforce" | "off"; sarlavha faqat text/html javobga (304 ga ham) qo'yiladi
+function serveFile(req, res, file, type, csp = "off") {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) {
       res.writeHead(404);
       return res.end("topilmadi");
     }
-    const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
-    const headers = { "Cache-Control": "no-cache", ETag: etag, "Last-Modified": new Date(st.mtimeMs).toUTCString() };
-    if (notModified(req, etag, st.mtimeMs)) {
-      res.writeHead(304, headers);
-      return res.end();
-    }
-    res.writeHead(200, { ...headers, "Content-Type": type || TYPES[path.extname(file)] || "application/octet-stream", "Content-Length": st.size });
-    if (req.method === "HEAD") return res.end();
-    const stream = fs.createReadStream(file);
-    stream.on("error", () => res.destroy());
-    stream.pipe(res);
+    const ctype = type || TYPES[path.extname(file)] || "application/octet-stream";
+    const send = (extra) => {
+      const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
+      const headers = { "Cache-Control": "no-cache", ETag: etag, "Last-Modified": new Date(st.mtimeMs).toUTCString(), ...extra };
+      if (notModified(req, etag, st.mtimeMs)) {
+        res.writeHead(304, headers);
+        return res.end();
+      }
+      res.writeHead(200, { ...headers, "Content-Type": ctype, "Content-Length": st.size });
+      if (req.method === "HEAD") return res.end();
+      const stream = fs.createReadStream(file);
+      stream.on("error", () => res.destroy());
+      stream.pipe(res);
+    };
+    const cspHeader = CSP_HEADER[csp];
+    if (!cspHeader || !ctype.startsWith("text/html")) return send({});
+    htmlHashes(file, st, (e, hashes) => {
+      if (e) {
+        res.writeHead(404);
+        return res.end("topilmadi");
+      }
+      send({ [cspHeader]: appCsp(hashes) });
+    });
   });
 }
 
-// Barcha HTTP javoblari uchun (CSP — faqat login sahifasida, auth.js)
+// Barcha HTTP javoblari uchun (CSP — login sahifasida auth.js, asosiy ilova HTML'ida serveFile)
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
 
-// auth — mehmon rejimida { guestGate, preauthFile }
-function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, port }) {
+// auth — mehmon rejimida { guestGate, preauthFile }; csp — config.CSP_MODE
+function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, port, csp = "report" }) {
   return (req, res) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham
@@ -87,8 +133,8 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
       res.writeHead(403);
       return res.end();
     }
-    serveFile(req, res, file);
+    serveFile(req, res, file, undefined, csp);
   };
 }
 
-module.exports = { createHttpHandler, resolvePublic, serveFile, notModified, TYPES, SECURITY_HEADERS };
+module.exports = { createHttpHandler, resolvePublic, serveFile, notModified, inlineScriptHashes, appCsp, TYPES, SECURITY_HEADERS };
