@@ -92,11 +92,8 @@ export function mount(el, { store, actions }) {
   }
   function revealActive() {
     const act = tabs.querySelector(".co-tab.is-active");
-    if (act) {
-      const l = act.offsetLeft;   // .co-tabs — offsetParent (position: relative)
-      if (l < tabs.scrollLeft) tabs.scrollLeft = l;
-      else if (l + act.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = l + act.offsetWidth - tabs.clientWidth;
-    }
+    // faol tab markazga (chetlarda brauzer cheklaydi va o'sha tomondagi fade olib tashlanadi); .co-tabs — offsetParent
+    if (act && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2;
     renderScroll();
   }
   tabs.addEventListener("scroll", renderScroll, { passive: true });

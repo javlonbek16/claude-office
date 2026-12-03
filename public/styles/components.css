@@ -463,7 +463,7 @@ button { cursor: pointer; }
 
 /* ---------- Mehmon rejimi ---------- */
 body.is-guest .co-owner-only { display: none !important; }
-.co-guest-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--co-space-5); border-radius: var(--co-radius-pill); background: var(--co-idle-soft); color: var(--co-idle); border: 1px solid var(--co-idle-line); font: var(--co-text-caption); font-weight: 600; }
+.co-guest-chip { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 6px; height: 28px; padding: 0 var(--co-space-5); border-radius: var(--co-radius-pill); background: var(--co-idle-soft); color: var(--co-idle); border: 1px solid var(--co-idle-line); font: var(--co-text-caption); font-weight: 600; }
 
 /* ---------- Kichik ekran ---------- */
 .co-topbar__office-select { display: none !important; }
@@ -561,6 +561,9 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-sheet__helpers[hidden], .co-sheet__what[hidden] { display: none; }
 .co-composer textarea { field-sizing: content; }
 .co-composer textarea:disabled { cursor: not-allowed; }
+/* aloqa yo'q / disabled: maydon va select xira (DS §8) */
+.co-composer__field:has(textarea:disabled), .co-select:has(select:disabled) { opacity: .45; cursor: not-allowed; }
+.co-select:has(select:disabled) select { cursor: not-allowed; }
 .co-topbar__meta { flex: none; }
 .co-conn { white-space: nowrap; }
 

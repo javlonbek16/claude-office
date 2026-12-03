@@ -25,6 +25,10 @@
 .l3-label { width: 0; height: 0; pointer-events: none; }
 .l3-label > .l3-tag { position: absolute; left: 0; top: 0; width: max-content; transform: translate(-50%, -50%); }
 .l3-label > .l3-bubble { position: absolute; left: 0; bottom: calc(var(--u) * 0.245px); width: max-content; transform: translateX(-50%); }
+/* Yorliqlar to'qnashsa sahna past ustuvorlidagi ildizga data-collapsed qo'yadi: nuqtaga qisqaradi, hover/fokusda ochiladi */
+.l3-label[data-collapsed] > .l3-bubble { display: none; }
+.l3-label[data-collapsed] > .l3-tag { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 2px solid rgba(14, 17, 25, .85); background: var(--c, #8899aa); font-size: 0; overflow: hidden; }
+.l3-label[data-collapsed] > .l3-tag:hover, .l3-label[data-collapsed] > .l3-tag:focus-visible { width: max-content; height: auto; padding: 3px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); border-left: 3px solid var(--c, #8899aa); background: rgba(30, 36, 52, .95); font-size: clamp(9px, calc(var(--u) * 0.34px), 13px); }
 .l3-bubble { pointer-events: none; padding-bottom: 8px; }
 .l3-bubble-in { position: relative; max-width: calc(var(--u) * 7px); font: clamp(9px, calc(var(--u) * 0.32px), 12px)/1.25 ui-monospace, monospace; color: #111; background: #fff; border-radius: 8px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 .l3-bubble-in::after { content: ""; position: absolute; left: 50%; bottom: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; transform: translateX(-50%); }
