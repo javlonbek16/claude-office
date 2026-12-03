@@ -129,7 +129,11 @@ function notifs(now = Date.now() / 1000) {
 const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];
 
 // ---------- stsenariylar ----------
-export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "denied-owner", "denied-guest", "all-busy", "many", "edge", "guest-one-office", "guest-no-office", "owner-sharing"];
+export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "denied-owner", "denied-guest", "all-busy", "many", "edge", "guest-one-office", "guest-no-office", "owner-sharing",
+  "loading", "slow-loading", "scene-error"];
+
+/** Stsenariy → ui.sceneState (qolganlari 'ready'). loading — soxta sahna ~3 s progress beradi (harness). */
+export const SCENE_STATE = { loading: "loading", "slow-loading": "loading", "scene-error": "error" };
 
 // chekka holatlar (qa-fe2-harness.md "Chekka holatlar auditi"): 60 belgili ofis nomi, 9 tab, 20 xodim, aloqa uzilgan
 const LONG_SESS = "cp-ishonch-savdo-warehouse-backend-integration-service-v2-pilot";
