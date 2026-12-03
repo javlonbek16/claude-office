@@ -24,8 +24,8 @@ Manba: `server/health.js`, `server/http.js`. Poller holatini ko'rsatadi; eski sk
 | Holat | Qachon | `GET /health` | `GET /health?full=1`, `/health.json` |
 |---|---|---|---|
 | `ok` | Ko'rinadigan obunachi yo'q (poller atayin to'xtagan) yoki oxirgi muvaffaqiyatli poll ≤ 30 s oldin | 200 `ok` | 200 JSON |
-| `degraded` | Poller ishlayapti va muvaffaqiyatli poll 30 s dan ko'p bo'lmagan | 200 `degraded` | 200 JSON |
-| `fail` | Poller ishlayapti va muvaffaqiyatli poll 120 s dan ko'p bo'lmagan | 200 `fail` | 503 JSON |
+| `degraded` | Poller ishlayapti, lekin 30 s dan ortiq muvaffaqiyatli poll yo'q | 200 `degraded` | 200 JSON |
+| `fail` | Poller ishlayapti, lekin 120 s dan ortiq muvaffaqiyatli poll yo'q | 200 `fail` | 503 JSON |
 
 - Muvaffaqiyatli poll: so'ralgan ofislardan kamida bittasining holati olindi (ofis so'ralmagan bo'lsa — `tmux` ofislar ro'yxati olindi). Eskirish sikl boshlangan paytdan ham hisoblanadi: uzoq bo'sh turgandan keyin birinchi klient ulansa, darhol `degraded` bo'lmaydi.
 - `state-serve` bolasi o'lgan/backoff'da bo'lsa ham bir martalik `cpanel-state --all --json` ishlasa poll muvaffaqiyatli — holat `ok`. Ikkalasi ham ishlamasa, 30 s dan keyin `degraded`.
