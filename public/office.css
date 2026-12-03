@@ -36,6 +36,7 @@
 .l3-bubble.warn .l3-bubble-in::after { border-top-color: var(--warn); }
 .l3-bubble.idle .l3-bubble-in { background: #dfe4ec; color: #333; }
 .l3-bubble.idle .l3-bubble-in::after { border-top-color: #dfe4ec; }
+.l3-bubble.off { display: none; }   /* off xodimda pufakcha yo'q (DS §6) — zaxira */
 .l3-bubble.off .l3-bubble-in { background: #555b6e; color: #ddd; }
 .l3-bubble.off .l3-bubble-in::after { border-top-color: #555b6e; }
 .l3-bubble.talk .l3-bubble-in { background: #cfe8ff; color: #0b2a4a; font-weight: 600; }

@@ -9,7 +9,7 @@ export function bubbleOf(a, act) {
   let text, cls = "l3-bubble";
   if (a.state === "busy") text = `${a.when ? a.when + " · " : ""}${a.what || "ishlayapti…"}`;
   else if (a.state === "waiting") { text = `⚠ ${a.what || "sizni kutyapti"}`; cls += " warn"; }
-  else if (a.state === "off") { text = "💤"; cls += " off"; }
+  else if (a.state === "off") { text = ""; cls += " off"; }   // off: pufakcha yo'q (DS §6), sahnada "z z" bor
   else {
     const doing = act && act.doing === "game" ? `🎮 ${act.game || "o'yin"}`
       : act && act.doing === "pong" ? "🏓 ping-pong"
@@ -61,6 +61,7 @@ export function mount(layer, { store, bus, actions, scene }) {
     const { text, cls } = bubbleOf(a, acts.get(a.role));
     setCls(it.bubble, cls);
     setText(it.bubbleIn, text);
+    if (it.bubble.hidden !== !text) it.bubble.hidden = !text;
   }
   function renderAgent(a, i) {
     const it = items.get(a.role) || create(a.role);
