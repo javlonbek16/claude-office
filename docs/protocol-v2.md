@@ -142,7 +142,7 @@ Boshqa turlar yuborilmaydi.
 | `timeout` | 20 s ichida tugamadi |
 | `busy-request` | shu klient boshqa yopishni kutyapti yoki shu ofis boshqa klient tomonidan yopilmoqda |
 
-UI matnlari: `ui3/strings.js` → `S.close` (DS `design/close-office.md` §8). Bu yerda takrorlanmaydi.
+UI matnlari: `ui3/strings.js` → `S.closeOffice` (DS `design/close-office.md` §8). Bu yerda takrorlanmaydi.
 
 `model-result.err`, `opened.err`, `toast.text` — foydalanuvchiga ko'rsatiladigan o'zbekcha matn, kod emas.
 
