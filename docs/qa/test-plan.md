@@ -18,7 +18,8 @@
 | Port | Nima uchun | Kim ishlatadi |
 |---|---|---|
 | 7788 | Ishlab turgan nusxa. **Tegilmaydi**: faqat "oldin" ko'rinishini brauzerda ko'rish mumkin, perf skriptlari unga ulanmaydi | — |
-| 7799 / 7795 | 1- va 2-bosqich dev serverlari | backend / frontend |
+| 7802 / 7795 | 1- va 2-bosqich dev serverlari | backend / frontend |
+| **taqiqlangan** | 7788 (ishlab turgan nusxa), 7799 va Tailscale Funnel'dagi 3200, 3410, 3500, 3600, 7890, 10000 — internetga ochiq (architecture §6.1). Ularda test server ishga tushirilmaydi va o'lchov qilinmaydi | — |
 | 7790 / 7796 | Sahna prototipi / dizayn mockup | technical-artist / ui-ux |
 | **7781** | QA: tekshirilayotgan bosqich branch'i (egasi rejimi) | QA |
 | **7782** | QA: mehmon rejimi (`OFFICE_GUEST=1`, HOST 0.0.0.0, test tugashi bilan to'xtatiladi) | QA |
@@ -59,7 +60,8 @@ Server `~/.cache/cpanel/notifications.jsonl` ni o'qiydi (yo'l qattiq yozilgan). 
 - API/WS: `curl`, kichik `node` WS skriptlari (`/tmp/qa-co/` papkasida, repo'ga yozilmaydi).
 - UI: Playwright (Chromium 1255, Firefox 1543 — `~/.cache/ms-playwright`) va tizimdagi `google-chrome`, `firefox`.
 - QA skriptlari: `tools/qa/` (README bor) — `sandbox.sh`, `ws-probe.js`, `srvcpu.js`, `measure.js`. 2026-12-03 da baseline (`af71e4d`) ustida sinab ko'rildi.
-- Perf: `tools/perf/*`. **Diqqat:** `wsstat.js`/`wsstat2.js` 7788 ga, `srvcpu*.js` 7799 ga qattiq ulangan. QA ularning `/tmp/qa-co/` dagi nusxasini o'z portiga moslab ishlatadi; asl fayllar o'zgartirilmaydi. 5-bosqichda port parametri qo'shilishi taklif qilinadi.
+- Perf: `tools/perf/*`. **Diqqat:** `tools/perf` faqat Phase 0 baseline uchun qoladi; bosqichlar `tools/qa` bilan o'lchanadi (SA qarori, 3bd7f3a). `tools/qa` skriptlari taqiqlangan portlarga ulanmaydi.
+- **Brauzer testlarida `tools/qa/ws-guard.js` majburiy**: sandbox'dan tashqaridagi pane'larga `input/task/model/fit/scroll/open/answer` xabarlari brauzerdan chiqmaydi (2026-12-03 dagi hodisa: raqam tugmasi jonli ofis pane'iga `input` yubordi).
 - Unit testlar: `node --test test/server`, `node --test test/client`.
 
 ---

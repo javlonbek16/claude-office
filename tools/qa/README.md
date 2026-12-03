@@ -1,13 +1,14 @@
 # QA asboblari (claude-office refactor)
 
 Test-plan: `docs/qa/test-plan.md`. Bu papka faqat test kodi, ilova kodiga ta'sir qilmaydi.
-Ishlab turgan nusxaga (7788) hech bir skript ulanmaydi (`srvcpu.js`/`measure.js` 7788 ni rad etadi).
+Taqiqlangan portlarga (7788 ishlab turgan nusxa; 7799 va Funnel'dagi boshqa portlar — architecture §6.1) skriptlar ulanmaydi va ularni rad etadi.
 
 | Fayl | Nima uchun | Test-plan |
 |---|---|---|
 | `sandbox.sh` | Soxta ofis `cp-qa-sandbox` (1–12 rol, `srv:echo`, `srv:dead`), begona pane `qa-foreign`, izolyatsiyalangan HOME va shim'lar (`cpanel-state` holat override'i — qator va `--all --json` rejimlari; `cpanel-wake`/`cpanel` faqat log) | §0.3, F, SEC, G |
 | `ws-probe.js` | WS zondi: xabar yuborish, turlar bo'yicha sanash, vaqt chizig'i, `--quiet-after` | P, SEC, G, PF-S8 |
 | `srvcpu.js` | Server CPU (node + bola jarayonlar), `--offices`, `--hidden`, `--watch`, `--count-exec`; 1 vs N klient farqini chiqaradi | PF-S1…S7 |
+| `ws-guard.js` | Brauzer testlari uchun WS himoyasi: sandbox'dan tashqaridagi pane'larga xavfli xabarlar (`input`, `task`, `model`, `fit`, `scroll`, `open`, `answer`) bloklanadi. `measure.js` uni avtomatik ishlatadi | barcha brauzer testlari |
 | `measure.js` | Brauzer o'lchovi: fps, draw call va uchburchak WebGL'dan sanaladi (eski va yangi klientda bir xil), main thread, jarayon CPU, long task, tashqi so'rov/404/konsol xatolari. Chrome yoki Firefox | PF-C, PF-L, BR, D-03/04 |
 
 ## Tez boshlash

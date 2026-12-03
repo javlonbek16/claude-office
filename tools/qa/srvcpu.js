@@ -36,7 +36,8 @@ if (!opt.pid) {
   if (!m) { console.error(`port ${opt.port} da server topilmadi`); process.exit(1); }
   opt.pid = +m[1];
 }
-if (opt.port === 7788) { console.error("7788 — ishlab turgan nusxa, unga o'lchov qilinmaydi"); process.exit(1); }
+const FORBIDDEN = [7788, 7799, 3200, 3410, 3500, 3600, 7890, 10000]; // ishlab turgan nusxa va internetga ochiq (Funnel) portlar
+if (FORBIDDEN.includes(opt.port)) { console.error(`${opt.port} — taqiqlangan port (architecture §6.1)`); process.exit(1); }
 
 const HZ = 100;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
