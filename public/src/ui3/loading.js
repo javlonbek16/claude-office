@@ -39,7 +39,7 @@ export function mount(el, { store, actions, scene }) {
     const show = (st === "loading" || st === "error") && !emptyShown();
     if (st === "loading" && !slowT && !slow) slowT = setTimeout(() => { slow = true; slowT = null; render(); }, SLOW_AFTER);
     if (st !== "loading") { clearTimeout(slowT); slowT = null; }
-    el.dataset.scene = st;
+    el.dataset.sceneState = st;
 
     if (!show) return leave();
     root.hidden = false;
@@ -90,7 +90,7 @@ export function mount(el, { store, actions, scene }) {
       for (const off of offs) off();
       clearTimeout(slowT);
       root.remove();
-      delete el.dataset.scene;
+      delete el.dataset.sceneState;
     },
   };
 }

@@ -218,7 +218,7 @@ export function mount(el, { store, bus }) {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
     // kamera harakatlandi: HUD kamera tugmasi (kun/kech emas) yoki sahnani sudrash / g'ildirak
-    if ((t.closest(".co-hud .co-iconbtn") && !t.closest("[data-mode]")) || t.closest("canvas, [data-scene]")) dismiss("camera");
+    if ((t.closest(".co-hud .co-iconbtn") && !t.closest("[data-mode]")) || t.closest("canvas")) dismiss("camera");
     if (t.closest(".co-sheet__grip") && e.type === "pointerdown") gripDown = true;
   }
   let gripDown = false;
