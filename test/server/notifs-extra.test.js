@@ -188,10 +188,109 @@ test("notifs: bir vaqtdagi check() lar ketma-ket — yozuvlar takrorlanmaydi", a
   });
 });
 
-// Cheklov (spetsifikatsiyada yo'q): fayl o'sha inode'da bo'shatilib (`> file`, fs.writeFileSync), ikki o'qish orasida
-// eski offsetga teng yoki kattaroq qilib qayta yozilsa, reset aniqlanmaydi (notifs.js:60 faqat size < offset va inode'ni
-// solishtiradi) — o'qish eski offsetdan davom etadi, yangi faylning boshi yo'qoladi, birinchi yarim qator jim tashlanadi.
-test.todo("notifs: o'sha inode'da truncate + offsetdan katta/teng qayta yozish (ikki o'qish orasida) — reset aniqlanmaydi");
+// Fayl o'sha inode'da bo'shatilib (`> file`, fs.writeFileSync), ikki o'qish orasida eski offsetga teng yoki kattaroq
+// qilib qayta yozilsa — fayl boshidagi baytlar (64 bayt) o'zgargani reset sifatida aniqlanadi
+test("notifs: o'sha inode'da truncate + offsetdan katta/teng qayta yozish (ikki o'qish orasida) — reset aniqlanadi", async () => {
+  await withNotifs({ initial: lines(1, 3) }, async ({ n, file, changes }) => {
+    const ino = fs.statSync(file).ino;
+    fs.writeFileSync(file, lines(10, 14)); // kattaroq
+    assert.strictEqual(fs.statSync(file).ino, ino, "inode o'zgarmadi");
+    await n.check();
+    assert.deepStrictEqual(changes.pop(), { added: [10, 11, 12, 13, 14].map(rec), reset: true });
+    assert.deepStrictEqual(ids(n.items()), [10, 11, 12, 13, 14]);
+    // teng hajm (mtime farq qilishi uchun biroz kutamiz)
+    const size = fs.statSync(file).size;
+    await sleep(20);
+    fs.writeFileSync(file, lines(20, 24));
+    assert.strictEqual(fs.statSync(file).size, size);
+    await n.check();
+    assert.deepStrictEqual(changes.pop(), { added: [20, 21, 22, 23, 24].map(rec), reset: true });
+    // keyingi qo'shish oddiy added
+    fs.appendFileSync(file, line(25));
+    await n.check();
+    assert.deepStrictEqual(changes.pop(), { added: [rec(25)], reset: false });
+    assert.strictEqual(changes.length, 0);
+  });
+});
+
+test("notifs: binar axlat va obyekt bo'lmagan JSON qatorlar tashlanadi; noto'g'ri UTF-8 yiqitmaydi", async () => {
+  await withNotifs({ initial: line(1) }, async ({ n, file, changes }) => {
+    fs.appendFileSync(file, Buffer.from([0x00, 0xff, 0xfe, 0x0a, 0x1b, 0x5b, 0x0a, 0x80, 0x81, 0xc3, 0x0a]));
+    fs.appendFileSync(file, '42\n"satr"\nnull\ntrue\n[1,2]\n{"id":\n');
+    fs.appendFileSync(file, Buffer.concat([Buffer.from('{"id":3,"msg":"'), Buffer.from([0xc3, 0x28, 0xff, 0xed, 0xa0, 0x80]), Buffer.from('"}\n')]));
+    fs.appendFileSync(file, line(4));
+    await n.check();
+    const added = changes.pop().added;
+    assert.deepStrictEqual(ids(added), [3, 4]);
+    assert.ok(added[0].msg.includes("\ufffd"), "noto'g'ri baytlar U+FFFD bo'ldi");
+    assert.ok(n.items().every((x) => x && typeof x === "object" && !Array.isArray(x)));
+    assert.deepStrictEqual(ids(n.items()), [1, 3, 4]);
+  });
+});
+
+test("notifs: yangi qatorsiz juda uzun qator — chegaradan oshsa bitta warn bilan tashlanadi, keyingi qatorlar o'qiladi", async () => {
+  const warns = [];
+  await withNotifs({ initial: line(1), create: { maxPartial: 1000, warn: (w) => warns.push(w) } }, async ({ n, file, changes }) => {
+    fs.appendFileSync(file, "x".repeat(600));
+    await n.check();
+    assert.strictEqual(warns.length, 0, "chegaradan kichik — hali kutiladi");
+    fs.appendFileSync(file, "y".repeat(600));
+    await n.check();
+    assert.strictEqual(warns.length, 1);
+    fs.appendFileSync(file, "z".repeat(5000));
+    await n.check();
+    fs.appendFileSync(file, "z".repeat(5000));
+    await n.check();
+    assert.strictEqual(warns.length, 1, "o'sha qatorning davomi — yana warn yo'q");
+    assert.strictEqual(changes.length, 0);
+    // qator tugaydi (davomi tashlanadi), keyingisi o'qiladi
+    fs.appendFileSync(file, '"}\n' + line(2) + line(3));
+    await n.check();
+    assert.deepStrictEqual(ids(changes.pop().added), [2, 3]);
+    assert.deepStrictEqual(ids(n.items()), [1, 2, 3]);
+  });
+});
+
+test("notifs: birdan juda ko'p qo'shilsa (> 4 MB) faqat oxiri o'qiladi, oxirgi max yozuv olinadi", async () => {
+  await withNotifs({ initial: line(1) }, async ({ n, file, changes }) => {
+    const big = lines(2, 150001);
+    assert.ok(big.length > 4 << 20);
+    fs.appendFileSync(file, big);
+    await n.check();
+    const r = changes.pop();
+    assert.strictEqual(r.reset, false);
+    assert.strictEqual(ids(r.added).pop(), 150001);
+    assert.deepStrictEqual(ids(n.items()), Array.from({ length: 200 }, (_, i) => 149802 + i));
+    fs.appendFileSync(file, line(7));
+    await n.check();
+    assert.deepStrictEqual(changes.pop().added, [rec(7)]);
+  });
+});
+
+test("notifs: onChange throw qilsa (sinxron yoki async) — unhandled rejection yo'q, kuzatish davom etadi", async (t) => {
+  const rej = [];
+  const onRej = (e) => rej.push(e);
+  process.on("unhandledRejection", onRej);
+  t.after(() => process.off("unhandledRejection", onRej));
+  const warns = [];
+  const got = [];
+  let k = 0;
+  const onChange = (c) => {
+    got.push(...ids(c.added));
+    if (++k % 2) throw new Error("broadcast yiqildi");
+    return Promise.reject(new Error("async yiqildi"));
+  };
+  await withNotifs({ initial: "", create: { pollMs: 15, onChange, warn: (w) => warns.push(w) } }, async ({ file }) => {
+    for (let i = 1; i <= 3; i++) {
+      fs.appendFileSync(file, line(i));
+      for (let j = 0; j < 100 && !got.includes(i); j++) await sleep(10);
+    }
+    await sleep(20);
+  });
+  assert.deepStrictEqual(got, [1, 2, 3]);
+  assert.ok(warns.some((w) => /broadcast yiqildi/.test(w)) && warns.some((w) => /async yiqildi/.test(w)), warns.join("\n"));
+  assert.deepStrictEqual(rej, []);
+});
 
 // ---- ws.broadcastNotifs ----
 
