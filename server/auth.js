@@ -7,6 +7,8 @@ const config = require("./config");
 const security = require("./security");
 
 const TOKEN_TTL = 12 * 3600 * 1000;
+const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
+const SWEEP_MS = 60 * 1000;       // eskirgan yozuvlarni tozalash — ko'pi bilan minutiga bir marta
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -76,26 +78,39 @@ function createAuth({
   loginFile = config.LOGIN_FILE,
   log = console.log,
   delayMs = 400,
+  now = Date.now,
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
-  const loginFails = new Map();  // ip -> {n, until}
+  const loginFails = new Map();  // ip -> {n, until, at}
   const loginBusy = new Set();   // hozir tekshirilayotgan /login so'rovlari (ip)
   let template = "";
   try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
 
+  // Muddati o'tgan tokenlar va eski urinishlar o'chiriladi (xaritalar cheksiz o'smasin); so'rov kelganda chaqiriladi
+  let sweptAt = 0;
+  function sweep() {
+    const t = now();
+    if (t - sweptAt < SWEEP_MS) return;
+    sweptAt = t;
+    for (const [tok, exp] of guestTokens) if (exp < t) guestTokens.delete(tok);
+    for (const [ip, f] of loginFails) if (f.until <= t && t - f.at >= LOCK_MS) loginFails.delete(ip);
+  }
+
   // X-Forwarded-For faqat ishonchli proxy'dan kelgan so'rovda (security.clientIp)
   const clientIp = (req) => security.clientIp(req, { trustProxy: trustedProxies });
 
   function guestAuthed(req) {
+    sweep();
     const m = /(?:^|;\s*)co_guest=([a-f0-9]{64})/.exec(req.headers.cookie || "");
     const exp = m && guestTokens.get(m[1]);
     if (!exp) return false;
-    if (exp < Date.now()) { guestTokens.delete(m[1]); return false; }
+    if (exp < now()) { guestTokens.delete(m[1]); return false; }
     return true;
   }
 
   function guestGate(req, res, url) {
+    sweep();
     if (url.pathname === "/login" && req.method === "POST") {
       const ip = clientIp(req);
       const tooMany = () => {
@@ -106,10 +121,11 @@ function createAuth({
       };
       // Lock tekshiruvi va urinish hisobi so'rov boshida (kutishdan oldin) — parallel so'rovlar limitni chetlab o'tmasin.
       // To'g'ri parol hisobni o'chiradi.
-      const f = loginFails.get(ip) || { n: 0, until: 0 };
-      if (f.until > Date.now()) return tooMany();
+      const f = loginFails.get(ip) || { n: 0, until: 0, at: 0 };
+      if (f.until > now()) return tooMany();
       f.n += 1;
-      if (f.n >= 5) { f.n = 0; f.until = Date.now() + 10 * 60 * 1000; }
+      f.at = now();
+      if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
       loginFails.set(ip, f);
       // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
       if (loginBusy.has(ip)) return tooMany();
@@ -127,7 +143,7 @@ function createAuth({
         }
         loginFails.delete(ip);
         const tok = crypto.randomBytes(32).toString("hex");
-        guestTokens.set(tok, Date.now() + TOKEN_TTL);
+        guestTokens.set(tok, now() + TOKEN_TTL);
         log(`mehmon: kirdi (${ip})`);
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
@@ -141,7 +157,8 @@ function createAuth({
     return true;
   }
 
-  return { guestGate, guestAuthed, clientIp, preauthFile };
+  const sizes = () => ({ tokens: guestTokens.size, fails: loginFails.size });
+  return { guestGate, guestAuthed, clientIp, preauthFile, sizes };
 }
 
 module.exports = { createAuth, guestView, renderLogin, preauthFile, escapeHtml, PREAUTH, TOKEN_TTL };

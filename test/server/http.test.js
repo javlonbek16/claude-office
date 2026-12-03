@@ -196,3 +196,32 @@ test("guestView: faqat allowlist maydonlari; yangi maydonlar (permission) mehmon
   assert.ok(!/permission|secret|rm -rf|npm run/.test(JSON.stringify(guestView(extra))));
   assert.strictEqual(guestView(null), null);
 });
+
+test("login: eskirgan token va urinish yozuvlari tozalanadi (L3)", async () => {
+  const { root, pub } = tmpTree();
+  let t = 1e12;
+  const auth = createAuth({ password: "parol-1234567", trustedProxies: [], loginFile: path.join(root, "login.html"), log: () => {}, delayMs: 0, now: () => t });
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, guest: true, auth });
+  await serve(handler, async (req) => {
+    assert.strictEqual((await req("/login", { method: "POST", body: "p=parol-1234567" })).status, 303);
+    assert.strictEqual((await req("/login", { method: "POST", body: "p=wrong" })).status, 401);
+    assert.deepStrictEqual(auth.sizes(), { tokens: 1, fails: 1 });
+    t += 9 * 60 * 1000;
+    await req("/");
+    assert.deepStrictEqual(auth.sizes(), { tokens: 1, fails: 1 }, "10 daqiqa o'tmagan");
+    t += 2 * 60 * 1000;
+    await req("/");
+    assert.deepStrictEqual(auth.sizes(), { tokens: 1, fails: 0 }, "eski urinish o'chdi");
+    // lock muddati tugaguncha yozuv saqlanadi
+    for (let i = 0; i < 5; i++) await req("/login", { method: "POST", body: "p=wrong" });
+    t += 9 * 60 * 1000;
+    assert.strictEqual((await req("/login", { method: "POST", body: "p=parol-1234567" })).status, 429);
+    t += 2 * 60 * 1000;
+    await req("/");
+    assert.deepStrictEqual(auth.sizes(), { tokens: 1, fails: 0 }, "lock tugadi");
+    t += 12 * 3600 * 1000;
+    await req("/");
+    assert.deepStrictEqual(auth.sizes(), { tokens: 0, fails: 0 }, "token muddati o'tdi");
+  });
+  fs.rmSync(root, { recursive: true, force: true });
+});
