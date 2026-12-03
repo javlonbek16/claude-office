@@ -420,9 +420,9 @@ Qo'shimcha ko'rildi, muammo yo'q:
 
 | # | Band | Egasi | Holat |
 |---|---|---|---|
-| R1 | Egasi tokeni (relb-owner-token, f83f294) main'ga | backend-developer + SA | Ko'rildi, tasdiqlangan. Merge sharti: R2 va R3 tayyor bo'lishi kerak, aks holda egasi deploy'dan keyin kira olmaydi |
-| R2 | `cpanel-office` brauzerni `#c=<kod>` bilan ochishi, `owner-token new` | javlonbek-team-lead (repo'dan tashqari) | Ochiq |
-| R3 | Klient: `#c=` ni `replaceState` bilan tozalash (O2). WS 403 bo'lsa "cpanel-office bilan qayta oching" | frontend | Ochiq |
+| R1 | Egasi tokeni main'da (e0a0340 → 9345029), `OFFICE_OWNER_TOKEN=on` flag'i ortida, standart o'chiq. O1 tuzatishi kodda bor (tekshirildi) | backend-developer + SA | Flag o'chiq ekan, egasi rejimi Reliz A darajasida (Host/Origin/proxy guard) himoyalangan. Origin'siz lokal ulanish (boshqa OS foydalanuvchisi) tokensiz o'tadi — bitta foydalanuvchili noutbukda Low. Standartni `on` qilish — B.1, brauzer E2E'dan keyin |
+| R2 | `cpanel-office` `#c=<kod>` bilan ochadi, `owner-token new` bor | javlonbek-team-lead | **Yopildi** (tekshirildi): token argv'da emas, `-H @<(...)` orqali uzatiladi; yangi token `umask 077` + mktemp bilan yaratiladi |
+| R3 | `#c=` tozalash, WS 403 banneri | frontend | **Yopildi**: `public/src/main.js:27-28` `replaceState` (main), 403 banneri main'da |
 | R4 | CSP enforce (L4 qoldig'i) | backend-developer-2 | fe-1 ning lokal TLS (https/wss) bilan mehmon sahifasi tekshiruvi 0 buzilish bersa — standart `enforce` |
 | R5 | `cpanel-office guest start <ofis>… [--show-branch]` env'ni beradi. `~/.cache/claude-office-guest.json` (guestShare) shu argumentlardan atomar yoziladi, `guest stop` va o'rovchi chiqishida `enabled:false` bo'ladi | javlonbek-team-lead (repo'dan tashqari) | Ochiq. Busiz mehmon hech narsa ko'rmaydi (fail closed) yoki egasi UI'si eskirgan "ulashilgan" holatini ko'rsatadi |
 | R6 | B7: ruxsat panelida `truncated` / plan → "terminalda ko'rish", `allow_always` inline tasdiq shartlari | frontend-developer-2 | Holati tekshiriladi |
