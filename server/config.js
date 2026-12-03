@@ -52,6 +52,9 @@ const THREE_FILES = {
   "addons/shaders/PoissonDenoiseShader.js": "examples/jsm/shaders/PoissonDenoiseShader.js",
   "addons/shaders/OutputShader.js": "examples/jsm/shaders/OutputShader.js",
   "addons/math/SimplexNoise.js": "examples/jsm/math/SimplexNoise.js",
+  "addons/libs/meshopt_decoder.module.js": "examples/jsm/libs/meshopt_decoder.module.js",
+  "addons/postprocessing/UnrealBloomPass.js": "examples/jsm/postprocessing/UnrealBloomPass.js",
+  "addons/shaders/LuminosityHighPassShader.js": "examples/jsm/shaders/LuminosityHighPassShader.js",
 };
 
 const MODELS = ["opus", "sonnet", "haiku", "fable"];
