@@ -82,4 +82,11 @@ SA qarori: Reliz B da ulashish faqat CLI orqali qilinadi — `cpanel-office gues
 - Ma'lumot manbai (kontrakt) — SA/backend: egasi serveri mehmon rejimining holatini va ulashilgan ofislar ro'yxatini faqat o'qish uchun beradi.
 - Qabul: `guest start cp-mms` dan keyin egasi UI'sida mms tabida `eye` va "Mehmon · 1 ofis" ko'rinadi; `guest stop` dan keyin ikkalasi ham yo'qoladi.
 
+**Branch ko'rinishi (security-engineer qarori):** `cpanel-office guest start … --show-branch` (server tomonida `OFFICE_GUEST_SHOW_BRANCH=1`). Standart holatda o'chiq, UI'da sozlamasi yo'q. Shartlar:
+1. Flag har bir `guest start` da qaytadan beriladi va saqlanmaydi.
+2. Yoqilganda start chiqishida bir qator chiqadi: "branch nomlari mehmonga ko'rinadi".
+3. Flag faqat branch'ni ochadi. Papka, pane va buyruq matnlari baribir yashirin qoladi.
+
+Egasi UI'sida bu holat meta pill'ining tooltip'ida ko'rinadi: "Branch: ko'rinadi" yoki "Branch: yashirin".
+
 **Keyingi bosqich (C):** egasining UI'sidan ulashishni boshqarish — "Mehmonlar" popover'i, har ofis uchun "Mehmonga ko'rsatish" toggle'i va "Branch ham ko'rinsin" sozlamasi. Buning uchun egasi va mehmon serverlari orasida umumiy holat va jonli qayta o'qish kerak bo'ladi. Branch sozlamasi security-engineer bilan alohida hal qilinadi. Mockup hozircha qilinmaydi.
