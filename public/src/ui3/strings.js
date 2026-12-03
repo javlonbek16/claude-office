@@ -99,6 +99,38 @@ export const S = {
   connOffTitle: "Aloqa tiklanganda yuborish mumkin",
   connOffPh: "Aloqa yo'q — qayta ulanganda yozish mumkin",
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
+  // HUD (DS §7.4): kun vaqti, kamera, "Boshqaruv ?"
+  hud: {
+    timeLabel: "Kun vaqti",
+    time: { auto: "Avto (soat bo'yicha)", day: "Kunduz", night: "Kech" },
+    camera: "Kamera",
+    cam: {
+      "zoom-in": "Yaqinlashtirish", "zoom-out": "Uzoqlashtirish",
+      "rotate-left": "Chapga burish", "rotate-right": "O'ngga burish", home: "Boshlang'ich ko'rinish",
+    },
+    help: "Boshqaruv",
+    keys: {
+      mouseTitle: "Sichqoncha va touchpad",
+      drag: "Sudrash · touchpad'da 2 barmoq",
+      wheel: "G'ildirak · chimdish (Ctrl)",
+      rightDrag: "O'ng tugma · Shift + sudrash",
+      click: "Xodimni bosish",
+      pan: "surish",
+      zoom: "yaqinlashtirish / uzoqlashtirish",
+      rotate: "aylantirish",
+      open: "terminalini ochish",
+      kbdTitle: "Klaviatura",
+      rotate90: "90° burish",
+      home: "boshlang'ich ko'rinish",
+      agent: "xodimni ochish",
+      search: "xodimni qidirish (10+ xodim)",
+      rail: "panelni yig'ish",
+      max: "terminalni kattalashtirish",
+      permit: "ruxsatga javob (sheet ochiq bo'lsa)",
+      close: "yopish",
+      help: "shu oyna",
+    },
+  },
   // bildirishnomalar (S3)
   notif: {
     title: "Bildirishnomalar",

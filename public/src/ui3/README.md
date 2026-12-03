@@ -15,6 +15,7 @@ Klasslar — `styles/components.css` (`.co-*`), qiymatlar — `styles/tokens.css
 | `modal-open.js` | "Ofis ochish" (`ui.modal === 'open-office'`, faqat egasi): papka, "Oxirgi" (localStorage `claude-office-recent-dirs`, 3 ta), suhbatlar (`loadConvos` → ws `convos`, 3 skeleton), "Yangi suhbat" standart, `openOffice` → ws `opened` (ok — yopiladi + toast; xato — input qizil + matn), fokus tuzog'i, Esc | DS §7.9, S4 |
 | `empty.js` | ofis yo'q — "Ofis hali bo'sh" + CTA + `cpanel ~/loyiha` nusxa; ofisda xodim yo'q; aloqa tiklanganda toast. `el.dataset.empty = none|office|agents` | DS §7.10–7.11, S6 |
 | `guestcard.js` | mehmon: sheet o'rnida ixcham karta (holat, qisqa ish, yordamchilar, token, model, 🔒), Esc/✕; `body.is-guest` ni boshqaradi. `el.dataset.guestcard = open|closed` | DS §7.6, S5 |
+| `hud.js` | sahna HUD: [Avto / Kunduz / Kech] (`ui.timeOfDay` `auto|day|night` → `setTimeOfDay`), kamera (`camera('zoom-in'|'zoom-out'|'rotate-left'|'rotate-right'|'home')`, `Q/E`, `+/−`, `Home`) — faqat `ctx.scene.cameraCommand` bo'lsa; "Boshqaruv ?" popover (`?`, Esc, tashqariga bosish). Sheet ochiq — `data-sheet` bilan ko'tariladi, 92vh da yashirin | DS §7.4, S1 |
 | `dom.js` | `h(tag, attrs, ...children)`, `icon(id)`, `setText/setAttr`, `isEditable` | — |
 | `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich`; `[label, qiymat, true]` — ichki qator; `refresh()` — ochiq bo'lsa yangilaydi | — |
 | `strings.js` | barcha o'zbekcha matnlar + holat lug'ati (DS §6) | DS §6, §9 |
@@ -36,6 +37,7 @@ c.destroy();
   - notify: `openNotif(n)`, `markAllRead()`, `setUi({ notifOpen: false })`, `toast(text, opts)`
   - modal-open: `loadConvos(dir)`, `openOffice(dir, resume)`, `setUi({ modal: null })`, `toast()`; ws: `convos`, `opened`
   - empty: `setUi({ modal: 'open-office' })`, `toast()`; guestcard: `closeSheet()`
+  - hud: `setTimeOfDay(mode)`, `camera(action)`; ctx'da ixtiyoriy `scene` (faqat `cameraCommand` borligi tekshiriladi)
 - Toast payload (bus `toast`): `{ text, warn?, ms?, onClick?, meta?, state? }` — `meta` (ikkinchi qator) va `state` (`busy|waiting|error|idle`, ikonka/rang) ixtiyoriy kengaytma.
 - Mehmonda sheet ochilmaydi (`store.current` bo'lsa ham) — guestcard ko'rsatadi.
 - `sheet.mount()` qaytargan obyektda `terminalSlot` bor (`.co-sheet__body[data-slot="terminal"]`) — xterm shu yerga joylanadi. `el.dataset.sheet = open|closed`, `el.dataset.snap = 40|64|92`.
@@ -51,6 +53,6 @@ cd public && python3 -m http.server 7793 --bind 127.0.0.1
 
 - `dev/store.js`, `dev/bus.js` — stage2 `core/store.js`, `core/bus.js` nusxasi (@62ba2cb). `dev/actions.js` — soxta actions (nomlar `core/actions.js` bilan bir xil, server javoblarini taqlid qiladi), `dev/ws.js` — soxta WS, `dev/fixtures.js` — demo holatlar, `dev/harness.js` — "main.js" roli.
 - O'ng chetdagi **DEV** yorlig'i: stsenariy, mehmon, aloqa, xodim holati, sheet ochish, bildirishnoma qo'shish va jurnal (har `action`, `bus`, `ws→/ws←`, `scene` chaqiruvi).
-- URL: `?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many`, `&open=<role>` yoki `&open=service:<name>`, `&snap=40|64|92`, `&max=1`, `&rail=0`, `&devopen=1`, `&dev=0`, `&notif=1` (popover ochiq), `&modal=open-office`, `&modalerr=1` (ofis ochilmaydi) yoki `&modalerr=hang` (suhbatlar javobi kelmaydi — skeleton).
+- URL: `?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many`, `&open=<role>` yoki `&open=service:<name>`, `&snap=40|64|92`, `&max=1`, `&rail=0`, `&devopen=1`, `&dev=0`, `&notif=1` (popover ochiq), `&modal=open-office`, `&modalerr=1` (ofis ochilmaydi) yoki `&modalerr=hang` (suhbatlar javobi kelmaydi — skeleton), `&camera=0` (sahnada `cameraCommand` yo'q — HUD kamera tugmalari yashirin), `&keys=1` ("Boshqaruv" popover ochiq).
 - Soxta server: `dev/ws.js` `respond(type, fn)` — `convos` va `open` ga `ws.delay` dan keyin `convos` / `opened` javobi (papka `/` bilan boshlanmasa yoki "Modal" = error — xato). DEV panel: "+ ruxsat / + tugatdi / + xato" (ws `notif-add` → toast), "Popover", "Toast", "Modal".
 - DevTools: `window.__ui3` (`store`, `actions`, `mounted`).

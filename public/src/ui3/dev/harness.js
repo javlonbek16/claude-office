@@ -2,6 +2,7 @@
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
 // URL: ?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
 //      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
+//      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
@@ -17,6 +18,7 @@ import * as toast from "../toast.js";
 import * as modalOpen from "../modal-open.js";
 import * as empty from "../empty.js";
 import * as guestcard from "../guestcard.js";
+import * as hud from "../hud.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -97,6 +99,8 @@ const mounted = {
   empty: empty.mount($("#co-empty"), ctx),
   guestcard: guestcard.mount($("#co-guestcard"), ctx),
   toast: toast.mount($("#co-toasts"), ctx),
+  // HUD sahnani ko'radi: kamera tugmalari faqat scene.cameraCommand bo'lsa (soxta sahnada bor; &camera=0 — yo'q)
+  hud: hud.mount($("#co-hud"), { ...ctx, scene: q.get("camera") === "0" ? { ...scene, cameraCommand: undefined } : scene }),
 };
 window.__ui3 = { store, bus, ws, actions, mounted };   // DevTools uchun
 
@@ -260,4 +264,5 @@ if (openQ) {
 }
 if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
 if (q.get("modal") === "open-office") actions.setUi({ modal: "open-office" });
+if (q.get("keys") === "1") document.querySelector(".co-hud__help > .co-btn").click();
 log("dev", `harness tayyor · stsenariy=${scen}`);
