@@ -6,9 +6,9 @@
 
 > **Status:** early, personal project being prepared for open source. Runs on Linux, single user, local machine. APIs and setup steps will change. Licence: **TBD**.
 
-![Claude Office — the 3D office with the team at work](docs/assets/hero.svg)
+![Claude Office — the 3D office with the team at work](docs/assets/screenshot.png)
 
-<!-- Placeholder: docs/assets/hero.svg and docs/assets/demo.gif are being prepared (UI/UX + frontend). The links stay valid once the files land. -->
+<!-- Placeholder: docs/assets/screenshot.png, demo.gif (frontend) and how-it-works.svg, session-lifecycle.svg, permission-flow.svg, architecture.svg (UI/UX) are being prepared. The links stay valid once the files land. -->
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## How it works
 
-![Task flow](docs/assets/flow.svg)
+![How it works: you → team lead → team → review/QA → result](docs/assets/how-it-works.svg)
 
 1. **You → team lead.** You write a goal to the team lead (in the office UI or in its terminal).
 2. **Team lead → team.** The lead plans the work and sends tasks to colleagues. Each colleague works in its own session and its own git worktree/branch, so parallel work does not collide.
@@ -32,9 +32,13 @@
 
 ### Sleep and wake
 
+![Session lifecycle: working → idle → asleep → woken by a message or task](docs/assets/session-lifecycle.svg)
+
 Idle employees fall asleep to save RAM: the Claude Code process exits but the desk and window stay (default: after 10 minutes idle, the team lead after 30). A sleeping employee wakes up automatically when a colleague sends it a message or when you send it a task from the office. In the office, sleeping people are shown without a status ring.
 
 ### Permissions
+
+![Permission flow: dialog in the terminal → card in the office → server re-check → key sent](docs/assets/permission-flow.svg)
 
 Claude Code asks before running tools. The office detects these dialogs and shows them as a card with buttons (**Yes / Yes, always / No**), so you can answer without opening the terminal:
 
@@ -121,6 +125,8 @@ timeout 60 node --test test/protocol    # WebSocket protocol schemas
 QA tools (sandbox with fake offices, WebSocket probe, CPU and FPS measurements) live in `tools/qa/`.
 
 ## Architecture in short
+
+![Architecture](docs/assets/architecture.svg)
 
 ```
 Browser                                  Node.js server (no framework)            Machine

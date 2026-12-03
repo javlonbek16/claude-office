@@ -6,9 +6,9 @@
 
 > **Holat:** erta bosqichdagi shaxsiy loyiha, open source'ga tayyorlanmoqda. Linux'da, bitta foydalanuvchi, lokal kompyuterda ishlaydi. API va o'rnatish qadamlari o'zgaradi. Litsenziya: **TBD** (hali tanlanmagan).
 
-![Claude Office — ishlayotgan jamoa bilan 3D ofis](docs/assets/hero.svg)
+![Claude Office — ishlayotgan jamoa bilan 3D ofis](docs/assets/screenshot.png)
 
-<!-- Placeholder: docs/assets/hero.svg va docs/assets/demo.gif tayyorlanmoqda (UI/UX + frontend). Fayllar qo'shilgach havolalar o'zgarmaydi. -->
+<!-- Placeholder: docs/assets/screenshot.png, demo.gif (frontend) va how-it-works.svg, session-lifecycle.svg, permission-flow.svg, architecture.svg (UI/UX) tayyorlanmoqda. Fayllar qo'shilgach havolalar o'zgarmaydi. -->
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## Qanday ishlaydi
 
-![Vazifa oqimi](docs/assets/flow.svg)
+![Qanday ishlaydi: siz → team-lead → jamoa → review/QA → natija](docs/assets/how-it-works.svg)
 
 1. **Siz → team-lead.** Maqsadni team-lead'ga yozasiz (ofis UI'sida yoki uning terminalida).
 2. **Team-lead → jamoa.** Team-lead ishni rejalaydi va vazifalarni hamkasblarga yuboradi. Har xodim o'z sessiyasida va o'z git worktree/branch'ida ishlaydi, shuning uchun parallel ishlar to'qnashmaydi.
@@ -32,9 +32,13 @@
 
 ### Uxlash va uyg'onish
 
+![Sessiya hayot sikli: ishlayapti → bo'sh → uxlayapti → xabar yoki topshiriq bilan uyg'onadi](docs/assets/session-lifecycle.svg)
+
 Bo'sh turgan xodimlar RAM tejash uchun uxlaydi: Claude Code jarayoni yopiladi, stol va oyna esa qoladi (standart: 10 daqiqa bo'sh turgandan keyin, team-lead 30 daqiqadan keyin). Hamkasb xabar yuborsa yoki siz ofisdan topshiriq bersangiz, uxlab yotgan xodim o'zi uyg'onadi. Ofisda uxlayotgan odamning tagida holat halqasi bo'lmaydi.
 
 ### Ruxsatlar
+
+![Ruxsat oqimi: terminaldagi dialog → ofisdagi karta → serverda qayta tekshiruv → tugma yuboriladi](docs/assets/permission-flow.svg)
 
 Claude Code asbob ishlatishdan oldin ruxsat so'raydi. Ofis bu dialoglarni taniydi va tugmali karta qilib ko'rsatadi (**Ha / Ha, doim / Yo'q**), shuning uchun terminalni ochmasdan javob berish mumkin:
 
@@ -121,6 +125,8 @@ timeout 60 node --test test/protocol    # WebSocket protokoli sxemalari
 QA vositalari (soxta ofisli sandbox, WebSocket zondi, CPU va FPS o'lchovlari) `tools/qa/` da.
 
 ## Arxitektura qisqacha
+
+![Arxitektura](docs/assets/architecture.svg)
 
 ```
 Brauzer                                  Node.js server (frameworksiz)             Kompyuter
