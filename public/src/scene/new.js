@@ -96,7 +96,7 @@ export function createScene(container, opts = {}) {
     world.add(room.group);
     rebuildFurniture();
     pipe.fitLights(layout);
-    rig.setRoom(layout.room, firstLayout);
+    rig.setRoom(layout.room, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
     firstLayout = false;
     fx.screens.setStations(layout.stations);
     for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
@@ -189,6 +189,7 @@ export function createScene(container, opts = {}) {
     fx.rack.set(layout.rack, services);
     updateRackRing();
     updateProxies();
+    if (selectedRole) { const e = agents.ents.get(selectedRole); fx.select.show(e ? { x: e.st.x, z: e.st.z } : null); if (!e) selectedRole = null; }
     invalid = true; wake();
   }
 
@@ -261,7 +262,8 @@ export function createScene(container, opts = {}) {
     depthRange = [lo, hi];
   }
   // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
-  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: tanlangan/hover > waiting > busy > idle > off; teng
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: hover > waiting (hech qachon siqilmaydi) > tanlangan >
+  // busy > idle > off; teng
   // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
   const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
   function labelBox(L) {
@@ -274,7 +276,7 @@ export function createScene(container, opts = {}) {
     if (!labels.size) return;
     updateDepthRange();
     const p = new THREE.Vector3(), list = [];
-    const focusRole = (hoverT && hoverT.role) || (highlight && highlight.role) || selectedRole;
+    const hoverRole = (hoverT && hoverT.role) || (highlight && highlight.role) || null, selRole = selectedRole;
     for (const [key, L] of labels) {
       const w = anchorWorld(key, L.anchor, L.offsetY, p);
       if (!w) { if (L.vis !== false) { L.el.style.visibility = "hidden"; L.vis = false; } continue; }
@@ -282,7 +284,8 @@ export function createScene(container, opts = {}) {
       const s = toScreen(w);
       const e = agents.ents.get(key);
       L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
-      L.prio = key === focusRole ? 9 : key === "rack" ? 2.5 : e ? PRIO[e.state] || 1 : 1;
+      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5
+        : e && e.state === "busy" ? 3 : e && (e.talkTo || e.listenTo) && e.state !== "off" ? 2.8 : e ? PRIO[e.state] || 1 : 1;   // talk: busy va idle orasida
       if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
       list.push(L);
     }
@@ -371,7 +374,9 @@ export function createScene(container, opts = {}) {
     mode = now < interactiveUntil ? "interactive" : animating || todMoving || fx.envelopes.active ? "ambient" : "idle";
     const due = !holdRender && (invalid || mode === "interactive" || (mode === "ambient" && now - lastDraw >= 1000 / 30 - 3));
     if (due) draw(now);
-    if (mode !== "idle" || invalid || holdRender) wake();
+    // draw() animating'ni yangilagan bo'lishi mumkin (idle → busy): rejim chizilgandan keyin qayta baholanadi
+    const live = now < interactiveUntil || animating || Math.abs(eveningTarget - evening) > 1e-3 || fx.envelopes.active;
+    if (live || invalid || holdRender) wake();
   }
   function draw(now) {
     const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0.016;
@@ -499,6 +504,7 @@ export function createScene(container, opts = {}) {
       for (const m of kmat.all()) m.dispose();
       for (const v of Object.values(M)) { if (v && v.isTexture) v.dispose(); else if (v && v.isMaterial) { for (const x of Object.values(v)) if (x && x.isTexture) x.dispose(); v.dispose(); } }
       proxyGeo.dispose(); rackGeo.dispose(); proxyMat.dispose();
+      for (const L of labels.values()) L.el.remove();
       labels.clear();
       pipe.dispose();
       clearCache();

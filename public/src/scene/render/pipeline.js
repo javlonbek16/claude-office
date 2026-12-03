@@ -155,6 +155,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
       if (sun.shadow.map) sun.shadow.map.dispose();
       envRT.dispose(); pmrem.dispose(); bg.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
 }

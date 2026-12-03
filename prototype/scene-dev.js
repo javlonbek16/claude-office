@@ -70,6 +70,7 @@ scene.on("ready", () => {
     rig.focusOn(t, z);
     if (qs.has("az")) setTimeout(() => { const cur = rig.azimuth() * 180 / Math.PI, want = +qs.get("az"); const steps = Math.round((want - cur) / 90); for (let i = 0; i < Math.abs(steps); i++) scene.cameraCommand(steps > 0 ? "rotate-right" : "rotate-left"); }, 700);
   }
+  if (qs.has("spin")) { const c = scene._debug.rig.controls; c.autoRotate = true; c.autoRotateSpeed = 1.5; scene.invalidate(); }   // FPS o'lchovi: doim interactive
   window.__ready = true;
 });
 scene.on("error", (e) => console.error("[dev] error", e.stage, e.err));

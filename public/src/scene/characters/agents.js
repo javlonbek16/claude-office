@@ -9,6 +9,17 @@ import { helperColor, hashStr } from "../world/palette.js";
 const HELPER_SLOTS = [[-0.72, 0.55], [0.72, 0.55], [-0.72, 1.25], [0.72, 1.25]];   // ish joyi lokal (x, z)
 const SETTLE = 0.7;                                     // holat almashgandan keyin animatsiya o'tishi (s)
 
+// Skelet har SkinnedMesh uchun suyak DataTexture'ini yaratadi — xodim o'chirilganda bo'shatilmasa GPU'da to'planadi
+function disposeHuman(H) {
+  H.root.removeFromParent();
+  H.mixer.stopAllAction();
+  H.mixer.uncacheRoot(H.model);
+  const sk = new Set();
+  H.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) sk.add(o.skeleton); });
+  sk.forEach((s) => s.dispose());
+  H.materials().forEach((m) => m.dispose());
+}
+
 export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
   const ents = new Map();
   let kit = null, stations = [], shadows = false;
@@ -21,7 +32,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
   }
 
   function buildBody(e) {
-    if (e.H) { e.H.root.removeFromParent(); e.H.mixer.stopAllAction(); e.H.materials().forEach((m) => m.dispose()); e.H = null; }
+    if (e.H) { disposeHuman(e.H); e.H = null; }
     if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); e.ph = null; }
     if (kit) {
       const H = makeHuman(kit, e.look, e.color, e.seed);
@@ -120,7 +131,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     remove(role) {
       const e = ents.get(role);
       if (!e) return;
-      if (e.H) { e.H.root.removeFromParent(); e.H.mixer.stopAllAction(); e.H.materials().forEach((x) => x.dispose()); }
+      if (e.H) disposeHuman(e.H);
       if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); }
       fx.rings.remove(role);
       fx.screens.set(e.seat, "off", "#000", 0);
@@ -151,7 +162,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
         const s = e.state;
         if (e.settle > 0) { e.settle -= dt; animating = true; }
         if (s === "busy" || s === "waiting") animating = true;
-        if ((e.talkTo || e.listenTo) && now > e.talkUntil) { e.talkTo = e.listenTo = null; emitActivity(e); }
+        if (e.talkTo || e.listenTo) { if (now > e.talkUntil) { e.talkTo = e.listenTo = null; emitActivity(e); } else animating = true; }
         const target = s === "waiting" ? 1.3 : 0.45;
         e.anchorOff += (target - e.anchorOff) * Math.min(1, dt * 6);
         if (Math.abs(target - e.anchorOff) > 0.01) animating = true;

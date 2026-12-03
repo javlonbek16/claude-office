@@ -15,7 +15,7 @@ export function displayColor(hex, k = 0.92) {
 
 const TAU = Math.PI * 2;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), _white = new THREE.Color(1, 1, 1);
 
 function instanced(geo, material, cap, name) {
   const im = new THREE.InstancedMesh(geo, material, cap);
@@ -337,7 +337,7 @@ export function createHelpers(cap = 64) {
   const b = instanced(body, mb, cap, "fx:helpers"), v = instanced(visor, mv, cap, "fx:helpers-visor");
   b.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
   v.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-  b.castShadow = true;
+  // soya tashlamaydi: soya xaritasi statik (yangilanmaydi) — dron ketgach "arvoh" soya qolmasin
   return {
     meshes: [b, v],
     /** list: [{x, y, z, ry, color, born, phase}] */
@@ -349,7 +349,9 @@ export function createHelpers(cap = 64) {
         _q.setFromAxisAngle(UP, h.ry + Math.sin(t * 0.9 + h.phase) * 0.4 * motion);
         _m.compose(_p.set(h.x, h.y + Math.sin(t * 2.2 + h.phase) * 0.05 * motion, h.z), _q, _s.setScalar(Math.max(1e-3, s)));
         b.setMatrixAt(n, _m); v.setMatrixAt(n, _m);
-        _c.set(h.color); b.setColorAt(n, _c.clone().lerp(new THREE.Color(1, 1, 1), 0.55)); v.setColorAt(n, _c.multiplyScalar(1.0));   // waiting rombi bilan raqobatlashmasin (bloom'ga tushmaydi)
+        _c.set(h.color);
+        b.setColorAt(n, _c.clone().lerp(_white, 0.25));   // korpus — yordamchi rangida (pastel)
+        v.setColorAt(n, _c);                              // visor ≤ 1.0: waiting rombi bilan raqobatlashmasin (bloom'ga tushmaydi)
         n++;
       }
       b.count = v.count = n;

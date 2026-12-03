@@ -98,7 +98,8 @@ export function createCameraRig(canvas) {
     /** px/m hozirgi kadrda (yorliq LOD va odam LOD uchun) */
     pxPerMeter: () => (H / VIEW) * camera.zoom,
     setSize(w, h) { W = Math.max(1, w); H = Math.max(1, h); applyFrustum(); },
-    setInsets(i) { insets = { top: +i.top || 0, left: +i.left || 0, right: +i.right || 0, bottom: +i.bottom || 0 }; applyFrustum(); },
+    /** Qisman berilishi mumkin ({left} yoki {bottom}) — berilmagan tomonlar o'zgarmaydi */
+    setInsets(i) { for (const k of ["top", "left", "right", "bottom"]) if (i[k] != null) insets[k] = +i[k] || 0; applyFrustum(); },
     /** Yangi xona: chegaralar va "uy" kadri. first=true bo'lsa kamera darhol shu kadrga o'tadi. */
     setRoom(room, first) {
       bounds = { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1 };
