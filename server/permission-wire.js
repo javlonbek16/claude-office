@@ -30,7 +30,14 @@ function createPermissionEnricher({
 
 // permission.answer uchun tmux adapteri; interaktiv yo'l poll navbatini kutmaydi (tmuxNow bo'lsa)
 function answerDeps(x = exec) {
-  const now = typeof x.tmuxNow === "function" ? x.tmuxNow : null;
+  // runFull bo'lsa: navbatsiz va xatoni ajratadigan tmux (send-keys xatosi "" bilan yashirinmasin -> err "tmux")
+  const now = typeof x.runFull === "function"
+    ? async (...args) => {
+      const r = await x.runFull("tmux", args, { unlimited: true });
+      if (!r.ok) throw new Error("tmux");
+      return r.stdout;
+    }
+    : typeof x.tmuxNow === "function" ? x.tmuxNow : null;
   return {
     capture: async (pane) => {
       const t = now

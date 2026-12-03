@@ -129,3 +129,14 @@ test("answerDeps: bo'sh capture — xato; literal faqat 1-9/y/n; nomli tugmalar 
   assert.strictEqual(await d.sendKeys("%1", ["Down", "Enter"], { literal: false }), true);
   assert.deepStrictEqual(calls.at(-1), ["now", "send-keys", "-t", "%1", "Down", "Enter"]);
 });
+
+test("answerDeps: runFull xatosi send-keys'da tashlanadi (err tmux bo'ladi)", async () => {
+  const calls = [];
+  const x = { runFull: async (cmd, args) => { calls.push(args); return args[0] === "send-keys" ? { ok: false, stdout: "" } : { ok: true, stdout: "screen" }; },
+    sendKeys: require("../../server/exec").sendKeys };
+  const d = answerDeps(x);
+  assert.strictEqual(await d.capture("%1"), "screen");
+  await assert.rejects(d.sendKeys("%1", ["1"], { literal: true }));
+  await assert.rejects(d.sendKeys("%1", ["Down", "Enter"], { literal: false }));
+  assert.ok(calls.every((a) => a.includes("%1")));
+});
