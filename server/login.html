@@ -1,8 +1,39 @@
-<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claude Office</title><link rel="icon" href="data:,"><script>if(!location.pathname.endsWith("/")&&!/\/login$/.test(location.pathname))location.replace(location.pathname+"/"+location.search)</script>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1117;color:#e6e6e6;font:15px system-ui,sans-serif}
-form{background:#1a1d27;padding:28px 30px;border-radius:14px;box-shadow:0 10px 40px #0008;display:grid;gap:12px;width:min(320px,86vw)}
-h1{margin:0 0 4px;font-size:20px}input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #333a4d;background:#0f1117;color:inherit}
-button{background:#e5c07b;color:#111;border:0;font-weight:700;cursor:pointer}.err{color:#ff7b72;font-size:13px}.muted{color:#8b93a7;font-size:13px}</style></head>
-<body data-login="__LOGIN_STATE__"><form method="post" action="login"><h1>🏢 Claude Office</h1><div class="muted">Mehmon sifatida ko'rish uchun parolni kiriting</div>
-<input type="password" name="p" placeholder="Parol" autofocus autocomplete="current-password"><!--ERR--><button>Kirish</button></form></body></html>
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kirish — Claude Office</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+<script>if(!location.pathname.endsWith("/")&&!/\/login$/.test(location.pathname))location.replace(location.pathname+"/"+location.search)</script>
+<link rel="stylesheet" href="styles/fonts.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/components.css">
+<link rel="stylesheet" href="styles/login.css">
+</head>
+<body data-login="__LOGIN_STATE__">
+<div class="co-login-bg" aria-hidden="true"></div>
+<main class="co-login">
+  <form class="co-login__card co-glass" method="post" action="login">
+    <div class="co-login__head">
+      <span class="co-brand__mark co-login__mark" aria-hidden="true"><svg class="co-icon"><use href="icons.svg#i-logo"/></svg></span>
+      <h1 class="co-login__title">Claude Office</h1>
+      <p class="co-login__sub">Ofisni mehmon sifatida kuzatish uchun parolni kiriting</p>
+    </div>
+    <div class="co-field">
+      <label class="co-field__label" for="p">Parol</label>
+      <div class="co-input-wrap">
+        <svg class="co-icon" aria-hidden="true"><use href="icons.svg#i-lock"/></svg>
+        <input class="co-input" id="p" name="p" type="password" placeholder="Parolni kiriting" autocomplete="current-password" autofocus required>
+      </div>
+      <div class="co-login__srv" role="alert"><!--ERR--></div>
+      <div class="co-field__error co-login__msg co-login__msg--error"><svg class="co-icon co-icon--sm" aria-hidden="true"><use href="icons.svg#i-alert"/></svg>Parol noto'g'ri. Qayta urinib ko'ring.</div>
+      <div class="co-field__error co-login__msg co-login__msg--locked"><svg class="co-icon co-icon--sm" aria-hidden="true"><use href="icons.svg#i-clock"/></svg>Ko'p noto'g'ri urinish — 10 daqiqaga bloklandi.</div>
+    </div>
+    <button type="submit" class="co-btn co-btn--primary co-btn--lg co-btn--block co-login__submit">Kirish</button>
+    <p class="co-login__foot"><svg class="co-icon co-icon--sm" aria-hidden="true"><use href="icons.svg#i-eye"/></svg>Faqat ko'rish rejimi — terminal va boshqaruv yopiq</p>
+  </form>
+</main>
+</body>
+</html>

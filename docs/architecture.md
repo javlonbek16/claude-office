@@ -350,6 +350,12 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 - Amallar uchun pane tekshiruvi: pane joriy ofisning agentlari/servislari ro'yxatida bo'lishi shart.
 - Eski klient yangi server bilan ishlayveradi. Faqat `notif-add` uchun eski klientga to'liq `notifs` yuboriladi — buni `hello`'dagi `v` farqlaydi.
 
+#### 3.6.0 Egasi tokeni va `/auth/status` (Reliz B, 2026-12-03 kelishilgan: backend-developer, frontend-developer, security-engineer, SA)
+- Egasi rejimi: `~/.config/cpanel/office-owner.token` (0600). `POST /owner/code` (X-Office-Token, faqat JSON) → bir martalik kod (60 s). `GET /#c=<kod>` → `POST /owner` → `co_owner` cookie (HttpOnly, SameSite=Strict, 30 kun). WS uchun co_owner cookie yoki X-Office-Token shart, aks holda 403.
+- cpanel-office orqaga mos: `/owner/code` 404 yoki 405 qaytarsa, oddiy URL bilan ochadi. Token argv'ga tushmaydi (`curl -H @fayl`).
+- `OFFICE_OWNER_TOKEN=off` faqat dev uchun; GUEST=1 bilan birga bo'lsa start rad etiladi. Mehmon serveri co_owner'ni qabul qilmaydi va logga yozmaydi. QA sandbox'i o'z HOME'idagi token faylidan foydalanadi.
+- `GET /auth/status` → `{mode: 'owner'|'guest', ok}`, `no-store`, boshqa maydon yo'q. Klient 2 ta onopen'siz yopilishdan keyin bir marta so'raydi. `ok:false` bo'lsa `conn: 'denied'`, backoff to'xtaydi va banner chiqadi (egasi uchun: "cpanel-office bilan qayta oching", mehmon uchun: "parol bilan qayta kiring").
+
 #### 3.6.1 Ruxsat so'rovlari (permission) — 2026-12-03 kelishilgan (system-architect + backend-developer)
 
 Server qismi 1-bosqichda, UI tugmalari ("Ha / Ha, doim / Yo'q") 3-bosqichda.

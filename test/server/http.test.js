@@ -133,8 +133,17 @@ test("login: muvaffaqiyatli kirish cookie beradi; renderLogin escape", async () 
 test("server/login.html: shablon belgilari va forma o'zgarmagan", () => {
   const html = fs.readFileSync(path.join(__dirname, "../../server/login.html"), "utf8");
   assert.ok(html.includes("__LOGIN_STATE__") && html.includes("<!--ERR-->"));
-  assert.ok(html.includes('<form method="post" action="login">') && html.includes('name="p"'));
-  assert.ok(!/(src|href)="(?!data:)/.test(html), "tashqi fayl so'ralmaydi");
+  const form = /<form\b[^>]*>/.exec(html);
+  assert.ok(form, "forma bor");
+  assert.match(form[0], /\bmethod="post"/i);
+  assert.match(form[0], /\baction="login"/);
+  assert.ok(/<input\b[^>]*\bname="p"/.test(html), "parol maydoni name=p");
+  assert.ok(!/<script\b[^>]*\bsrc=/i.test(html), "tashqi skript yo'q");
+  // auth'dan oldin faqat pre-auth allowlist'dagi fayllar (§6.1) yoki data: URI
+  const allowed = /^(data:|styles\/(fonts|tokens|components|login)\.css$|icons\.svg(#[\w-]+)?$)/;
+  const refs = [...html.matchAll(/\b(?:src|href)="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(refs.length > 0);
+  for (const r of refs) assert.match(r, allowed, `ruxsat etilmagan resurs: ${r}`);
 });
 
 test("clientIp: X-Forwarded-For faqat ishonchli proxy'dan", () => {
