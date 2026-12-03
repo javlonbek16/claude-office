@@ -5,7 +5,8 @@
 // bir xil modellar ko'p, yangi turlar kam ishlatiladi.
 
 /** Stol ustidagi bezak (o'rin indeksi bo'yicha aylanadi). null — bo'sh stol. */
-export const DESK_DECOS = ["plantSmall1", "books", "plantSmall2", null, "plantSmall3", "lampSquareTable", "books", "plantSmall1", null, "speakerSmall"];
+// lampSquareTable yo'q: abajuri butunlay "lamp" slotida — kechqurun stolda oq blok bo'lib kuyadi
+export const DESK_DECOS = ["plantSmall1", "books", "plantSmall2", null, "plantSmall3", "books", "speakerSmall", "plantSmall1", null, "books"];
 
 /** @typedef {(name: string, x: number, z: number, ry?: number, y?: number, s?: number) => void} Put */
 
@@ -16,7 +17,7 @@ export function libraryNook(put, x0, zc) {
   put("books", x0 + 0.27, zc - 0.5, -Math.PI / 2 + 0.2, 0.785);
   put("plantSmall1", x0 + 0.27, zc + 0.45, 0, 0.785);
   put("loungeChairRelax", x0 + 1.75, zc - 0.25, -Math.PI / 2 - 0.5);
-  put("lampSquareFloor", x0 + 1.9, zc + 0.75, 0);
+  put("lampRoundFloor", x0 + 1.95, zc + 0.75, 0);   // lampSquareFloor kechqurun 1.7 m oq ustun bo'lib kuyadi
   put("pottedPlant", x0 + 2.75, zc + 0.9, 1.3);
 }
 
@@ -54,4 +55,21 @@ export function meetingTable(put, cx, cz) {
 export function podEnds(put, cx, cz, podW, p) {
   put("pottedPlant", cx + podW / 2 + 0.3, cz, 0.6 + p);
   put("trashcan", cx - podW / 2 - 0.28, cz + 0.2, 0);
+}
+
+/**
+ * Devor chiroqlari (sconce) — osma lampa o'rniga: boshlarni to'smaydi, kechqurun "lamp" sloti bilan porlaydi
+ * (furniture.js "wallSconce" — kod geometriyasi, lamp + graphite slotlariga merge, qo'shimcha draw call yo'q).
+ * Faqat kameraga ko'rinadigan N (orqa) va W (chap) devorlarga, derazalar va to'siqlar orasidagi bo'sh joylarga.
+ * @param {Array<[number, number]>} blockedN  N devor bo'ylab band x oraliqlari; blockedW — W devor bo'ylab z oraliqlari
+ */
+export function wallSconces(put, room, winN, winW, blockedN, blockedW) {
+  const Y = 1.95, free = (v, wins, blocked) => !wins.some((w) => Math.abs(v - w.c) < w.w / 2 + 0.25) && !blocked.some(([a, b]) => v > a - 0.2 && v < b + 0.2);
+  const along = (from, to, wins, blocked) => {
+    const out = [];
+    for (const w of wins) for (const v of [w.c - w.w / 2 - 0.45, w.c + w.w / 2 + 0.45]) if (v > from + 0.6 && v < to - 0.6 && free(v, wins, blocked) && !out.some((o) => Math.abs(o - v) < 1.2)) out.push(v);
+    return out;
+  };
+  for (const x of along(room.x0, room.x1, winN, blockedN)) put("wallSconce", x, room.z0 + 0.06, Math.PI, Y);
+  for (const z of along(room.z0, room.z1, winW, blockedW)) put("wallSconce", room.x0 + 0.06, z, -Math.PI / 2, Y);
 }

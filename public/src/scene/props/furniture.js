@@ -67,7 +67,18 @@ export async function loadFurniture(base, onError) {
       lib[n] = parts;
     } catch (err) { onError && onError(n, err); }
   }));
+  lib.wallSconce = wallSconceParts();
   return lib;
+}
+
+/** Devor chirog'i: grafit taglik + abajur ("lamp" sloti). Kod geometriyasi (Kenney'da devor chirog'i yo'q).
+ *  Pivot — pastki markaz, orqasi devorga (lokal −z tomon… old +z bo'lishi uchun joylashuvda ry=π). */
+function wallSconceParts() {
+  const plate = new THREE.BoxGeometry(0.12, 0.22, 0.03).translate(0, 0.11, 0.045);
+  const arm = new THREE.BoxGeometry(0.03, 0.03, 0.1).translate(0, 0.12, 0);
+  const shade = new THREE.CylinderGeometry(0.07, 0.1, 0.16, 12).translate(0, 0.14, -0.04);
+  const I = new THREE.Matrix4();
+  return [{ geo: mergeGeometries([plate, arm]), mat: "graphite", local: I }, { geo: shade, mat: "lamp", local: I }];
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
