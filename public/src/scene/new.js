@@ -472,9 +472,14 @@ export function createScene(container, opts = {}) {
       return w ? toScreen(w) : null;
     },
     on(name, cb) { (listeners[name] ||= []).push(cb); return () => { listeners[name] = (listeners[name] || []).filter((f) => f !== cb); }; },
-    stats: () => ({ ...stats, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
+    // mode — joriy rejim (oxirgi chizilgan kadrniki emas); idle'da fps 0
+    stats: () => ({ ...stats, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
     /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
-    get _debug() { return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx }; },
+    get _debug() {
+      return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx,
+        why: () => ({ animating, mode, invalid, holdRender, interactiveUntil: interactiveUntil - performance.now(), evening, eveningTarget, env: fx.envelopes.active, rings: fx.rings.animated(),
+          ents: [...agents.ents.values()].map((e) => [e.role, e.state, +e.settle.toFixed(2), +e.anchorOff.toFixed(3), e.helpers.length]) }) };
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
