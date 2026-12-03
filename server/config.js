@@ -118,3 +118,10 @@ Object.assign(module.exports, {
   GUEST_MSG_DROP_CLOSE: 200,
   GUEST_MSG_DROP_WINDOW_MS: 10 * 1000,
 });
+
+// Holat poll'i (Reliz B): kamida bitta agent band/kutmoqda bo'lsa (yoki ofisda yaqinda klient amali bo'lsa) — tez tik,
+// kuzatilayotgan ofislarning hamma agenti bo'sh/o'chiq bo'lsa — sekin tik (ms)
+Object.assign(module.exports, {
+  POLL_BUSY_MS: envInt("OFFICE_POLL_BUSY_MS", 1000),
+  POLL_IDLE_MS: envInt("OFFICE_POLL_IDLE_MS", 2000),
+});

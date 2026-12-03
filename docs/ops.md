@@ -37,6 +37,8 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_CSP` | `report` | Asosiy ilova HTML'i uchun CSP: `report` — `Content-Security-Policy-Report-Only`, `enforce` — `Content-Security-Policy`, `off` — yo'q. Noma'lum qiymat — `report` + ogohlantirish |
 | `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
+| `OFFICE_POLL_BUSY_MS` | 1000 | Holat poll oralig'i: kuzatilayotgan (ko'rinadigan klienti bor) ofislardan birida agent `busy`/`waiting` bo'lsa yoki ofis tez rejimda (klient amali — topshiriq, model, ofis ochish, ruxsat javobi, uyg'onish — yoki terminalga kiritishdan keyin 5 s) |
+| `OFFICE_POLL_IDLE_MS` | 2000 | Holat poll oralig'i: kuzatilayotgan ofislarning hamma agenti bo'sh/o'chiq bo'lsa. Klient amali darhol qo'shimcha poll qiladi; kiritish esa har tugmada emas — ofisga sekundiga ko'pi bilan bitta |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |

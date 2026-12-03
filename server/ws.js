@@ -106,7 +106,10 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
         if (mirror && (await authorizePane(client, m.pane))) mirror.scroll(m.pane, !!m.up, Number(m.n) || 1, Number(m.x) || 1, Number(m.y) || 1);
         break;
       case "input":
-        if (mirror && typeof m.data === "string" && (await authorizePane(client, m.pane))) await mirror.input(m.pane, m.data);
+        if (mirror && typeof m.data === "string" && (await authorizePane(client, m.pane))) {
+          await mirror.input(m.pane, m.data);
+          poller.input(client.office); // tez rejim, kick sekundiga ko'pi bilan bir marta
+        }
         break;
       case "task":
         if (m.pane && m.text && (await authorizePane(client, m.pane, { agentsOnly: true }))) await actions.task(client, m);
@@ -137,7 +140,7 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     if (m.confirm === "always") msg.confirm = "always";
     try {
       const office = client.office;
-      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office), office });
+      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.activity(office), office });
       // answerPermission har urinishni o'zi logga yozadi
       return r && typeof r === "object" ? { ok: !!r.ok, err: r.err, logged: true } : { ok: false, err: "tmux" };
     } catch {

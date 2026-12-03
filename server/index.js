@@ -50,6 +50,7 @@ const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions }
 const poller = createPoller({
   source, guestView, enrich: GUEST ? undefined : createPermissionEnricher(),
   guestOffices: GUEST ? config.GUEST_OFFICES : null,
+  interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS,
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
   guestShare: GUEST ? null : createGuestShare().read,
 });
