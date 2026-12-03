@@ -24,7 +24,7 @@ test("run: parallellik ≤ 4, xatoda bo'sh satr, runFull timeout'ni ajratadi", a
   assert.ok(peak <= exec.LIMIT && peak >= 2, `peak=${peak}`);
   assert.strictEqual(await exec.run("sh", ["-c", "echo x; exit 3"]), "");
   const r = await exec.runFull("sleep", ["2"], { timeout: 100 });
-  assert.deepStrictEqual(r, { ok: false, stdout: "", timedOut: true });
+  assert.deepStrictEqual({ ok: r.ok, stdout: r.stdout, timedOut: r.timedOut }, { ok: false, stdout: "", timedOut: true });
   const u = await exec.runFull("true", [], { unlimited: true });
   assert.strictEqual(u.ok, true);
   assert.deepStrictEqual(exec.stats(), { active: 0, queued: 0 });

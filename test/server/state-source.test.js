@@ -73,3 +73,11 @@ test("fetchStates: yaroqsiz JSON / umumiy error / timeout — matn yo'liga o'tad
   const t = await fake("garbage").src.fetchStates(["cp-a"]);
   assert.deepStrictEqual(j.get("cp-a"), t.get("cp-a"));
 });
+
+test("listOffices: tmux xatosi — null (oxirgi ro'yxat saqlanadi), server yo'q — []", async () => {
+  const { createSource } = require("../../server/state-source");
+  const mkSrc = (r) => createSource({ runFull: async () => r, run: async () => "", tmux: async () => "" });
+  assert.strictEqual(await mkSrc({ ok: false, stdout: "", stderr: "lost server", timedOut: false }).listOffices(), null);
+  assert.strictEqual(await mkSrc({ ok: false, stdout: "", stderr: "", timedOut: true }).listOffices(), null);
+  assert.deepStrictEqual(await mkSrc({ ok: false, stdout: "", stderr: "no server running on /tmp/tmux-1000/default", timedOut: false }).listOffices(), []);
+});

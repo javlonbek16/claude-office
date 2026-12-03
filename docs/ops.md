@@ -81,8 +81,9 @@ Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` 
 ```
 
 - Papkani **o'chirib** qayta yaratadi. Ko'chiradi: `server.js`, `package.json`, `server/`, `public/`, `node_modules/ws`, xterm (`xterm.js`, `xterm.css`, LICENSE) va ro'yxatdagi three.js fayllari. npm/internet kerak emas.
-- Yangi three.js addon qo'shilsa, uni **ikki joyga** yozing: `server/config.js` `THREE_FILES` (server shu ro'yxatdan tashqari faylni 404 qiladi) va `build.sh` dagi `for f in ...` ro'yxati.
-- Hozir (a991288) `THREE_FILES` dagi `libs/meshopt_decoder.module.js`, `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js` `build.sh` da yo'q — yig'ilgan nusxada ular 404 beradi.
+- three.js fayllari ro'yxati bitta manbadan olinadi — `server/config.js` `THREE_FILES`. Yangi addon faqat shu yerga qo'shiladi, `build.sh` uni o'zi ko'chiradi.
+- Build oxirida tekshiruv: whitelist'dagi har bir three fayli, xterm, `server/`, `login.html`, `index.html` borligi. Biror fayl yo'q bo'lsa `exit 1`.
+- Dev sahifalar tarqatilmaydi: `public/ui-dev.html`, `public/ui-dev-permit.html`, `public/src/ui3/dev/` (fixture'larda lokal yo'llar bor).
 - Tekshirish: toza papkada `./build.sh /tmp/co-build && OFFICE_PORT=7801 node /tmp/co-build/server.js`.
 
 ## 6. Tekshirish
@@ -103,5 +104,5 @@ kill %1; tools/qa/sandbox.sh down
 ## 7. Yangilash
 
 - Ishlab turgan nusxa `~/.local/share/claude-office` (port 7788) faqat QA'dan o'tgach va **team-lead ruxsati** bilan yangilanadi; main'dagi vaqtinchalik bug unga yetib bormasligi kerak.
-- Tartib: `./build.sh ~/.local/share/claude-office`, keyin `cpanel-office restart`, `cpanel-office status`.
+- Tartib: `docs/deploy-checklist.md` (staging build → smoke → zaxira → almashtirish → restart → tekshiruv → rollback). `build.sh` chiqish papkasini **o'chirib** yaratadi, shuning uchun uni hech qachon to'g'ridan-to'g'ri jonli papkaga yo'naltirmang.
 - Mehmon serveri ishlayotgan bo'lsa: `cpanel-office guest start` (eski jarayonni to'xtatib yangisini ko'taradi), keyin `cpanel-office guest status`.

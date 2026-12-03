@@ -184,3 +184,50 @@ test("ofis-darajali xato (--all --json) oxirgi holatni saqlaydi", async () => {
   assert.strictEqual(p.stateOf("cp-a").agents[0].tokens.total, 2);
   p.stop();
 });
+
+test("vaqtinchalik bo'sh ofislar ro'yxati yuborilmaydi (3 marta ketma-ket bo'lsagina)", async () => {
+  const src = fakeSource();
+  const p = mk(src);
+  const c = fakeClient();
+  p.subscribe(c, null);
+  await sleep(60);
+  let n = 0;
+  src.listOffices = async () => { src.listCalls++; n++; return n <= 2 ? [] : ["cp-a", "cp-b"]; };
+  await sleep(120);
+  assert.ok(c.msgs("state").every((m) => m.offices.length === 2), "bo'sh ro'yxat ketmadi");
+  // haqiqatan yopilgan: 3+ marta bo'sh
+  src.listOffices = async () => [];
+  await sleep(150);
+  assert.deepStrictEqual(c.msgs("state").pop().offices, []);
+  p.stop();
+});
+
+test("birinchi ofis holati olinmasa: ro'yxat keladi va klient holati bor ofisga o'tadi", async () => {
+  const src = fakeSource();
+  src.offices = ["cp-aaa", "cp-a", "cp-b"];
+  src.states["cp-aaa"] = null; // buzilgan sessiya
+  const p = mk(src);
+  const c = fakeClient();
+  p.subscribe(c, null);
+  await sleep(200);
+  const st = c.msgs("state");
+  assert.ok(st.length >= 1, "state keldi");
+  assert.deepStrictEqual(st[0].offices, ["cp-aaa", "cp-a", "cp-b"]);
+  assert.strictEqual(c.office, "cp-a");
+  assert.strictEqual(st.pop().office.sess, "cp-a");
+  p.stop();
+});
+
+test("o'zi tanlagan ofis holati olinmasa: ro'yxat office:null bilan, boshqa ofisga o'tkazilmaydi", async () => {
+  const src = fakeSource();
+  src.states["cp-b"] = null;
+  const p = mk(src);
+  const c = fakeClient();
+  p.subscribe(c, "cp-b");
+  await sleep(150);
+  const st = c.msgs("state");
+  assert.ok(st.length >= 1);
+  assert.strictEqual(st.pop().office, null);
+  assert.strictEqual(c.office, "cp-b");
+  p.stop();
+});

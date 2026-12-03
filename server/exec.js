@@ -28,8 +28,8 @@ async function runFull(cmd, args, opts = {}) {
   if (!unlimited) await acquire();
   try {
     return await new Promise((resolve) => {
-      execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 8000, ...execOpts }, (err, stdout) => {
-        resolve({ ok: !err, stdout: err ? "" : String(stdout), timedOut: !!(err && err.killed) });
+      execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 8000, ...execOpts }, (err, stdout, stderr) => {
+        resolve({ ok: !err, stdout: err ? "" : String(stdout), stderr: String(stderr || ""), timedOut: !!(err && err.killed) });
       });
     });
   } finally {
