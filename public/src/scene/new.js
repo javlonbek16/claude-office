@@ -110,14 +110,33 @@ export function createScene(container, opts = {}) {
     pipe.renderer.shadowMap.needsUpdate = true;
     invalid = true;
   }
+  // Pol AO: birinchi kadrni to'smaydi — bake bo'sh vaqtda (requestIdleCallback) qilinadi va layout hash bo'yicha
+  // keshlanadi (ofis almashtirishda qayta bake qilinmaydi). Shader o'zgarmasin deb aoMap doim bor (1×1 oq zaxira).
+  const aoBlank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  aoBlank.needsUpdate = true;
+  M.floor.aoMap = aoBlank;
+  M.floor.aoMapIntensity = 1;
+  const aoCache = new Map();                           // hash → CanvasTexture (oxirgi 3 tasi)
+  let aoJob = 0;
+  function scheduleAO() {
+    const R = layout.rack, extra = [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }];
+    const key = JSON.stringify([layout.room.W, layout.room.D, layout.placements, extra, !!lib]);
+    const apply = (tex) => { if (M.floor.aoMap !== tex) { M.floor.aoMap = tex; invalid = true; wake(); } };
+    if (aoCache.has(key)) return apply(aoCache.get(key));
+    const job = ++aoJob, L = layout, lb = lib;
+    const run = () => {
+      if (disposed || job !== aoJob) return;
+      const tex = timed("floorAO", () => bakeFloorAO(L, lb || {}, extra));
+      aoCache.set(key, tex);
+      if (aoCache.size > 3) { const [k, t] = aoCache.entries().next().value; if (t !== tex) t.dispose(); aoCache.delete(k); }
+      apply(tex);
+    };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 800 }); else setTimeout(run, 50);
+  }
   function rebuildFurniture() {
     if (furn) { furn.dispose(); furn = null; }
     if (lib) { furn = timed("furniture", () => buildFurniture(lib, layout.placements, kmat)); world.add(furn.group); }
-    const R = layout.rack;
-    if (M.floor.aoMap) M.floor.aoMap.dispose();
-    M.floor.aoMap = timed("floorAO", () => bakeFloorAO(layout, lib || {}, [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }]));
-    M.floor.aoMapIntensity = 1;
-    M.floor.needsUpdate = true;
+    scheduleAO();
   }
   function updateRackRing() {
     const dead = services.some((s) => !s.running);
@@ -516,6 +535,7 @@ export function createScene(container, opts = {}) {
       for (const m of kmat.all()) m.dispose();
       for (const v of Object.values(M)) { if (v && v.isTexture) v.dispose(); else if (v && v.isMaterial) { for (const x of Object.values(v)) if (x && x.isTexture) x.dispose(); v.dispose(); } }
       proxyGeo.dispose(); rackGeo.dispose(); proxyMat.dispose();
+      aoJob++; for (const t of aoCache.values()) t.dispose(); aoBlank.dispose();
       for (const L of labels.values()) L.el.remove();
       labels.clear();
       pipe.dispose();
