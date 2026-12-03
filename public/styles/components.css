@@ -505,6 +505,9 @@ body.is-guest .co-owner-only { display: none !important; }
 @media (max-width: 720px) { .co-permit__actions { grid-column: 2 / -1; grid-row: auto; justify-content: flex-end; } }
 @media (prefers-reduced-motion: no-preference) { .co-permit { animation: co-permit-in var(--co-dur-base) var(--co-ease-out); } }
 @keyframes co-permit-in { from { opacity: 0; transform: translateY(6px); } }
+.co-permit--column .co-permit__actions { grid-column: 2 / -1; grid-row: auto; flex-direction: column; align-items: stretch; }
+.co-permit--column .co-permit__btn { justify-content: flex-start; height: auto; min-height: var(--co-control-sm); padding-block: var(--co-space-2); text-align: left; white-space: normal; }
+.co-permit--column .co-permit__btn .co-kbd { order: -1; }
 
 /* ---- 3-bosqich UI komponentlari (public/src/ui3) uchun qo'shimchalar ---- */
 /* Topbar */
