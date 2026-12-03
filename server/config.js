@@ -71,3 +71,13 @@ module.exports = {
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD,
 };
+
+// Mehmon rejimi limitlari (Reliz B). Musbat butun son env'dan, aks holda standart qiymat
+const envInt = (name, def) => {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n > 0 ? n : def;
+};
+Object.assign(module.exports, {
+  // /login: barcha IP'lar uchun umumiy limit — daqiqasiga urinishlar (to'g'ri parol ham sanaladi)
+  LOGIN_GLOBAL_PER_MIN: envInt("OFFICE_LOGIN_GLOBAL_PER_MIN", 30),
+});

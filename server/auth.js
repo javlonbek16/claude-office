@@ -82,10 +82,21 @@ function createAuth({
   log = console.log,
   delayMs = 400,
   now = Date.now,
+  globalPerMin = config.LOGIN_GLOBAL_PER_MIN,
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until, at}
   const loginBusy = new Set();   // hozir tekshirilayotgan /login so'rovlari (ip)
+  // Umumiy /login limiti (token bucket, barcha IP'lar uchun): sig'im globalPerMin, minutiga globalPerMin to'ladi
+  const bucket = { n: globalPerMin, at: now() };
+  function takeGlobal() {
+    const t = now();
+    bucket.n = Math.min(globalPerMin, bucket.n + ((t - bucket.at) * globalPerMin) / 60000);
+    bucket.at = t;
+    if (bucket.n < 1) return false;
+    bucket.n -= 1;
+    return true;
+  }
   let template = "";
   try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
@@ -116,16 +127,18 @@ function createAuth({
     sweep();
     if (url.pathname === "/login" && req.method === "POST") {
       const ip = clientIp(req);
-      const tooMany = () => {
+      const tooMany = (err = "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring") => {
         req.resume();
         res.writeHead(429, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": LOGIN_CSP });
-        res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring"));
+        res.end(page("locked", err));
         return true;
       };
       // Lock tekshiruvi va urinish hisobi so'rov boshida (kutishdan oldin) — parallel so'rovlar limitni chetlab o'tmasin.
       // To'g'ri parol hisobni o'chiradi.
       const f = loginFails.get(ip) || { n: 0, until: 0, at: 0 };
       if (f.until > now()) return tooMany();
+      // Umumiy limit tugagan — parol tekshirilmaydi, IP hisobiga sanalmaydi (to'g'ri parol ham shu yerda to'xtaydi)
+      if (!takeGlobal()) return tooMany("Hozir urinishlar juda ko'p — bir daqiqadan keyin qayta urinib ko'ring");
       f.n += 1;
       f.at = now();
       if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
