@@ -277,3 +277,23 @@ export const S = {
     connBack: "Aloqa tiklandi",
   },
 };
+
+// ---------- Bildirishnoma UX (notifications-spec §7): sukut, signal sozlamalari, guruh toast, eslatma ----------
+export const SN = {
+  quiet: "Sukut",
+  quietMenu: "Sukut va signal sozlamalari",
+  hour: "1 soat",
+  today: "Bugun oxirigacha",
+  off: "O'chirish",
+  until: (t) => `Sukut ${t} gacha`,
+  quietEnded: "Sukut tugadi",
+  doneSound: "Tugatganda ham signal",
+  os: "Brauzer bildirishnomalari",
+  osOn: "Brauzer bildirishnomalari yoqilgan — tab yashirin bo'lganda ruxsat va xato haqida xabar beriladi",
+  osDenied: "Brauzer bildirishnomalari bloklangan — sayt sozlamalaridan ruxsat bering",
+  doneGroup: (n) => `${n} xodim ishini tugatdi`,
+  remindOne: (role, t) => `${role} hali ham ruxsat kutyapti · ${t}`,
+  remindMany: (n, t) => `${n} xodim ruxsat kutyapti · eng uzog'i ${t}`,
+  osPerm: (role, office) => `${role} ruxsat kutyapti — ${office}`,
+  osError: (msg, office) => `${msg} — ${office}`,
+};

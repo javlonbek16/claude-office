@@ -1,6 +1,9 @@
-// Toast (design-system §7.8): bus 'toast' { text, warn?, ms?, onClick?, meta?, state? } va server ws 'toast' { text }.
-// Ko'pi bilan 3 ta (yangisi tepada, ortig'i — eng eskisi yo'qoladi). Muddat: ms yoki CSS tokeni
-// (.co-toasts --co-toast-dur / --co-toast-dur-warn). Hover/fokus — timer to'xtaydi. Bosish → onClick, ✕ → yopish.
+// Toast (design-system §7.8): bus 'toast' { text, warn?, ms?, onClick?, meta?, state?, key? } va server ws 'toast' { text }.
+// Ko'pi bilan 3 ta (yangisi tepada). Ortig'i: avval eng eski info toast yo'qoladi; ruxsat/xato (warn, state error)
+// toast'ini info siqib chiqarmaydi — joy bo'lmasa yangi info ko'rsatilmaydi (notifications-spec §2).
+// key: shu kalitli toast bo'lsa — almashtiriladi (bir xodim — bitta toast); bus 'toast-dismiss' { key } — yopadi.
+// Muddat: ms yoki CSS tokeni (.co-toasts --co-toast-dur / --co-toast-dur-warn; xato ham warn muddati).
+// Hover/fokus — timer to'xtaydi. Bosish → onClick, ✕ → yopish.
 import { h, icon } from "./dom.js";
 import { S, STATE_ICON } from "./strings.js";
 
@@ -20,15 +23,22 @@ export function mount(el, { bus, ws }) {
   el.append(root);
   const live = new Set();
 
-  function duration(t) {
+  function duration(t, important) {
     if (Number(t.ms) > 0) return Number(t.ms);
     const cs = getComputedStyle(root);
-    return cssTime(cs.getPropertyValue(t.warn ? "--co-toast-dur-warn" : "--co-toast-dur")) || cssTime(cs.getPropertyValue("--co-toast-dur"));
+    return cssTime(cs.getPropertyValue(important ? "--co-toast-dur-warn" : "--co-toast-dur")) || cssTime(cs.getPropertyValue("--co-toast-dur"));
   }
+  const byKey = (key) => [...live].find((r) => r.key === key);
 
   function show(t) {
     if (!t || t.text == null || t.text === "") return;
     const state = STATES.includes(t.state) ? t.state : t.warn ? "waiting" : "busy";
+    const important = !!t.warn || state === "error";
+    const key = t.key != null && t.key !== "" ? String(t.key) : null;
+    const prev = key ? byKey(key) : null;
+    if (prev) prev.dismiss();
+    // joy yo'q va hammasi muhim bo'lsa — yangi info toast ko'rsatilmaydi
+    if (!important && live.size >= MAX && ![...live].some((r) => !r.important)) return;
     const onClick = typeof t.onClick === "function" ? t.onClick : null;
     const timer = h("span", { class: "co-toast__timer", "aria-hidden": "true" });
     const closeBtn = h("button", {
@@ -36,7 +46,7 @@ export function mount(el, { bus, ws }) {
       onclick: (e) => { e.stopPropagation(); dismiss(); },
     }, icon("x", "co-icon--sm"));
     const node = h("div", {
-      class: `co-toast co-glass${onClick ? "" : " is-static"}`, "data-state": state, role: t.warn ? "alert" : "status",
+      class: `co-toast co-glass${onClick ? "" : " is-static"}`, "data-state": state, role: important ? "alert" : "status",
       onclick: () => { if (onClick) { dismiss(); onClick(); } },
     },
       h("span", { class: "co-toast__icon", "aria-hidden": "true" }, icon(STATE_ICON[state] || "check")),
@@ -48,7 +58,7 @@ export function mount(el, { bus, ws }) {
     );
 
     // timer: hover/fokusda to'xtaydi, qolgan vaqt saqlanadi
-    let left = duration(t);
+    let left = duration(t, important);
     let started = 0;
     let handle = null;
     timer.style.animationDuration = `${left / 1000}s`;
@@ -69,7 +79,7 @@ export function mount(el, { bus, ws }) {
     node.addEventListener("focusin", pause);
     node.addEventListener("focusout", () => setTimeout(resume));
 
-    const rec = { node, stop: () => { clearTimeout(handle); handle = null; } };
+    const rec = { node, key, important, stop: () => { clearTimeout(handle); handle = null; } };
     function dismiss() {
       rec.stop();
       live.delete(rec);
@@ -79,14 +89,21 @@ export function mount(el, { bus, ws }) {
 
     root.prepend(node);
     live.add(rec);
-    while (root.children.length > MAX) {
-      const old = [...live].find((r) => r.node === root.lastElementChild);
-      if (old) old.dismiss(); else root.lastElementChild.remove();
+    while (live.size > MAX) {
+      // DOM tartibi: pastdagisi — eng eskisi; avval info, keyin muhim
+      const order = [...root.children].reverse().map((n) => [...live].find((r) => r.node === n)).filter(Boolean);
+      const old = order.find((r) => !r.important) || order[0];
+      old.dismiss();
     }
     if (left > 0) run();
   }
 
   offs.push(bus.on("toast", show));
+  offs.push(bus.on("toast-dismiss", (m) => {
+    const key = m && typeof m === "object" ? m.key : m;
+    const r = key != null ? byKey(String(key)) : null;
+    if (r) r.dismiss();
+  }));
   offs.push(ws.on("toast", (m) => show({ text: m.text })));
 
   return {
