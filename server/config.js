@@ -127,4 +127,6 @@ Object.assign(module.exports, {
   // Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` (server/state-serve.js); 0 — har tikda
   // bir martalik `--all --json` (avvalgidek)
   STATE_SERVE: process.env.OFFICE_STATE_SERVE !== "0",
+  // (Qayta) ishga tushgan bolaning birinchi javobini kutish (ms); kechiksa shu tik bir martalik yo'l, bola o'ldirilmaydi
+  STATE_SERVE_FIRST_MS: envInt("OFFICE_STATE_SERVE_FIRST_MS", 1500),
 });

@@ -47,7 +47,7 @@ try {
 }
 const sessions = createSessions();
 // Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
-const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD }) : null;
+const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD, firstTimeout: config.STATE_SERVE_FIRST_MS }) : null;
 if (stateServe) {
   process.on("exit", () => stateServe.shutdown());
   for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {

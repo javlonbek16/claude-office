@@ -284,3 +284,93 @@ test("serve: health() — alive, restarts (backoff), unsupported", async () => {
   await new Promise((res) => setImmediate(res));
   assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: true, restarts: 1 });
 });
+
+// Birinchi javob kechikishi: soxta bola birinchi "\n" ga delay ms dan keyin, qolganlariga darhol javob beradi
+function mkDelayed(delay) {
+  let sch;
+  const m = mk(() => (q) => {
+    const n = q.writes;
+    if (n === 1) sch.setTimer(() => { if (!q.exited) q.stdout.emit("data", LINE(n) + "\n"); }, delay);
+    else q.stdout.emit("data", LINE(n) + "\n");
+  });
+  sch = m.s;
+  return m;
+}
+const flush = () => new Promise((r) => setImmediate(r));
+
+test("serve: birinchi javob 2 s da — 1,5 s da null, bola o'ldirilmaydi, kechikkan qator tashlanadi, keyingi so'rov o'z javobini oladi", async () => {
+  const { s, f, serve, warns } = mkDelayed(2000);
+  let got;
+  const r = serve.request();
+  r.then((v) => (got = v));
+  s.advance(1499);
+  await flush();
+  assert.strictEqual(got, undefined, "1,5 s gacha kutadi");
+  s.advance(1);
+  assert.strictEqual(await r, null, "shu tik bir martalik yo'l");
+  const p = f.procs[0];
+  assert.strictEqual(p.killed, null);
+  assert.strictEqual(p.stdin.ended, false);
+  assert.strictEqual(await serve.request(), null, "kechikkan javob kelguncha null");
+  assert.strictEqual(p.writes, 1, "stdin'ga yozilmadi — juftlik buzilmaydi");
+  s.advance(500);
+  assert.strictEqual(s.pending(), 1, "faqat idle taymeri qoldi");
+  assert.strictEqual(await serve.request(), LINE(2), "kechikkan LINE(1) emas, o'z javobi");
+  assert.strictEqual(await serve.request(), LINE(3));
+  s.advance(5000);
+  assert.strictEqual(p.killed, null, "5 s dan keyin ham o'ldirilmaydi");
+  assert.strictEqual(f.procs.length, 1);
+  assert.deepStrictEqual(warns, []);
+  assert.strictEqual(serve.health().restarts, 0);
+  serve.shutdown();
+  assert.strictEqual(s.pending(), 0);
+});
+
+test("serve: birinchi javob 1 s da — odatdagidek ishlatiladi; keyingi so'rov 5 s kutadi, keyin kill + backoff", async () => {
+  const { s, f, serve, warns } = mkDelayed(1000);
+  const r = serve.request();
+  s.advance(1000);
+  assert.strictEqual(await r, LINE(1));
+  assert.strictEqual(await serve.request(), LINE(2));
+  const p = f.procs[0];
+  p.mode = "silent";
+  let got;
+  const r2 = serve.request();
+  r2.then((v) => (got = v));
+  s.advance(1500);
+  await flush();
+  assert.strictEqual(got, undefined, "qisqa timeout faqat birinchi so'rovda");
+  s.advance(3500);
+  assert.strictEqual(await r2, null);
+  assert.strictEqual(p.killed, "SIGTERM");
+  assert.strictEqual(warns.length, 1);
+  assert.strictEqual(serve.stats().retryAt, s.now() + 1000);
+  serve.shutdown();
+  assert.strictEqual(s.pending(), 0);
+});
+
+test("serve: birinchi javob umuman kelmasa — 1,5 s da null, 5 s da kill + backoff; yangi bola yana qisqa timeout bilan", async () => {
+  const { s, f, serve, warns } = mk("silent");
+  const r = serve.request();
+  s.advance(1500);
+  assert.strictEqual(await r, null);
+  assert.strictEqual(f.procs[0].killed, null);
+  s.advance(3499);
+  assert.strictEqual(await serve.request(), null);
+  assert.strictEqual(f.procs[0].writes, 1);
+  assert.strictEqual(f.procs[0].killed, null);
+  s.advance(1);
+  assert.strictEqual(f.procs[0].killed, "SIGTERM", "5 s dan keyin oddiy timeout");
+  assert.strictEqual(warns.length, 1);
+  assert.match(warns[0], /5000 ms ichida kelmadi/);
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 1 });
+  assert.strictEqual(serve.stats().retryAt, 6000);
+  s.advance(1000);
+  const r2 = serve.request();
+  assert.strictEqual(f.procs.length, 2);
+  s.advance(1500);
+  assert.strictEqual(await r2, null);
+  assert.strictEqual(f.procs[1].killed, null);
+  serve.shutdown();
+  assert.strictEqual(s.pending(), 0);
+});
