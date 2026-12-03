@@ -28,7 +28,7 @@ test(`--ref ${TAG} (real repo, export path) deploys onto the stub live dir`, asy
     assert.equal(fs.readFileSync(path.join(sb.live, f), "utf8"), h.sh("git", ["-C", h.REPO, "show", `${TAG}:${f}`]), f);
   }
   assert.equal(h.backups(sb).length, 1);
-  assert.deepEqual(h.calls(sb), ["restart", "status"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status"]);
   const pid = h.listenPids(sb.port)[0];
   assert.notEqual(pid, oldPid);
   assert.match(h.cmdline(pid), new RegExp(`${sb.live}/server\\.js`));

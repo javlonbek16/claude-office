@@ -31,7 +31,7 @@ test("dry-run (plain and --with-smoke --with-guest) changes nothing", async (t) 
   assert.match(r1.stdout, /Rejim: DRY-RUN/);
   assert.match(r1.stdout, /\[dry-run\] .*build\.sh .*--with-smoke bilan bajariladi/);
   assert.match(r1.stdout, new RegExp(`\\[dry-run\\] mv ${sb.live}\\S* ${sb.live}\\.bak-`));
-  assert.match(r1.stdout, /\[dry-run\] \S*cpanel-office restart/);
+  assert.match(r1.stdout, /\[dry-run\] \S*cpanel-office stop\n[\s\S]*\[dry-run\] mv [\s\S]*\[dry-run\] \S*cpanel-office start\n/);
   assert.match(r1.stdout, /Mehmon serveri \(\d+\): ishlayapti, pid \d+/);
   assert.match(r1.stdout, /ESLATMA: mehmon serveri .* eski kod bilan qoldi/);
 

@@ -79,8 +79,8 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
                                        (yangi pid, faqat 127.0.0.1, GET / → 200, /health); ishlamayotgan bo'lsa — tegilmaydi
 
 Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; testlar, load < $MAX_LOAD) → staging build →
-buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → zaxira + almashtirish →
-cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → cpanel-office stop (eski pid chiqmasa — to'xtaydi,
+almashtirishsiz) → zaxira + almashtirish → cpanel-office start → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
 --ref berilmasa ishchi daraxt (HEAD) ishlatiladi — ogohlantirish chiqadi.
 /tmp dagi eksport va staging papkalari chiqishda (har qanday rejimda) o'chiriladi.
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
@@ -469,9 +469,34 @@ stage_smoke() {
 
 # --- jonli -----------------------------------------------------------------------
 
+# Serverni to'xtatish: cpanel-office stop, keyin $1 dagi pid(lar) chiqishini kutish (10 s). Chiqmasa — 1
+# (cpanel-office stop pid faylini kill muvaffaqiyatli bo'lgach o'chiradi — jarayon esa SIGTERM'ni e'tiborsiz qoldirgan)
+stop_live() {
+  local pids="$1" p i alive
+  run "$CPANEL" stop || true
+  [ "$APPLY" = 1 ] && [ -n "$pids" ] || return 0
+  for i in $(seq 1 40); do
+    alive=0
+    for p in $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ "$alive" = 1 ] || return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+# stop_live 1 qaytarganda: sabab, pid fayli holati va qo'lda tiklash buyrug'i ($3)
+stuck_help() {
+  warn "$1 SIGTERM'ga javob bermadi: pid $2 — qo'lda to'xtating"
+  if [ ! -f "$PIDF" ]; then
+    say "  jonli pid fayli yo'q ($PIDF): cpanel-office stop/restart bu jarayonni endi to'xtata olmaydi"
+  fi
+  say "  Qo'lda: $3"
+}
+
+# Almashtirishdan keyin: cpanel-office start (eski server stop_live bilan to'xtatilgan) va tekshiruv
 restart_live() {
   local old_pid="$1" st new_pid
-  run "$CPANEL" restart || return 1
+  run "$CPANEL" start || return 1
   [ "$APPLY" = 1 ] || { say "[dry-run] $(q "$CPANEL" status)  # kutiladi: Ishlayapti"; return 0; }
   st="$("$CPANEL" status)"; say "  $st"
   case "$st" in Ishlayapti*) ;; *) return 1 ;; esac
@@ -483,8 +508,12 @@ restart_live() {
 
 # Zaxirani jonli papka o'rniga qo'yish (checklist §6): stop; live → .failed-TS; zaxira → live; start
 restore() {
-  local bak="$1" failed="$LIVE.failed-$TS"
-  run "$CPANEL" stop || true
+  local bak="$1" failed="$LIVE.failed-$TS" pids
+  pids="$(listen_pids "$LIVE_PORT")"
+  if ! stop_live "$pids"; then
+    stuck_help "server" "$pids" "kill -9 $pids; mv $(q "$LIVE") $(q "$failed") && mv $(q "$bak") $(q "$LIVE") && $(q "$CPANEL") start"
+    return 1
+  fi
   [ "$APPLY" = 1 ] && { wait_down || warn "server to'xtamadi"; }
   if [ -e "$LIVE" ]; then run mv "$LIVE" "$failed" || return 1; fi
   run mv "$bak" "$LIVE" || return 1
@@ -553,21 +582,28 @@ deploy() {
 
   confirm "Jonli nusxa ($LIVE, port $LIVE_PORT) ${REF:-HEAD} ($(git -C "$SRC" log -1 --format=%h "$COMMIT")) bilan almashtiriladi va qayta ishga tushiriladi."
 
-  step "3. Zaxira va almashtirish"
+  # Log belgilari to'xtatish/restartdan OLDIN: ishga tushishdagi xatolar ham tekshiriladi
+  local log_m="" srv_m="" errs
+  if [ "$APPLY" = 1 ]; then log_m="$(log_mark "$LOG")" srv_m="$(log_mark "$SERVER_LOG")"; fi
+
+  step "3. To'xtatish, zaxira va almashtirish"
   run cp -a "$STAGE" "$new"
+  # Eski server almashtirishdan OLDIN to'xtatiladi: SIGTERM'ga javob bermasa — almashtirish ham, start ham yo'q
+  if ! stop_live "$old_pid"; then
+    rm -rf "$new"
+    stuck_help "eski server" "$old_pid" "kill -9 $old_pid; $(q "$CPANEL") start  # jonli papka o'zgarmagan"
+    die "eski server SIGTERM'ga javob bermadi: pid $old_pid — qo'lda to'xtating (almashtirish qilinmadi)"
+  fi
   run mv "$LIVE" "$bak"
   if ! run mv "$new" "$LIVE"; then
     warn "almashtirish yiqildi — zaxira qaytarilmoqda"
     [ -e "$LIVE" ] || mv "$bak" "$LIVE"
+    "$CPANEL" start || true
     die "almashtirish bajarilmadi; jonli papka o'zgarmadi"
   fi
   [ "$APPLY" = 1 ] && { [ -d "$bak" ] && [ -f "$LIVE/server.js" ] || die "zaxira yoki yangi nusxa topilmadi"; say "Zaxira: $bak"; }
 
-  # Log belgilari restartdan OLDIN: ishga tushishdagi xatolar ham tekshiriladi
-  local log_m="" srv_m="" errs
-  if [ "$APPLY" = 1 ]; then log_m="$(log_mark "$LOG")" srv_m="$(log_mark "$SERVER_LOG")"; fi
-
-  step "4. Restart (cpanel-office restart)"
+  step "4. Start (cpanel-office start)"
   local ok=1
   restart_live "$old_pid" || ok=0
 

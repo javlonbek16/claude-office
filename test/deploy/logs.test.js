@@ -22,7 +22,7 @@ function assertRolledBack(sb, r, re) {
   assert.match(r.stderr, /yangilash muvaffaqiyatsiz, eski nusxa qaytarildi/);
   assert.ok(fs.existsSync(path.join(sb.live, h.OLD_MARKER)), "old live dir is back");
   assert.equal(h.failed(sb).length, 1);
-  assert.deepEqual(h.calls(sb), ["restart", "status", "stop", "start"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status", "stop", "start"]);
 }
 
 test("live log: an Error line written after the restart → automatic rollback", async (t) => {
@@ -54,7 +54,7 @@ test("live log: old error lines and \"Error\" text at info level in the JSON log
   assert.equal(r.code, 0, r.all);
   assert.match(fs.readFileSync(path.join(sb.cache, "claude-office.server.log"), "utf8"), /deploy-test mentioned at info level/);
   assert.doesNotMatch(r.stderr, /jonli logda xato/);
-  assert.deepEqual(h.calls(sb), ["restart", "status"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status"]);
 });
 
 test("live log: missing log files are skipped (DEPLOY_LIVE_LOG / DEPLOY_LIVE_SERVER_LOG point to absent files)", async (t) => {

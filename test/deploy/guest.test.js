@@ -15,7 +15,7 @@ test("--with-guest, guest running: restarted with the same offices from the shar
   const r = await h.runDeploy(sb, ["--apply", "--yes", "--with-guest"]);
   assert.equal(r.code, 0, r.all);
   assert.match(r.stdout, /ofislar: cp-alpha cp-beta; showBranch: true/);
-  assert.deepEqual(h.calls(sb), ["restart", "status", "guest start cp-alpha cp-beta --show-branch", "funnel on"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status", "guest start cp-alpha cp-beta --show-branch", "funnel on"]);
   assert.doesNotMatch(r.all, /deploy-test-secret-pw/, "guest password must not reach the deploy output");
 
   const g = h.readPid(h.guestPidFile(sb));
@@ -49,7 +49,7 @@ test("--with-guest, share file missing: owner deploy succeeds, guest untouched, 
   assert.match(r.stdout, /Jonli nusxa yangilandi/);
   assert.match(r.stdout, /Qo'lda: \S*cpanel-office guest start <cp-ofis>… \[--show-branch\]/);
   assert.match(r.stderr, /jonli nusxa yangilandi, lekin mehmon serveri qayta ishga tushmadi — qo'lda: \S*cpanel-office guest start <cp-ofis>/);
-  assert.deepEqual(h.calls(sb), ["restart", "status"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status"]);
   assert.equal(h.backups(sb).length, 1);
   assert.ok(!fs.existsSync(`${sb.live}/${h.OLD_MARKER}`));
   const pid = h.listenPids(sb.port)[0];

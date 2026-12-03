@@ -42,7 +42,7 @@ test("--apply happy path: backup, swap, restart via stub, new pid, health/WS; --
   assert.deepEqual(fs.readdirSync(path.dirname(sb.live)).filter((n) => n.includes(".new-")), []);
   assert.deepEqual(h.failed(sb), []);
 
-  assert.deepEqual(h.calls(sb), ["restart", "status"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status"]);
   const newPid = h.listenPids(sb.port)[0];
   assert.notEqual(newPid, oldPid);
   await assertLiveServes(sb, newPid);
@@ -73,7 +73,7 @@ test("--apply broken build: automatic rollback restores the backup, old server r
   assert.match(fs.readFileSync(path.join(path.dirname(sb.live), fl[0], "server.js"), "utf8"), /deploy-test: broken build/);
   assert.match(fs.readFileSync(path.join(sb.cache, "claude-office.log"), "utf8"), /deploy-test: broken build/);
 
-  assert.deepEqual(h.calls(sb), ["restart", "stop", "start", "guest start cp-alpha cp-beta", "funnel on"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "stop", "start", "guest start cp-alpha cp-beta", "funnel on"]);
   const pid = h.listenPids(sb.port)[0];
   assert.notEqual(pid, oldPid);
   await assertLiveServes(sb, pid);
@@ -91,12 +91,12 @@ test("--apply with the live server stopped: warns, restart just starts the new b
   const r = await h.runDeploy(sb, ["--apply", "--yes"]);
   assert.equal(r.code, 0, r.all);
   assert.match(r.stderr, new RegExp(`jonli server ${sb.port} da ishlamayapti — restart uni shunchaki ishga tushiradi`));
-  assert.deepEqual(h.calls(sb), ["restart", "status"]);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status"]);
   assert.equal(h.backups(sb).length, 1);
   await assertLiveServes(sb, h.listenPids(sb.port)[0]);
 });
 
-test("--apply when the old server ignores SIGTERM: 'restart' leaves it running → detected, automatic rollback", async (t) => {
+test("--apply when the old server ignores SIGTERM: aborts before the swap, prints manual recovery that works", async (t) => {
   const sb = await h.makeSandbox(t);
   const sj = path.join(sb.live, "server.js");
   // server/index.js SIGTERM'da chiqadi (require paytida o'rnatiladi) — undan keyin olib tashlanadi
@@ -107,12 +107,47 @@ test("--apply when the old server ignores SIGTERM: 'restart' leaves it running �
 
   const r = await h.runDeploy(sb, ["--apply", "--yes"]);
   assert.equal(r.code, 1, r.all);
-  assert.match(r.stderr, new RegExp(`restart eski jarayonni \\(${oldPid}\\) to'xtatmadi`));
+  assert.match(r.stderr, new RegExp(`eski server SIGTERM'ga javob bermadi: pid ${oldPid} — qo'lda to'xtating`));
+  assert.match(r.stdout, new RegExp(`jonli pid fayli yo'q \\(${h.livePidFile(sb)}\\)`));
+  assert.doesNotMatch(r.stdout, /== 4\. Start/);
+  assert.deepEqual(h.calls(sb), ["stop"]);
+  assert.deepEqual(h.backups(sb), [], "no swap");
+  assert.deepEqual(h.failed(sb), []);
+  assert.deepEqual(fs.readdirSync(path.dirname(sb.live)).filter((n) => n.includes(".new-")), [], "staged copy removed");
+  assert.ok(fs.existsSync(path.join(sb.live, h.OLD_MARKER)), "live dir unchanged");
+  assert.deepEqual(h.listenPids(sb.port), [oldPid], "the stubborn old process is still serving");
+
+  // Ko'rsatilgan qo'lda tiklash buyrug'i ishlaydi
+  const manual = /^ {2}Qo'lda: (.+)$/m.exec(r.stdout)[1];
+  assert.match(manual, new RegExp(`^kill -9 ${oldPid}; \\S*cpanel-office start`));
+  h.sh("bash", ["-c", manual], { env: sb.env });
+  const pid = h.listenPids(sb.port)[0];
+  assert.notEqual(pid, oldPid);
+  await assertLiveServes(sb, pid);
+});
+
+test("automatic rollback when the new server ignores SIGTERM: no swap back, explicit guidance that works", async (t) => {
+  const sb = await h.makeSandbox(t);
+  h.stub(sb, "start");
+  h.resetCalls(sb);
+  const r = await h.runDeploy(sb, ["--ref", "dt-logs", "--apply", "--yes"], { env: { DEPLOY_TEST_LOG_MODE: "text", DEPLOY_TEST_IGNORE_TERM: "1" } });
+  assert.equal(r.code, 1, r.all);
+  const newPid = h.listenPids(sb.port)[0];
   assert.match(r.stdout, /== Avtomatik rollback/);
-  assert.match(r.stderr, /server to'xtamadi/);
-  assert.match(r.stderr, /yangilash muvaffaqiyatsiz, eski nusxa qaytarildi/);
-  assert.ok(fs.existsSync(path.join(sb.live, h.OLD_MARKER)));
+  assert.match(r.stderr, new RegExp(`server SIGTERM'ga javob bermadi: pid ${newPid} — qo'lda to'xtating`));
+  assert.match(r.stdout, new RegExp(`jonli pid fayli yo'q \\(${h.livePidFile(sb)}\\)`));
+  assert.match(r.stderr, /ROLLBACK HAM O'TMADI/);
+  assert.deepEqual(h.calls(sb), ["stop", "start", "status", "stop"]);
+  assert.equal(h.backups(sb).length, 1, "backup not moved while the new server still runs");
+  assert.ok(!fs.existsSync(path.join(sb.live, h.OLD_MARKER)));
+
+  const manual = /^ {2}Qo'lda: (.+)$/m.exec(r.stdout)[1];
+  assert.match(manual, new RegExp(`^kill -9 ${newPid}; mv `));
+  h.sh("bash", ["-c", manual], { env: sb.env });
+  assert.ok(fs.existsSync(path.join(sb.live, h.OLD_MARKER)), "old live dir back");
+  assert.deepEqual(h.backups(sb), []);
   assert.equal(h.failed(sb).length, 1);
-  assert.deepEqual(h.calls(sb), ["restart", "status", "stop", "start"]);
-  assert.deepEqual(h.listenPids(sb.port), [oldPid], "the stubborn old process is still the one serving");
+  const pid = h.listenPids(sb.port)[0];
+  assert.notEqual(pid, newPid);
+  await assertLiveServes(sb, pid);
 });
