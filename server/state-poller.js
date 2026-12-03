@@ -29,6 +29,7 @@ function createPoller({
   now = Date.now,
   sourceTimeout = 30000,      // listOffices/fetchStates shundan uzoq javob bermasa — xato (kechikkan natija tashlanadi)
   guestOffices = null,        // mehmonga ruxsat etilgan ofislar (massiv/Set); null — filtr yo'q (egasi rejimi)
+  guestShare = null,          // () => {enabled, offices, showBranch}|null — faqat egasi klientlariga state.guestShare (§3.6.2)
 }) {
   // Mehmon faqat ruxsat etilgan ofislarni ko'radi va ularga o'tadi; boshqa ofis nomi mehmonga hech qachon ketmaydi
   const allowG = guestOffices == null ? null : new Set(guestOffices);
@@ -46,6 +47,7 @@ function createPoller({
   const EMPTY_CONFIRM = 3;
   let offices = null;          // oxirgi ofislar ro'yxati (null — hali olinmagan)
   let officesJson = "[]";
+  let shareJson = "null";      // egasiga ketadigan guestShare (JSON); mehmonga hech qachon
   const entries = new Map();   // sess -> { subs, lastJson, lastState, guestJson, fails, at, msg }
   const clients = new Set();
   const pending = new Set();   // holat yuborilishi kerak bo'lgan klientlar (yangi obuna, ofis almashgan)
@@ -88,11 +90,14 @@ function createPoller({
   function message(client) {
     if (!offices) return null;
     const list = client.guest && allowG ? guestOfficesJson() : officesJson;
-    const none = `{"t":"state","offices":${list},"office":null}`;
+    // guestShare faqat egasi klientiga (mehmon xabarida maydon umuman yo'q)
+    const share = !client.guest && guestShare ? `,"guestShare":${shareJson}` : "";
+    const none = `{"t":"state","offices":${list},"office":null${share}}`;
     if (!client.office || !guestOk(client, client.office)) return none;
     const e = entries.get(client.office);
     if (!e || !e.lastState) return e && e.fails > 0 ? none : null;
-    if (!e.msg || e.msg.key !== officesJson) e.msg = { key: officesJson, full: null, guest: null };
+    const mkey = `${officesJson}|${shareJson}`;
+    if (!e.msg || e.msg.key !== mkey) e.msg = { key: mkey, full: null, guest: null };
     const kind = client.guest ? "guest" : "full";
     if (!e.msg[kind]) {
       // guestView har o'zgarishda bir marta hisoblanadi
@@ -102,7 +107,7 @@ function createPoller({
           return null;
         }
       }
-      e.msg[kind] = `{"t":"state","offices":${list},"office":${client.guest ? e.guestJson : e.lastJson}}`;
+      e.msg[kind] = `{"t":"state","offices":${list},"office":${client.guest ? e.guestJson : e.lastJson}${share}}`;
     }
     return e.msg[kind];
   }
@@ -142,6 +147,13 @@ function createPoller({
       }
     }
     if (!offices) return; // ro'yxat hali olinmagan (timeout) — keyingi tikda
+    // guestShare (fayl, mtime keshi) o'zgarsa — faqat egasi klientlariga qayta yuboriladi
+    let shareChanged = false;
+    if (guestShare) {
+      let j = shareJson;
+      try { j = JSON.stringify(guestShare() || null); } catch (err) { warn(`state-poller: guestShare: ${errText(err)}`); }
+      if (j !== shareJson) { shareJson = j; shareChanged = true; }
+    }
     // Yo'q ofisdagi (yoki ofissiz) klientlar offices[0] ga o'tadi
     for (const c of clients) {
       if (c.office && offices.includes(c.office)) {
@@ -208,7 +220,7 @@ function createPoller({
 
     for (const c of clients) {
       if (!c.visible) continue;
-      if (officesChanged || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
+      if (officesChanged || (shareChanged && !c.guest) || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
     }
   }
 
