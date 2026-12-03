@@ -13,42 +13,6 @@
 
 #stage { position: fixed; inset: 0 0 var(--stage-bottom, 0px) 0; z-index: var(--co-z-scene); transition: bottom var(--co-dur-slow, .2s); }
 #scene-wrap { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #2b3348 0%, #161922 60%, #0f1117 100%); overflow: hidden; }
-#empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10, 12, 18, .65); text-align: center; padding: 20px; z-index: 3; }
-
-#modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: var(--co-z-modal); }
-#modal .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; width: min(560px, 92vw); display: flex; flex-direction: column; gap: 10px; }
-#modal h3 { margin: 0 0 4px; }
-#modal label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
-#modal input { background: #0f1117; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 14px; }
-#m-convos { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-#m-convos label { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 13px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
-#m-convos label:hover { background: #262a36; }
-#m-convos small { color: var(--muted); font-family: ui-monospace, monospace; }
-#modal .row { display: flex; justify-content: flex-end; gap: 8px; }
-
-#toasts { position: fixed; top: calc(var(--co-topbar-h) + 20px); right: 14px; display: flex; flex-direction: column; gap: 8px; z-index: var(--co-z-toast); }
-.toast { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok); padding: 8px 12px; border-radius: 6px; min-width: 220px; box-shadow: 0 4px 14px rgba(0,0,0,.4); cursor: pointer; animation: slide .2s ease-out; }
-.toast.warn { border-left-color: var(--warn); }
-@keyframes slide { from { transform: translateX(30px); opacity: 0; } }
-#notif-panel { position: fixed; top: calc(var(--co-topbar-h) + 16px); right: 14px; width: 380px; max-height: 70vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: var(--co-z-popover); }
-#notif-panel[hidden] { display: none; }
-.notif-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-#notif-list { overflow-y: auto; }
-.notif { padding: 8px 12px 8px 14px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer; }
-.notif:hover { background: #262a36; }
-.notif.unread { border-left-color: var(--ok); background: rgba(80, 160, 255, .06); }
-.notif.unread.warn { border-left-color: var(--warn); }
-.notif.unread .notif-msg { font-weight: 600; }
-.notif:not(.unread) { opacity: .6; }
-.notif-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.notif-empty { padding: 16px; color: var(--muted); text-align: center; }
-body.guest #notif-panel { display: none !important; }
-
-/* xterm: ko'zgu ekran — o'z scroll'i yo'q, fon panel bilan bir xil */
-.co-xterm { display: flex; justify-content: center; }
-.co-xterm .xterm-viewport { overflow: hidden !important; background-color: var(--co-terminal-bg) !important; }
-.co-xterm .xterm, .co-xterm .xterm-screen { background: var(--co-terminal-bg); }
-
 
 /* ---------- 3D izometrik ofis (src/scene) ---------- */
 #scene3d { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }

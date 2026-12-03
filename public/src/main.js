@@ -11,13 +11,15 @@ import { demoOffice } from "./core/demo.js";
 import { mount as mountTopbar } from "./ui3/topbar.js";
 import { mount as mountRoster } from "./ui3/roster.js";
 import { mount as mountSheet } from "./ui3/sheet.js";
+import { mount as mountNotify } from "./ui3/notify.js";
+import { mount as mountToast } from "./ui3/toast.js";
+import { mount as mountModal } from "./ui3/modal-open.js";
+import { mount as mountEmpty } from "./ui3/empty.js";
+import { mount as mountGuest } from "./ui3/guestcard.js";
+// 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
 import { mount as mountTerminal } from "./ui/terminal.js";
-// ui3 muqobili kelguncha eski komponentlar:
-import { mount as mountNotify } from "./ui/notify.js";
-import { mount as mountModal } from "./ui/modal-open.js";
 import { mount as mountLabels } from "./ui/labels.js";
 import { mount as mountHud } from "./ui/hud.js";
-import { mount as mountEmpty } from "./ui/empty.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -88,18 +90,19 @@ mountTopbar($("co-topbar"), ctx);
 mountRoster($("co-rail"), ctx);
 const sheet = mountSheet($("co-sheet"), ctx);
 mountTerminal(sheet.terminalSlot, ctx);
-mountNotify($("notif-panel"), ctx);
-mountModal($("modal"), ctx);
+mountGuest($("co-guestcard"), ctx);
+mountEmpty($("co-empty"), ctx);
+mountNotify($("co-notify"), ctx);
+mountModal($("co-modal"), ctx);
+mountToast($("co-toasts"), ctx);
 mountLabels(labelLayer, ctx);
 mountHud(wrap, ctx);
-mountEmpty($("empty"), ctx);
 
 // body holatlari: mehmon, ulanish, ochiq sheet; sahna sheet ustida qoladi (--stage-bottom)
 function syncBody() {
   const s = store.get();
   const b = document.body;
-  b.classList.toggle("guest", !!s.guest);
-  b.classList.toggle("is-guest", !!s.guest);
+  b.classList.toggle("guest", !!s.guest);   // body.is-guest ni ui3/guestcard boshqaradi
   b.dataset.conn = s.conn;
   b.classList.toggle("drawer-open", !!s.current);
   const snap = s.ui.sheetMax ? 92 : s.ui.sheetSnap;

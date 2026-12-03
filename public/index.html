@@ -17,10 +17,6 @@
   <main id="stage">
     <div id="scene-wrap">
       <div id="labels" class="labels3d"></div>
-      <div id="empty" hidden>
-        <p>Ofis hali bo'sh.</p>
-        <p>Yuqoridagi <b>Ofis ochish</b> tugmasini bosing yoki terminalda <code>cpanel ~/loyiha</code> buyrug'ini bering.</p>
-      </div>
     </div>
   </main>
 
@@ -28,27 +24,11 @@
   <div id="co-topbar"></div>
   <div id="co-rail"></div>
   <div id="co-sheet"></div>
-
-  <!-- vaqtinchalik (ui3 muqobili kelguncha): bildirishnomalar, toast, ofis ochish oynasi -->
-  <div id="toasts"></div>
-  <div id="notif-panel" hidden>
-    <div class="notif-head"><b>Bildirishnomalar</b><button id="notif-readall" class="btn">Hammasi o'qildi</button></div>
-    <div id="notif-list"></div>
-  </div>
-  <div id="modal" hidden>
-    <div class="card">
-      <h3>Ofis ochish</h3>
-      <label>Loyiha papkasi
-        <input id="m-dir" placeholder="/home/…/Desktop/ishonchsale/warehouse-backend">
-      </label>
-      <button id="m-load" class="btn">Suhbatlarni ko'rish</button>
-      <div id="m-convos"></div>
-      <div class="row">
-        <button id="m-cancel" class="btn">Bekor qilish</button>
-        <button id="m-go" class="btn primary">Ochish</button>
-      </div>
-    </div>
-  </div>
+  <div id="co-guestcard"></div>
+  <div id="co-empty"></div>
+  <div id="co-notify"></div>
+  <div id="co-modal"></div>
+  <div id="co-toasts"></div>
 
   <script src="vendor/xterm.js"></script>
   <script type="importmap">
