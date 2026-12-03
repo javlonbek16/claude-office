@@ -60,6 +60,42 @@ Drawer ssenariysi (`--watch %pane`) faqat sandbox pane'i bilan o'lchanadi (`tool
 
 ## 2. Klient (QA qo'shadi)
 
+### Klient: UI blur A/B (frontend-developer-2, 2026-12-03)
+
+Savol: sahna ustidagi UI panellarining `backdrop-filter` (blur) effekti GPU'ni qancha oshiradi? SA gumoni: real ilovada GPU 92–119 %, UI'siz sahna harness'ida 17–28 %.
+
+**Metodika**
+- Kod: `relb-client` @ 64b4d02, 2 ta vaqtinchalik worktree. A — o'zgarishsiz. B — `components.css` oxiriga `*{backdrop-filter:none!important}` qo'shilgan, commit qilinmagan.
+- Muhit: sandbox 12 rol (`QA_SANDBOX_ROOT=/tmp/fe2-sb`, 5 ta busy, 1 ta waiting), server 7812, `quality=med`, pixelRatio 1, viewport 1600×900.
+- Buyruq: `measure.js --sandbox --path '/?debug' --scenarios quiet,active,drawer --secs 15`. Har variant 2 marta o'lchandi, bir vaqtda bitta brauzer.
+- Load average o'lchov paytida 6.8–8.5. Natijalar shovqinli, shuning uchun faqat uchburchak soni bir xil bo'lgan juftliklar solishtirildi (kamera kadri yugurishlar orasida farq qildi: ~279k yoki ~107k tri).
+
+**Natijalar** (GPU jarayoni CPU %, 1 yadroga nisbatan; fps — rendered)
+
+| Holat | tri/kadr | A (blur bor) | B (blur yo'q) |
+|---|---|---|---|
+| jim (ambient 30 fps) | ~279k | GPU 95.7 %, renderer 62 % | GPU 53.7 %, renderer 60 % |
+| drawer ochiq, jim | ~106k | GPU 74.2 % / 169.8 % | GPU 52.0 % / 43.0 % |
+| jim | ~107k | GPU 163.8 % | GPU 105.7 % |
+| faol (kursor) | ~107k | GPU 101.9 %, 30 fps | GPU 100.9 %, 31 fps |
+
+Barcha yugurishlarda: tashqi so'rov 0, 4xx/5xx 0, konsol xatosi 0, long task ≤ 1 (≤ 95 ms).
+
+**Xulosa**
+- Blur o'chganda ambient/jim holatlarda GPU taxminan **30–45 %** kamaydi: 96 → 54 % va 74 → 52 % (bir xil kadrdagi juftliklar). Renderer CPU deyarli o'zgarmadi. Demak narx GPU'da, ya'ni kompozitorning har kadrda butun ekran bo'yicha qayta xiralashtirishida.
+- Kursor harakatidagi "faol" ssenariyda farq ko'rinmadi (~101 %). U yerda yukni sahnaning o'zi va input belgilaydi.
+- Blur SA gumonining bir qismini tushuntiradi. Qolgan farq (UI'siz harness 17–28 %) — DOM yorliqlari, UI qatlamlari va real ilovadagi ambient animatsiyalar. Buni alohida o'lchash kerak.
+- "Faqat idle'da blur" (C) varianti alohida o'lchanmadi. Idle'da sahna chizilmaydi (0 fps), shuning uchun C idle'da A ga, ambient va interaktivda esa B ga teng.
+- Qaror (team-lead, ui-ux-designer; architecture §3.5): sahna ustidagi panel va yorliqlarda blur yo'q, o'rniga zichroq shisha fon (tokens v1.2), scrim'da blur faqat `body[data-scene="paused"]` holatida. Amalga oshirildi: `stage3-ui` ea8237f.
+
+**Qayta o'lchash**
+```
+QA_SANDBOX_ROOT=/tmp/fe2-sb QA_TMUX_SOCK=fe2 tools/qa/sandbox.sh up 12
+( eval "$(QA_SANDBOX_ROOT=/tmp/fe2-sb QA_TMUX_SOCK=fe2 tools/qa/sandbox.sh env)"; OFFICE_PORT=7812 node server.js ) &
+QA_SANDBOX_ROOT=/tmp/fe2-sb QA_TMUX_SOCK=fe2 node tools/qa/measure.js --port 7812 --sandbox --path '/?debug' --office cp-qa-sandbox --scenarios quiet,active,drawer --secs 15
+```
+Worktree'da `node_modules` bo'lmasa, main'dagi `node_modules` ga symlink qiling (server three/xterm'ni shu yerdan beradi).
+
 ## 3. Sahna: sifat darajasi × xodimlar soni (technical-artist-2, 2026-12-03)
 
 ### Metodika
