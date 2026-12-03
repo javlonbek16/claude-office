@@ -122,14 +122,17 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     ws.onerror = () => {};
   }
 
-  // ok:false → conn 'denied', qayta ulanish to'xtaydi (banner). ok:true yoki xato → backoff davom etadi, qayta so'ralmaydi.
+  // ok:false → conn 'denied', qayta ulanish to'xtaydi (banner). ok:true → backoff davom etadi, qayta so'ralmaydi.
+  // Server javob bermadi (o'chiq/qayta ishga tushyapti) → yana 2 ta muvaffaqiyatsiz ulanishdan keyin qayta so'raladi:
+  // aks holda server token almashgan holda qaytsa klient bannersiz 403 aylanishida qolardi.
   async function checkAuth() {
     statusAsked = true;
     let st = null;
     try {
       const r = await fetchImpl(statusUrl, { cache: "no-store", credentials: "same-origin" });
       if (r.ok) st = await r.json();
-    } catch { return; }
+      else if (r.status >= 500) throw new Error(String(r.status));
+    } catch { failedOpens = 0; statusAsked = false; return; }
     if (!st || st.ok !== false || stopped) return;
     if (sock && sock.readyState === 1) return;   // shu orada ulanib bo'ldi
     stopped = true;
