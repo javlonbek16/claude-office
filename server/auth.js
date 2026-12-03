@@ -1,0 +1,123 @@
+// Mehmon rejimi: parol, token (cookie), noto'g'ri urinishlar limiti, mehmonga ketadigan holat (guestView).
+"use strict";
+
+const fs = require("fs");
+const crypto = require("crypto");
+const config = require("./config");
+
+const TOKEN_TTL = 12 * 3600 * 1000;
+const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const normIp = (ip) => String(ip || "").trim().replace(/^::ffff:/, "");
+
+// Login sahifasi kirishdan oldin ham so'raydigan fayllar (faqat shular, GET/HEAD) — boshqa hamma narsa gate ortida
+const PREAUTH = {
+  "/styles/fonts.css": "text/css",
+  "/styles/tokens.css": "text/css",
+  "/styles/components.css": "text/css",
+  "/styles/login.css": "text/css",
+  "/icons.svg": "image/svg+xml",
+};
+const PREAUTH_FONT = /^\/vendor\/fonts\/[A-Za-z0-9._-]+\.woff2$/;
+
+// So'rov ruxsat etilgan ochiq fayl bo'lsa {rel, type} (PUBLIC ga nisbatan), aks holda null
+function preauthFile(req) {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const raw = String(req.url || "").split("?")[0];
+  let p;
+  try { p = decodeURIComponent(raw); } catch { return null; }
+  if (p.includes("..") || p.includes("//") || p.includes("\\") || p.includes("\0")) return null;
+  if (Object.prototype.hasOwnProperty.call(PREAUTH, p)) return { rel: p.slice(1), type: PREAUTH[p] };
+  if (PREAUTH_FONT.test(p)) return { rel: p.slice(1), type: "font/woff2" };
+  return null;
+}
+
+// Mehmonga ketadigan holat: papka yo'li, buyruq matnlari va yordamchi tavsiflari olib tashlanadi
+function guestView(o) {
+  if (!o) return o;
+  const what = (w) => {
+    const m = /^SendMessage\s+\S+/.exec(w || "");
+    return m ? m[0] : String(w || "").split(/[\s:(]/)[0];
+  };
+  return {
+    ...o, dir: "",
+    agents: o.agents.map((a) => ({ ...a, pane: "", what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what), helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })) })),
+    services: o.services.map((x) => ({ ...x, pane: "" })),
+  };
+}
+
+// Login shabloni: __LOGIN_STATE__ ("" | "error" | "locked") va <!--ERR--> (xato matni, HTML-escape qilingan)
+function renderLogin(template, state = "", err = "") {
+  return template
+    .split("__LOGIN_STATE__").join(state)
+    .split("<!--ERR-->").join(err ? `<div class="err">${escapeHtml(err)}</div>` : "");
+}
+
+function createAuth({
+  password = config.GUEST_PASSWORD,
+  trustedProxies = config.TRUSTED_PROXIES,
+  loginFile = config.LOGIN_FILE,
+  log = console.log,
+  delayMs = 400,
+} = {}) {
+  const guestTokens = new Map(); // token -> amal qilish muddati (ms)
+  const loginFails = new Map();  // ip -> {n, until}
+  const trusted = new Set(trustedProxies.map(normIp));
+  let template = "";
+  try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
+  const page = (state, err) => renderLogin(template, state, err);
+
+  // X-Forwarded-For faqat ishonchli proxy'dan kelgan so'rovda; o'ngdan birinchi ishonchli bo'lmagan manzil
+  function clientIp(req) {
+    const remote = normIp(req.socket && req.socket.remoteAddress);
+    if (!trusted.has(remote)) return remote;
+    const xff = String(req.headers["x-forwarded-for"] || "").split(",").map(normIp).filter(Boolean);
+    for (let i = xff.length - 1; i >= 0; i--) if (!trusted.has(xff[i])) return xff[i];
+    return remote;
+  }
+
+  function guestAuthed(req) {
+    const m = /(?:^|;\s*)co_guest=([a-f0-9]{64})/.exec(req.headers.cookie || "");
+    const exp = m && guestTokens.get(m[1]);
+    if (!exp) return false;
+    if (exp < Date.now()) { guestTokens.delete(m[1]); return false; }
+    return true;
+  }
+
+  function guestGate(req, res, url) {
+    if (url.pathname === "/login" && req.method === "POST") {
+      const ip = clientIp(req);
+      const f = loginFails.get(ip) || { n: 0, until: 0 };
+      let body = "";
+      req.on("data", (d) => { body += d; if (body.length > 4096) req.destroy(); });
+      req.on("end", () => setTimeout(() => {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        if (f.until > Date.now()) { res.writeHead(429); return res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring")); }
+        const p = new URLSearchParams(body).get("p") || "";
+        if (!crypto.timingSafeEqual(sha(p), sha(password))) {
+          f.n += 1;
+          if (f.n >= 5) { f.n = 0; f.until = Date.now() + 10 * 60 * 1000; }
+          loginFails.set(ip, f);
+          log(`mehmon: noto'g'ri parol (${ip})`);
+          res.writeHead(401); return res.end(page("error", "Parol noto'g'ri"));
+        }
+        loginFails.delete(ip);
+        const tok = crypto.randomBytes(32).toString("hex");
+        guestTokens.set(tok, Date.now() + TOKEN_TTL);
+        log(`mehmon: kirdi (${ip})`);
+        const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
+        res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
+        res.end();
+      }, delayMs));
+      return true;
+    }
+    if (guestAuthed(req)) return false;
+    res.writeHead(url.pathname === "/" ? 200 : 401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(page("", ""));
+    return true;
+  }
+
+  return { guestGate, guestAuthed, clientIp, preauthFile };
+}
+
+module.exports = { createAuth, guestView, renderLogin, preauthFile, escapeHtml, PREAUTH, TOKEN_TTL };
