@@ -1,10 +1,11 @@
 // Sahna yorliqlari `.co-label` (design-system §7.5): tick → chip (holat nuqtasi · raqam · rol · model · token) → bubble.
 // DOM'ni UI yaratadi va scene.attachLabel(key, el) bilan beradi; sahna faqat joylashtiradi va to'qnashuvda
 // ildizga `data-collapsed` qo'yadi (bu yerda `.is-collapsed` ga aylantiriladi). Matn diff bilan yangilanadi.
-// LOD (`.co-labels.lod-1|2|3`) sahnaning `view` hodisasidagi zoom'dan: <0.9 → 1, 0.9–1.6 → 2, >1.6 → 3.
+// LOD (`.co-labels.lod-1|2|3`) — DS §7.5: nisbiy zoom r = zoom / homeZoom; r < 0.75 → 1, 0.75–1.5 → 2, > 1.5 → 3
+// (Home = LOD-2). homeZoom kelmasa (eski sahna) — absolyut: < 0.9 → 1, 0.9–1.6 → 2, > 1.6 → 3.
+// LOD-1 dagi qisqa nom = rail avatar initsiallari (ui3/util initialsFor — ofis ichida takrorlanmaydi).
 import { fmtTok, el } from "../core/format.js";
-import { SHORT, ALIAS } from "../core/roles.js";
-import { personVar } from "../ui3/util.js";
+import { personVar, initialsFor } from "../ui3/util.js";
 import { STATE_LABEL } from "../ui3/strings.js";
 
 /**
@@ -28,14 +29,11 @@ export function tagSmall(a) {
   return `${a.model || ""}${tok}`;
 }
 
-export const shortName = (role) => {
-  const r = ALIAS[role] || role;
-  const m = /^(.*?)(?:-(\d+))?$/.exec(r);
-  const base = SHORT[m[1]] || m[1].split("-")[0];
-  return m[2] ? `${base}-${m[2]}` : base;
-};
-
-export function lodOf(zoom) {
+export function lodOf(zoom, homeZoom) {
+  if (homeZoom > 0) {
+    const r = zoom / homeZoom;
+    return r < 0.75 ? 1 : r <= 1.5 ? 2 : 3;
+  }
   return zoom < 0.9 ? 1 : zoom <= 1.6 ? 2 : 3;
 }
 
@@ -60,7 +58,7 @@ export function mount(layer, { store, bus, actions, scene }) {
     chip.type = "button";
     const num = el("span", "co-label__num");
     const full = el("span", "co-label__full", role);
-    const short = el("span", "co-label__short", shortName(role));
+    const short = el("span", "co-label__short");
     const model = el("span", "co-label__meta");
     const tok = el("span", "co-label__meta co-label__meta--tok co-num");
     chip.append(el("span", "co-dot"), num, full, short, model, tok);
@@ -69,7 +67,7 @@ export function mount(layer, { store, bus, actions, scene }) {
     chip.addEventListener("pointerleave", () => actions.highlight(null));
     root.append(bubble, helpers, chip, el("span", "co-label__tick"));
     anchor.append(root);
-    const it = { anchor, root, bubble, bubbleT, bubbleX, helpers, chip, num, model, tok, agent: null, i: -1, helperKey: "" };
+    const it = { anchor, root, bubble, bubbleT, bubbleX, helpers, chip, num, short, model, tok, agent: null, i: -1, helperKey: "" };
     items.set(role, it);
     scene.attachLabel(role, anchor, { anchor: "head" });
     return it;
@@ -88,8 +86,9 @@ export function mount(layer, { store, bus, actions, scene }) {
     setAttr(it.chip, "aria-label", `${a.role}, ${STATE_LABEL[st] || st}`);
   }
 
-  function renderAgent(a, i, current) {
+  function renderAgent(a, i, current, ini) {
     const it = items.get(a.role) || create(a.role);
+    setText(it.short, ini.get(a.role) || "");
     const sel = !!current && current.kind === "agent" && current.role === a.role;
     it.root.classList.toggle("is-selected", sel);
     if (it.agent === a && it.i === i) return;
@@ -133,7 +132,8 @@ export function mount(layer, { store, bus, actions, scene }) {
     const { office: o, current } = store.get();
     const agents = o ? o.agents : [];
     const seen = new Set();
-    agents.forEach((a, i) => { seen.add(a.role); renderAgent(a, i, current); });
+    const ini = initialsFor(agents.map((a) => a.role));
+    agents.forEach((a, i) => { seen.add(a.role); renderAgent(a, i, current, ini); });
     for (const role of [...items.keys()]) {
       if (seen.has(role)) continue;
       scene.detachLabel(role);
@@ -160,7 +160,7 @@ export function mount(layer, { store, bus, actions, scene }) {
   });
   // zoom → LOD; eski sahna uchun --u (yordamchi chiplari) ham saqlanadi
   bus.on("scene-view", (v) => {
-    const lod = lodOf(v.zoom || 1);
+    const lod = lodOf(v.zoom || 1, v.homeZoom);
     for (const n of [1, 2, 3]) layer.classList.toggle(`lod-${n}`, n === lod);
     if (v.pxPerUnit != null) {
       layer.style.setProperty("--u", v.pxPerUnit.toFixed(1));
