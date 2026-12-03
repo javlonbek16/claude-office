@@ -179,3 +179,35 @@ Quaternius GLB ──bake-humans.mjs (TODO)──▶ aCloth + silliqlash + shell
 - Odam bake skripti (`tools/bake-humans.mjs`) — prepBody long task'ni yo'qotadi va `-cc` siqishga yo'l ochadi.
 - Kamera 90° burilganda old devorlarni yashirish, 12+ xodim uchun pod generatori, team-lead stoli joyi.
 - Real GPU FPS: o'lchandi (§8): iGPU'da high ~320 fps, eski sahna ≤ 59 fps.
+
+---
+
+## 11. Phase 1 — yangi sahna moduli (`public/src/scene/`, 4-bosqich)
+
+> Holat: 2026-12-03, WIP. Dev harness: `prototype/scene-dev.html` (`python3 -m http.server 7790 --bind 127.0.0.1` repo ildizidan → `/prototype/scene-dev.html?n=12`). Parametrlar `prototype/scene-dev.js` boshida.
+
+### 11.1 Fayllar va egalari
+
+| Fayl | Vazifa | Egasi |
+|---|---|---|
+| `scene/new.js` | `createScene(container, opts)` — §3.4 kontrakti: setOffice (diff, barqaror o'rinlar), focus/setHighlight/setViewportInsets/resize/setQuality/invalidate/setTimeOfDay/cameraCommand, attachLabel/detachLabel/projectToScreen, hodisalar (select, hover, view, ready, error, activity, stats), render-on-demand sikli, dispose | technical-artist |
+| `scene/assets.js` | GLTFLoader + MeshoptDecoder, URL kesh | technical-artist |
+| `scene/render/pipeline.js` | renderer, sifat darajalari, composer (MSAA RT + bloom + OutputPass), yorug'lik, kun/kech | technical-artist |
+| `scene/render/camera.js` | izometrik ortografik kamera, insets (`setViewOffset`), focus/home/90° burish/zoom tween'lari, chegarada ushlash | technical-artist |
+| `scene/characters/humans.js` | bake qilingan odamlar runtime'i (LOD0/LOD1, kiyim shader'i, IK) | technical-artist |
+| `scene/characters/agents.js`, `looks.js` | xodim → o'rin, poza, indikatorlar, SendMessage konverti, activity | technical-artist |
+| `scene/fx/indicators.js` | halqa, waiting rombi, "z z", blob, tanlash halqasi, monitor ekranlari (atlas + UV-scroll), rack LED, dronlar, konvertlar — hammasi instanced | technical-artist |
+| `scene/world/palette.js` | palitra, holat ranglari (`--co-*` tokenlardan o'qiladi) | technical-artist |
+| `scene/world/{layout,room,textures}.js`, `scene/props/*` | joylashuv (pod generatori), xona qobig'i, mebel, dekor, pol AO bake | technical-artist-2 |
+
+### 11.2 Kontrakt bo'yicha aniqliklar (UI uchun)
+
+- **Yorliqlar:** sahna `el.style.transform = translate3d(x, y, 0)` va `--depth` (0 — yaqin, 1 — uzoq) yozadi; `left/top = 0`, `position: absolute` qo'yiladi. (x, y) — anchor nuqtasi labelLayer koordinatalarida. Chip'ni anchor ustiga ko'tarish (`translate(-50%, -100%)`) UI CSS'ida. Anchor: bosh +0.45 m, waiting'da +1.3 m (silliq o'tadi). `anchor: 'desk'` — stol ustidan. Kalit `'rack'` — server rack tepasi.
+- **`view.zoom`** — ekrandagi masshtab: px/m ÷ 72.6 (1 = prototipning umumiy kadri 900 px balandlikda). LOD chegaralari (0.9 / 1.6) shu birlikda. `azimuth` — radian.
+- **Odam LOD:** `view.zoom` < 1.6 da odamlar LOD1 (≈6 k tri, 2 call), yaqinda LOD0.
+- **`activity`:** `{role, doing: 'typing'|'waiting'|'sleeping'|'idle', talkTo, listenTo, game: null, walking: false}` — faqat o'zgarganda. talkTo/listenTo SendMessage konverti uchgan ~3 s davomida.
+- **`cameraCommand`:** `rotate-left|rotate-right` (90°, 0.5 s), `zoom-in|zoom-out` (×1.35), `home`.
+- **O'rinlar:** team-lead (`team-lead`, `team-lead-N` emas) — shisha xonada; qolganlar 6 kishilik pod'larda, birinchi bo'sh o'ringa. Xodim o'z o'rnida qoladi; xona faqat sig'im oshganda kattalashadi (bo'sh stollar mebel bilan turadi).
+- **Rejimlar:** `stats().mode` — `idle` (0 kadr), `ambient` (30 fps: busy/waiting animatsiyasi, konvert, o'tishlar), `interactive` (60 fps: kamera). `document.hidden` → 0.
+- **Sifat:** low (PR 1, MSAA×2, bloom yo'q) · med (PR ≤ 1.5, MSAA×4, bloom) · high (PR ≤ 2, soya 2048², odamlar soya tashlaydi). `opts.autoQuality` (standart yoqiq): interaktiv rejimda 3 s < 30 fps → `low`.
+- **Build:** SMAA ishlatilmaydi (MSAA render target). Kerakli qo'shimcha three fayllari: `libs/meshopt_decoder.module.js`, `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js`.

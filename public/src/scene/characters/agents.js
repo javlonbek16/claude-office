@@ -1,0 +1,213 @@
+// Xodimlar: o'rin (ish joyi), odam modeli (yoki yuklanguncha placeholder), holat pozasi va indikatorlari.
+// Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
+// off — stolga engashgan. Indikatorlar fx/indicators.js da (instanced).
+import * as THREE from "three";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, lookAt, leanForward, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { lookFor } from "./looks.js";
+import { helperColor, hashStr } from "../world/palette.js";
+
+const HELPER_SLOTS = [[-0.72, 0.55], [0.72, 0.55], [-0.72, 1.25], [0.72, 1.25]];   // ish joyi lokal (x, z)
+const DOING = { busy: "typing", waiting: "waiting", off: "sleeping", idle: "idle" };
+const SETTLE = 0.7;                                     // holat almashgandan keyin animatsiya o'tishi (s)
+
+export function createAgents(root, fx, { onActivity } = {}) {
+  const ents = new Map();
+  let kit = null, stations = [], shadows = false;
+  const placeholderGeo = new THREE.CapsuleGeometry(0.2, 0.55, 3, 10);
+  const _v = new THREE.Vector3(), _d = new THREE.Vector3();
+
+  function worldOf(st, lx, ly, lz) {
+    const c = Math.cos(st.ry), s = Math.sin(st.ry);
+    return new THREE.Vector3(st.x + lx * c + lz * s, ly, st.z - lx * s + lz * c);
+  }
+
+  function buildBody(e) {
+    if (e.H) { e.H.root.removeFromParent(); e.H.mixer.stopAllAction(); e.H.materials().forEach((m) => m.dispose()); e.H = null; }
+    if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); e.ph = null; }
+    if (kit) {
+      const H = makeHuman(kit, e.look, e.color, e.seed);
+      H.model.position.z = SIT_BACK; H.model.position.y = SIT_LIFT;
+      H.setShadow(shadows);
+      play(H, "Sitting_Idle_Loop", 0);
+      H.root.userData.role = e.role;
+      e.H = H;
+      root.add(H.root);
+    } else {
+      e.ph = new THREE.Mesh(placeholderGeo, new THREE.MeshStandardMaterial({ color: e.color, roughness: 0.8 }));
+      e.ph.position.y = 0.82;
+      root.add(e.ph);
+    }
+    place(e);
+  }
+
+  function place(e) {
+    const st = e.st;
+    if (e.H) { e.H.root.position.set(st.x, 0, st.z); e.H.root.rotation.y = st.ry; e.H.root.updateMatrixWorld(true); }
+    if (e.ph) e.ph.position.set(st.x, 0.82, st.z);
+    fx.rings.set(e.role, { x: st.x, z: st.z, state: e.state, phase: e.phase });
+    e.settle = SETTLE;
+  }
+
+  function syncBlobs() { fx.blobs.set([...ents.values()].map((e) => ({ x: e.st.x, z: e.st.z, ry: e.st.ry, w: 0.8, d: 0.9 }))); }
+
+  function applyState(e, prev) {
+    fx.rings.set(e.role, { state: e.state });
+    fx.screens.set(e.seat, e.state, e.color, e.seed);
+    if (e.H) {
+      if (e.state === "waiting") play(e.H, "Sitting_Talking_Loop", 0.35);
+      else play(e.H, "Sitting_Idle_Loop", 0.35);
+    }
+    e.settle = SETTLE;
+    if (prev !== e.state) emitActivity(e);
+  }
+
+  function emitActivity(e) {
+    if (!onActivity) return;
+    const a = { role: e.role, doing: DOING[e.state] || "idle", game: null, talkTo: e.talkTo || null, listenTo: e.listenTo || null, walking: false };
+    const key = JSON.stringify(a);
+    if (key !== e.lastActivity) { e.lastActivity = key; onActivity(a); }
+  }
+
+  const headOf = (e, out = new THREE.Vector3()) => (e.H ? e.H.bones.Head.getWorldPosition(out) : out.set(e.st.x, 1.25, e.st.z));
+
+  return {
+    ents,
+    get kit() { return kit; },
+    /** Odam modellari tayyor: placeholder'lar odamga almashadi. Yangi obyektlar ro'yxatini qaytaradi (compileAsync uchun). */
+    setKit(k) { kit = k; for (const e of ents.values()) buildBody(e); },
+    setShadows(on) { shadows = on; for (const e of ents.values()) if (e.H) e.H.setShadow(on); },
+    setStations(list) {
+      stations = list;
+      for (const e of ents.values()) { e.st = stations[e.seat]; place(e); fx.screens.set(e.seat, e.state, e.color, e.seed); }
+      syncBlobs();
+    },
+    /** @returns {boolean} yangi xodim qo'shildimi */
+    upsert(a, seat, all, repo) {
+      let e = ents.get(a.role), added = false;
+      const color = a.color || "#7aa2f7";
+      if (!e) {
+        e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(a.role), seed: hashStr(a.role), phase: (hashStr(a.role) % 1000) / 160,
+          helpers: [], lastMsg: "", anchorOff: a.state === "waiting" ? 1.3 : 0.45, talkUntil: 0 };
+        ents.set(a.role, e);
+        buildBody(e);
+        applyState(e, null);
+        syncBlobs();
+        added = true;
+      } else {
+        if (e.color !== color) { e.color = color; if (e.H) e.H.shirt.set(color); if (e.ph) e.ph.material.color.set(color); fx.screens.set(e.seat, e.state, color, e.seed); }
+        if (e.state !== a.state) { const prev = e.state; e.state = a.state; applyState(e, prev); }
+      }
+      // yordamchilar (subagentlar): 4 tagacha dron stol atrofida
+      const want = (a.helpers || []).slice(0, 4);
+      if (want.map((h) => h.type).join() !== e.helpers.map((h) => h.type).join()) {
+        e.helpers = want.map((h, i) => (e.helpers[i] && e.helpers[i].type === h.type ? e.helpers[i] : { type: h.type, color: helperColor(h.type), born: -1, phase: i * 1.9 + e.phase }));
+        e.settle = Math.max(e.settle, 0.5);
+      }
+      // SendMessage → hamkasbga konvert uchadi
+      const m = /^SendMessage\s+(\S+)/.exec(a.what || "");
+      if (a.state === "busy" && m && m[0] !== e.lastMsg) {
+        e.lastMsg = m[0];
+        const name = m[1].replace(/…$/, "");
+        const target = all.find((x) => x.role !== a.role && (x.role === name || (repo && name.length > repo.length + 1 && `${repo}-${x.role}`.startsWith(name))));
+        const te = target && ents.get(target.role);
+        if (te) {
+          fx.envelopes.send(headOf(e).add(_v.set(0, 0.5, 0)), headOf(te).add(_v.set(0, 0.5, 0)), e.color);
+          e.talkTo = te.role; te.listenTo = e.role; e.talkUntil = te.talkUntil = performance.now() / 1000 + 3;
+          emitActivity(e); emitActivity(te);
+        }
+      } else if (!m) e.lastMsg = "";
+      return added;
+    },
+    remove(role) {
+      const e = ents.get(role);
+      if (!e) return;
+      if (e.H) { e.H.root.removeFromParent(); e.H.mixer.stopAllAction(); e.H.materials().forEach((x) => x.dispose()); }
+      if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); }
+      fx.rings.remove(role);
+      fx.screens.set(e.seat, "off", "#000", 0);
+      ents.delete(role);
+      syncBlobs();
+    },
+    head: headOf,
+    /** Yorliq anchor'i: bosh + offset (waiting'da romb ustida) yoki stol */
+    anchor(role, kind = "head", offsetY = 0, out = new THREE.Vector3()) {
+      const e = ents.get(role);
+      if (!e) return null;
+      if (kind === "desk") return worldOf(e.st, 0, 0.95 + offsetY, 0.83);
+      return headOf(e, out).add(_v.set(0, e.anchorOff + offsetY, 0));
+    },
+    deskPos: (role) => { const e = ents.get(role); return e ? worldOf(e.st, 0, 0.9, 0.35) : null; },
+    setHover(role) { for (const e of ents.values()) fx.rings.set(e.role, { hover: e.role === role }); },
+
+    /**
+     * Har chizilgan kadrda. @returns {boolean} keyingi kadr ham kerakmi (ambient)
+     */
+    step(dt, t, camera, lod, motion) {
+      let animating = false;
+      const diamonds = [], zzz = [], helpers = [];
+      const now = performance.now() / 1000;
+      for (const e of ents.values()) {
+        const s = e.state;
+        if (e.settle > 0) { e.settle -= dt; animating = true; }
+        if (s === "busy" || s === "waiting") animating = true;
+        if ((e.talkTo || e.listenTo) && now > e.talkUntil) { e.talkTo = e.listenTo = null; emitActivity(e); }
+        const target = s === "waiting" ? 1.3 : 0.45;
+        e.anchorOff += (target - e.anchorOff) * Math.min(1, dt * 6);
+        if (Math.abs(target - e.anchorOff) > 0.01) animating = true;
+        const H = e.H;
+        if (H) {
+          H.setLod(lod);
+          updateAnim(H, dt);
+          H.root.updateMatrixWorld(true);
+          const r = H.root;
+          const L = (x, y, z) => r.localToWorld(_v.set(x, y, z)).clone();
+          const dirW = (x, y, z) => _d.set(x, y, z).applyQuaternion(r.quaternion).clone();
+          if (s === "busy") {
+            leanForward(H, 0.18);
+            for (const sd of ["l", "r"]) {
+              armIK(H, sd, L(sd === "l" ? 0.13 : -0.13, 0.8, 0.55), dirW(sd === "l" ? 0.4 : -0.4, -1, 0.3));
+              orientHand(H, sd, dirW(0, -0.25, 1), dirW(0, -1, 0));
+              curlFingers(H, sd, (i) => 0.55 + Math.pow(Math.max(0, Math.sin(t * 11 * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.6, 0.4);
+            }
+          } else if (s === "waiting") {
+            const sh = H.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
+            armIK(H, "r", sh.add(dirW(-0.18 + Math.sin(t * 7) * 0.12 * motion, 0.5, 0.12)), dirW(-1, -0.3, -0.3));
+            orientHand(H, "r", new THREE.Vector3(0, 1, 0), dirW(0, 0, 1));
+            curlFingers(H, "r", () => 0.1, 0.1);
+          } else if (s === "off") {
+            leanForward(H, 0.55 + Math.sin(t * 1.1 + e.phase) * 0.02 * motion);
+            for (const sd of ["l", "r"]) {
+              armIK(H, sd, L(sd === "l" ? 0.2 : -0.2, 0.78, 0.5), dirW(sd === "l" ? 1 : -1, -0.4, 0));
+              orientHand(H, sd, dirW(sd === "l" ? -0.6 : 0.6, 0, 1), dirW(0, -1, 0));
+              curlFingers(H, sd, () => 0.7, 0.3);
+            }
+            lookAt(H, L(0, 0.5, 0.4), 0.9);
+          } else {
+            lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
+          }
+          H.root.updateMatrixWorld(true);
+        }
+        const head = headOf(e, new THREE.Vector3());
+        if (s === "waiting") diamonds.push({ x: head.x, y: head.y, z: head.z, phase: e.phase });
+        if (s === "off" && motion) zzz.push({ x: head.x, y: head.y, z: head.z, phase: e.phase % 1 });
+        e.helpers.forEach((h, i) => {
+          if (h.born < 0) h.born = t;
+          if (t - h.born < 0.5) animating = true;
+          const p = worldOf(e.st, HELPER_SLOTS[i][0], 1.45, HELPER_SLOTS[i][1]);
+          helpers.push({ x: p.x, y: p.y, z: p.z, ry: e.st.ry + (HELPER_SLOTS[i][0] < 0 ? 0.6 : -0.6), color: h.color, born: h.born, phase: h.phase });
+        });
+      }
+      fx.diamonds.update(diamonds, t, motion);
+      fx.zzz.update(zzz, t, camera);
+      fx.helpers.update(helpers, t, motion);
+      if (helpers.length && motion) animating = animating || [...ents.values()].some((e) => e.state === "busy" && e.helpers.length);
+      return animating;
+    },
+    /** Kadrdagi barcha odam obyektlari (raycast proksisi uchun pozitsiyalar) */
+    pickTargets() { return [...ents.values()].map((e) => ({ role: e.role, x: e.st.x, z: e.st.z })); },
+    dispose() {
+      for (const role of [...ents.keys()]) this.remove(role);
+      placeholderGeo.dispose();
+    },
+  };
+}
