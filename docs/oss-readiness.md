@@ -172,7 +172,7 @@ Qaysi biri tanlansa ham: ildizda `LICENSE`, `package.json` da `"license"` maydon
 
 | # | Daraja | Joy | Nima | Tavsiya |
 |---|---|---|---|---|
-| S1 | **Yuqori** | `package-lock.json:31` | `ws@8.22.2` — GHSA-37g9-w4hg-h9qr, avtomatik pong javoblari cheklanmagan → xotira tugashi (DoS). Mehmon rejimi Tailscale Funnel orqali internetga ochiq — bu **hozir ham** dolzarb | `npm audit fix` (ws'ning tuzatilgan 8.x versiyasi), testlar, deploy. Egasi: backend-developer |
+| S1 | **Yuqori** | `package-lock.json:31` | `ws@8.22.2` — GHSA-37g9-w4hg-h9qr, avtomatik pong javoblari cheklanmagan → xotira tugashi (DoS). Mehmon rejimi Tailscale Funnel orqali internetga ochiq — bu **hozir ham** dolzarb | **Tuzatildi** (branchda): `fix-ws-dos` (8ab0226) — ws 8.23.1, `npm audit --omit=dev` 0, test/server 342/342, test/protocol 24/24. Qoldi: main'ga merge va deploy |
 | S2 | O'rta | `server/config.js:85,88` | `main` da egasi tokeni standart holatda o'chiq (`OFFICE_OWNER_TOKEN === "on"`); reliz C da yoqilishi rejalashtirilgan. Kod ochilgach boshqalar o'rnatganda 127.0.0.1 dagi har qanday lokal jarayon egasi rejimiga (terminal kiritish, ruxsat berish) kira oladi | Ommaga chiqishdan oldin reliz C (token standart yoqiq) `main` da bo'lsin |
 | S3 | O'rta | P3 | himoyalangan ofis nomi qattiq yozilgan | konfiguratsiya |
 | S4 | Past | `tools/deploy.sh:417` | `eval "$envline"` — `$SANDBOX env` chiqishi eval qilinadi. Lokal ishonchli skript, lekin ochiq kodda boshqalar uchun xavfli naqsh | `KEY=VALUE` qatorlarini tekshirib, `export` bilan o'qish |
