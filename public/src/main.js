@@ -16,10 +16,11 @@ import { mount as mountToast } from "./ui3/toast.js";
 import { mount as mountModal } from "./ui3/modal-open.js";
 import { mount as mountEmpty } from "./ui3/empty.js";
 import { mount as mountGuest } from "./ui3/guestcard.js";
+import { mount as mountHud3 } from "./ui3/hud.js";
 // 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
 import { mount as mountTerminal } from "./ui/terminal.js";
 import { mount as mountLabels } from "./ui/labels.js";
-import { mount as mountHud } from "./ui/hud.js";
+import { mount as mountRackMenu } from "./ui/hud.js";   // faqat servislar menyusi (ui3 muqobili kelguncha)
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -96,7 +97,8 @@ mountNotify($("co-notify"), ctx);
 mountModal($("co-modal"), ctx);
 mountToast($("co-toasts"), ctx);
 mountLabels(labelLayer, ctx);
-mountHud(wrap, ctx);
+mountHud3($("co-hud"), ctx);
+mountRackMenu(wrap, ctx);
 
 // body holatlari: mehmon, ulanish, ochiq sheet; sahna sheet ustida qoladi (--stage-bottom)
 function syncBody() {
