@@ -284,7 +284,8 @@ export function createScene(container, opts = {}) {
       const s = toScreen(w);
       const e = agents.ents.get(key);
       L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
-      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5 : e ? PRIO[e.state] || 1 : 1;
+      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5
+        : e && e.state === "busy" ? 3 : e && (e.talkTo || e.listenTo) && e.state !== "off" ? 2.8 : e ? PRIO[e.state] || 1 : 1;   // talk: busy va idle orasida
       if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
       list.push(L);
     }
