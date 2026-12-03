@@ -32,7 +32,7 @@ function preauthFile(req) {
   return null;
 }
 
-// Mehmonga ketadigan holat: papka yo'li, buyruq matnlari va yordamchi tavsiflari olib tashlanadi
+// Mehmonga ketadigan holat: papka yo'li, buyruq matnlari, yordamchi tavsiflari va ruxsat dialoglari olib tashlanadi
 function guestView(o) {
   if (!o) return o;
   const what = (w) => {
@@ -41,7 +41,7 @@ function guestView(o) {
   };
   return {
     ...o, dir: "",
-    agents: o.agents.map((a) => ({ ...a, pane: "", what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what), helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })) })),
+    agents: o.agents.map(({ permission, ...a }) => ({ ...a, pane: "", what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what), helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })) })),
     services: o.services.map((x) => ({ ...x, pane: "" })),
   };
 }

@@ -16,13 +16,15 @@ const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
+const { createPermissionEnricher, createAnswerHandler } = require("./permission-wire");
 
 const { PORT, HOST, GUEST } = config;
 
 const auth = GUEST ? createAuth() : null;
 const sessions = createSessions();
 const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
-const poller = createPoller({ source, guestView });
+// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi
+const poller = createPoller({ source, guestView, enrich: GUEST ? undefined : createPermissionEnricher() });
 const actions = createActions({ sessions, poller });
 const paneOps = createPaneOps();
 
@@ -34,7 +36,7 @@ const server = http.createServer(createHttpHandler({
 let notifs = null;
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, home: config.HOME,
-  poller, actions, notifs: { items: () => (notifs ? notifs.items() : []) },
+  poller, actions, answerPermission: createAnswerHandler(), notifs: { items: () => (notifs ? notifs.items() : []) },
   makeMirror: (send) => createMirror({ send, ops: paneOps }),
 });
 
