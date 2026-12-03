@@ -62,6 +62,25 @@ Node server jarayonining CPU sarfi va uning bola jarayonlari (`cpanel-state`, `t
   Soak (system-architect, 900 so'rov): 0.016 s CPU/so'rov, o'rtacha 27 ms, RSS 15→17 MB, fd barqaror, EOF'da toza chiqadi — leak yo'q.
 - **Moslashuvchan interval:** band yoki kutayotgan agent bo'lsa 1 s, hammasi bo'sh bo'lsa 2 s. Klient amalidan (task, model, open, ruxsat javobi, wake) keyin darhol poll va 5 s tezkor rejim. Klaviatura poll'ni soniyasiga 1 tadan ko'p chaqirmaydi.
 
+### Chaos soak (backend-developer-2, 2026-12-03)
+`tools/qa/chaos.cjs --up 4 --minutes 10 --port 7792 --seed 7`, alohida sandbox (`QA_SANDBOX_ROOT=/tmp/co-be2-soak`, `QA_TMUX_SOCK=be2soak`), main 5626075, load ~14. Artefaktlar: `/tmp/qa-chaos-20261203-153049/`.
+
+| Ko'rsatkich | Natija |
+|---|---|
+| Davomiylik | 609.6 s |
+| Server yiqilishi | 0 |
+| `/health` | 121/121 ok, ketma-ket xato 0 |
+| RSS (server) | start 62.4 MB, max/end 97.4 MB; qiyalik +1.92 MB/min (warm-up'dan keyin, chegara 2.0) |
+| Bola jarayonlar RSS | max 25.8 MB |
+| WS | 500 ochildi (473 ulandi), xato 0; begona Origin → 403 (21); katta kadr → 1009 (41/41) |
+| Faultlar | cpanel-state fail/slow:800/empty/garbage/slow:6000/die — har biri 5 marta; tmux o'ldirish/qaytish 5 marta, tiklanish 0.9–1.3 s |
+| notifs | garbage, yarim qator, rotate, joyida qayta yozish, truncate, katta qator — yiqilish yo'q |
+
+Kuzatuvlar:
+- RSS o'sishi chiziqli emas, zinapoya: sakrashlar notifs fazasida (1 MB'gacha uzun qatorlar) bo'ladi, keyin tekislanadi (85 → 92 → 94.5 → 95 → 97 MB). Bu V8 heap'ining katta satrlardan keyin kengayishiga o'xshaydi, chiziqli leak belgisi emas. Lekin qiyalik chegaraga yaqin. Keyingi qadam: 30 daqiqalik soak yoki `heapUsed` namunasi bilan tasdiqlash.
+- `/health` oxirida `serve.unsupported: true` ko'rsatdi: "die" faultidan keyin `--serve` 10 daqiqaga o'chib qolgan. Bu 840db0a'dagi `served` tuzatishi yopgan xato (soak undan oldingi main'da ishlagan).
+- Chaos topgan `hello.v` chuqur massiv muammosi `fix-hello-v`da tuzatilgan.
+
 ### Qolgan narx va keyingi qadamlar
 - Reliz A'da 1 klient narxining ~85 % i bola jarayonlarga to'g'ri kelardi: `cpanel-state --all --json` (~0.10 s CPU/tik), `tmux` meta va `git branch`. Reliz B'da uchalasi ham hal qilindi (yuqoriga qarang).
 - `when` maydoni sababli band ofisda har soniyada xabar ketadi. Klient vaqtni o'zi hisoblasa (`since` timestamp), bu ham 0 ga tushadi. Bu protokol o'zgarishi — architect qarori.

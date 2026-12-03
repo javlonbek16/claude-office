@@ -26,6 +26,8 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 4. `t` — satr va §2 jadvalidagi 12 turdan biri.
 5. Maydonlar: faqat shu turning maydonlari, har biri ixtiyoriy, lekin bor bo'lsa turi va uzunligi quyidagicha. Boshqa maydon (`__proto__`, `constructor` ham) — rad.
 
+**Qoida:** protokolga yangi klient xabar turi yoki maydon qo'shilsa, bitta commit'da uchalasi yangilanadi: `server/ws-validate.js` (RULES), shu jadval va `test/protocol` (sxema + test). Aks holda server yangi kadrni jim tashlaydi.
+
 | Maydon | Qabul qilinadi |
 |---|---|
 | `pane` | satr ≤ 16, `^%\d+$`; `watch` da `null` va `""` ham |
