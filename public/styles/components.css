@@ -559,15 +559,8 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-sheet__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .co-sheet__helpers .co-helper { height: 22px; padding: 0 var(--co-space-3); font-size: 11px; }
 .co-sheet__helpers[hidden], .co-sheet__what[hidden] { display: none; }
-.co-sheet__guest { margin: 0 var(--co-space-5) var(--co-space-5); }
-.co-sheet__body + .co-sheet__guest { margin-top: var(--co-space-5); }
 .co-composer textarea { field-sizing: content; }
 .co-composer textarea:disabled { cursor: not-allowed; }
-/* Mehmon: sheet o'rnida ixcham markaziy karta (S5; to'liq .co-guestcard — keyingi faza) */
-.co-sheet.is-guest { left: 50%; right: auto; bottom: var(--co-inset); transform: translateX(-50%); width: min(620px, calc(100vw - 2 * var(--co-inset))); height: auto; border-radius: var(--co-radius-xl); border-bottom: 1px solid var(--co-glass-border); padding-top: var(--co-space-6); }
-.co-sheet.is-guest .co-sheet__guest { margin-top: 0; }
-.co-sheet.is-guest { animation-name: co-rise-center; }
-@keyframes co-rise-center { from { transform: translate(-50%, 40px); opacity: 0; } }
 .co-topbar__meta { flex: none; }
 .co-conn { white-space: nowrap; }
 
@@ -603,3 +596,13 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 .co-input[readonly] { color: var(--co-text-muted); }
 .co-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: co-spin .8s linear infinite; }
 @keyframes co-spin { to { transform: rotate(360deg); } }
+
+/* Bo'sh holat (empty.js) */
+.co-empty__cmd { display: flex; flex-direction: column; gap: var(--co-space-5); width: 100%; }
+
+/* Mehmon kartasi (guestcard.js) — sheet o'rnida, pastda markazda */
+.co-guestcard { animation-name: co-rise-center; }
+@keyframes co-rise-center { from { transform: translate(-50%, 40px); opacity: 0; } }
+.co-guestcard__head { display: flex; align-items: center; gap: var(--co-space-5); }
+.co-guestcard__id { flex: 1; min-width: 0; }
+.co-guestcard .co-chip { flex: none; }

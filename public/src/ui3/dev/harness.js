@@ -15,6 +15,8 @@ import * as sheet from "../sheet.js";
 import * as notify from "../notify.js";
 import * as toast from "../toast.js";
 import * as modalOpen from "../modal-open.js";
+import * as empty from "../empty.js";
+import * as guestcard from "../guestcard.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -69,12 +71,10 @@ try {
 // ---------- "main.js" vazifalari ----------
 const syncBody = () => {
   const s = store.get();
-  document.body.classList.toggle("is-guest", !!s.guest);
   document.body.dataset.conn = s.conn;
   document.body.dataset.office = s.office ? "1" : "0";
 };
 syncBody();
-store.subscribe((s) => s.guest, syncBody);
 store.subscribe((s) => s.conn, syncBody);
 store.subscribe((s) => s.office, syncBody);
 
@@ -94,6 +94,8 @@ const mounted = {
   sheet: sheet.mount($("#co-sheet"), ctx),
   notify: notify.mount($("#co-notify"), ctx),
   modalOpen: modalOpen.mount($("#co-modal"), ctx),
+  empty: empty.mount($("#co-empty"), ctx),
+  guestcard: guestcard.mount($("#co-guestcard"), ctx),
   toast: toast.mount($("#co-toasts"), ctx),
 };
 window.__ui3 = { store, bus, ws, actions, mounted };   // DevTools uchun

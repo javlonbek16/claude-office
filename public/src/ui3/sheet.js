@@ -2,6 +2,7 @@
 // Grip: sudrash → 40/64/92vh ga snap (actions.setUi({sheetSnap})), ↑/↓ klaviatura; ⤢ → ui.sheetMax.
 // Terminal joyi: `.co-sheet__body[data-slot="terminal"]` — xterm'ni boshqa modul (ui/terminal.js) joylaydi.
 // el ga data-sheet="open|closed" va data-snap qo'yiladi (rail/HUD/kamera shunga qarab moslashadi).
+// Mehmonda sheet ochilmaydi — o'rniga guestcard.js (S5).
 import { h, icon, setIcon, setText, setAttr, isEditable } from "./dom.js";
 import { S, STATE_LABEL } from "./strings.js";
 import { fmtTok, fmtInt, initials, personVar, ctxInfo, tokensOf, agentWhat, MODEL_LIST } from "./util.js";
@@ -50,7 +51,6 @@ export function mount(el, { store, actions }) {
 
   const helpers = h("div", { class: "co-sheet__helpers", hidden: true });
   const body = h("div", { class: "co-sheet__body co-owner-only", "data-slot": "terminal" });
-  const guestNote = h("div", { class: "co-guestcard__lock co-sheet__guest", hidden: true }, icon("lock"), h("span", null, S.guestLock));
 
   const ta = h("textarea", { rows: "1", "aria-label": S.task });
   const send = h("button", { type: "submit", class: "co-composer__send", title: S.send, "aria-label": S.send, disabled: true }, icon("send"));
@@ -64,7 +64,7 @@ export function mount(el, { store, actions }) {
     h("header", { class: "co-sheet__head" },
       h("div", { class: "co-sheet__id" }, avatar, h("div", { class: "co-sheet__idtext" }, h("div", { class: "co-sheet__name" }, nameT, pill), what)),
       h("div", { class: "co-sheet__tools" }, meter, tokWrap, modelSel, sep, expandBtn, closeBtn)),
-    helpers, body, guestNote, composer,
+    helpers, body, composer,
   );
   el.append(root);
 
@@ -100,7 +100,7 @@ export function mount(el, { store, actions }) {
 
   function renderOpen() {
     const c = store.get().current;
-    const open = !!c && !!currentData();
+    const open = !!c && !!currentData() && !store.get().guest;
     const key = c ? `${c.kind}:${c.role || c.name}` : null;
     if (open && root.hidden) opener = document.activeElement;
     if (!open && !root.hidden && root.contains(document.activeElement) && opener && opener.isConnected) opener.focus();
@@ -189,16 +189,6 @@ export function mount(el, { store, actions }) {
     setAttr(expandBtn, "aria-pressed", String(max));
   }
 
-  function renderGuest() {
-    const g = !!store.get().guest;
-    root.classList.toggle("is-guest", g);   // mehmon: ixcham karta ko'rinishi (guestcard.js kelguncha)
-    grip.hidden = g;
-    body.hidden = g;
-    guestNote.hidden = !g;
-    sep.hidden = g;
-    expandBtn.hidden = g;
-    renderHead();
-  }
 
   function renderConn() {
     const off = store.get().conn !== "open";
@@ -288,13 +278,12 @@ export function mount(el, { store, actions }) {
   document.addEventListener("keydown", onKey);
 
   // ---------- boshlang'ich chizish va obunalar ----------
-  renderGuest();
   renderOpen();
   sub((s) => s.current, renderOpen);
   sub(() => currentData(), renderOpen);
   sub((s) => s.ui.sheetSnap, renderSnap);
   sub((s) => s.ui.sheetMax, renderSnap);
-  sub((s) => s.guest, renderGuest);
+  sub((s) => s.guest, renderOpen);
   sub((s) => s.conn, renderHead);
 
   return {
