@@ -428,3 +428,11 @@ Qo'shimcha ko'rildi, muammo yo'q:
 | R6 | B7: ruxsat panelida `truncated` / plan → "terminalda ko'rish", `allow_always` inline tasdiq shartlari | frontend-developer-2 | Holati tekshiriladi |
 | R7 | B8: SEC-09..15, B1–B4, egasi tokeni va B9 testlari test-plan'da | QA | Ochiq |
 | R8 | B9 vaqt signali | backend-developer-2 | **Yopildi** (fix-guest-timing b2bfdca, ko'rildi): ruxsatsiz ofis ochilsa/yopilsa mehmonga state ketmaydi, faqat filtrlangan ro'yxat o'zgarsa yuboriladi |
+
+### Kiruvchi WS kadr tekshiruvi (feat-ws-validate 330c73c) — ko'rildi, tasdiqlandi
+
+`server/ws-validate.js` `router.handle` boshida (mehmonning `GUEST_OK` filtridan oldin) ishlaydi:
+- JSON → oddiy obyekt (prototipi `Object.prototype`) → chuqurlik ≤4 va kalitlar ≤64 (iterativ, qiymatlarga tegilmasdan) → `t` allowlist → maydon turi va uzunligi → noma'lum maydon rad etiladi (`__proto__`/`constructor` ham shu yerda);
+- sabab qatorlarida qiymat yo'q, warn klient boshiga 10 s da bir marta;
+- main'dagi klient yuboradigan barcha turlar RULES'da, `confirm` faqat `"always"` — regress yo'q.
+Qoida: protokolga yangi klient turi qo'shilsa, `RULES` va test birga yangilanadi.
