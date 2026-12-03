@@ -22,6 +22,9 @@ import { mount as mountTerminal } from "./ui/terminal.js";
 import { mount as mountLabels } from "./ui/labels.js";
 import { mount as mountRackMenu } from "./ui/hud.js";   // faqat servislar menyusi (ui3 muqobili kelguncha)
 
+// Egasi kodi (`#c=<kod>`, bir martalik, 60 s) cookie bor bo'lsa ham manzil satrida qolmasin (tarix/ekran)
+if (location.hash.startsWith("#c=")) history.replaceState(null, "", location.pathname + location.search);
+
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 
