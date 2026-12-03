@@ -353,7 +353,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 #### 3.6.0 Egasi tokeni va `/auth/status` (Reliz B, 2026-12-03 kelishilgan: backend-developer, frontend-developer, security-engineer, SA)
 - Egasi rejimi: `~/.config/cpanel/office-owner.token` (0600). `POST /owner/code` (X-Office-Token, faqat JSON) → bir martalik kod (60 s). `GET /#c=<kod>` → `POST /owner` → `co_owner` cookie (HttpOnly, SameSite=Strict, 30 kun). WS uchun co_owner cookie yoki X-Office-Token shart, aks holda 403.
 - cpanel-office orqaga mos: `/owner/code` 404 yoki 405 qaytarsa, oddiy URL bilan ochadi. Token argv'ga tushmaydi (`curl -H @fayl`).
-- `OFFICE_OWNER_TOKEN=off` faqat dev uchun; GUEST=1 bilan birga bo'lsa start rad etiladi. Mehmon serveri co_owner'ni qabul qilmaydi va logga yozmaydi. QA sandbox'i o'z HOME'idagi token faylidan foydalanadi.
+- Flag (kodda, 2026-12-03): egasi tokeni faqat `OFFICE_OWNER_TOKEN=on` bilan yoqiladi, standart O'CHIQ (main bilan bir xil xulq: /owner* → 404, /auth/status → ok:true). `on` + GUEST=1 bo'lsa start rad etiladi. Mehmon serveri co_owner'ni qabul qilmaydi va logga yozmaydi. QA sandbox'i o'z HOME'idagi token faylidan foydalanadi. Standartni `on` qilish — jonli cpanel-office owner-token'ni qo'llab-quvvatlagach va brauzerda sinalgach (deploy-checklist §0).
 - `GET /auth/status` → `{mode: 'owner'|'guest', ok}`, `no-store`, boshqa maydon yo'q. Klient 2 ta onopen'siz yopilishdan keyin bir marta so'raydi. `ok:false` bo'lsa `conn: 'denied'`, backoff to'xtaydi va banner chiqadi (egasi uchun: "cpanel-office bilan qayta oching", mehmon uchun: "parol bilan qayta kiring").
 
 #### 3.6.1 Ruxsat so'rovlari (permission) — 2026-12-03 kelishilgan (system-architect + backend-developer)
@@ -361,7 +361,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 Server qismi 1-bosqichda, UI tugmalari ("Ha / Ha, doim / Yo'q") 3-bosqichda.
 
 Aniqlash (server, state-poller):
-- Faqat `cpanel-state` holati `waiting` bo'lgan agentlar uchun, poller tikida: pane'ning oxirgi ~40 qatori capture qilinadi va Claude Code dialogi qidiriladi.
+- Faqat `cpanel-state` holati `waiting` bo'lgan agentlar uchun, poller tikida: pane'ning oxirgi 80 qatori capture qilinadi (kodda 80; M6) va Claude Code dialogi qidiriladi.
 - Tanilgan turlar (`type`): `tool` ("Do you want …?" + `1. Yes / 2. Yes, and don't ask again … / 3. No …`, shuningdek y/n), `trust` (papkaga ishonch), `question` (AskUserQuestion, faqat bitta tanlovli; multiSelect va erkin matn varianti tanlanmaydi), `plan` (plan tasdig'i). Kod: `server/permission.js` (backend-developer-2), batafsil naqshlar `docs/tasks/permission-protocol.md`.
 - Naqsh aniq mos kelmasa — `permission` maydoni qo'yilmaydi (fail closed). Foydalanuvchi baribir terminal drawer orqali javob bera oladi.
 
@@ -369,7 +369,7 @@ Aniqlash (server, state-poller):
 - `agents[i].permission = {id, type, prompt, detail, options: [{key, label, kind}]}`
 - `type`: `tool` | `trust` | `question` | `plan`. Klient noma'lum `type`'ni ko'rsatmaydi.
 - `kind` (server label'dan aniqlaydi): `allow` | `allow_always` | `deny` | `other`. Klient tarjimani `kind` bo'yicha qiladi, label'ni parse qilmaydi.
-- `id` — `pane + prompt + detail + options` dan qisqa hash (masalan sha1 ning 12 belgisi). Bir dialog uchun barqaror, yangi dialogda boshqacha.
+- `id` — sha1(pane, type, kesilmagan to'liq dialog bloki, kursor belgisisiz) dan qisqa hash (M6). Bir dialog uchun barqaror, yangi dialogda boshqacha.
 - `prompt` ≤ 200 belgi; `detail` — dialog ustidagi asbob/buyruq sarlavhasi, ≤ 200 belgi yoki `""`; `options` ≤ 9 ta, `key` — bitta belgi, faqat `1`–`9`, `y` yoki `n`; `label` ≤ 120 belgi.
 - Mehmon rejimida (`guestView`) `permission` olib tashlanadi.
 - `permission` paydo bo'lishi/yo'qolishi `state` hash'ini o'zgartiradi, ya'ni darhol broadcast bo'ladi.
@@ -377,7 +377,7 @@ Aniqlash (server, state-poller):
 Klient → server: `answer_permission {pane, id, choice}`.
 - Tekshiruv: mehmon emas; `pane` joriy ofis allowlist'ida (`agents[].pane`); poller keshida shu pane'da `permission.id === id`; `choice` shu dialogning `options[].key` ichida.
 - Yuborishdan oldin pane **qayta capture qilinadi** (kesh emas) va dialog hali ekranda, `id` o'sha ekanligi tekshiriladi. Sabab: poll 1 s kechikadi. Foydalanuvchi terminalda allaqachon javob bergan yoki dialog almashgan bo'lsa, raqam oddiy kiritish maydoniga yozilib ketardi. Ikki marta bosish ham shu tekshiruvda to'xtaydi.
-- Bajarish: `tmux send-keys -t <pane> -l <key>` (faqat server tasdiqlagan belgi, klient matni hech qachon to'g'ridan-to'g'ri yuborilmaydi), keyin `poller.kick(ofis)`. Raqam Enter'siz darhol tanlaydi (backend-developer tekshirdi: Claude Code v2.1.312, alohida test pane). Dialogda 4 variant bo'lishi mumkin (Yes / don't ask again / auto mode / No); auto mode varianti `kind: other`.
+- Bajarish: raqamli dialogda `tmux send-keys -t <pane> -l <key>` (Enter'siz); y/n dialogida belgi + Enter. Faqat server tasdiqlagan belgi yuboriladi, klient matni hech qachon to'g'ridan-to'g'ri yuborilmaydi), keyin `poller.kick(ofis)`. Raqam Enter'siz darhol tanlaydi (backend-developer tekshirdi: Claude Code v2.1.312, alohida test pane). Dialogda 4 variant bo'lishi mumkin (Yes / don't ask again / auto mode / No); auto mode varianti `kind: other`.
 - Rad etilganda `console.warn` (sabab bilan), pane matni logga yozilmaydi.
 
 Security-review qo'shimchalari (2026-12-03, Reliz A; M6/M7, backend-developer-2 va security-engineer):
