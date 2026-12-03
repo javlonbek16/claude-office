@@ -1,7 +1,7 @@
 # Ofisni yopish (UI'dan) — kontrakt
 
 - Holat: taklif, 2026-12-03 (system-architect). Reliz C. Foydalanuvchi talabi: "ofisni o'chirish/yopish UI'da imkoni yo'q".
-- Egalari: cpanel tomoni — system-architect (`cpanel-office close`); server — backend-developer; UI spec — ui-ux-designer; UI — frontend-developer-2; QA — qa-engineer.
+- Egalari: cpanel tomoni — system-architect (`cpanel-office close`); server — backend-developer-2; UI spec — ui-ux-designer; UI — frontend-developer-2; QA — qa-engineer.
 
 ## 0. Ma'no
 
@@ -16,9 +16,10 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
 - Nom `^cp-[A-Za-z0-9._-]+$`, sessiya mavjud bo'lishi shart. `cp-javlonbek` hech qachon yopilmaydi (shaxsiy).
 - `--force` siz: ofisda `busy` yoki `waiting` holatdagi xodim bo'lsa, rad etiladi (kod 3, stdout'ga JSON `{"err":"busy","busy":[rollar]}`).
 - Tartib:
-  1. har `srv:*` oynasi uchun `cpanel-srv stop` (servis o'zini toza to'xtatsin, 5 s);
-  2. `tmux kill-session -t =<sess>` — faqat shu sessiya, `kill-server` hech qachon;
-  3. ofis mehmonga ulashilgan bo'lsa, `claude-office-guest.json` dagi ro'yxatdan olib tashlanadi. Ishlab turgan mehmon serveri ofisni ro'yxatda ko'rmay qo'yadi.
+  1. har `srv:*` oynasi uchun `cpanel-srv stop` (Ctrl+C, servis o'zini toza to'xtatsin);
+  2. har xodim pane'iga (Claude ishlayotgan bo'lsa) `/exit` + Enter (cpanel-nap naqshi), uxlab yotganlarga hech narsa;
+  3. ≤10 s kutiladi (hamma Claude chiqsa — darhol), keyin `tmux kill-session -t =<sess>` — faqat shu sessiya, `kill-server` hech qachon;
+  4. ofis mehmonga ulashilgan bo'lsa, `claude-office-guest.json` dagi ro'yxatdan olib tashlanadi. Ishlab turgan mehmon serveri ofisni ro'yxatda ko'rmay qo'yadi.
 - Audit: `~/.cache/cpanel/office-audit.jsonl` ga (0600) `{ts, action:"close", sess, force, by:"ui"|"cli", result}`.
 - Chiqish kodlari: 0 — yopildi, 2 — topilmadi, 3 — rad etildi (busy yoki shaxsiy ofis), 1 — xato. stdout'ga bitta JSON qator chiqadi.
 - Tmux socket'i env'dan (`TMUX_TMPDIR`, `CPANEL_TMUX_SOCK`) olinadi, shuning uchun QA sandbox'ida o'z socket'i bilan ishlaydi.
@@ -37,6 +38,8 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
 - Javob: `close-result {ok, office, err?: "guest"|"unknown"|"busy"|"refused"|"failed"|"timeout", busy?: [rollar]}`.
   - Muvaffaqiyatdan keyin poller darhol yangilanadi: ofis `offices` dan chiqadi.
   - Shu ofisda turgan klientlar mavjud qoidaga ko'ra birinchi ofisga o'tadi.
+- Yopilish davomida shu ofisga `task`/`input`/`answer_permission` rad etiladi, ochiq mirror'lar (watch) to'xtatiladi.
+- Server faqat `cpanel-office close` ni chaqiradi, tmux'ga o'zi tegmaydi (yopish mantig'i bitta joyda; server testlarida soxta CLOSE_CMD).
 - Server audit logi (obs-logging): `close_office` urinishi va natijasi. Mehmon urinishi `guest-audit` ga ham yoziladi.
 
 ## 3. UI (spec — ui-ux-designer, kod — frontend-developer-2)
