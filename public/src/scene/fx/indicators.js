@@ -337,7 +337,7 @@ export function createHelpers(cap = 64) {
   const b = instanced(body, mb, cap, "fx:helpers"), v = instanced(visor, mv, cap, "fx:helpers-visor");
   b.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
   v.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-  b.castShadow = true;
+  // soya tashlamaydi: soya xaritasi statik (yangilanmaydi) — dron ketgach "arvoh" soya qolmasin
   return {
     meshes: [b, v],
     /** list: [{x, y, z, ry, color, born, phase}] */
