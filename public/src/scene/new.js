@@ -411,6 +411,7 @@ export function createScene(container, opts = {}) {
     // draw() animating'ni yangilagan bo'lishi mumkin (idle → busy): rejim chizilgandan keyin qayta baholanadi
     const live = now < interactiveUntil || animating || Math.abs(eveningTarget - evening) > 1e-3 || fx.envelopes.active;
     if (live || invalid || holdRender) wake();
+    else mode = "idle";                                // loop to'xtadi — stats() darhol idle/0 ko'rsatsin
   }
   function draw(now) {
     const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0.016;
