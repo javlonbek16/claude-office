@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fmtTok, officeName } from "../../public/src/core/format.js";
 import { colorOf, DEFAULT_COLOR } from "../../public/src/core/roles.js";
-import { bubbleOf, tagSmall } from "../../public/src/ui/labels.js";   // DOM'siz import bo'lishi kerak
+import { bubbleOf, tagSmall, labelState, shortName, lodOf } from "../../public/src/ui/labels.js";   // DOM'siz import bo'lishi kerak
 import { demoOffice } from "../../public/src/core/demo.js";
 
 // ---------- format ----------
@@ -37,42 +37,42 @@ test("colorOf: ma'lum tmux rang → hex, noma'lum → #8899aa", () => {
 
 // ---------- labels: bubbleOf / tagSmall ----------
 
-test("bubbleOf: busy", () => {
-  assert.deepEqual(bubbleOf({ state: "busy", when: "4m", what: "Agent coder" }), { text: "4m · Agent coder", cls: "l3-bubble" });
-  assert.deepEqual(bubbleOf({ state: "busy" }), { text: "ishlayapti…", cls: "l3-bubble" });
+test("bubbleOf: busy — vaqt alohida, matn", () => {
+  assert.deepEqual(bubbleOf({ state: "busy", when: "4m", what: "Agent coder" }), { kind: "busy", time: "4m", text: "Agent coder" });
+  assert.deepEqual(bubbleOf({ state: "busy" }), { kind: "busy", time: "", text: "ishlayapti…" });
 });
 
-test("bubbleOf: waiting", () => {
-  assert.deepEqual(bubbleOf({ state: "waiting", what: "Bash — ruxsat?" }), { text: "⚠ Bash — ruxsat?", cls: "l3-bubble warn" });
-  assert.deepEqual(bubbleOf({ state: "waiting" }), { text: "⚠ sizni kutyapti", cls: "l3-bubble warn" });
+test("bubbleOf: waiting — amber, faoliyatdan ustun", () => {
+  assert.deepEqual(bubbleOf({ state: "waiting", what: "Bash npm i" }), { kind: "waiting", time: "", text: "⚠ Bash npm i" });
+  assert.equal(bubbleOf({ state: "waiting" }, { talkTo: "qa" }).kind, "waiting");
 });
 
-test("bubbleOf: off (talkTo ham e'tiborsiz)", () => {
-  const off = { text: "", cls: "l3-bubble off" };   // pufakcha ko'rsatilmaydi
-  assert.deepEqual(bubbleOf({ state: "off" }), off);
-  assert.deepEqual(bubbleOf({ state: "off" }, { talkTo: "qa" }), off);
-  assert.deepEqual(bubbleOf({ state: "off" }, { listenTo: "qa" }), off);
+test("bubbleOf: off va idle — bubble yo'q", () => {
+  assert.equal(bubbleOf({ state: "off" }).kind, null);
+  assert.equal(bubbleOf({ state: "off" }, { talkTo: "qa" }).kind, null);
+  assert.equal(bubbleOf({ state: "idle", when: "5m" }).kind, null);
+  assert.equal(bubbleOf({ state: "idle" }, { doing: "pong" }).kind, null);
 });
 
-test("bubbleOf: idle va faoliyatlar", () => {
-  assert.deepEqual(bubbleOf({ state: "idle", when: "5m" }), { text: "☕ tayyor · 5m", cls: "l3-bubble idle" });
-  assert.deepEqual(bubbleOf({ state: "idle" }, null), { text: "☕ tayyor", cls: "l3-bubble idle" });
-  assert.equal(bubbleOf({ state: "idle" }, { doing: "game", game: "shaxmat" }).text, "🎮 shaxmat");
-  assert.equal(bubbleOf({ state: "idle" }, { doing: "game" }).text, "🎮 o'yin");
-  assert.equal(bubbleOf({ state: "idle" }, { doing: "pong" }).text, "🏓 ping-pong");
-  assert.equal(bubbleOf({ state: "idle" }, { doing: "console", game: "tetris" }).text, "🎮 tetris");
-  assert.equal(bubbleOf({ state: "idle" }, { doing: "console" }).text, "🎮 ");
+test("bubbleOf: talk — yurish, gaplashish, tinglash", () => {
+  assert.deepEqual(bubbleOf({ state: "busy" }, { talkTo: "qa", walking: true }), { kind: "talk", time: "", text: "qa yoniga…" });
+  assert.equal(bubbleOf({ state: "idle" }, { talkTo: "qa" }).text, "qa bilan gaplashyapti");
+  assert.equal(bubbleOf({ state: "idle" }, { listenTo: "pm" }).text, "pmni tinglayapti");
 });
 
-test("bubbleOf: talkTo — yurish va gaplashish", () => {
-  assert.deepEqual(bubbleOf({ state: "idle" }, { talkTo: "qa", walking: true }), { text: "🚶 qa yoniga…", cls: "l3-bubble talk" });
-  assert.deepEqual(bubbleOf({ state: "busy", what: "x" }, { talkTo: "qa" }), { text: "💬 qa bilan gaplashyapti", cls: "l3-bubble talk" });
-});
-
-test("bubbleOf: listenTo", () => {
-  assert.deepEqual(bubbleOf({ state: "idle" }, { listenTo: "lead" }), { text: "👂 leadni tinglayapti", cls: "l3-bubble talk" });
-  // talkTo ustun
-  assert.equal(bubbleOf({ state: "idle" }, { talkTo: "qa", listenTo: "lead" }).text, "💬 qa bilan gaplashyapti");
+test("labelState, shortName, lodOf", () => {
+  assert.equal(labelState({ state: "busy" }, { talkTo: "qa" }), "talk");
+  assert.equal(labelState({ state: "waiting" }, { talkTo: "qa" }), "waiting");
+  assert.equal(labelState({ state: "off" }, { listenTo: "qa" }), "off");
+  assert.equal(labelState({ state: "idle" }), "idle");
+  assert.equal(shortName("project-manager"), "PM");
+  assert.equal(shortName("backend-developer-2"), "backend-2");
+  assert.equal(shortName("boshqaruvchi"), "lead");
+  assert.equal(shortName("custom-role"), "custom");
+  assert.equal(lodOf(0.5), 1);
+  assert.equal(lodOf(1), 2);
+  assert.equal(lodOf(1.6), 2);
+  assert.equal(lodOf(2), 3);
 });
 
 test("tagSmall", () => {
