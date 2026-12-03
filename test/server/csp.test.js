@@ -58,7 +58,7 @@ test("inlineScriptHashes: src'siz script va importmap hashlanadi, src'li — yo'
 
 test("rejimlar: report -> Report-Only, enforce -> majburiy, off -> yo'q", async () => {
   const t = tmpTree();
-  const want = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' '${h(REDIRECT)}' '${h(IMPORTMAP)}'; connect-src 'self'; `
+  const want = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' '${h(REDIRECT)}' '${h(IMPORTMAP)}'; connect-src 'self' blob:; `
     + "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; "
     + "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'";
   for (const [mode, ro, en] of [["report", want, undefined], ["enforce", undefined, want], ["off", undefined, undefined]]) {

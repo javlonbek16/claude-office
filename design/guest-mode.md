@@ -14,7 +14,17 @@
 | Servislar: nom, ishlayapti / to'xtagan · kod | servis loglari |
 | 3D sahna (bir xil), yorliqlar | terminal, composer, model select, "Ofis ochish", bildirishnomalar (server yubormaydi) |
 
-Bu matritsa to'g'ri: buyruq va papka matnlari internetga chiqmaydi. Bitta savol security/BA uchun (UX emas): **barcha ofis nomlari va branch'lar** mehmonga ko'rinadi. Bu ochiq qolsinmi yoki mehmon faqat bitta tanlangan ofisni ko'rsinmi — qarorni ular qabul qilsin.
+**Qaror (security-engineer, 2026-12-03, server filtri — backend B9):** mehmonga eng kam ma'lumot beriladi. Mehmon **faqat egasi ulashgan ofis(lar)ni** ko'radi, boshqa ofis nomlari unga umuman yuborilmaydi. Branch standart holatda yashirin, faqat egasi aniq yoqsa ko'rinadi. Token, rol, holat, model va rang ko'rinaveradi.
+
+UI (mehmon):
+| Holat | Ko'rinish |
+|---|---|
+| 1 ta ulashilgan ofis | tablar qatori yo'q; brenddan keyin ofis nomi oddiy matn (`--co-text-small`, muted) sifatida turadi, bosilmaydi |
+| 2+ ofis | odatdagi tablar, faqat ulashilganlar |
+| 0 ta ofis | `.co-empty` kartasi: ikonka `users`, sarlavha "Egasi hali ofis ulashmagan", matn "Ofis ulashilishi bilan jamoa shu yerda paydo bo'ladi." CTA va buyruq yo'q. Rail va HUD yashirin |
+| branch yashirin | topbar'da branch chipi yo'q (bo'sh joy qolmaydi) |
+
+Qabul: mehmon WS xabarlarida ulashilmagan sess nomlari yo'q (Network → WS); 1 ofisda `.co-tabs` DOM'da yo'q; 0 ofisda "Egasi hali ofis ulashmagan".
 
 ## 2. Topilmalar
 
@@ -61,3 +71,15 @@ Bu qabul qilinadi. Shart: yangi joylarda ham faqat shu ikki ibora ishlatilsin �
 4. Xodimni bosish → mehmon kartasi (terminalsiz), qulf izohi bilan.
 
 Qabul: 390×844, Slow 4G — 3 soniya ichida mehmon "nimadir yuklanyapti" deb tushunadi (karta), hech bir ekranda gorizontal scroll yo'q, "sizni kutyapti" matni yo'q.
+
+## 4. Egasi ko'rinishida ulashish belgisi (Reliz B, faqat o'qish uchun)
+
+SA qarori: Reliz B da ulashish faqat CLI orqali qilinadi — `cpanel-office guest start <ofis> [<ofis>…]`. UI faqat holatni ko'rsatadi, uni o'zgartirmaydi.
+
+- **Ulashilgan ofis tabi:** ofis nomidan keyin `eye` ikonka (`co-icon--sm`, `--co-idle` rangi). Tab `title`: "{ofis} — mehmonlarga ko'rinadi (faqat ko'rish)". Faol tabda ham, nofaol tabda ham chiqadi.
+- **Topbar meta:** mehmon serveri ishlayotgan bo'lsa, ulanish pill'i yonida idle rangdagi pill `eye` + "Mehmon · N ofis" chiqadi. Hover/fokusda boy tooltip ochiladi: ulashilgan ofislar ro'yxati, branch ko'rinishi (yoqiq/yo'q), pastda mono matn "o'zgartirish: cpanel-office guest start …". Pill bosilmaydi.
+- Mehmon serveri o'chiq bo'lsa, na pill, na tabdagi `eye` ko'rinadi.
+- Ma'lumot manbai (kontrakt) — SA/backend: egasi serveri mehmon rejimining holatini va ulashilgan ofislar ro'yxatini faqat o'qish uchun beradi.
+- Qabul: `guest start cp-mms` dan keyin egasi UI'sida mms tabida `eye` va "Mehmon · 1 ofis" ko'rinadi; `guest stop` dan keyin ikkalasi ham yo'qoladi.
+
+**Keyingi bosqich (C):** egasining UI'sidan ulashishni boshqarish — "Mehmonlar" popover'i, har ofis uchun "Mehmonga ko'rsatish" toggle'i va "Branch ham ko'rinsin" sozlamasi. Buning uchun egasi va mehmon serverlari orasida umumiy holat va jonli qayta o'qish kerak bo'ladi. Branch sozlamasi security-engineer bilan alohida hal qilinadi. Mockup hozircha qilinmaydi.
