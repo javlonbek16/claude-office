@@ -353,7 +353,22 @@ Topilmalar:
 
 Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtirish, restart, tekshiruv, bitta buyruqli rollback). `docs/ops.md` §7 dagi `./build.sh ~/.local/share/claude-office` ishlatilmasin: u jonli papkani zaxirasiz o'chiradi.
 
-**D1/D2 holati:** build-fix 5a93831 da yopildi, ko'rildi (merge kutilmoqda).
+**D1/D2 holati:** yopildi — build-fix 5a93831, main'da e66ce8a. Ko'rildi, SA buildcheck: OK.
 - three ro'yxati `THREE_FILES` dan olinadi.
 - Build oxirida whitelist, xterm, server va index fayllari tekshiriladi, biror fayl yo'q bo'lsa exit 1.
 - `ui-dev*.html` va `src/ui3/dev/` build'dan chiqarib tashlangan.
+
+### B5: asosiy ilova CSP'si (relb-csp 9623218, b46c6e4) — ko'rildi
+
+**Tasdiqlandi:**
+- Policy: `default-src 'self'; script-src 'self' <inline sha256>; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`.
+- Faqat `public/` dagi text/html javoblarga (200/HEAD/304) qo'yiladi.
+- `OFFICE_CSP=report|enforce|off`, standart `report`.
+- Inline script hashlari fayl size+mtime bo'yicha keshlanadi. Login CSP'si alohida.
+
+**Eslatmalar (Low):**
+1. Report-Only rejimida `report-to`/`report-uri` yo'q, buzilishlar faqat brauzer konsolida ko'rinadi. Frontend tekshiruvida konsolni CSP xabarlari bo'yicha filtrlash kerak.
+2. `connect-src 'self'` ichida `ws:`/`wss:` faqat CSP3 brauzerlarda bor (Chrome, Firefox, Safari 15.4+). Enforce'dan oldin Funnel (`wss:`) orqali mehmon sahifasida WS ulanishini ham sinang.
+3. `style-src 'unsafe-inline'` qoladi (CSS2D va inline style'lar). Qabul qilinadi, chunki klient `innerHTML` ishlatmaydi.
+
+**Enforce'ni standart qilish sharti:** frontend egasi va mehmon (Funnel) sahifalarida report-only bilan buzilish 0 ekanini tasdiqlashi kerak.
