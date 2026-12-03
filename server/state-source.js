@@ -144,10 +144,18 @@ function parseWindows(out) {
   return res;
 }
 
-function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD }) {
+function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = console.warn }) {
+  let tmuxMissingWarned = false;
   async function listOffices() {
     const r = await runFull("tmux", ["list-sessions", "-F", "#{session_name}"]);
     if (r.timedOut) return null; // oxirgi ro'yxat saqlanadi
+    // tmux o'rnatilmagan (ENOENT, stderr bo'sh) — ofis yo'q; bitta ogohlantirish
+    if (!r.ok && r.code === "ENOENT") {
+      if (!tmuxMissingWarned) warn("state-source: tmux topilmadi (ENOENT) — ofislar ro'yxati bo'sh");
+      tmuxMissingWarned = true;
+      return [];
+    }
+    if (r.ok) tmuxMissingWarned = false;
     if (!r.ok) {
       // tmux serveri umuman yo'q — ofis ham yo'q; boshqa xato (socket, resurs) — oxirgi ro'yxat saqlanadi
       return /no server running|error connecting to|No such file or directory/i.test(r.stderr || "") ? [] : null;

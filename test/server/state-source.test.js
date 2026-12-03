@@ -97,6 +97,24 @@ test("listOffices: tmux xatosi — null (oxirgi ro'yxat saqlanadi), server yo'q 
   assert.deepStrictEqual(await mkSrc({ ok: false, stdout: "", stderr: "no server running on /tmp/tmux-1000/default", timedOut: false }).listOffices(), []);
 });
 
+test("listOffices: tmux o'rnatilmagan (ENOENT) — [] va bitta warn, tmux qaytsa qayta ogohlantiradi", async () => {
+  const { createSource } = require("../../server/state-source");
+  const warns = [];
+  let r = { ok: false, stdout: "", stderr: "", timedOut: false, code: "ENOENT" };
+  const src = createSource({ runFull: async () => r, run: async () => "", tmux: async () => "", warn: (m) => warns.push(m) });
+  assert.deepStrictEqual(await src.listOffices(), []);
+  assert.deepStrictEqual(await src.listOffices(), []);
+  assert.strictEqual(warns.length, 1);
+  r = { ok: true, stdout: "cp-a\n", stderr: "", timedOut: false, code: null };
+  assert.deepStrictEqual(await src.listOffices(), ["cp-a"]);
+  r = { ok: false, stdout: "", stderr: "", timedOut: false, code: "ENOENT" };
+  assert.deepStrictEqual(await src.listOffices(), []);
+  assert.strictEqual(warns.length, 2);
+  // boshqa spawn xatosi (EACCES) — oxirgi ro'yxat saqlanadi
+  r = { ok: false, stdout: "", stderr: "", timedOut: false, code: "EACCES" };
+  assert.strictEqual(await src.listOffices(), null);
+});
+
 test("git branch exec'siz: .git papka (yuqoriga qidirish), worktree gitdir fayli, detached, repo yo'q", async () => {
   const heads = createGitHeads();
   const root = tmpRepo("ref: refs/heads/feat/x\n");

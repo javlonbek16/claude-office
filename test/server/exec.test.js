@@ -31,10 +31,17 @@ test("run: parallellik ≤ 4, xatoda bo'sh satr, runFull timeout'ni ajratadi", a
 });
 
 test("runFull: buyruq topilmasa (ENOENT) yoki argument noto'g'ri (sinxron xato) — ok:false, throw yo'q, slot bo'shaydi", async () => {
-  assert.deepStrictEqual(await exec.runFull("/yo'q/tmux-co-test", ["list-sessions"]), { ok: false, stdout: "", stderr: "", timedOut: false });
-  assert.deepStrictEqual(await exec.runFull("true", ["a\0b"]), { ok: false, stdout: "", stderr: "", timedOut: false });
-  assert.deepStrictEqual(await exec.runFull("true", ["a\0b"], { unlimited: true }), { ok: false, stdout: "", stderr: "", timedOut: false });
+  assert.deepStrictEqual(await exec.runFull("/yo'q/tmux-co-test", ["list-sessions"]), { ok: false, stdout: "", stderr: "", timedOut: false, code: "ENOENT" });
+  assert.deepStrictEqual(await exec.runFull("true", ["a\0b"]), { ok: false, stdout: "", stderr: "", timedOut: false, code: null });
+  assert.deepStrictEqual(await exec.runFull("true", ["a\0b"], { unlimited: true }), { ok: false, stdout: "", stderr: "", timedOut: false, code: null });
   assert.strictEqual(await exec.run("true", ["\0"]), "");
   assert.strictEqual(await exec.capture("%1\0", 10), "");
   assert.deepStrictEqual(exec.stats(), { active: 0, queued: 0 });
+});
+
+test("runFull: topilmagan buyruq — ok:false, code ENOENT", async () => {
+  const { runFull } = require("../../server/exec");
+  const r = await runFull("co-no-such-binary-xyz", []);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.code, "ENOENT");
 });
