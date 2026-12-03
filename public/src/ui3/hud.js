@@ -2,7 +2,8 @@
 // chap pastda (rail yonida) "Boshqaruv ?" — sichqoncha/touchpad/klaviatura jadvali (popover).
 // Kun vaqti → actions.setTimeOfDay('auto'|'day'|'night'); kamera → actions.camera(action).
 // Kamera tugmalari va klaviaturasi (strelkalar/WASD — surish, Q/E, +/−, Home; eski ui/hud.js o'rnida) faqat
-// ctx.scene.cameraCommand bo'lsa. Surish: actions.camera('pan', { dx, dy }). Sheet ochiq — HUD ko'tariladi (data-sheet).
+// ctx.scene.cameraCommand bo'lsa. Surish: actions.camera('pan', { dx, dy }). Sheet ochiq — HUD ko'tariladi (data-sheet);
+// 92vh da HUD paneli va "Boshqaruv" tugmasi yashirin, lekin klaviatura ishlaydi: `?` popover'ni sheet ustida ochadi.
 import { h, icon, setAttr, plainKey, isEditable } from "./dom.js";
 import { S } from "./strings.js";
 
@@ -71,15 +72,21 @@ export function mount(el, { store, actions, scene }) {
   const help = h("div", { class: "co-hud__help" }, pop, helpBtn);
   el.append(root, help);
 
+  let opener = null;
   function setHelp(open) {
     if (open === !pop.hidden) return;
     const hadFocus = help.contains(document.activeElement);
+    if (open) opener = document.activeElement;
     pop.hidden = !open;
     help.classList.toggle("is-open", open);
     setAttr(helpBtn, "aria-expanded", String(open));
     helpBtn.classList.toggle("is-active", open);
     if (open) pop.focus();
-    else if (hadFocus) helpBtn.focus();
+    else if (hadFocus) {
+      // 92vh da tugma yashirin — fokus popover'ni ochgan joyga qaytadi
+      const back = helpBtn.getClientRects().length ? helpBtn : opener;
+      if (back && back.isConnected && back !== document.body) back.focus();
+    }
   }
 
   // ---------- render ----------
@@ -98,7 +105,6 @@ export function mount(el, { store, actions, scene }) {
     const snap = current && !guest ? String(snapOf(ui)) : null;
     setAttr(root, "data-sheet", snap);
     setAttr(help, "data-sheet", snap);
-    if (snap === "92") setHelp(false);
   }
 
   // ---------- klaviatura: ? (boshqaruv), kamera (strelkalar/WASD, Q/E, +/−, Home), Esc (popover) ----------
