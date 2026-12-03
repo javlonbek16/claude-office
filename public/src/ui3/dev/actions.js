@@ -115,6 +115,10 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
       A.toast("Ofis ochilmoqda…");
       return true;
     },
+    closeOffice(sess, { force } = {}) {
+      if (store.get().guest || !sess) return false;
+      return ws.send({ t: "close_office", office: sess, confirm: "close", force: !!force });
+    },
     taskHistory: () => taskHist.slice(),
     termInput: (data) => termSend({ t: "input", data }),
     termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }),
