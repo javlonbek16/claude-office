@@ -97,6 +97,8 @@ export function createCameraRig(canvas) {
     azimuth, update,
     /** px/m hozirgi kadrda (yorliq LOD va odam LOD uchun) */
     pxPerMeter: () => (H / VIEW) * camera.zoom,
+    /** "uy" kadridagi px/m (joriy o'lcham va xona uchun) */
+    homePxPerMeter: () => (H / VIEW) * homeZoom,
     setSize(w, h) { W = Math.max(1, w); H = Math.max(1, h); applyFrustum(); },
     /** Qisman berilishi mumkin ({left} yoki {bottom}) — berilmagan tomonlar o'zgarmaydi */
     setInsets(i) { for (const k of ["top", "left", "right", "bottom"]) if (i[k] != null) insets[k] = +i[k] || 0; applyFrustum(); },

@@ -23,14 +23,16 @@ function useBaked(scene) {
 }
 
 /** @param {string} base — ".../models/humans/" */
-export async function loadHumanKit(base) {
-  const [m, f, h, a] = await Promise.all(["male", "female", "hair", "anims"].map((n) => loadGLB(`${base}${n}.glb`)));
+export async function loadHumanKit(base, onProgress) {
+  let done = 0;
+  const tick = (p) => p.then((x) => { onProgress && onProgress(++done, 7); return x; });
+  const [m, f, h, a] = await Promise.all(["male", "female", "hair", "anims"].map((n) => tick(loadGLB(`${base}${n}.glb`))));
   const kit = { male: useBaked(m.scene), female: useBaked(f.scene), hair: {}, clips: {}, lod: null };
   h.scene.traverse((o) => { if (o.isSkinnedMesh) kit.hair[o.name] = o; });
   for (const c of a.animations) kit.clips[c.name] = c;
   // LOD1 ixtiyoriy: bo'lmasa odamlar doim LOD0 da
   try {
-    const [lm, lf, lh] = await Promise.all(["male_lod1", "female_lod1", "hair_lod1"].map((n) => loadGLB(`${base}${n}.glb`)));
+    const [lm, lf, lh] = await Promise.all(["male_lod1", "female_lod1", "hair_lod1"].map((n) => tick(loadGLB(`${base}${n}.glb`))));
     const body = (s) => { let b = null; useBaked(s).traverse((o) => { if (o.isSkinnedMesh && o.userData.body) b = o; }); return b; };
     kit.lod = { male: body(lm.scene), female: body(lf.scene), hair: {} };
     lh.scene.traverse((o) => { if (o.isSkinnedMesh) kit.lod.hair[o.name] = o; });

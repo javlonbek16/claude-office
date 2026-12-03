@@ -56,7 +56,8 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   const bg = backgroundTexture();
   scene.background = bg;
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  // 128² yetadi (aks faqat shisha/metallda, yumshoq) — 256² ga nisbatan blur pass'lari ~4× arzon
+  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 128 });
   scene.environment = envRT.texture;
 
   const hemi = new THREE.HemisphereLight();
