@@ -11,6 +11,9 @@
     .lbl { pointer-events: auto; white-space: nowrap; }
     .lbl > span { position: absolute; transform: translate(-50%, -100%); padding: 2px 8px; border-radius: 12px; background: rgba(17,20,27,.86); border: 1px solid #262C39;
       color: #E6E9EF; font: 600 11px/18px Inter, system-ui, sans-serif; opacity: calc(1 - var(--depth, 0) * .1); }
+    .lbl[data-collapsed] > span { font-size: 0; padding: 0; width: 9px; height: 9px; border-radius: 50%; }
+    .lbl[data-collapsed] > span i { margin: 1px; }
+    .lbl[data-collapsed]:hover > span { font-size: 11px; padding: 2px 8px; width: auto; height: auto; border-radius: 12px; }
     .lbl i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
     #hud { position: fixed; left: 12px; bottom: 12px; padding: 8px 10px; background: rgba(22, 26, 35, .78); border: 1px solid #262C39; border-radius: 8px; white-space: pre; pointer-events: none; z-index: 20; }
     .hide { display: none; }

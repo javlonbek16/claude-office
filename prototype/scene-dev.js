@@ -62,6 +62,14 @@ scene.on("hover", (t) => console.log("[dev] hover", JSON.stringify(t)));
 scene.on("ready", () => {
   console.log("[dev] ready");
   if (qs.has("focus")) scene.focus({ kind: qs.get("focus") === "rack" ? "rack" : "agent", role: qs.get("focus") });
+  if (qs.has("zoom") || qs.has("az")) {      // ?zoom= (1 = 72.6 px/m) &az= (gradus) &tx=&tz= — skrinshot kadri
+    const { rig } = scene._debug, d = scene._debug.camera;
+    const ppm = +(qs.get("zoom") || 1) * 72.6, z = ppm / (d.top * 2 > 0 ? (innerHeight / ((d.top - d.bottom))) : 1);
+    const t = rig.controls.target.clone();
+    if (qs.has("tx")) t.x = +qs.get("tx"); if (qs.has("tz")) t.z = +qs.get("tz");
+    rig.focusOn(t, z);
+    if (qs.has("az")) setTimeout(() => { const cur = rig.azimuth() * 180 / Math.PI, want = +qs.get("az"); const steps = Math.round((want - cur) / 90); for (let i = 0; i < Math.abs(steps); i++) scene.cameraCommand(steps > 0 ? "rotate-right" : "rotate-left"); }, 700);
+  }
   window.__ready = true;
 });
 scene.on("error", (e) => console.error("[dev] error", e.stage, e.err));

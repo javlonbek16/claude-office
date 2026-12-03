@@ -7,10 +7,9 @@ import { lookFor } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 
 const HELPER_SLOTS = [[-0.72, 0.55], [0.72, 0.55], [-0.72, 1.25], [0.72, 1.25]];   // ish joyi lokal (x, z)
-const DOING = { busy: "typing", waiting: "waiting", off: "sleeping", idle: "idle" };
 const SETTLE = 0.7;                                     // holat almashgandan keyin animatsiya o'tishi (s)
 
-export function createAgents(root, fx, { onActivity } = {}) {
+export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
   const ents = new Map();
   let kit = null, stations = [], shadows = false;
   const placeholderGeo = new THREE.CapsuleGeometry(0.2, 0.55, 3, 10);
@@ -63,7 +62,7 @@ export function createAgents(root, fx, { onActivity } = {}) {
 
   function emitActivity(e) {
     if (!onActivity) return;
-    const a = { role: e.role, doing: DOING[e.state] || "idle", game: null, talkTo: e.talkTo || null, listenTo: e.listenTo || null, walking: false };
+    const a = { role: e.role, doing: null, game: null, talkTo: e.talkTo || null, listenTo: e.listenTo || null, walking: false };
     const key = JSON.stringify(a);
     if (key !== e.lastActivity) { e.lastActivity = key; onActivity(a); }
   }
@@ -86,7 +85,7 @@ export function createAgents(root, fx, { onActivity } = {}) {
       let e = ents.get(a.role), added = false;
       const color = a.color || "#7aa2f7";
       if (!e) {
-        e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(a.role), seed: hashStr(a.role), phase: (hashStr(a.role) % 1000) / 160,
+        e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(alias[a.role] || a.role), seed: hashStr(a.role), phase: (hashStr(a.role) % 1000) / 160,
           helpers: [], lastMsg: "", anchorOff: a.state === "waiting" ? 1.3 : 0.45, talkUntil: 0 };
         ents.set(a.role, e);
         buildBody(e);
@@ -100,7 +99,7 @@ export function createAgents(root, fx, { onActivity } = {}) {
       // yordamchilar (subagentlar): 4 tagacha dron stol atrofida
       const want = (a.helpers || []).slice(0, 4);
       if (want.map((h) => h.type).join() !== e.helpers.map((h) => h.type).join()) {
-        e.helpers = want.map((h, i) => (e.helpers[i] && e.helpers[i].type === h.type ? e.helpers[i] : { type: h.type, color: helperColor(h.type), born: -1, phase: i * 1.9 + e.phase }));
+        e.helpers = want.map((h, i) => (e.helpers[i] && e.helpers[i].type === h.type ? e.helpers[i] : { type: h.type, color: helperColors[h.type] || helperColor(h.type), born: -1, phase: i * 1.9 + e.phase }));
         e.settle = Math.max(e.settle, 0.5);
       }
       // SendMessage → hamkasbga konvert uchadi

@@ -42,23 +42,27 @@ export function createCameraRig(canvas) {
     camera.updateProjectionMatrix();
   }
 
-  /** Xona burchaklarini ko'rinishga proyeksiya qilib, bo'sh maydonning ~82% iga sig'adigan zoom'ni topadi. */
+  /** Xona burchaklarini ko'rinishga proyeksiya qilib, bo'sh maydonga (~95%) sig'adigan zoom'ni topadi. */
   function fitZoom(az) {
     const fw = Math.max(80, W - insets.left - insets.right), fh = Math.max(80, H - insets.top - insets.bottom);
     const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
     const up = new THREE.Vector3(-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL));
-    let ex = 0, ey = 0;
+    const base = new THREE.Vector3(0, 0.6, 0);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const x of [bounds.x0 - 0.4, bounds.x1 + 0.4]) for (const z of [bounds.z0 - 0.4, bounds.z1 + 0.4]) for (const y of [-0.5, 3]) {
-      const p = new THREE.Vector3(x - homeTarget.x, y - homeTarget.y, z - homeTarget.z);
-      ex = Math.max(ex, Math.abs(p.dot(right))); ey = Math.max(ey, Math.abs(p.dot(up)));
+      const p = new THREE.Vector3(x, y, z).sub(base);
+      const px = p.dot(right), py = p.dot(up);
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
     }
+    // nishon — proyeksiyaning markazi (xona kadrda simmetrik turadi, bo'sh joy isrof bo'lmaydi)
+    homeTarget.copy(base).addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
     const ppm = H / VIEW;                              // zoom=1 da px/m
-    return Math.min((fw * 0.82) / (2 * ex * ppm), (fh * 0.82) / (2 * ey * ppm));
+    return Math.min((fw * 0.96) / ((x1 - x0) * ppm), (fh * 0.94) / ((y1 - y0) * ppm));
   }
 
   function clamp() {
     const t = controls.target;
-    const cx = THREE.MathUtils.clamp(t.x, bounds.x0, bounds.x1), cz = THREE.MathUtils.clamp(t.z, bounds.z0, bounds.z1), cy = THREE.MathUtils.clamp(t.y, 0, 2.5);
+    const cx = THREE.MathUtils.clamp(t.x, bounds.x0, bounds.x1), cz = THREE.MathUtils.clamp(t.z, bounds.z0, bounds.z1), cy = THREE.MathUtils.clamp(t.y, -1, 3);
     if (cx !== t.x || cy !== t.y || cz !== t.z) {
       const d = new THREE.Vector3(cx - t.x, cy - t.y, cz - t.z);
       t.add(d); camera.position.add(d);
@@ -98,29 +102,41 @@ export function createCameraRig(canvas) {
     /** Yangi xona: chegaralar va "uy" kadri. first=true bo'lsa kamera darhol shu kadrga o'tadi. */
     setRoom(room, first) {
       bounds = { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1 };
-      homeTarget.set(0, 0.6, 0);
       homeZoom = fitZoom(Math.PI / 4);
       controls.minZoom = Math.min(0.5, homeZoom * 0.8);
       if (first) place(homeTarget, Math.PI / 4, homeZoom);
     },
     home(dur = 0.6) { homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); },
-    focusOn(pos, zoom = 2.2) {
+    /** Xodimga yaqinlashish: bo'sh maydonda ~4 m balandlik ko'rinadi (px/m 94…160 oralig'ida), kamera uzoqlashmaydi */
+    focusOn(pos, zoom) {
       if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom };
-      startTween({ target: pos.clone(), az: azimuth(), zoom: Math.max(zoom, camera.zoom) });
+      const fh = Math.max(80, H - insets.top - insets.bottom);
+      const ppm = THREE.MathUtils.clamp(fh / 4.2, PX_PER_M_REF * 1.3, PX_PER_M_REF * 2.2);
+      const z = zoom ?? THREE.MathUtils.clamp(ppm / (H / VIEW), controls.minZoom, controls.maxZoom);
+      startTween({ target: pos.clone(), az: azimuth(), zoom: Math.max(z, camera.zoom) });
     },
     restore() {
       if (!saved) return;
       startTween(saved);
       saved = null;
     },
-    rotate(dir) {
+    rotate(dir, dur = 0.5) {
       const cur = tween ? tween.to.az : azimuth();
       const snapped = Math.round((cur - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4;
-      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, 0.5);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
     },
-    zoomBy(f) {
+    zoomBy(f, dur = 0.3) {
       const z = THREE.MathUtils.clamp((tween ? tween.to.zoom : camera.zoom) * f, controls.minZoom, controls.maxZoom);
-      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, 0.3);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, dur);
+    },
+    /** Ekran piksellarida surish: dx > 0 — sahna o'ngga siljiydi (kamera chapga) */
+    pan(dx, dy, dur = 0.2) {
+      const ppm = (H / VIEW) * (tween ? tween.to.zoom : camera.zoom);
+      camera.updateMatrixWorld();
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const to = (tween ? tween.to.target : controls.target).clone().addScaledVector(right, -dx / ppm).addScaledVector(up, dy / ppm);
+      to.x = THREE.MathUtils.clamp(to.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z, bounds.z0, bounds.z1); to.y = THREE.MathUtils.clamp(to.y, -1, 3);
+      startTween({ target: to, az: tween ? tween.to.az : azimuth(), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
     },
     cancelTween() { tween = null; },
     dispose() { controls.dispose(); },

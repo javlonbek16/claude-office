@@ -138,6 +138,8 @@ export function buildRoom(L, M) {
     const inner = s.fixed + s.inward * (T / 2 + 0.01);
     if (s.axis === "x") set.box(L0 - 2 * T, 0.08, 0.02, M.trim, mid, 0, inner);
     else set.box(0.02, 0.08, L0, M.trim, inner, 0, mid);
+    // kanban tokchasi devor trim'i bilan birga merge (alohida draw call emas)
+    if (key === "N") set.box(L.kanban.w + 0.06, 0.03, 0.05, M.trim, L.kanban.x, L.kanban.y - L.kanban.h / 2 - 0.035, z0 + 0.025);
     const group = new THREE.Group();
     group.name = `wall-${key}`;
     const proxy = flush(set, group, { proxy: true });
@@ -148,8 +150,6 @@ export function buildRoom(L, M) {
       const board = new THREE.Mesh(gk, M.kanban);
       board.position.set(k.x, k.y, z0 + 0.012);
       group.add(board);
-      const ledge = new THREE.BoxGeometry(k.w + 0.06, 0.03, 0.05); geos.push(ledge);
-      const lm = new THREE.Mesh(ledge, M.trim); lm.position.set(k.x, k.y - k.h / 2 - 0.02, z0 + 0.025); group.add(lm);
     }
     if (key === "W") {
       const gl = new THREE.PlaneGeometry(1.6, 0.4); geos.push(gl);

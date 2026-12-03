@@ -1,5 +1,5 @@
 // Sahna fasadi — kontrakt (docs/architecture.md §3.4). UI faqat shu fayl orqali sahna bilan ishlaydi.
-// 2-bosqich: createScene eski sahna adapterini qaytaradi. 4-bosqich: `?scene=new` flag'i bilan yangi sahna (technical-artist).
+// 4-bosqich: standart — yangi sahna (scene/new.js, technical-artist); `?scene=legacy` — eski sahna adapteri.
 import { createLegacyScene } from "./legacy/adapter.js";
 
 /**
@@ -42,10 +42,68 @@ import { createLegacyScene } from "./legacy/adapter.js";
  */
 
 /**
+ * Yangi sahna (scene/new.js) — standart; `?scene=legacy` — eski sahna.
+ * Yangi sahna modullari dinamik yuklanadi: yuklanish yoki ishga tushish xato bersa (masalan server three.js addon'ini
+ * bermasa), avtomatik eski sahnaga o'tiladi. Yuklanguncha chaqiruvlar yoziladi va keyin qayta o'ynaladi —
+ * UI uchun Scene darhol (sinxron) qaytadi.
  * @param {HTMLElement} container
  * @param {SceneOpts} opts
  * @returns {Scene} (Promise emas — asset'lar fonda yuklanadi, tayyor bo'lganda 'ready')
  */
 export function createScene(container, opts = {}) {
-  return createLegacyScene(container, opts);
+  const which = new URLSearchParams(location.search).get("scene");
+  if (which === "legacy") return createLegacyScene(container, opts);
+  return createDeferredScene(container, opts);
+}
+
+function createDeferredScene(container, opts) {
+  let real = null, disposed = false;
+  const listeners = new Map();            // name → Set(cb) — haqiqiy sahnaga ko'chiriladi
+  const offs = new Map();                 // cb → off (haqiqiy sahnada)
+  const state = { office: undefined, focus: undefined, highlight: undefined, insets: null, quality: null, tod: null, labels: new Map(), invalidate: false };
+  const call = (name, ...args) => (real ? real[name](...args) : undefined);
+
+  function attach(scene) {
+    real = scene;
+    for (const [name, set] of listeners) for (const cb of set) offs.set(cb, scene.on(name, cb));
+    if (state.insets) scene.setViewportInsets(state.insets);
+    if (state.quality) scene.setQuality(state.quality);
+    if (state.tod) scene.setTimeOfDay(state.tod);
+    for (const [key, [el, o]] of state.labels) scene.attachLabel(key, el, o);
+    if (state.office !== undefined) scene.setOffice(state.office);
+    if (state.focus !== undefined) scene.focus(state.focus);
+    if (state.highlight !== undefined) scene.setHighlight(state.highlight);
+    scene.resize();
+  }
+  import("./new.js")
+    .then((m) => { if (!disposed) attach(m.createScene(container, opts)); })
+    .catch((err) => {
+      console.warn("[scene] yangi sahna yuklanmadi — eski sahna ishlatiladi", err);
+      if (!disposed) attach(createLegacyScene(container, opts));
+    });
+
+  const remember = (key) => (v) => { state[key] = v; call(key === "office" ? "setOffice" : key === "highlight" ? "setHighlight" : key, v); };
+  return {
+    setOffice: remember("office"),
+    focus: remember("focus"),
+    setHighlight: remember("highlight"),
+    setViewportInsets(v) { state.insets = { ...(state.insets || {}), ...v }; call("setViewportInsets", v); },
+    resize: () => call("resize"),
+    setQuality(q) { state.quality = q; call("setQuality", q); },
+    setTimeOfDay(m) { state.tod = m; call("setTimeOfDay", m); },
+    invalidate: () => call("invalidate"),
+    attachLabel(key, el, o) { state.labels.set(key, [el, o]); call("attachLabel", key, el, o); },
+    detachLabel(key) { const l = state.labels.get(key); state.labels.delete(key); if (real) real.detachLabel(key); else if (l) l[0].remove(); },
+    projectToScreen: (key) => (real ? real.projectToScreen(key) : null),
+    cameraCommand: (action, arg) => (real && real.cameraCommand ? real.cameraCommand(action, arg) : undefined),
+    on(name, cb) {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name).add(cb);
+      if (real) offs.set(cb, real.on(name, cb));
+      return () => { listeners.get(name)?.delete(cb); const off = offs.get(cb); if (off) { off(); offs.delete(cb); } };
+    },
+    stats: () => (real ? real.stats() : { fps: 0, calls: 0, tris: 0, frameMs: 0, mode: "idle" }),
+    dispose() { disposed = true; if (real) real.dispose(); real = null; listeners.clear(); offs.clear(); },
+    get debug() { return real ? real.debug || real._debug : null; },
+  };
 }

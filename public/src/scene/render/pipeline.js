@@ -23,7 +23,7 @@ const DAY = { sun: new THREE.Color("#FFF1DC"), sunI: 3.0, hemi: new THREE.Color(
 const EVE = { sun: new THREE.Color("#9DB2FF"), sunI: 0.35, hemi: new THREE.Color("#3A4766"), ground: new THREE.Color("#2A2420"), hemiI: 0.45, env: 0.22, exp: 1.0, bloom: 0.65 };
 const MAX_LAMPS = 4;
 
-export function createPipeline(canvas, quality = "med") {
+export function createPipeline(canvas, quality = "med", { bloom: allowBloom = true } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -45,7 +45,7 @@ export function createPipeline(canvas, quality = "med") {
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 3;
-  sun.shadow.intensity = 0.65;                         // soya hech qachon sof qora emas
+  sun.shadow.intensity = 0.72;                         // soya hech qachon sof qora emas (0.65 → biroz kontrastliroq)
   scene.add(hemi, sun, sun.target);
   const lamps = [];
   for (let i = 0; i < MAX_LAMPS; i++) {
@@ -64,7 +64,7 @@ export function createPipeline(canvas, quality = "med") {
     composer.setPixelRatio(pr);
     composer.setSize(width, height);
     composer.addPass(new RenderPass(scene, null));
-    bloom = Q.bloom ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.4, 1.1) : null;
+    bloom = Q.bloom && allowBloom ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.4, 1.1) : null;
     if (bloom) composer.addPass(bloom);
     composer.addPass(new OutputPass());
     applyTime();
