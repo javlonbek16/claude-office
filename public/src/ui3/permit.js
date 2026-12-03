@@ -283,6 +283,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     const p = perm;
     if (variant === "sheet") {
       const hid = `co-permit-h${n}`;
+      const termOnly = !p.options.length;   // variantsiz — faqat terminalda javob
       const { tool, rest } = splitTool(p);
       const when = h("span", { class: "co-muted" });
       const head = h("div", { class: "co-permit__head", id: hid }, STR.title[p.type], tool ? h("span", { class: "co-chip" }, tool) : null, when);
@@ -302,7 +303,6 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       const moreT = h("span");
       const more = h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm co-permit__more", hidden: true,
         onclick: () => { expanded = !expanded; render(); } }, moreT, icon("chevdown", "co-icon--sm"));
-      const termOnly = !p.options.length;
       const showTerm = (termOnly || p.truncated || DIFF_TOOLS.has(tool)) && typeof onShowTerminal === "function"
         ? h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm", onclick: () => onShowTerminal() }, icon("terminal", "co-icon--sm"), STR.showTerm)
         : null;
