@@ -8,6 +8,8 @@
 //     u kelguncha so'rovlar null, stdin'ga yozilmaydi). 5 s ichida ham kelmasa — oddiy timeout (kill + backoff);
 //   - bola ≤1 javobdan keyin chiqsa (eski cpanel-state --serve'ni bilmaydi: bitta JSON chiqarib chiqib ketadi),
 //     ishga tushmasa yoki xato kodi bilan chiqsa — "qo'llab-quvvatlanmaydi", 10 daqiqadan keyin qayta sinaladi.
+//     --serve ishlashi isbotlangan bo'lsa (biror bola ≥2 javob bergan) erta chiqish — oddiy xato (backoff);
+//     faqat bitta javob va kod 0 — eski binar belgisi, doim "qo'llab-quvvatlanmaydi".
 // Bola birinchi so'rovda ishga tushadi; 30 s so'rov bo'lmasa (poller to'xtagan) stdin yopiladi — bola EOF bilan
 // chiqadi. Bola va uning pipe'lari unref: Node event loop'ini (va testlarni) ushlab turmaydi.
 "use strict";
@@ -42,6 +44,7 @@ function createStateServe({
   let backoff = backoffMin;
   let unsupportedUntil = 0;
   let failing = false;         // ketma-ket xatolar seriyasi (warn faqat birinchisida)
+  let served = false;          // --serve ishlashi isbotlangan: biror bola ≥2 javob bergan
   let spawns = 0;
   let restarts = 0;            // xato (timeout, chiqish, katta qator) tufayli backoff bilan qayta ishga tushirishlar
 
@@ -102,6 +105,7 @@ function createStateServe({
       s = s.slice(i + 1);
       if (line.length > MAX_LINE) return tooLong(c);
       c.responses++;
+      if (c.responses >= 2) served = true;
       if (c.late) {
         clearLate(c); // kechikkan birinchi javob: shu tik bir martalik yo'l bilan o'tgan — tashlanadi
         continue;
@@ -136,7 +140,7 @@ function createStateServe({
     const mine = child === c;
     if (mine) child = null;
     if (c.closing || !mine) return; // o'zimiz yopdik (idle, timeout, shutdown)
-    if (err || c.responses <= 1) {
+    if (err || (c.responses <= 1 && (!served || (c.responses === 1 && code === 0)))) {
       const why = err ? errText(err) : c.stderr.trim().split("\n")[0] || `${c.responses} javobdan keyin chiqdi, kod ${code}`;
       unsupported(why.slice(0, 200));
     } else {

@@ -194,6 +194,30 @@ test("ko'p javobdan keyin bola o'lsa — backoff bilan qayta; 8 MB dan katta qat
   serve.shutdown();
 });
 
+test("--serve ishlagandan keyin qayta ishga tushgan bola darhol o'lsa — backoff (1, 2, 4 s), 'qo'llab-quvvatlanmaydi' emas; bitta javob + kod 0 — eski binar", async () => {
+  const die = (q) => q.exit(1);
+  const { s, f, serve, warns } = mk((i) => (i === 0 ? "serve" : i < 3 ? die : "old"));
+  await serve.request();
+  await serve.request();
+  f.procs[0].exit(1);
+  for (const wait of [1000, 2000]) {
+    assert.strictEqual(serve.stats().retryAt - s.now(), wait);
+    s.advance(wait);
+    assert.strictEqual(await serve.request(), null);
+  }
+  assert.strictEqual(f.procs.length, 3);
+  assert.strictEqual(serve.stats().retryAt - s.now(), 4000);
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 3 });
+  assert.strictEqual(warns.length, 1);
+  // eski binar (bitta JSON va kod 0) — --serve avval ishlagan bo'lsa ham qo'llab-quvvatlanmaydi
+  s.advance(4000);
+  assert.strictEqual(await serve.request(), LINE(0));
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(serve.health().unsupported, true);
+  assert.match(warns[1], /--serve ishlamadi/);
+  serve.shutdown();
+});
+
 test("so'rov paytida bola o'lsa — null; parallel so'rov — null", async () => {
   const { f, serve } = mk("silent");
   const r = serve.request();
