@@ -51,7 +51,7 @@ O'lchov sanasi 2026-12-03, vosita `tools/perf/measure.js`, ofisda 12 xodim.
 
 ## Ish joyi va port
 - Alohida git worktree va branch: `git worktree add ../claude-office-stage2 -b stage2-client`.
-- Portlar: **7795 — 2-bosqich**. Band portlar: 7799 (1-bosqich), 7796 (mockup), 7790 (prototip), 7788 (ishlab turgan nusxa).
+- Portlar: **7795 — 2-bosqich**. Band portlar: 7802 (1-bosqich), **7799 va 7788 taqiqlangan** (§6.1), 7796 (mockup), 7790 (prototip), 7788 (ishlab turgan nusxa).
 
 ## Keyingi bosqichga tayyorlik (3-bosqich, `design/handoff-frontend.md`)
 - Modul nomlari handoff'ning §2 bo'limiga mos.

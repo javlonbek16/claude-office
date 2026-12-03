@@ -30,7 +30,7 @@ Sababi:
 ## Ish joyi va port
 - Alohida git worktree va branch: `git worktree add ../claude-office-stage1 -b stage1-server`. Shunda 2-bosqich bilan bitta ishchi papkada to'qnashuv bo'lmaydi.
 - Merge qilishni team-lead/QA'dan keyin system-architect ko'rib chiqadi.
-- Portlar: **7799 — 1-bosqich** (backend). Band portlar:
+- Portlar: **7802 — 1-bosqich** (backend). **7799 va 7788 TAQIQLANGAN** (7799 — Tailscale Funnel orqali internetga ochiq mehmon porti, architecture.md §6.1). Band portlar:
   - 7795 — 2-bosqich (frontend);
   - 7796 — dizayn mockup;
   - 7790 — sahna prototipi;
@@ -137,7 +137,7 @@ Sababi:
    - "Ofis ochish": suhbatlar ro'yxati, ochish;
    - bildirishnoma kelishi, toast va beep;
    - mehmon rejimi: login, noto'g'ri parol limiti, `guestView`, amallar yopiqligi.
-2. O'lchov maqsadlari (`tools/qa/srvcpu.js`, soxta ofis — `tools/qa/sandbox.sh`, 7799-port, 20 s oyna):
+2. O'lchov maqsadlari (`tools/qa/srvcpu.js`, soxta ofis — `tools/qa/sandbox.sh`, 7802-port, 20 s oyna):
 
 | Holat | Maqsad (1 yadroga nisbatan) |
 |---|---|
@@ -161,9 +161,9 @@ Sababi:
 7. `./build.sh /tmp/co-out && OFFICE_PORT=7798 node /tmp/co-out/server.js` ishlaydi (server/ papkasi nusxalangan).
 
 ## Tekshirish usuli
-- Ishga tushirish: `OFFICE_PORT=7799 node server.js` (ishlab turgan 7788'ga tegilmaydi).
+- Ishga tushirish: `OFFICE_PORT=7802 node server.js` (ishlab turgan 7788'ga tegilmaydi).
 - O'lchovlar: `tools/qa/` (qa-engineer). Hamma shu skriptlar bilan o'lchaydi.
-- Brauzer regressi: Chrome'da `http://127.0.0.1:7799/` va `?demo`.
+- Brauzer regressi: Chrome'da `http://127.0.0.1:7802/` va `?demo`.
 - Mehmon rejimi: `OFFICE_GUEST=1 OFFICE_PASSWORD=<10+ belgi> OFFICE_PORT=7797 node server.js`. HOST `0.0.0.0` bo'ladi — sinovdan keyin darhol to'xtating.
 - Og'ir ish qoidasi: bir vaqtda bitta o'lchov, oldin `uptime` (load ≤ 16).
 - Natijani QA'ga bering: o'lchov jadvali (oldin/keyin) va qisqa diff tavsifi.

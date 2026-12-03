@@ -1,6 +1,6 @@
 # Perf o'lchov skriptlari (Phase 0, 2026-12-03)
 
-Ishlab turgan nusxaga tegmaslik uchun repo nusxasini alohida portda ishga tushiring: `OFFICE_PORT=7799 node server.js` (2-bosqichda 7795). `measure.js`/`scene.js` porti `PORT` muhit o'zgaruvchisidan olinadi (standart 7799).
+Ishlab turgan nusxaga tegmaslik uchun repo nusxasini alohida portda ishga tushiring: `OFFICE_PORT=7802 node server.js` (2-bosqichda 7795). `measure.js`/`scene.js` porti `PORT` muhit o'zgaruvchisidan olinadi (standart 7802).
 
 - `measure.js [office] [noao]` — Chrome (headed, ekrandan tashqarida) orqali yuklanish, fps, draw call, main thread, jarayon CPU, heap. Playwright-core yo'li skript ichida (npx kesh) — kerak bo'lsa moslang.
 - `scene.js` — sahna tarkibi (mesh, material, geometriya, yorug'lik).
