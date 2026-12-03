@@ -50,13 +50,15 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
     if (!o || o.sess !== sess) return null;
     return o.agents.find((a) => pane && a.pane === pane) || o.agents.find((a) => role && a.role === role) || null;
   }
+  // eski yozuvlar (sess yo'q, key "::done") — kalit id bo'yicha, bir-biriga birlashmaydi
   function keyOf(n) {
-    const k = n.key ? String(n.key) : "";
-    if (k.lastIndexOf(":") > 0) return k.slice(0, k.lastIndexOf(":"));
+    const parts = n.key ? String(n.key).split(":") : [];
+    const kOffice = parts[0] || "";
+    const kWho = parts.slice(1, -1).join(":");
+    if (parts.length >= 3 && kOffice && kWho) return `${kOffice}:${kWho}`;
     const sess = sessOf(n);
-    if (n.service) return `${sess}:${n.service}`;
-    const a = agentOf(sess, n.pane, n.role);
-    return `${sess}:${a ? a.role : n.role || n.pane || n.id}`;
+    const who = n.service || (agentOf(sess, n.pane, n.role) || {}).role || n.role || "";
+    return sess && who ? `${sess}:${who}` : `id:${n.id}`;
   }
   const agentKey = (sess, role) => `${sess}:${role}`;
   // bosish: to'xtagan servis joriy ofisda — servis sheet'i, aks holda openNotif (ofis almashtirib xodimni ochadi)
@@ -193,7 +195,8 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
       const key = agentKey(o.sess, a.role);
       if (a.state === "waiting") {
         live.add(key);
-        const ep = a.permission ? a.permission.id : "-";
+        // permission.since o'zgarsa (shu id qayta ochilgan) — jadval qaytadan
+        const ep = a.permission ? `${a.permission.id}|${a.permission.since || ""}` : "-";
         const e = episodes.get(key);
         if (!e || e.ep !== ep) {
           // sahifa ochilganda / ofis almashganda allaqachon kutayotgan bo'lsa — vaqt notif.ts dan

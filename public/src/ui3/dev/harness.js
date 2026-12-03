@@ -310,6 +310,9 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
       btn("Yopish", () => actions.closeSheet())),
     row("Bildirishnoma", btn("+ ruxsat", () => addNotif("permission")), btn("+ tugatdi", () => addNotif("done")), btn("+ xato", () => addNotif("error"))),
     row("Joriy ofis", btn("+ ruxsat (xodim)", () => permHere()), btn("ruxsat 4.5m oldin", () => permHere(4.5)), btn("Javob berildi", () => setAgent(agentSel.value, "busy")), btn("+5 tugatdi", () => doneBurst(5))),
+    row("Eski yozuv", btn("sess'siz ×2", () => { for (let i = 0; i < 2; i++) emitNotif({ id: `dev-old-${Date.now()}-${++nid}`, ts: Date.now() / 1000, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" }); }),
+      btn("ruxsat qayta (since)", () => { const o = store.get().office; const a = o && o.agents.find((x) => x.role === agentSel.value);
+        if (a && a.permission) store.set({ office: { ...o, agents: o.agents.map((x) => (x === a ? { ...a, permission: { ...a.permission, since: devClock.now() } } : x)) } }); })),
     row("Boshqa ofis", btn("boshqa: tugatdi", () => otherOffice("done")), btn("boshqa: ruxsat", () => otherOffice("permission")), btn("boshqa: xato", () => otherOffice("error"))),
     row("Soat", btn("+1m", () => advance(1)), btn("+3m", () => advance(3)), btn("+10m", () => advance(10)), btn("+60m", () => advance(60)), clockOut),
     row("Tab yashirin", hiddenBox, leaderOut),

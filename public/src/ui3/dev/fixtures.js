@@ -128,6 +128,10 @@ function notifs(now = Date.now() / 1000) {
     n("n13", t0 - 900, "cp-claude-office", "frontend-developer", "frontend-developer ruxsat kutyapti", true, "permission"),
     n("n14", t0 - 300, "cp-auth-service", "frontend-developer", "frontend-developer ruxsat kutyapti", true, "permission"),
     n("n15", t0 - 120, "cp-oos-service", "backend-developer", "backend-developer ishini tugatdi", false, "done"),
+    // chekka holatlar: ts kasr soniya; eski yozuvlar sess'siz (office yo'q, key "::done") — id bo'yicha alohida
+    { ...n("n16", 0, "cp-mms", "team-lead", "team-lead ishini tugatdi", false, "done"), ts: t0 - 60 + 0.123 },
+    { id: "n17", ts: t0 - 3 * day + 0.5, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
+    { id: "n18", ts: t0 - 3 * day + 60.25, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
   ];
 }
 const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];
