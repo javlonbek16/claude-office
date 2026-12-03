@@ -32,7 +32,7 @@
     "glass": "glass", "lamp": "lamp", "_defaultMat": "graphite"
   },
   "models": {
-    "_comment_proto": "prototipdagi modellar (prototype/scene.js kenneyMaterials bilan bir xil ranglar)",
+    "_comment_proto": "Phase 0 prototipidagi modellar (ranglar o'sha paytdagi kenneyMaterials bilan bir xil; prototip 6c70639 da olib tashlangan)",
     "desk": { "metal": "graphite" },
     "chairDesk": {},
     "computerScreen": { "metalDark": "graphite", "metal": "screen" },
