@@ -68,6 +68,15 @@ function guestView(o) {
   };
 }
 
+// Xaritaga hajm chegarasi bilan yozish: kalit oxiriga o'tadi, to'lsa boshidagi (eng eski) yozuv o'chiriladi.
+// Token muddati ham, urinish yozuvining eskirishi ham oxirgi yozilgan vaqtdan hisoblanadi — boshidagi yozuv birinchi
+// eskiradi, ya'ni avval eskirganlar, keyin eng eskilari o'chadi
+function capSet(map, key, val, max) {
+  map.delete(key);
+  while (map.size >= max) map.delete(map.keys().next().value);
+  map.set(key, val);
+}
+
 // Login shabloni: __LOGIN_STATE__ ("" | "error" | "locked") va <!--ERR--> (xato matni, HTML-escape qilingan)
 function renderLogin(template, state = "", err = "") {
   return template
@@ -83,6 +92,8 @@ function createAuth({
   delayMs = 400,
   now = Date.now,
   globalPerMin = config.LOGIN_GLOBAL_PER_MIN,
+  maxTokens = config.GUEST_TOKENS_MAX,
+  maxFails = config.LOGIN_FAILS_MAX,
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until, at}
@@ -142,7 +153,7 @@ function createAuth({
       f.n += 1;
       f.at = now();
       if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
-      loginFails.set(ip, f);
+      capSet(loginFails, ip, f, maxFails);
       // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
       if (loginBusy.has(ip)) return tooMany();
       loginBusy.add(ip);
@@ -159,7 +170,7 @@ function createAuth({
         }
         loginFails.delete(ip);
         const tok = crypto.randomBytes(32).toString("hex");
-        guestTokens.set(tok, now() + TOKEN_TTL);
+        capSet(guestTokens, tok, now() + TOKEN_TTL, maxTokens);
         log(`mehmon: kirdi (${ip})`);
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });

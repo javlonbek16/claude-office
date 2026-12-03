@@ -1,11 +1,12 @@
 "use strict";
-// Mehmon rejimi limitlari (Reliz B): umumiy login limiti
+// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
+const { EventEmitter } = require("events");
 const { createHttpHandler } = require("../../server/http");
 const { createAuth } = require("../../server/auth");
 
@@ -93,4 +94,59 @@ test("config: OFFICE_LOGIN_GLOBAL_PER_MIN env'dan, noto'g'ri qiymatda standart",
   assert.strictEqual(get(undefined), 30);
   assert.strictEqual(get("7"), 7);
   for (const v of ["0", "-3", "abc", "1.5", ""]) assert.strictEqual(get(v), 30, v);
+});
+
+// HTTP serversiz /login: guestGate'ga soxta req/res (10k so'rov tez o'tsin)
+function fakeLogin(auth, ip, p) {
+  return new Promise((resolve) => {
+    const req = Object.assign(new EventEmitter(), {
+      method: "POST", url: "/login", headers: {}, socket: { remoteAddress: ip }, resume() {}, destroy() {},
+    });
+    const out = { status: 0, headers: {} };
+    const res = Object.assign(new EventEmitter(), {
+      setHeader: (k, v) => { out.headers[k.toLowerCase()] = v; },
+      writeHead: (st, h = {}) => { out.status = st; for (const k of Object.keys(h)) out.headers[k.toLowerCase()] = h[k]; },
+      end: () => resolve(out),
+    });
+    auth.guestGate(req, res, new URL("http://x/login"));
+    req.emit("data", `p=${p}`);
+    req.emit("end");
+  });
+}
+const ipOf = (i) => `10.${(i >> 8) & 255}.${i & 255}.7`;
+const cookieOf = (r) => String(r.headers["set-cookie"]).split(";")[0];
+
+test("xaritalar hajmi: 10k yozuvda guestTokens <= 1000, loginFails <= 5000 (L3)", async () => {
+  const { GUEST_TOKENS_MAX, LOGIN_FAILS_MAX } = require("../../server/config");
+  assert.deepStrictEqual([GUEST_TOKENS_MAX, LOGIN_FAILS_MAX], [1000, 5000]);
+  const { dir, file } = loginFile();
+  const auth = createAuth({ password: PASS, trustedProxies: [], loginFile: file, log: () => {}, delayMs: 0, globalPerMin: 1e9 });
+  const fails = await Promise.all(Array.from({ length: 10000 }, (_, i) => fakeLogin(auth, ipOf(i), "wrong")));
+  assert.ok(fails.every((r) => r.status === 401));
+  assert.deepStrictEqual(auth.sizes(), { tokens: 0, fails: 5000 });
+  const oks = await Promise.all(Array.from({ length: 10000 }, (_, i) => fakeLogin(auth, ipOf(20000 + i), PASS)));
+  assert.ok(oks.every((r) => r.status === 303));
+  // har urinish avval loginFails'ga yoziladi (eski 5000 ta siqib chiqariladi), muvaffaqiyatdan keyin o'chadi
+  assert.deepStrictEqual(auth.sizes(), { tokens: 1000, fails: 0 });
+  const authed = (r) => auth.guestAuthed({ headers: { cookie: cookieOf(r) } });
+  assert.strictEqual(authed(oks[9999]), true, "eng yangi token amal qiladi");
+  assert.strictEqual(authed(oks[9000]), true);
+  assert.strictEqual(authed(oks[8999]), false, "eng eskilari o'chirilgan");
+  assert.strictEqual(authed(oks[0]), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("xaritalar hajmi: to'lganda avval eskirgan/eng eski yozuv o'chadi, yangi urinish oxiriga o'tadi", async () => {
+  const { dir, file } = loginFile();
+  let t = 1e12;
+  const auth = createAuth({ password: PASS, trustedProxies: [], loginFile: file, log: () => {}, delayMs: 0, now: () => t, globalPerMin: 1e9, maxFails: 3 });
+  for (const ip of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) await fakeLogin(auth, ip, "wrong");
+  // 1.1.1.1 qayta urinadi — ro'yxat oxiriga o'tadi, eng eskisi endi 2.2.2.2
+  for (let i = 0; i < 4; i++) await fakeLogin(auth, "1.1.1.1", "wrong");
+  assert.strictEqual((await fakeLogin(auth, "1.1.1.1", "wrong")).status, 429, "1.1.1.1 bloklandi");
+  await fakeLogin(auth, "4.4.4.4", "wrong");
+  await fakeLogin(auth, "5.5.5.5", "wrong");
+  assert.strictEqual(auth.sizes().fails, 3);
+  assert.strictEqual((await fakeLogin(auth, "1.1.1.1", PASS)).status, 429, "blok saqlandi (yangi yozuv o'chirilmadi)");
+  fs.rmSync(dir, { recursive: true, force: true });
 });
