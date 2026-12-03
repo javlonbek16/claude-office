@@ -563,15 +563,17 @@ deploy() {
   fi
   [ "$APPLY" = 1 ] && { [ -d "$bak" ] && [ -f "$LIVE/server.js" ] || die "zaxira yoki yangi nusxa topilmadi"; say "Zaxira: $bak"; }
 
+  # Log belgilari restartdan OLDIN: ishga tushishdagi xatolar ham tekshiriladi
+  local log_m="" srv_m="" errs
+  if [ "$APPLY" = 1 ]; then log_m="$(log_mark "$LOG")" srv_m="$(log_mark "$SERVER_LOG")"; fi
+
   step "4. Restart (cpanel-office restart)"
   local ok=1
   restart_live "$old_pid" || ok=0
 
   step "5. Jonli tekshiruv ($LIVE_PORT)"
-  local log_m="" srv_m="" errs
   if [ "$APPLY" = 1 ]; then
     if [ "$ok" = 1 ]; then
-      log_m="$(log_mark "$LOG")" srv_m="$(log_mark "$SERVER_LOG")"
       live_health full || ok=0
       sleep 1
       if [ "$ok" = 1 ]; then
@@ -580,7 +582,7 @@ deploy() {
       fi
     fi
   else
-    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, yangi qatorlarda: $LOG da Error, $SERVER_LOG da \"level\":\"error\" yo'q (fayl yo'q — o'tkaziladi)"
+    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, restartdan keyingi qatorlarda: $LOG da Error, $SERVER_LOG da \"level\":\"error\" yo'q (fayl yo'q — o'tkaziladi)"
   fi
 
   if [ "$ok" != 1 ]; then

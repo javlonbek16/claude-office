@@ -68,3 +68,8 @@ test("live log: missing log files are skipped (DEPLOY_LIVE_LOG / DEPLOY_LIVE_SER
   assert.doesNotMatch(r.stderr, /jonli logda xato/);
   assert.equal(h.backups(sb).length, 1);
 });
+
+test("live log: an Error logged at startup (before the health checks) → rollback", async (t) => {
+  const { sb, r } = await deployLogs(t, "startup");
+  assertRolledBack(sb, r, /Error: deploy-test startup error/);
+});

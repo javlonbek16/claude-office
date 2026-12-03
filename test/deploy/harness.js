@@ -70,6 +70,8 @@ const LOG_HOOK = `if (process.env.DEPLOY_STUB_LIVE === "1" && process.env.DEPLOY
   const http = require("http");
   const emit = http.Server.prototype.emit;
   let done = false;
+  // Ishga tushishdagi xato (restartdan keyin, jonli tekshiruvdan oldin)
+  if (process.env.DEPLOY_TEST_LOG_MODE === "startup") console.error("Error: deploy-test startup error");
   http.Server.prototype.emit = function (ev, req, ...rest) {
     if (ev === "request" && !done && req.headers["x-forwarded-for"]) {
       done = true;
