@@ -844,8 +844,8 @@ body[data-scene="paused"] .co-scrim { -webkit-backdrop-filter: blur(4px); backdr
   .co-topbar__meta .co-chip, .co-topbar__meta .co-tipwrap { display: none; }
   .co-topbar__staff { display: inline-grid; flex: none; }
   .co-topbar__staff.is-empty { display: none; }
-  .co-topbar__office-select { flex: 0 1 auto; min-width: 0; }
-  .co-topbar__office-select select { max-width: 40vw; height: var(--co-control-md); text-overflow: ellipsis; }
+  .co-topbar__office-select { flex: 0 1 auto; min-width: 0; max-width: 40vw; }
+  .co-topbar__office-select select { width: 100%; height: var(--co-control-md); text-overflow: ellipsis; }
   .co-topbar__office { flex: 0 1 auto; }
   .co-topbar .co-iconbtn, .co-topbar__open { min-width: var(--co-control-lg); height: var(--co-control-lg); flex: none; }
   .co-topbar__open { padding: 0; }
