@@ -40,6 +40,9 @@ const HUMAN_LOD_PX = PX_PER_M_REF * 1.6;               // shundan kichik masshta
  *          reducedMotion?: boolean, timeOfDay?: 'day'|'night'|'evening'|'auto', autoQuality?: boolean}} [opts]
  */
 export function createScene(container, opts = {}) {
+  // Startup profili: har bosqichning sinxron vaqti (ms) — stats().startup (long task'larni topish uchun)
+  const startup = {};
+  const timed = (name, fn) => { const t0 = performance.now(); const r = fn(); startup[name] = Math.round(((startup[name] || 0) + performance.now() - t0) * 10) / 10; return r; };
   readTokens();
   const assetsBase = opts.assetsBase ?? "models/";
   const furnitureBase = opts.furnitureBase ?? `${assetsBase}furniture/`;
@@ -55,7 +58,7 @@ export function createScene(container, opts = {}) {
   container.appendChild(canvas);
 
   let pipe;
-  try { pipe = createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion }); }
+  try { pipe = timed("pipeline", () => createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion })); }
   catch (err) { canvas.remove(); return deadScene(err); }
   const { scene } = pipe;
   const rig = createCameraRig(canvas);
@@ -92,7 +95,7 @@ export function createScene(container, opts = {}) {
     nPods = pods;
     layout = computeLayout(nPods);
     if (room) room.dispose();
-    room = buildRoom(layout, M);
+    room = timed("room", () => buildRoom(layout, M));
     world.add(room.group);
     rebuildFurniture();
     pipe.fitLights(layout);
@@ -109,10 +112,10 @@ export function createScene(container, opts = {}) {
   }
   function rebuildFurniture() {
     if (furn) { furn.dispose(); furn = null; }
-    if (lib) { furn = buildFurniture(lib, layout.placements, kmat); world.add(furn.group); }
+    if (lib) { furn = timed("furniture", () => buildFurniture(lib, layout.placements, kmat)); world.add(furn.group); }
     const R = layout.rack;
     if (M.floor.aoMap) M.floor.aoMap.dispose();
-    M.floor.aoMap = bakeFloorAO(layout, lib || {}, [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }]);
+    M.floor.aoMap = timed("floorAO", () => bakeFloorAO(layout, lib || {}, [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }]));
     M.floor.aoMapIntensity = 1;
     M.floor.needsUpdate = true;
   }
@@ -134,7 +137,10 @@ export function createScene(container, opts = {}) {
       rebuildFurniture();
       pipe.renderer.shadowMap.needsUpdate = true;
       holdRender++;
+      timed("compileWorldSync", () => 0);
+      const tw = performance.now();
       await precompile(world);
+      startup.compileWorldWait = Math.round(performance.now() - tw);
       holdRender--;
       invalid = true; wake();
     } catch (err) { emit("error", { stage: "assets", err }); }
@@ -144,8 +150,10 @@ export function createScene(container, opts = {}) {
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
       holdRender++;
-      agents.setKit(kit);
+      timed("humansBuild", () => agents.setKit(kit));
+      const tp = performance.now();
       await precompile(people);
+      startup.compilePeopleWait = Math.round(performance.now() - tp);
       holdRender--;
       invalid = true; wake();
     } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
@@ -395,7 +403,11 @@ export function createScene(container, opts = {}) {
     if (pipe.Q.humanShadow && animating) pipe.renderer.shadowMap.needsUpdate = true;
     const ri = pipe.renderer.info;
     ri.reset();
+    const tf = performance.now();
     pipe.render(camera);
+    const dr = Math.round(performance.now() - tf);
+    if (startup.firstDraw == null) startup.firstDraw = dr;
+    if (dr > (startup.maxDraw || 0)) { startup.maxDraw = dr; startup.maxDrawAt = stats.rendered; }   // sinxron shader kompilyatsiyasi shu yerda ko'rinadi
     Object.assign(stats, { calls: ri.render.calls, tris: ri.render.triangles, frameMs: performance.now() - t0, mode });
     stats.rendered++;
     invalid = false;
@@ -478,7 +490,7 @@ export function createScene(container, opts = {}) {
     },
     on(name, cb) { (listeners[name] ||= []).push(cb); return () => { listeners[name] = (listeners[name] || []).filter((f) => f !== cb); }; },
     // mode — joriy rejim (oxirgi chizilgan kadrniki emas); idle'da fps 0
-    stats: () => ({ ...stats, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
+    stats: () => ({ ...stats, startup: { ...startup }, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
     /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
     get _debug() {
       return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx,
