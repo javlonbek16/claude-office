@@ -14,7 +14,8 @@ const PORT = Number(process.env.OFFICE_PORT || 7788);
 // Mehmon rejimi (OFFICE_GUEST=1): sheriklarga ko'rsatish uchun — parol bilan kiriladi, faqat ko'rish mumkin
 // (terminal, topshiriq, model, ofis ochish yopiq; papka yo'llari va buyruq matnlari yuborilmaydi).
 const GUEST = process.env.OFFICE_GUEST === "1";
-const HOST = GUEST ? process.env.OFFICE_HOST || "0.0.0.0" : "127.0.0.1";
+// Mehmon ham standart holatda faqat 127.0.0.1 da (Funnel/serve shu manzilga proxy qiladi); LAN'ga — faqat aniq OFFICE_HOST bilan
+const HOST = GUEST ? process.env.OFFICE_HOST || "127.0.0.1" : "127.0.0.1";
 const GUEST_PASSWORD = process.env.OFFICE_PASSWORD || "";
 if (GUEST && GUEST_PASSWORD.length < 10) {
   console.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");

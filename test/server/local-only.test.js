@@ -151,3 +151,14 @@ test("mehmon WS: URL bo'lmagan Origin rad etiladi, server tirik qoladi (M2)", as
     }
   } finally { close(); }
 });
+
+test("config: mehmon rejimi standart 127.0.0.1 da, OFFICE_HOST bilan almashtiriladi (M8)", () => {
+  const { execFileSync } = require("child_process");
+  const host = (extra) => {
+    const env = { ...process.env, OFFICE_GUEST: "1", OFFICE_PASSWORD: "abcdefghijkl", ...extra };
+    if (!("OFFICE_HOST" in extra)) delete env.OFFICE_HOST;
+    return execFileSync(process.execPath, ["-p", `require(${JSON.stringify(path.join(__dirname, "../../server/config"))}).HOST`], { env }).toString().trim();
+  };
+  assert.strictEqual(host({}), "127.0.0.1");
+  assert.strictEqual(host({ OFFICE_HOST: "0.0.0.0" }), "0.0.0.0");
+});
