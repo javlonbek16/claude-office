@@ -56,7 +56,8 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   const bg = backgroundTexture();
   scene.background = bg;
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  // 128² yetadi (aks faqat shisha/metallda, yumshoq) — 256² ga nisbatan blur pass'lari ~4× arzon
+  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 128 });
   scene.environment = envRT.texture;
 
   const hemi = new THREE.HemisphereLight();
@@ -75,7 +76,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   }
 
   let q = QUALITY[quality] ? quality : "med", Q = QUALITY[q];
-  let composer = null, bloom = null, width = 1, height = 1, pr = 1, evening = 0;
+  let composer = null, bloom = null, width = 1, height = 1, pr = 1, evening = 0, bloomWarm = false;
 
   function buildComposer() {
     if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
@@ -85,7 +86,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
     composer.setSize(width, height);
     composer.addPass(new RenderPass(scene, null));
     bloom = Q.bloom && allowBloom ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.4, 1.1) : null;
-    if (bloom) composer.addPass(bloom);
+    if (bloom) { bloom.enabled = bloomWarm; composer.addPass(bloom); }   // shader'lari isitilmaguncha o'chiq (warmBloom)
     composer.addPass(new OutputPass());
     applyTime();
   }
@@ -150,6 +151,37 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
     setQuality(level) { if (!QUALITY[level] || level === q) return false; q = level; Q = QUALITY[q]; applyQuality(); return true; },
     setSize, render, fitLights, setEvening,
     compileAsync: (obj, camera) => renderer.compileAsync(obj, camera, scene),
+    /**
+     * Shader'ni haqiqiy render nishoni (HDR RT) bilan kompilyatsiya qiladi: dastur kaliti outputColorSpace/toneMapping'ga
+     * bog'liq — RT'siz kompilyatsiya ekran varianti bo'lib, keyin baribir qayta kompilyatsiya bo'lardi.
+     */
+    compileFor(obj, camera) {
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(composer ? composer.renderTarget1 : null);
+      try { renderer.compile(obj, camera, scene); } finally { renderer.setRenderTarget(prev); }
+    },
+    /**
+     * Bloom'ning ~8 ta shader'ini (highpass, 5 xil blur yadrosi, composite, blend) bittadan alohida task'larda kompilyatsiya
+     * qiladi, keyin bloom'ni yoqadi — birinchi kadr bu dasturlarni bir task'da kompilyatsiya qilmasin.
+     */
+    async warmBloom(nextTask, camera) {
+      if (!bloom || bloomWarm) { bloomWarm = true; if (bloom) bloom.enabled = true; return; }
+      const mats = [];
+      for (const v of Object.values(bloom)) { if (v && v.isMaterial) mats.push(v); else if (Array.isArray(v)) v.forEach((m) => m && m.isMaterial && mats.push(m)); }
+      const geo = new THREE.PlaneGeometry(2, 2);
+      for (const m of mats) {
+        const q = new THREE.Mesh(geo, m);
+        q.frustumCulled = false;
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(composer.renderTarget1);   // bloom pass'lari RT'ga chizadi — o'sha variant
+        try { renderer.compile(q, camera); } catch (err) { console.warn("[scene] bloom compile", err); }
+        renderer.setRenderTarget(prev);
+        await nextTask();
+      }
+      geo.dispose();
+      bloomWarm = true;
+      if (bloom) bloom.enabled = true;
+    },
     dispose() {
       if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
       if (sun.shadow.map) sun.shadow.map.dispose();

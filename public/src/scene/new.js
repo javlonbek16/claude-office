@@ -146,12 +146,47 @@ export function createScene(container, opts = {}) {
 
   // ---------------------------------------------------------------- asset'lar (fonda)
   // Shader'lar oldindan (parallel) kompilyatsiya qilinadi; 4 s dan oshsa kutmasdan davom etamiz
-  const precompile = (obj) => Promise.race([pipe.compileAsync(obj, camera).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  // Shader'lar bo'laklab kompilyatsiya qilinadi: material (va instancing/skinning varianti) boshiga alohida task.
+  // Bu drayverda KHR_parallel_shader_compile amalda sinxron — hammasini bir task'da qilish 1–2 s long task beradi.
+  const nextTask = () => new Promise((r) => setTimeout(r, 0));
+  async function precompile(root, stage) {
+    const t0 = performance.now(), seen = new Map();
+    root.traverse((o) => {
+      if (!(o.isMesh || o.isPoints || o.isSprite) || !o.material) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      const key = ms.map((m) => m.uuid).join() + (o.isInstancedMesh ? "i" : "") + (o.isSkinnedMesh ? "s" : "") + (o.receiveShadow ? "r" : "") + (o.geometry.attributes.color ? "c" : "");
+      if (!seen.has(key)) seen.set(key, o);
+    });
+    for (const o of seen.values()) {
+      if (disposed) return;
+      const c = o.clone(false);
+      c.visible = true;
+      const tmp = new THREE.Group();
+      tmp.add(c);
+      tmp.updateMatrixWorld(true);
+      try { pipe.compileFor(tmp, camera); } catch (err) { console.warn("[scene] compile", err); }
+      await nextTask();
+    }
+    startup[`compile_${stage}`] = Math.round(performance.now() - t0);
+    startup[`programs_${stage}`] = seen.size;
+  }
+  // birinchi kadr: avval qobiq shader'lari (bo'laklab), keyin chiziladi
+  holdRender++;
+  const shellReady = nextTask().then(() => precompile(scene, "shell")).finally(() => { holdRender--; invalid = true; wake(); });
+  // bloom shader'lari birinchi kadrdan keyin, bittadan (bloom shu paytgacha o'chiq)
+  shellReady.then(() => nextTask()).then(async () => { const t = performance.now(); await pipe.warmBloom(nextTask, camera); startup.compile_bloom = Math.round(performance.now() - t); invalid = true; wake(); });
+  // progress: {loaded, total, ratio, stage} — mehmon "yuklanmoqda" kartasi uchun
+  const prog = { f: [0, 0], h: [0, 7], done: false };
+  function progress(stage, loaded, total) {
+    if (stage === "furniture") prog.f = [loaded, total]; else prog.h = [loaded, total];
+    const l = prog.f[0] + prog.h[0], t = Math.max(1, prog.f[1] + prog.h[1]);
+    emit("progress", { loaded: l, total: t, ratio: Math.min(0.99, l / t), stage });
+  }
   rebuild(1);
   (async () => {
     try {
       if (opts.debug) console.log("[scene] furniture…");
-      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err));
+      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err), (loaded, total) => progress("furniture", loaded, total));
       if (disposed) return;
       if (lib.__catalog) kmat.setPalette(lib.__catalog.palette);
       rebuildFurniture();
@@ -159,14 +194,15 @@ export function createScene(container, opts = {}) {
       holdRender++;
       timed("compileWorldSync", () => 0);
       const tw = performance.now();
-      await precompile(world);
+      await shellReady;
+      await precompile(world, "world");
       startup.compileWorldWait = Math.round(performance.now() - tw);
       holdRender--;
       invalid = true; wake();
     } catch (err) { emit("error", { stage: "assets", err }); }
     try {
       if (opts.debug) console.log("[scene] humans…");
-      const kit = await loadHumanKit(humansBase);
+      const kit = await loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
       // 1) bitta vaqtinchalik odam bilan shader'lar parallel kompilyatsiya (asosiy oqim to'silmaydi)
@@ -174,7 +210,7 @@ export function createScene(container, opts = {}) {
       w.object.position.set(0, -50, 0);
       scene.add(w.object);
       const tp = performance.now();
-      await precompile(w.object);
+      await precompile(w.object, "people");
       startup.compilePeopleWait = Math.round(performance.now() - tp);
       w.object.removeFromParent(); w.dispose();
       // 2) odamlar bo'laklab: har task'da 2 ta, oralarida kadr chiziladi
@@ -184,7 +220,7 @@ export function createScene(container, opts = {}) {
       startup.humansBuildWall = Math.round(performance.now() - tb);
       invalid = true; wake();
     } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
-    if (!disposed) emit("ready");
+    if (!disposed) { prog.done = true; emit("progress", { loaded: prog.f[1] + prog.h[1], total: prog.f[1] + prog.h[1], ratio: 1, stage: "compile" }); emit("ready"); }
   })();
 
   // ---------------------------------------------------------------- setOffice
@@ -283,7 +319,6 @@ export function createScene(container, opts = {}) {
     interactiveUntil = now + 250; wake();
   };
   container.addEventListener("wheel", onWheelCapture, { capture: true, passive: false });
-  canvas.style.cursor = "grab";
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointermove", onMove);
@@ -419,6 +454,7 @@ export function createScene(container, opts = {}) {
       const [x, y] = pendingMove; pendingMove = null;
       const h = pick(x, y);
       if (!sameTarget(h, hoverT)) { hoverT = h; emit("hover", h); setHoverRing(); }
+      canvas.style.cursor = h ? "pointer" : "grab";    // eski ofisdagidek: birinchi harakatdan keyin grab
     }
     const todMoving = Math.abs(eveningTarget - evening) > 1e-3;
     mode = now < interactiveUntil ? "interactive" : animating || todMoving || fx.envelopes.active ? "ambient" : "idle";
@@ -456,7 +492,11 @@ export function createScene(container, opts = {}) {
     invalid = false;
     updateLabels();
     const zoom = Math.round((rig.pxPerMeter() / PX_PER_M_REF) * 100) / 100, az = Math.round(rig.azimuth() * 100) / 100;
-    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az, pxPerUnit: Math.round(rig.pxPerMeter() * 10) / 10 }; emit("view", { ...lastView }); }
+    const homeZoom = Math.round((rig.homePxPerMeter() / PX_PER_M_REF) * 100) / 100;
+    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az || lastView.homeZoom !== homeZoom) {
+      lastView = { zoom, azimuth: az, pxPerUnit: Math.round(rig.pxPerMeter() * 10) / 10, homeZoom };   // UI LOD: zoom / homeZoom
+      emit("view", { ...lastView });
+    }
     fpsN++; fpsT += dt;
     if (fpsT >= 0.5) {
       stats.fps = fpsN / fpsT; fpsN = 0; fpsT = 0;
@@ -537,6 +577,7 @@ export function createScene(container, opts = {}) {
     /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
     get _debug() {
       return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx,
+        programs: () => (pipe.renderer.info.programs || []).map((p) => p.name || p.cacheKey.slice(0, 60)),
         why: () => ({ animating, mode, invalid, holdRender, interactiveUntil: interactiveUntil - performance.now(), evening, eveningTarget, env: fx.envelopes.active, rings: fx.rings.animated(),
           ents: [...agents.ents.values()].map((e) => [e.role, e.state, +e.settle.toFixed(2), +e.anchorOff.toFixed(3), e.helpers.length]) }) };
     },
