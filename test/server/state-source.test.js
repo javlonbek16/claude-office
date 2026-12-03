@@ -1,0 +1,75 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const { createSource, parseTextRows, parseAllJson } = require("../../server/state-source");
+
+const TEXT = "team-lead|%1|busy|3m|Bash ls|100|400|5000|7|1|2|90|7\nqa|%2|off|||0|0|0|0|0|0|0|0\n";
+const JSON_OUT = JSON.stringify({
+  ts: 1,
+  offices: {
+    "cp-a": { agents: [
+      { role: "team-lead", pane: "%1", state: "busy", since: "3m", what: "Bash ls", tokens: { today: 100, convo: 400, ctx: 5000, helpers_today: 7, split: [1, 2, 90, 7] } },
+      { role: "qa", pane: "%2", state: "off", since: "", what: "", tokens: { today: 0, convo: 0, ctx: 0, helpers_today: 0, split: [0, 0, 0, 0] } },
+    ] },
+    "cp-b": { error: "no such office" },
+  },
+});
+
+test("JSON xaritalash matn yo'li bilan aynan bir xil", () => {
+  const all = parseAllJson(JSON_OUT, ["cp-a", "cp-b", "cp-c"]);
+  assert.deepStrictEqual(all.get("cp-a"), parseTextRows(TEXT));
+  assert.strictEqual(JSON.stringify(all.get("cp-a")), JSON.stringify(parseTextRows(TEXT)), "kalitlar tartibi ham bir xil");
+  assert.strictEqual(all.get("cp-b"), null, "ofis-darajali error — null");
+  assert.strictEqual(all.get("cp-c"), null);
+  assert.strictEqual(parseAllJson("not json", ["cp-a"]), null);
+  assert.strictEqual(parseAllJson(JSON.stringify({ error: "x" }), ["cp-a"]), null);
+});
+
+function fake(allOut, { allOk = true } = {}) {
+  const calls = [];
+  const runFull = async (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    if (cmd === "tmux") return { ok: true, stdout: "cp-a\nother\ncp-b\n", timedOut: false };
+    if (cmd === "git") return { ok: true, stdout: "main\n", timedOut: false };
+    if (args[0] === "--all") return { ok: allOk, stdout: allOk ? allOut : "", timedOut: !allOk };
+    return { ok: true, stdout: args[0] === "cp-a" ? TEXT : "", timedOut: false };
+  };
+  const tmux = async (...args) => {
+    if (args[0] === "list-panes") return "%1|team-lead (opus)|yellow|\n%2|qa|blue|sonnet\n";
+    if (args[0] === "list-windows") return "@1|team-lead|0||%1\n@5|srv:app|1|2|%9\n";
+    if (args[0] === "display") return "/repo\n";
+    return "";
+  };
+  const sessions = { liveSessions: async () => ({ "a-team-lead": { cwd: "/r", sessionId: "s" } }), activeHelpers: async (s) => (s ? [{ type: "coder", desc: "d" }] : []) };
+  return { src: createSource({ runFull, tmux, sessions, stateCmd: "cpanel-state" }), calls };
+}
+
+test("fetchStates: --all --json bitta chaqiruv, natija to'liq holat", async () => {
+  const { src, calls } = fake(JSON_OUT);
+  assert.deepStrictEqual(await src.listOffices(), ["cp-a", "cp-b"]);
+  const m = await src.fetchStates(["cp-a", "cp-b"]);
+  assert.strictEqual(calls.filter((c) => c.startsWith("cpanel-state")).length, 1);
+  const a = m.get("cp-a");
+  assert.strictEqual(m.get("cp-b"), null);
+  assert.deepStrictEqual(a.agents[0], {
+    role: "team-lead", pane: "%1", state: "busy", when: "3m", what: "Bash ls",
+    tokens: { today: 100, total: 400, ctx: 5000, helpers: 7, parts: [1, 2, 90, 7] },
+    model: "opus", color: "yellow", helpers: [{ type: "coder", desc: "d" }],
+  });
+  assert.deepStrictEqual(a.services, [{ name: "app", pane: "%9", running: false, code: "2" }]);
+  assert.strictEqual(a.dir, "/repo");
+  assert.strictEqual(a.branch, "main");
+});
+
+test("fetchStates: yaroqsiz JSON / umumiy error / timeout — matn yo'liga o'tadi", async () => {
+  for (const [out, opt] of [["garbage", {}], [JSON.stringify({ error: "x" }), {}], ["", { allOk: false }]]) {
+    const { src, calls } = fake(out, opt);
+    const m = await src.fetchStates(["cp-a", "cp-b"]);
+    assert.ok(calls.includes("cpanel-state cp-a") && calls.includes("cpanel-state cp-b"));
+    assert.strictEqual(m.get("cp-a").agents.length, 2);
+    assert.strictEqual(m.get("cp-b"), null, "bo'sh matn — xato");
+  }
+  const j = await fake(JSON_OUT).src.fetchStates(["cp-a"]);
+  const t = await fake("garbage").src.fetchStates(["cp-a"]);
+  assert.deepStrictEqual(j.get("cp-a"), t.get("cp-a"));
+});

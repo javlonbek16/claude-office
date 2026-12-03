@@ -1,0 +1,146 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const { createRouter, broadcastNotifs, normalizeDir } = require("../../server/ws");
+const { isOfficePane } = require("../../server/security");
+const { fakeClient } = require("./helpers");
+
+const STATE = { sess: "cp-a", agents: [{ pane: "%1", state: "idle" }], services: [{ name: "app", pane: "%9" }] };
+const STATE_B = { sess: "cp-b", agents: [{ pane: "%5", state: "idle" }], services: [] };
+
+function setup({ guest = false } = {}) {
+  const calls = [];
+  const warns = [];
+  const poller = {
+    stateOf: (s) => (s === "cp-a" ? STATE : s === "cp-b" ? STATE_B : null),
+    findOffice: (pane) => (isOfficePane(STATE, pane) ? "cp-a" : isOfficePane(STATE_B, pane) ? "cp-b" : null),
+    kick: async () => {},
+    subscribe: async (c, s) => { calls.push(["subscribe", s]); c.office = s; },
+    setVisible: async (c, v) => { calls.push(["visible", v]); c.visible = v; },
+  };
+  const mirror = {
+    watch: async (p) => calls.push(["watch", p]),
+    fit: async (p) => calls.push(["fit", p]),
+    scroll: (p) => calls.push(["scroll", p]),
+    input: async (p, d) => calls.push(["input", p, d]),
+    pause: () => calls.push(["pause"]),
+    resume: () => calls.push(["resume"]),
+  };
+  const actions = {
+    task: async (c, m) => calls.push(["task", m.pane]),
+    model: async (c, m) => calls.push(["model", m.pane]),
+    convos: async (c, m) => calls.push(["convos", m.dir]),
+    open: (c, m) => calls.push(["open", m.dir]),
+  };
+  const router = createRouter({ guest, home: "/home/u", poller, actions, warn: (w) => warns.push(w) });
+  const client = fakeClient({ guest });
+  client.office = "cp-a";
+  client.mirror = guest ? null : mirror;
+  const send = (m) => router.handle(client, JSON.stringify(m));
+  return { calls, warns, client, send, router };
+}
+
+test("isOfficePane: faqat ofis agentlari va servislari", () => {
+  assert.strictEqual(isOfficePane(STATE, "%1"), true);
+  assert.strictEqual(isOfficePane(STATE, "%9"), true);
+  assert.strictEqual(isOfficePane(STATE, "%2"), false);
+  assert.strictEqual(isOfficePane(STATE, ""), false);
+  assert.strictEqual(isOfficePane(null, "%1"), false);
+  assert.strictEqual(isOfficePane(STATE, { toString: () => "%1" }), false);
+});
+
+test("ofisga tegishli bo'lmagan pane'ga input/watch/fit/scroll/task/model rad etiladi", async () => {
+  const { calls, warns, send } = setup();
+  await send({ t: "input", pane: "%77", data: "rm -rf ~\r" });
+  await send({ t: "watch", pane: "%77" });
+  await send({ t: "fit", pane: "%77", cols: 80, rows: 24 });
+  await send({ t: "scroll", pane: "%77", up: true });
+  await send({ t: "task", pane: "%77", text: "x" });
+  await send({ t: "model", pane: "%77", model: "opus" });
+  assert.deepStrictEqual(calls, [], "hech narsa yuborilmadi");
+  assert.strictEqual(warns.length, 6);
+  assert.match(warns[0], /%77/);
+});
+
+test("o'z ofisidagi pane'ga amallar o'tadi; watch null tekshiruvsiz", async () => {
+  const { calls, warns, send } = setup();
+  await send({ t: "input", pane: "%1", data: "ls\r" });
+  await send({ t: "watch", pane: "%9" });
+  await send({ t: "watch", pane: null });
+  await send({ t: "task", pane: "%1", text: "salom" });
+  assert.deepStrictEqual(calls, [["input", "%1", "ls\r"], ["watch", "%9"], ["watch", null], ["task", "%1"]]);
+  assert.strictEqual(warns.length, 0);
+});
+
+test("hello v2, visibility, office; papka yo'li normallashadi", async () => {
+  const { calls, client, send } = setup();
+  assert.strictEqual(client.v, 1);
+  await send({ t: "hello", v: 2 });
+  assert.strictEqual(client.v, 2);
+  await send({ t: "visibility", hidden: true });
+  await send({ t: "visibility", hidden: false });
+  await send({ t: "office", sess: "cp-b" });
+  await send({ t: "convos", dir: "~/Desktop/x" });
+  assert.deepStrictEqual(calls, [["pause"], ["visible", false], ["resume"], ["visible", true], ["subscribe", "cp-b"], ["convos", "/home/u/Desktop/x"]]);
+  assert.strictEqual(normalizeDir("Desktop/y", "/h"), "/h/Desktop/y");
+  assert.strictEqual(normalizeDir("/abs", "/h"), "/abs");
+});
+
+test("mehmon: faqat office, hello, visibility", async () => {
+  const { calls, send } = setup({ guest: true });
+  await send({ t: "hello", v: 2 });
+  await send({ t: "visibility", hidden: true });
+  await send({ t: "office", sess: "cp-a" });
+  for (const t of ["watch", "input", "task", "model", "convos", "open", "fit", "scroll"]) await send({ t, pane: "%1", data: "x", text: "x", dir: "/tmp" });
+  assert.deepStrictEqual(calls, [["visible", false], ["subscribe", "cp-a"]]);
+});
+
+test("bildirishnomalar: v2 ga notif-add (faqat yangilari), v1 ga to'liq notifs, mehmonga hech narsa", () => {
+  const v1 = fakeClient(), v2 = fakeClient({ v: 2 }), g = fakeClient({ guest: true });
+  const items = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  broadcastNotifs([v1, v2, g], { added: [{ id: 3 }], reset: false }, items);
+  assert.deepStrictEqual(v1.msgs(), [{ t: "notifs", items }]);
+  assert.deepStrictEqual(v2.msgs(), [{ t: "notif-add", items: [{ id: 3 }] }]);
+  assert.deepStrictEqual(g.msgs(), []);
+  broadcastNotifs([v1, v2], { added: items, reset: true }, items);
+  assert.deepStrictEqual(v2.msgs().pop(), { t: "notifs", items }, "rotate — to'liq ro'yxat");
+});
+
+test("qayta ulanish: ofis tanlanmagan klient boshqa ofis pane'ini watch qilsa o'sha ofisga o'tadi", async () => {
+  const { calls, warns, client, send } = setup();
+  await send({ t: "watch", pane: "%5" });
+  assert.deepStrictEqual(calls, [["subscribe", "cp-b"], ["watch", "%5"]]);
+  assert.strictEqual(client.office, "cp-b");
+  assert.strictEqual(warns.length, 0);
+  // bir marta: endi ofis tanlangan — boshqa ofis pane'i rad etiladi
+  await send({ t: "watch", pane: "%1" });
+  assert.strictEqual(calls.length, 2);
+  assert.strictEqual(warns.length, 1);
+});
+
+test("qayta ulanish: hech bir ofisda yo'q pane rad etiladi; office tanlangandan keyin o'tish yo'q", async () => {
+  const a = setup();
+  await a.send({ t: "watch", pane: "%404" });
+  assert.deepStrictEqual(a.calls, []);
+  assert.strictEqual(a.client.office, "cp-a");
+  assert.strictEqual(a.warns.length, 1);
+  const b = setup();
+  await b.send({ t: "office", sess: "cp-a" });
+  await b.send({ t: "watch", pane: "%5" });
+  assert.deepStrictEqual(b.calls, [["subscribe", "cp-a"]]);
+  assert.strictEqual(b.client.office, "cp-a");
+});
+
+test("task/model faqat agent pane'iga; servis pane'iga rad, watch/input servisga ham o'tadi", async () => {
+  const { calls, warns, send, router, client } = setup();
+  await send({ t: "task", pane: "%9", text: "x" });
+  await send({ t: "model", pane: "%9", model: "opus" });
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(warns.length, 2);
+  await send({ t: "task", pane: "%1", text: "x" });
+  await send({ t: "model", pane: "%1", model: "opus" });
+  await send({ t: "input", pane: "%9", data: "q" });
+  assert.deepStrictEqual(calls, [["task", "%1"], ["model", "%1"], ["input", "%9", "q"]]);
+  assert.strictEqual(await router.authorizePane(client, "%9"), true);
+  assert.strictEqual(await router.authorizePane(client, "%9", { agentsOnly: true }), false);
+});

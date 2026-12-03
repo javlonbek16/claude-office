@@ -1,0 +1,161 @@
+// WebSocket: ulanishlar, xabarlarni marshrutlash, klient holati, bildirishnoma broadcast'i.
+// Klient: { ws, office, v: 1|2, visible, guest, mirror, chosen }. v2 klient {t:"hello", v:2} yuboradi; yubormagani v1.
+"use strict";
+
+const path = require("path");
+const { WebSocketServer } = require("ws");
+const { isOfficePane, isLocalRequest, isLocalOrigin } = require("./security");
+
+// Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
+const GUEST_OK = new Set(["office", "hello", "visibility"]);
+
+// Papka yo'li: "~/x", "/abs/x" yoki uy papkasiga nisbatan ("Desktop/x")
+function normalizeDir(d, home) {
+  d = d.trim();
+  return d.startsWith("~") ? path.join(home, d.slice(1)) : path.isAbsolute(d) ? d : path.join(home, d);
+}
+
+// Yangi bildirishnomalar: v2 klientga faqat yangilari, v1 klientga (va rotate'da hammaga) to'liq ro'yxat
+function broadcastNotifs(clients, change, items) {
+  let full = null, add = null;
+  for (const c of clients) {
+    if (c.guest || !c.ws || c.ws.readyState !== 1) continue;
+    if (c.v >= 2 && !change.reset) c.ws.send((add ||= JSON.stringify({ t: "notif-add", items: change.added })));
+    else c.ws.send((full ||= JSON.stringify({ t: "notifs", items })));
+  }
+}
+
+// Mehmon WS: Origin sahifa bilan bir xil host'dan. URL bo'lmagan Origin ("null", "%%%") — rad, throw qilmaydi
+function sameHostOrigin(origin, host) {
+  if (!origin) return false;
+  try { return new URL(origin).host === host; } catch { return false; }
+}
+
+function createRouter({ guest = false, home, poller, actions, warn = console.warn }) {
+  // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane).
+  // agentsOnly — faqat agent pane'i (topshiriq, model); servis pane'i rad etiladi
+  async function authorizePane(client, pane, { agentsOnly = false } = {}) {
+    if (typeof pane !== "string" || !pane) return false;
+    // holat hali yo'q (yangi ulanish) — bir marta darhol poll, sekundiga ko'pi bilan bir marta
+    if (client.office && !poller.stateOf(client.office) && Date.now() - (client.kickedAt || 0) > 1000) {
+      client.kickedAt = Date.now();
+      await poller.kick(client.office);
+    }
+    const st = poller.stateOf(client.office);
+    if (isOfficePane(st, pane) && (!agentsOnly || (st.agents || []).some((a) => a && a.pane === pane))) return true;
+    warn(`pane rad etildi: ${pane} (ofis: ${client.office || "-"})`);
+    return false;
+  }
+
+  async function handle(client, raw) {
+    let m;
+    try {
+      m = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!m || typeof m !== "object") return;
+    if (typeof m.dir === "string" && m.dir.trim()) m.dir = normalizeDir(m.dir, home);
+    if ((guest || client.guest) && !GUEST_OK.has(m.t)) return;
+    const mirror = client.mirror;
+    switch (m.t) {
+      case "hello":
+        if (Number(m.v) >= 2) client.v = 2;
+        break;
+      case "visibility": {
+        const hidden = !!m.hidden;
+        if (mirror) hidden ? mirror.pause() : mirror.resume();
+        await poller.setVisible(client, !hidden);
+        break;
+      }
+      case "office":
+        client.chosen = true;
+        await poller.subscribe(client, typeof m.sess === "string" ? m.sess : null);
+        break;
+      case "watch": {
+        const pane = m.pane || null; // bo'sh pane — drawer yopildi (tekshiruvsiz)
+        // Qayta ulanish: eski klient faqat `watch` yuboradi (`office`ni emas). Ofis hali tanlanmagan bo'lsa va
+        // pane boshqa ma'lum ofisda bo'lsa — klient o'sha ofisga o'tadi (bir marta)
+        if (pane && !client.chosen && !isOfficePane(poller.stateOf(client.office), pane)) {
+          const other = poller.findOffice(pane);
+          if (other && other !== client.office) {
+            client.chosen = true;
+            await poller.subscribe(client, other);
+          }
+        }
+        if (pane && !(await authorizePane(client, pane))) break;
+        if (mirror) await mirror.watch(pane);
+        break;
+      }
+      case "fit":
+        if (mirror && (await authorizePane(client, m.pane))) await mirror.fit(m.pane, Number(m.cols), Number(m.rows));
+        break;
+      case "scroll":
+        if (mirror && (await authorizePane(client, m.pane))) mirror.scroll(m.pane, !!m.up, Number(m.n) || 1, Number(m.x) || 1, Number(m.y) || 1);
+        break;
+      case "input":
+        if (mirror && typeof m.data === "string" && (await authorizePane(client, m.pane))) await mirror.input(m.pane, m.data);
+        break;
+      case "task":
+        if (m.pane && m.text && (await authorizePane(client, m.pane, { agentsOnly: true }))) await actions.task(client, m);
+        break;
+      case "model":
+        if (await authorizePane(client, m.pane, { agentsOnly: true })) await actions.model(client, m);
+        break;
+      case "convos":
+        await actions.convos(client, m);
+        break;
+      case "open":
+        client.chosen = true;
+        actions.open(client, m);
+        break;
+    }
+  }
+
+  return { handle, authorizePane };
+}
+
+// Bitta xabar hajmi chegarasi (ws standarti 100 MiB); mehmon rejimida bir vaqtdagi ulanishlar soni
+const MAX_PAYLOAD = 64 * 1024;
+const MAX_GUESTS = 20;
+
+function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, makeMirror, warn = console.warn, port, maxGuests = MAX_GUESTS }) {
+  const clients = new Set();
+  const router = createRouter({ guest, home, poller, actions, warn });
+  const wss = new WebSocketServer({
+    server,
+    maxPayload: MAX_PAYLOAD,
+    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
+    verifyClient: ({ origin, req }) => {
+      if (guest) return clients.size < maxGuests && guestAuthed(req) && sameHostOrigin(origin, req.headers.host);
+      const p = port || req.socket.localPort;
+      return isLocalRequest(req, p) && isLocalOrigin(origin, p);
+    },
+  });
+
+  wss.on("connection", (ws) => {
+    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false };
+    client.send = (obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
+    if (!guest) client.mirror = makeMirror(client.send);
+    clients.add(client);
+    client.send({ t: "hello", guest, v: 2 });
+    if (!guest && notifs) client.send({ t: "notifs", items: notifs.items(), initial: true });
+    poller.subscribe(client, null);
+
+    // protokol xatosi (masalan maxPayload'dan katta xabar) — ws ulanishni o'zi yopadi, process tushmasin
+    ws.on("error", (err) => warn(`ws: ${err && err.message}`));
+    ws.on("message", (raw) => {
+      router.handle(client, raw).catch((err) => warn(`ws: ${err && err.message}`));
+    });
+    ws.on("close", () => {
+      client.closed = true;
+      clients.delete(client);
+      poller.unsubscribe(client);
+      if (client.mirror) client.mirror.close().catch(() => {});
+    });
+  });
+
+  return { wss, clients, router, broadcastNotifs: (change, items) => broadcastNotifs(clients, change, items) };
+}
+
+module.exports = { attachWs, createRouter, broadcastNotifs, normalizeDir, GUEST_OK, MAX_PAYLOAD, MAX_GUESTS };
