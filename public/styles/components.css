@@ -873,10 +873,27 @@ body[data-scene="paused"] .co-scrim { -webkit-backdrop-filter: blur(4px); backdr
   .co-attention__detail { max-width: 100%; }
   .co-attention__list { left: 0; right: 0; transform: none; width: auto; }
 
-  /* mehmon kartasi, HUD */
+  /* modal: ekranga sig'adi — paddinglar kichikroq, footer o'raladi, "Suhbatlarni ko'rish" faqat ikonka */
+  .co-scrim { padding: var(--co-space-4); }
+  .co-scrim > .co-modal { min-width: 0; max-width: 100%; }
+  .co-modal__body { padding: 0 var(--co-space-6); }
+  .co-modal__foot { flex-wrap: wrap; padding: var(--co-space-6); }
+  .co-modal__foot .co-modal__note { flex: 1 1 100%; }
+  .co-modal .co-input-wrap .co-btn { font-size: 0; gap: 0; padding: 0 var(--co-space-3); }
+  .co-modal .co-input-wrap .co-btn .co-icon { font-size: initial; }
+
+  /* mehmon kartasi, HUD (Q/E burish tugmalari yashirin — touch'da sudrash) */
   .co-guestcard__head { flex-wrap: wrap; }
   .co-hud { flex-direction: row; }
+  .co-hud__group [aria-keyshortcuts="Q"], .co-hud__group [aria-keyshortcuts="E"] { display: none; }
   .co-hud[data-sheet] { display: none; }
   .co-hud__group .co-iconbtn { width: var(--co-control-md); height: var(--co-control-md); }
 }
 
+/* 720–1100: sheet header'da nom siqilib qolmasin — token chip (topbar'da bor) yashirin, o'lchagich torroq */
+@media (max-width: 1100px) {
+  .co-sheet__tools .co-tipwrap { display: none; }
+  .co-sheet .co-meter { min-width: 110px; }
+  .co-sheet__title { min-width: 4em; }
+  .co-sheet__id { flex: 1 1 auto; }
+}
