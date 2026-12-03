@@ -509,6 +509,10 @@ async function sample() {
     const rss = alive ? rssKb(serverPid) / 1024 : 0;
     const krss = kids.reduce((s, p) => s + rssKb(p), 0) / 1024;
     const h = await getHealth();
+    // V8 heap (egasi rejimida /health.json); leak'ni RSS zinapoyasidan ajratish uchun
+    let heap = null;
+    const hj = await getHealth("/health.json");
+    if (hj.ok) { try { const j = JSON.parse(hj.body); heap = j.memory ? j.memory.heapUsedMB : (j.mem ? j.mem.heapUsedMB : null); } catch {} }
     const H = st.health;
     H.n++;
     if (h.ok) { H.consec = 0; H.bodies[h.body] = (H.bodies[h.body] || 0) + 1; }
@@ -517,7 +521,7 @@ async function sample() {
       log(phase, `/health javob bermadi (${h.status || h.body}), ketma-ket ${H.consec}`);
     }
     samples.push({
-      t: (Date.now() - T0) / 1000, time: hms(), phase, fault, rss, krss, kids: kids.length,
+      t: (Date.now() - T0) / 1000, time: hms(), phase, fault, rss, krss, kids: kids.length, heap,
       health: h.ok ? "ok" : "fail", hms: h.ms, body: h.ok ? h.body : String(h.status || h.body).slice(0, 40), ws: clients.size,
     });
   } finally {
@@ -628,8 +632,8 @@ async function finish() {
   }
 
   // CSV, sparkline
-  const csv = ["t_s,time,phase,fault,rss_server_mb,rss_children_mb,children,health,health_ms,health_body,ws_open"];
-  for (const s of samples) csv.push([s.t.toFixed(1), s.time, s.phase, s.fault, s.rss.toFixed(1), s.krss.toFixed(1), s.kids, s.health, s.hms, JSON.stringify(s.body), s.ws].join(","));
+  const csv = ["t_s,time,phase,fault,rss_server_mb,heap_used_mb,rss_children_mb,children,health,health_ms,health_body,ws_open"];
+  for (const s of samples) csv.push([s.t.toFixed(1), s.time, s.phase, s.fault, s.rss.toFixed(1), s.heap == null ? "" : Number(s.heap).toFixed(1), s.krss.toFixed(1), s.kids, s.health, s.hms, JSON.stringify(s.body), s.ws].join(","));
   fs.writeFileSync(path.join(OUT, "samples.csv"), csv.join("\n") + "\n");
   const live = samples.filter((s) => s.rss > 0);
   const rssV = live.map((s) => s.rss);

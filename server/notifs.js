@@ -12,7 +12,9 @@ const log = require("./log").createLogger("notifs");
 const MAX = 200;
 const TAIL_BYTES = 512 * 1024; // birinchi o'qishda faqat oxiri (200 yozuvga yetarli)
 const MAX_READ = 4 << 20;       // birdan bundan ko'p qo'shilsa ham faqat oxirgi TAIL_BYTES o'qiladi
-const MAX_PARTIAL = 1 << 20;    // yangi qatorsiz bundan uzun "qator" tashlanadi (keyingi \n gacha)
+const MAX_LINE = 16 * 1024;     // hook yozuvi bir necha KB; bundan uzun qator tashlanadi (xotira: 200 × qator)
+const MAX_PARTIAL = MAX_LINE;   // yangi qatorsiz bundan uzun "qator" tashlanadi (keyingi \n gacha)
+const MAX_STR = 2048;           // yozuvdagi har bir satr maydoni shu uzunlikkacha qisqartiriladi
 const HEAD_BYTES = 64;          // qayta yozishni aniqlash uchun eslab qolinadigan fayl boshi
 const KINDS = new Set(["permission", "done", "error"]);
 
@@ -20,6 +22,9 @@ const KINDS = new Set(["permission", "done", "error"]);
 // office (= sess), kind (bor bo'lsa saqlanadi; aks holda warn -> "permission", qolgani "done"),
 // key = `${office}:${role || service}:${kind}` — klient bir xodim/servis hodisalarini birlashtiradi
 function normalize(x) {
+  for (const k of Object.keys(x)) {
+    if (typeof x[k] === "string" && x[k].length > MAX_STR) x[k] = x[k].slice(0, MAX_STR) + "…";
+  }
   const office = typeof x.office === "string" ? x.office : typeof x.sess === "string" ? x.sess : undefined;
   const kind = KINDS.has(x.kind) ? x.kind : x.warn === true ? "permission" : "done";
   const out = { ...x, kind, key: `${office || ""}:${x.role || x.service || ""}:${kind}` };
@@ -28,7 +33,7 @@ function normalize(x) {
 }
 
 // onChange({ added, reset }) — added: yangi yozuvlar; reset: ro'yxat butunlay almashdi (rotate)
-function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {}, maxPartial = MAX_PARTIAL, warn = log.warn } = {}) {
+function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {}, maxPartial = MAX_PARTIAL, maxLine = MAX_LINE, warn = log.warn } = {}) {
   let items = [];
   let offset = 0;
   let ino = null;
@@ -46,14 +51,17 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
 
   const parseLines = (buf) => {
     const out = [];
+    let long = 0;
     for (const line of buf.toString("utf8").split("\n")) {
       if (!line.trim()) continue;
+      if (Buffer.byteLength(line) > maxLine) { long++; continue; }
       // faqat obyekt yozuvlar (raqam, satr, null, massiv — tashlanadi)
       try {
         const x = JSON.parse(line);
         if (x && typeof x === "object" && !Array.isArray(x)) out.push(normalize(x));
       } catch {}
     }
+    if (long) warn(`notifs: ${long} ta qator ${maxLine} baytdan uzun — tashlandi`);
     return out;
   };
 
