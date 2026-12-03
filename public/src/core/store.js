@@ -50,6 +50,7 @@ export function initialState(prefs) {
     notifs: [],
     readIds: prefs ? prefs.readIds() : new Set(),
     permPending: {},
+    guestShare: null,   // {enabled, offices, showBranch} | null — faqat egasi klientida (arch §3.6.2)
     ui: {
       quality: prefs ? prefs.quality() : "med",
       sheetMax: false,

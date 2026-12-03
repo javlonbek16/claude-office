@@ -362,3 +362,20 @@ test("auth: muvaffaqiyatli ulanish hisoblagichni nolga tushiradi", async () => {
   fire(); last().fail(); await flush();
   assert.equal(fetches.length, 2);
 });
+
+test("guestShare: egasida state'dan olinadi, o'zgarmasa o'sha obyekt; mehmonda doim null", () => {
+  const { ws, store, last } = setup();
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 2 });
+  const gs = { enabled: true, offices: ["cp-a"], showBranch: false };
+  last().msg({ t: "state", offices: ["cp-a"], office: office([]), guestShare: gs });
+  const g1 = store.get().guestShare;
+  assert.deepEqual(g1, gs);
+  last().msg({ t: "state", offices: ["cp-a"], office: office([]), guestShare: { ...gs } });
+  assert.equal(store.get().guestShare, g1);
+  last().msg({ t: "state", offices: ["cp-a"], office: office([]) });
+  assert.equal(store.get().guestShare, null);
+  last().msg({ t: "hello", guest: true, v: 2 });
+  last().msg({ t: "state", offices: ["cp-a"], office: office([]), guestShare: gs });
+  assert.equal(store.get().guestShare, null);
+});

@@ -52,6 +52,9 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
           if (sess === pendingSess || !offices.includes(pendingSess)) pendingSess = null;
           else { store.set({ offices: reuseStrings(s.offices, offices) }); break; }   // eski ofis holati — o'tkazib yuboriladi
         }
+        // mehmonga ulashish holati (faqat egasi klientiga keladi); mazmuni o'zgarmasa eski obyekt qoladi
+        const gs = s.guest || !m.guestShare ? null : m.guestShare;
+        if (JSON.stringify(gs) !== JSON.stringify(s.guestShare)) store.set({ guestShare: gs });
         const office = transformOffice && m.office ? transformOffice(m.office) : m.office;
         store.set({ offices: reuseStrings(s.offices, offices), office: normalizeOffice(s.office, office || null) });
         break;
