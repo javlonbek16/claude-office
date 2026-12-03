@@ -54,10 +54,12 @@ test('clientIp: ishonchli proxy — XFF o\'ngdan', () => {
   assert.strictEqual(clientIp(req('127.0.0.1', '::ffff:8.8.8.8'), opts), '8.8.8.8');
 });
 
-test('clientIp: buzilgan XFF → remote', () => {
+test('clientIp: buzilgan XFF — o\'ngdagi oxirgi ko\'rilgan yozuv (L5)', () => {
   const opts = { trustProxy: ['127.0.0.1'] };
   assert.strictEqual(clientIp(req('127.0.0.1', 'evil'), opts), '127.0.0.1');
-  assert.strictEqual(clientIp(req('127.0.0.1', '1.2.3.4, ,5.6.7.8'), opts), '127.0.0.1');
+  assert.strictEqual(clientIp(req('127.0.0.1', '1.2.3.4, ,5.6.7.8'), opts), '5.6.7.8');
+  assert.strictEqual(clientIp(req('127.0.0.1', 'x, 1.2.3.4'), opts), '1.2.3.4');
+  assert.strictEqual(clientIp(req('127.0.0.1', 'x, 1.2.3.4:80'), opts), '127.0.0.1');
   assert.strictEqual(clientIp(req('127.0.0.1', '1.2.3.4:80'), opts), '127.0.0.1');
   assert.strictEqual(clientIp(req('127.0.0.1'), opts), '127.0.0.1');
 });
