@@ -12,7 +12,7 @@ const AISLE_X = 1.3, AISLE_Z = 1.3;
 const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 0.8, BACK = 1.4, FRONT = 1.5;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
-import { DESK_DECOS as DECOS, libraryNook, gameCorner, meetingTable, podEnds } from "../props/decor.js";
+import { DESK_DECOS as DECOS, libraryNook, gameCorner, meetingTable, podEnds, wallSconces } from "../props/decor.js";
 
 /** Pod'lar soni → ustun/qator. 1 → 1×1, 2 → 1×2, 3–4 → 2×2, 5–6 → 3×2 … (o'rin tartibi: pod 0, 1, … qatorma-qator) */
 export function podGrid(nPods) {
@@ -150,6 +150,11 @@ export function computeLayout(nPods) {
     S: windows(x0 - WALL_T, x1 + WALL_T, []),
     E: windows(z0, z1, []),
   };
+
+  // ---- devor chiroqlari (N va W devorlar; kanban, javon, rack, logotip va lead xonasi bilan to'qnashmaydi)
+  wallSconces(put, room, win.N, win.W,
+    [[kx - 1.1, kx + 1.1], [bx - 0.5, bx + 0.5], [rack.x - 0.45, rack.x + 0.9], [lx0 - 0.2, x1]],
+    [[logoZ - 0.9, logoZ + 0.9], [z1 - 3.8, z1]]);
 
   // ---- kechki chiroqlar (soyasiz PointLight; 4 tadan oshmaydi)
   const lamps = [[x0 + 0.75, 1.5, z0 + 0.75, 0.7, 4], [lead.x - 0.55, 1.05, lead.z + 0.95, 1.6, 4]];
