@@ -48,7 +48,7 @@ test("bubbleOf: waiting", () => {
 });
 
 test("bubbleOf: off (talkTo ham e'tiborsiz)", () => {
-  const off = { text: "💤", cls: "l3-bubble off" };
+  const off = { text: "", cls: "l3-bubble off" };   // pufakcha ko'rsatilmaydi
   assert.deepEqual(bubbleOf({ state: "off" }), off);
   assert.deepEqual(bubbleOf({ state: "off" }, { talkTo: "qa" }), off);
   assert.deepEqual(bubbleOf({ state: "off" }, { listenTo: "qa" }), off);
