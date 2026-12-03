@@ -25,7 +25,11 @@
 # Sandbox pane'lari bilan qo'lda ishlash: tmux -L qa-co ... (masalan capture-pane -p -t %3)
 set -eu
 REAL_HOME="${QA_REAL_HOME:-$HOME}"
-ROOT=/tmp/qa-co
+# Bir nechta mustaqil sandbox: har jamoa o'z ROOT va socket'ini oladi (masalan QA_SANDBOX_ROOT=/tmp/ta2-sb QA_TMUX_SOCK=ta2).
+# ROOT faqat /tmp ostida va bo'sh bo'lmasligi kerak (down uni o'chiradi).
+ROOT="${QA_SANDBOX_ROOT:-/tmp/qa-co}"
+case "$ROOT" in /tmp/?*) ;; *) echo "QA_SANDBOX_ROOT faqat /tmp/<nom> bo'lishi mumkin: '$ROOT'" >&2; exit 1 ;; esac
+case "$ROOT" in *..*) echo "QA_SANDBOX_ROOT'da '..' bo'lmasin" >&2; exit 1 ;; esac
 QH="$ROOT/home"
 PROJ="$ROOT/proj"
 SESS=cp-qa-sandbox
@@ -167,6 +171,7 @@ down() {
   fi
   T kill-server 2>/dev/null || true
   rm -rf "$QH" "$PROJ" "$ROOT/sandbox" "$TMUXDIR"
+  rmdir "$ROOT" 2>/dev/null || true
   echo "OK: sandbox o'chirildi (tmux -L $SOCK)"
 }
 
@@ -213,6 +218,6 @@ case "${1:-}" in
       echo "echo 'QA sandbox ishlamayapti — avval: tools/qa/sandbox.sh up' >&2; export PATH=/qa-sandbox-not-up; false"
       exit 1
     fi
-    echo "export TMUX='' TMUX_TMPDIR='$TMUXDIR' QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' XDG_CONFIG_HOME='$QH/.config' OFFICE_MODELS_FILE='$QH/.config/cpanel/models.json' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
+    echo "export TMUX='' TMUX_TMPDIR='$TMUXDIR' QA_SANDBOX_ROOT='$ROOT' QA_TMUXDIR='$TMUXDIR' QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' XDG_CONFIG_HOME='$QH/.config' OFFICE_MODELS_FILE='$QH/.config/cpanel/models.json' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1
 esac

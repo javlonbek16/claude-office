@@ -22,7 +22,7 @@ const isSandboxOffice = (s) => typeof s === "string" && /^cp-qa-(sandbox|opened)
 function sandboxPanes() {
   const tmux = process.env.QA_REAL_TMUX || "/usr/bin/tmux";
   try {
-    const env = { ...process.env, TMUX: "", TMUX_TMPDIR: process.env.QA_TMUXDIR || "/tmp/qa-co/tmux" };
+    const env = { ...process.env, TMUX: "", TMUX_TMPDIR: process.env.QA_TMUXDIR || ((process.env.QA_SANDBOX_ROOT || "/tmp/qa-co") + "/tmux") };
     return new Set(execFileSync(tmux, ["-L", SOCK, "list-panes", "-a", "-F", "#{pane_id}"], { env, stdio: ["ignore", "pipe", "ignore"] }).toString().split("\n").filter(Boolean));
   } catch { return new Set(); }
 }
