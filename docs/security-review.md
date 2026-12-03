@@ -457,4 +457,4 @@ Qoida: protokolga yangi klient turi qo'shilsa, `RULES` va test birga yangilanadi
 - yig'ishda birinchi qatorning sid'i qoladi;
 - bitta `.1` avlod saqlanadi.
 
-**Low (ochiq):** yig'ish jadvali (`pending`) cheklanmagan, ko'p IP'li flood paytida xotira o'sadi. Fix: ≤2000 kalit, ortig'i `dropped` ga.
+**Low — yopildi (e994bf9):** yig'ish jadvali ≤2000 kalit, ortig'i `dropped` ga sanaladi. Test: 5000 ta IP → pending ≤2000, dropped 3000.
