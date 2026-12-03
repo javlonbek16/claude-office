@@ -52,7 +52,8 @@ import { createLegacyScene } from "./legacy/adapter.js";
  */
 export function createScene(container, opts = {}) {
   const which = new URLSearchParams(location.search).get("scene");
-  if (which === "legacy") return createLegacyScene(container, opts);
+  // Reliz A: standart — eski sahna; yangi sahna `?scene=new` bilan (Reliz B'da standart bo'ladi)
+  if (which !== "new") return createLegacyScene(container, opts);
   return createDeferredScene(container, opts);
 }
 
