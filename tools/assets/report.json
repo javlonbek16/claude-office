@@ -1,0 +1,120 @@
+{
+ "humans": {
+  "bake": {
+   "lod0": {
+    "male": {
+     "verts": 9988,
+     "tris": 17382,
+     "culled": 0,
+     "totalTris": 19134
+    },
+    "female": {
+     "verts": 10375,
+     "tris": 18052,
+     "culled": 0,
+     "totalTris": 20300
+    },
+    "hair": {
+     "totalTris": 9355
+    }
+   },
+   "lod1": {
+    "male": {
+     "verts": 9988,
+     "tris": 13406,
+     "culled": 3976,
+     "totalTris": 13406
+    },
+    "female": {
+     "verts": 10375,
+     "tris": 13694,
+     "culled": 4358,
+     "totalTris": 13694
+    },
+    "hair": {
+     "totalTris": 9355
+    }
+   },
+   "animTracks": {
+    "removed": 603,
+    "kept": 1152
+   }
+  },
+  "lod1": {
+   "body": 0.45,
+   "hair": 0.5,
+   "error": 0.02
+  },
+  "files": {
+   "anims.glb": {
+    "bytes": 254728,
+    "tris": {},
+    "clips": [
+     "Idle_Loop",
+     "Idle_Talking_Loop",
+     "Interact",
+     "Sitting_Enter",
+     "Sitting_Exit",
+     "Sitting_Idle_Loop",
+     "Sitting_Talking_Loop",
+     "Walk_Formal_Loop",
+     "Walk_Loop"
+    ]
+   },
+   "female.glb": {
+    "bytes": 463860,
+    "tris": {
+     "Eyebrows": 1480,
+     "Eyes": 768,
+     "Superhero_Female": 18052
+    },
+    "clips": []
+   },
+   "female_lod1.glb": {
+    "bytes": 204844,
+    "tris": {
+     "Superhero_Female": 6161
+    },
+    "clips": []
+   },
+   "hair.glb": {
+    "bytes": 266732,
+    "tris": {
+     "Hair_SimpleParted": 1301,
+     "Hair_Buzzed": 830,
+     "Hair_Long": 2906,
+     "Hair_Buns": 3284,
+     "Hair_Beard": 1034
+    },
+    "clips": []
+   },
+   "hair_lod1.glb": {
+    "bytes": 228708,
+    "tris": {
+     "Hair_SimpleParted": 650,
+     "Hair_Buzzed": 414,
+     "Hair_Long": 1452,
+     "Hair_Buns": 1642,
+     "Hair_Beard": 516
+    },
+    "clips": []
+   },
+   "male.glb": {
+    "bytes": 423952,
+    "tris": {
+     "Eyebrows": 984,
+     "Eyes": 768,
+     "SuperHero_Male": 17382
+    },
+    "clips": []
+   },
+   "male_lod1.glb": {
+    "bytes": 204332,
+    "tris": {
+     "SuperHero_Male": 6032
+    },
+    "clips": []
+   }
+  }
+ }
+}
