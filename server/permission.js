@@ -5,7 +5,7 @@
 
 const crypto = require('crypto');
 
-const WINDOW = 40;
+const WINDOW = 80;
 const MAX_PROMPT = 200;
 const MAX_DETAIL = 200;
 const MAX_LABEL = 120;
@@ -22,6 +22,10 @@ const TOOL_PROMPT_RE = /^Do you want .+\?$/;
 const PLAN_PROMPT_RE = /Would you like to proceed\?$/;
 const TRUST_SENTENCE_RE = /[^.?!:]*\btrust\b[^.?!:]*\?/i;
 const MULTISELECT_RE = /^\[[ xX✓✔×]\]/;
+const CURSOR_RE = /^(\s*)❯/;
+// Edit/Write dialogi: diff/fayl mazmuni detail'ga kirmaydi — UI to'liq ko'rmaydi (truncated).
+const FILE_HEADER_RE = /^(edit|create|write|overwrite|update)\b.*\b(file|notebook)\b/i;
+const FILE_PROMPT_RE = /^Do you want to (make this edit to|create|overwrite)\b/i;
 const TRUST_LABELS = ['No, exit', 'Yes, I trust this folder'];
 // Rejim/ishonchni o'zgartiradigan variantlar faqat terminaldan (security-review M7).
 const TERMINAL_ONLY_RE = /auto mode|auto-accept|accept edits/i;
@@ -45,6 +49,9 @@ function truncate(s, max) {
   const chars = Array.from(s);
   return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : s;
 }
+
+// Tozalangan matn max'dan uzunmi (ya'ni UI'ga kesilgan holda boradimi).
+const isCut = (s, max) => Array.from(clean(s, Infinity)).length > max;
 
 function clean(s, max) {
   const t = String(s)
@@ -158,14 +165,15 @@ function buildOptions(entries, type) {
     if (!label) return null;
     const full = clean(raw, Infinity);
     if (e.cursor) cursor = options.length;
-    options.push({ key: e.key, label, kind: kindOf(full), terminal: terminalOnly(type, full) });
+    options.push({ key: e.key, label, kind: kindOf(full), terminal: terminalOnly(type, full), cut: isCut(raw, MAX_LABEL) });
   }
   if (options.length < 1 || options.length > 9) return null;
   return { options, cursor };
 }
 
+// {text, file}: text — tozalanmagan detail, file — Edit/Write sarlavhasi.
 function toolDetail(lines, border, prompt) {
-  if (border < 0) return '';
+  if (border < 0) return { text: '', file: false };
   let dash = -1;
   for (let i = border + 1; i < prompt; i++) if (DASH_RE.test(lines[i])) { dash = i; break; }
   const headerEnd = dash < 0 ? prompt : dash;
@@ -174,7 +182,7 @@ function toolDetail(lines, border, prompt) {
     const t = lines[i].trim();
     if (t && !/^Tip:/.test(t)) header.push(t);
   }
-  if (!header.length) return '';
+  if (!header.length) return { text: '', file: false };
   if (/command/i.test(header[0]) && dash >= 0) {
     const body = [];
     for (let i = dash + 1; i < prompt && !DASH_RE.test(lines[i]); i++) {
@@ -183,7 +191,22 @@ function toolDetail(lines, border, prompt) {
     }
     if (body.length) header.push(body.join(' '));
   }
-  return clean(header.join(' · '), MAX_DETAIL);
+  return { text: header.join(' · '), file: FILE_HEADER_RE.test(header[0]) };
+}
+
+// id uchun dialog bloki: top (yo'q bo'lsa oyna boshi) dan oxirgi qatorgacha, kesilmagan; kursor ❯ bo'shliqqa.
+function rawBlock(lines, top) {
+  return lines.slice(Math.max(top, 0)).map((l) => l.replace(CURSOR_RE, '$1 ')).join('\n');
+}
+
+// Umumiy yakun: prompt/detail tozalanadi, xom blok va truncated belgisi qo'shiladi.
+// truncated: matn kesilgan, dialog chegarasi oynada yo'q (top < 0) yoki partial (Edit/Write).
+function finish(lines, { type, prompt, detail, options, input, top, partial = false }) {
+  const shown = clean(prompt, MAX_PROMPT);
+  if (!shown) return null;
+  const truncated = partial || top < 0 || isCut(prompt, MAX_PROMPT) || isCut(detail, MAX_DETAIL)
+    || options.some((o) => !o.terminal && o.cut);
+  return { type, prompt: shown, detail: clean(detail, MAX_DETAIL), options, input, raw: rawBlock(lines, top), truncated };
 }
 
 function parseNumbered(lines, tail) {
@@ -197,6 +220,8 @@ function parseNumbered(lines, tail) {
   let type;
   let prompt;
   let detail = '';
+  let top = border;
+  let partial = false;
 
   if (border >= 0 && border + 1 < lines.length && (CHIP_RE.test(lines[border + 1]) || TABBAR_RE.test(lines[border + 1]))) {
     if (p <= border + 1) return null;
@@ -207,7 +232,9 @@ function parseNumbered(lines, tail) {
   } else if (p === start - 1 && TOOL_PROMPT_RE.test(lines[p].trim())) {
     type = 'tool';
     prompt = lines[p].trim();
-    detail = toolDetail(lines, border, p);
+    const td = toolDetail(lines, border, p);
+    detail = td.text;
+    partial = td.file || FILE_PROMPT_RE.test(prompt);
   } else {
     const para = paragraphAbove(lines, p, border);
     if (PLAN_PROMPT_RE.test(para)) {
@@ -218,6 +245,8 @@ function parseNumbered(lines, tail) {
       prompt = 'Would you like to proceed?';
       const d2 = lastIndex(lines, DASH_RE, p - 1, -1);
       const d1 = d2 > 0 ? lastIndex(lines, DASH_RE, d2 - 1, -1) : -1;
+      // Plan dialogi "Ready to code?" chegarasidan boshlanadi (plan matni id'ga kiradi).
+      top = d1 >= 0 ? lastIndex(lines, SEP_RE, d1 - 1, -1) : -1;
       if (d1 >= 0) {
         for (let i = d1 + 1; i < d2; i++) {
           if (!isBlank(lines[i])) { detail = lines[i]; break; }
@@ -241,15 +270,9 @@ function parseNumbered(lines, tail) {
   if (type === 'tool' && !kinds.includes('deny')) return null;
   if (type === 'trust' && !(kinds.includes('allow') && kinds.includes('deny'))) return null;
   if (type !== 'trust' && built.options.every((o) => o.terminal)) return null;
-  prompt = clean(prompt, MAX_PROMPT);
-  if (!prompt) return null;
-  return {
-    type,
-    prompt,
-    detail: clean(detail, MAX_DETAIL),
-    options: built.options,
-    input: { mode: 'digit', cursor: built.cursor },
-  };
+  return finish(lines, {
+    type, prompt, detail, options: built.options, input: { mode: 'digit', cursor: built.cursor }, top, partial,
+  });
 }
 
 // Yangi trust dialogi: raqamsiz "❯ No, exit" / "  Yes, I trust this folder".
@@ -279,19 +302,15 @@ function parseTrustArrows(lines, tail) {
   }
   const m = TRUST_SENTENCE_RE.exec(text);
   if (!m) return null;
-  const prompt = clean(m[0], MAX_PROMPT);
-  if (!prompt) return null;
-  const options = items.map((x, i) => ({ key: String(i + 1), label: x.text, kind: kindOf(x.text), terminal: true }));
-  return {
-    type: 'trust',
-    prompt,
-    detail: clean(detail, MAX_DETAIL),
-    options,
-    input: { mode: 'arrows', cursor: items.findIndex((x) => x.cursor) },
-  };
+  const options = items.map((x, i) => ({
+    key: String(i + 1), label: clean(x.text, MAX_LABEL), kind: kindOf(x.text), terminal: true, cut: false,
+  }));
+  return finish(lines, {
+    type: 'trust', prompt: m[0], detail, options, input: { mode: 'arrows', cursor: items.findIndex((x) => x.cursor) }, top: border,
+  });
 }
 
-// Ichki natija: {type, prompt, detail, options (to'liq, terminal belgisi bilan), input:{mode, cursor}} yoki null.
+// Ichki natija: {type, prompt, detail, options (to'liq, terminal/cut belgisi bilan), input:{mode, cursor}, raw, truncated} yoki null.
 function parse(text) {
   if (typeof text !== 'string' || !text) return null;
   let lines = stripAnsi(text).split(/\r?\n|\r/).map((l) => l.trimEnd());
@@ -301,17 +320,18 @@ function parse(text) {
 
   const lastLine = lines[lines.length - 1].trim();
   if (YN_RE.test(lastLine)) {
-    const prompt = clean(lastLine, MAX_PROMPT);
-    return {
+    // y/n'da chegara yo'q: blok — butun oyna, truncated faqat prompt kesilsa.
+    return finish(lines, {
       type: 'tool',
-      prompt,
+      prompt: lastLine,
       detail: '',
       options: [
-        { key: 'y', label: 'Yes', kind: 'allow', terminal: false },
-        { key: 'n', label: 'No', kind: 'deny', terminal: false },
+        { key: 'y', label: 'Yes', kind: 'allow', terminal: false, cut: false },
+        { key: 'n', label: 'No', kind: 'deny', terminal: false, cut: false },
       ],
       input: { mode: 'yn', cursor: -1 },
-    };
+      top: 0,
+    });
   }
 
   let tail = lines.length - 1;
@@ -326,20 +346,21 @@ function detect(text) {
 
 function toPublic(p) {
   if (!p) return null;
-  return {
+  const pub = {
     type: p.type,
     prompt: p.prompt,
     detail: p.detail,
     // Faqat terminaldan javob beriladigan variantlar ochiq ro'yxatga chiqmaydi; key'lar dialogdagi raqamligicha qoladi.
     options: p.options.filter((o) => !o.terminal).map((o) => ({ key: o.key, label: o.label, kind: o.kind })),
   };
+  if (p.truncated) pub.truncated = true;
+  return pub;
 }
 
+// id — ichki natijaning kesilmagan xom blokidan (buyruq va diff ham kiradi, kursor holati kirmaydi).
 function permissionId(pane, perm) {
-  const payload = JSON.stringify([
-    pane, perm.type, perm.prompt, perm.detail,
-    perm.options.map((o) => [o.key, o.label]),
-  ]);
+  if (!perm || typeof perm.raw !== 'string') throw new TypeError('permissionId: ichki parse natijasi kerak');
+  const payload = JSON.stringify([pane, perm.type, perm.raw]);
   return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 12);
 }
 
