@@ -338,6 +338,8 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 
 ### 3.6 Yangi WS protokoli (orqaga mos, v2)
 
+Joriy protokolning to'liq jadvali (frontend/QA uchun): `docs/protocol-v2.md`; bu bo'lim — qarorlar tarixi.
+
 - `hello {guest, v: 2}`.
 - `state` faqat holat o'zgarganda yuboriladi. Har ofis bo'yicha bitta poll; klient holati (`office`) bo'yicha serverda guruhlanadi. Yangi ulanishga oxirgi holat darhol beriladi.
 - Yangi klient → server xabari: `visibility {hidden: bool}`.
