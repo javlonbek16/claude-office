@@ -187,7 +187,8 @@
   card(S, shared, "tool · 3 variant", "sheet", { id: "tool" });
   card(S, makeCtx("gap", PERMS.gap), "tool · key 1, 2, 4", "sheet");
   card(S, makeCtx("plan", PERMS.plan), "plan", "sheet");
-  card(S, makeCtx("trust", PERMS.trust), "trust", "sheet");
+  card(S, makeCtx("trust", PERMS.trust), "trust · variantsiz (terminalda)", "sheet");
+  card(S, makeCtx("trust-exit", PERMS.trustExit), "trust · Yo'q, chiqish", "sheet");
   card(S, makeCtx("question", PERMS.question), "question (ustun)", "sheet");
   card(S, makeCtx("yn", PERMS.yn), "tool · y/n", "sheet");
   card(S, makeCtx("unknown", PERMS.unknown), "noma'lum type", "sheet");
@@ -201,6 +202,7 @@
   card(M, shared, "banner · tool (store 'tool' bilan umumiy)", "banner", { variant: "banner", id: "banner-tool" });
   card(M, makeCtx("banner-plan", PERMS.plan), "banner · plan", "banner", { variant: "banner" });
   card(M, makeCtx("banner-unknown", PERMS.unknown), "banner · noma'lum", "banner", { variant: "banner" });
+  card(M, makeCtx("banner-trust", PERMS.trust), "banner · trust variantsiz", "banner", { variant: "banner" });
   card(M, makeCtx("banner-guest", PERMS.tool, { guest: true }), "banner · mehmon", "banner", { variant: "banner" });
   card(M, shared, "rail · tool (Javob berish → 'tool' kartasidagi Ha ga fokus)", "rail", { variant: "rail", id: "rail-tool" });
   card(M, makeCtx("rail-question", PERMS.question), "rail · question", "rail", { variant: "rail" });

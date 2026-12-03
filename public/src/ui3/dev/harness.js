@@ -1,6 +1,6 @@
 // ui-dev.html "main.js" roli: soxta store/bus/ws/actions yaratadi, komponentlarni mount qiladi,
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
-// URL: ?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many|edge|guest-one-office|guest-no-office|owner-sharing  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
+// URL: ?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many|edge|guest-one-office|guest-no-office|owner-sharing|loading|slow-loading|scene-error  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
 //      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
 //      &hints=reset (ko'rilgan maslahatlarni tozalash) | &hints=0 (maslahatlarsiz)
 //      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)  &rack=1 (servislar menyusi)
@@ -8,7 +8,7 @@ import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
 import { createMockActions, createMockScene } from "./actions.js";
-import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS } from "./fixtures.js";
+import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS, SCENE_STATE } from "./fixtures.js";
 import { h } from "../dom.js";
 import { STATE_LABEL } from "../strings.js";
 import * as topbar from "../topbar.js";
@@ -23,6 +23,7 @@ import * as hud from "../hud.js";
 import * as attention from "../attention.js";
 import * as rackmenu from "../rackmenu.js";
 import * as hints from "../hints.js";
+import * as loading from "../loading.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -43,7 +44,7 @@ function log(kind, payload) {
 const scen = SCENARIOS.includes(q.get("scenario")) ? q.get("scenario") : "normal";
 const init = initialState(null);
 const snapQ = Number(q.get("snap"));
-init.ui = { ...init.ui, sheetSnap: [40, 64, 92].includes(snapQ) ? snapQ : 64, sheetMax: q.get("max") === "1", railCollapsed: q.get("rail") === "0" };
+init.ui = { ...init.ui, sceneState: SCENE_STATE[scen] || "ready", sheetSnap: [40, 64, 92].includes(snapQ) ? snapQ : 64, sheetMax: q.get("max") === "1", railCollapsed: q.get("rail") === "0" };
 const store = createStore({ ...init, ...scenario(scen) });
 
 const bus = createBus();
@@ -99,7 +100,21 @@ function hintsMount() {
   }
   return hints.mount($("#co-hints"), ctx);
 }
-const ctx = { store, bus, ws: ws.facade, actions };
+const ctx = { store, bus, ws: ws.facade, actions, scene };
+
+// soxta sahna yuklanishi (scenario=loading): 15 fayl ~3 s, keyin 'ready' (main.js kabi sceneState'ga yoziladi)
+const LOAD_FILES = 15;
+const LOAD_STEP = 200;
+scene.on("ready", () => { if (store.get().ui.sceneState === "loading") actions.setUi({ sceneState: "ready" }); });
+function fakeSceneLoad() {
+  let loaded = 0;
+  const t = setInterval(() => {
+    loaded++;
+    const stage = loaded <= 8 ? "furniture" : loaded < LOAD_FILES ? "humans" : "compile";
+    scene.emit("progress", { loaded, total: LOAD_FILES, ratio: loaded / LOAD_FILES, stage });
+    if (loaded >= LOAD_FILES) { clearInterval(t); scene.emit("ready", {}); }
+  }, LOAD_STEP);
+}
 const mounted = {
   topbar: topbar.mount($("#co-topbar"), ctx),
   roster: roster.mount($("#co-rail"), ctx),
@@ -113,6 +128,7 @@ const mounted = {
   rackmenu: rackmenu.mount($("#co-rackmenu"), ctx),
   // maslahatlar: &hints=reset — ko'rilganlarni tozalaydi, &hints=0 — o'chiq (toza skrinshotlar uchun)
   hints: q.get("hints") === "0" ? null : hintsMount(),
+  loading: loading.mount($("#co-loading"), ctx),
   // HUD sahnani ko'radi: kamera tugmalari faqat scene.cameraCommand bo'lsa (soxta sahnada bor; &camera=0 — yo'q)
   hud: hud.mount($("#co-hud"), { ...ctx, scene: q.get("camera") === "0" ? { ...scene, cameraCommand: undefined } : scene }),
 };
@@ -183,7 +199,8 @@ const row = (label, ...ctrls) => h("div", { class: "dev-row" }, h("span", { clas
 let ownerOffice = null;
 function applyScenario(name) {
   ownerOffice = null;
-  store.set({ ...scenario(name), ui: { ...store.get().ui, notifOpen: false, modal: null } });
+  store.set({ ...scenario(name), ui: { ...store.get().ui, notifOpen: false, modal: null, sceneState: SCENE_STATE[name] || "ready" } });
+  if (name === "loading") fakeSceneLoad();
   q.set("scenario", name);
   history.replaceState(null, "", `?${q}`);
   refreshAgentSel();
@@ -280,5 +297,6 @@ if (openQ) {
 if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
 if (q.get("modal") === "open-office") actions.setUi({ modal: "open-office" });
 if (q.get("rack") === "1") actions.openRack();
+if (scen === "loading") fakeSceneLoad();
 if (q.get("keys") === "1") document.querySelector(".co-hud__help > .co-btn").click();
 log("dev", `harness tayyor · stsenariy=${scen}`);

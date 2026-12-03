@@ -499,7 +499,7 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-permit__actions[aria-disabled="true"] .co-btn { opacity: .6; pointer-events: none; }
 .co-permit__btn .co-kbd { height: 16px; min-width: 16px; }
 .co-btn--warning.co-permit__btn .co-kbd { background: transparent; border-color: currentColor; color: inherit; opacity: .7; }
-.co-permit.is-typing .co-permit__btn .co-kbd { display: none; }
+.co-permit.is-typing .co-permit__btn:not(.is-armed) .co-kbd { visibility: hidden; }   /* joyi saqlanadi — tugma kengligi o'zgarmaydi (DA-1.5) */
 .co-permit__btn.is-armed { border-color: var(--co-error-line); box-shadow: 0 0 0 3px var(--co-error-soft); }
 .co-permit__note { grid-column: 2 / -1; font: var(--co-text-caption); color: var(--co-waiting); }
 .co-permit__note.co-field__error { color: var(--co-error); }
@@ -733,6 +733,15 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 
 /* Sheet: ruxsat paneli joyi (terminal va composer orasida) */
 .co-sheet__permit { flex: none; position: relative; }
+/* Sheet pastga yopishgan: tasdiq qatori panel ichiga qo'shilsa panel yuqoriga o'sib, variant tugmalari sakraydi (DA-1.5).
+   Shuning uchun sheet'da u panel ustida, terminal chetiga yopishgan alohida qator bo'lib chiqadi — tugmalar x/y/kengligi o'zgarmaydi */
+.co-sheet__permit .co-permit { position: relative; }
+.co-sheet__permit .co-permit__confirm:not([hidden]) {
+  position: absolute; z-index: 1; left: -1px; right: -1px; bottom: calc(100% + var(--co-space-2));
+  padding: var(--co-space-4) var(--co-space-4) var(--co-space-4) var(--co-space-5); border-radius: var(--co-radius-md);
+  background: linear-gradient(var(--co-waiting-soft), var(--co-waiting-soft)), var(--co-surface-2);
+  border: 1px solid var(--co-error-line); box-shadow: var(--co-shadow-3);
+}
 .co-sheet__permit:empty { display: none; }
 
 /* Servis sheet: composer yo'q — log bloki pastdan joy qoldiradi (QA L2) */
@@ -812,3 +821,79 @@ body:has([data-guestcard="open"]) .co-hud__help { display: none; }
 
 /* v1.2: scrim blur faqat sahna to'xtatilganda (render pauza; core body[data-scene="paused"] qo'yadi) */
 body[data-scene="paused"] .co-scrim { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+
+/* Sahna yuklanish kartasi (loading.js, guest-mode.md G2) */
+.co-loading { transition: opacity var(--co-dur-slow) var(--co-ease-out); }
+.co-loading.is-leaving { opacity: 0; }
+.co-loading .co-brand__mark { width: 44px; height: 44px; }
+.co-progress { width: min(260px, 100%); height: 4px; border-radius: 2px; background: var(--co-surface-hover); overflow: hidden; }
+.co-progress > i { display: block; height: 100%; width: var(--v, 0%); border-radius: 2px; background: var(--co-accent); transition: width var(--co-dur-base) var(--co-ease-out); }
+.co-progress.is-indeterminate > i { width: 40%; animation: co-indeterminate 1.4s ease-in-out infinite; }
+@keyframes co-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.co-loading[data-state="error"] .co-brand__mark { filter: grayscale(1); opacity: .6; }
+
+/* ---- Tor ekran <720 (DS §11, qa-fe2-harness H1, guest-mode G1): mehmon telefonda ---- */
+.co-topbar__office-select.is-empty { display: none !important; }
+.co-topbar__staff { display: none; }
+.co-rail-backdrop { position: fixed; inset: 0; z-index: calc(var(--co-z-sheet) + 1); background: var(--co-scrim); }
+@media (min-width: 721px) { .co-rail-backdrop { display: none; } }
+@media (max-width: 720px) {
+  /* topbar: mark, ofis select, Xodimlar, (pill) ... bell, ikonka primary; overflow yo'q */
+  .co-topbar { gap: var(--co-space-3); padding: 0 var(--co-space-2) 0 var(--co-space-3); }
+  .co-brand__text, .co-topbar__sep, .co-btn__label, .co-guest-chip__text, .co-conn > span { display: none; }
+  .co-topbar__meta .co-chip, .co-topbar__meta .co-tipwrap { display: none; }
+  .co-topbar__staff { display: inline-grid; flex: none; }
+  .co-topbar__staff.is-empty { display: none; }
+  .co-topbar__office-select { flex: 0 1 auto; min-width: 0; max-width: 40vw; }
+  .co-topbar__office-select select { width: 100%; height: var(--co-control-md); text-overflow: ellipsis; }
+  .co-topbar__office { flex: 0 1 auto; }
+  .co-topbar .co-iconbtn, .co-topbar__open { min-width: var(--co-control-lg); height: var(--co-control-lg); flex: none; }
+  .co-topbar__open { padding: 0; }
+  .co-guest-chip { padding: 0 var(--co-space-4); height: var(--co-control-md); }
+  .co-conn { padding: 0 var(--co-space-3); }
+
+  /* rail: drawer (pastdan) — topbar "Xodimlar" tugmasi */
+  .co-rail.is-open.is-drawer { display: flex; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 75vh; z-index: calc(var(--co-z-sheet) + 2);
+    border-radius: var(--co-radius-xl) var(--co-radius-xl) 0 0; border-bottom: 0; }
+  .co-rail.is-open.is-drawer .co-agent { min-height: var(--co-control-lg); }
+
+  /* sheet header 2 qator: avatar · nom · pill / model · ⤢ · ✕; token chip va o'lchagich yashirin */
+  .co-sheet__head { flex-wrap: wrap; row-gap: var(--co-space-3); padding: 0 var(--co-space-4) var(--co-space-4) var(--co-space-5); }
+  .co-sheet__id { flex: 1 1 100%; min-width: 0; }
+  .co-sheet__idtext { flex: 1; }
+  .co-sheet__name { min-width: 0; }
+  .co-sheet__name .co-pill { flex: none; }
+  .co-sheet__tools { margin-left: auto; }
+  .co-sheet__tools .co-tipwrap { display: none; }
+
+  /* banner: ekran kengligida, kerak bo'lsa 2 qator */
+  .co-attention { left: var(--co-inset); right: var(--co-inset); transform: none; height: auto; min-height: 40px; white-space: normal;
+    padding: var(--co-space-3) var(--co-space-3) var(--co-space-3) var(--co-space-5); border-radius: var(--co-radius-md); animation-name: co-fadein; }
+  .co-attention__row { flex-wrap: wrap; row-gap: var(--co-space-2); }
+  .co-attention__detail { max-width: 100%; }
+  .co-attention__list { left: 0; right: 0; transform: none; width: auto; }
+
+  /* modal: ekranga sig'adi — paddinglar kichikroq, footer o'raladi, "Suhbatlarni ko'rish" faqat ikonka */
+  .co-scrim { padding: var(--co-space-4); }
+  .co-scrim > .co-modal { min-width: 0; max-width: 100%; }
+  .co-modal__body { padding: 0 var(--co-space-6); }
+  .co-modal__foot { flex-wrap: wrap; padding: var(--co-space-6); }
+  .co-modal__foot .co-modal__note { flex: 1 1 100%; }
+  .co-modal .co-input-wrap .co-btn { font-size: 0; gap: 0; padding: 0 var(--co-space-3); }
+  .co-modal .co-input-wrap .co-btn .co-icon { font-size: initial; }
+
+  /* mehmon kartasi, HUD (Q/E burish tugmalari yashirin — touch'da sudrash) */
+  .co-guestcard__head { flex-wrap: wrap; }
+  .co-hud { flex-direction: row; }
+  .co-hud__group [aria-keyshortcuts="Q"], .co-hud__group [aria-keyshortcuts="E"] { display: none; }
+  .co-hud[data-sheet] { display: none; }
+  .co-hud__group .co-iconbtn { width: var(--co-control-md); height: var(--co-control-md); }
+}
+
+/* 720–1100: sheet header'da nom siqilib qolmasin — token chip (topbar'da bor) yashirin, o'lchagich torroq */
+@media (max-width: 1100px) {
+  .co-sheet__tools .co-tipwrap { display: none; }
+  .co-sheet .co-meter { min-width: 110px; }
+  .co-sheet__title { min-width: 4em; }
+  .co-sheet__id { flex: 1 1 auto; }
+}

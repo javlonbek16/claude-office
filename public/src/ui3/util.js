@@ -105,12 +105,12 @@ export function sumTokens(agents) {
 /** Ofislar bo'yicha o'qilmagan warn bildirishnomalar to'plami (tab amber nuqtasi). */
 export function warnOffices(notifs, readIds) {
   const set = new Set();
-  for (const n of notifs || []) if (n.warn && !(readIds && readIds.has(n.id))) set.add(n.sess);
+  for (const n of notifs || []) if (n && n.warn && !(readIds && readIds.has(n.id))) set.add(n.sess);
   return set;
 }
 
 /** O'qilmagan bildirishnomalar soni (core/store.js selUnread bilan bir xil). */
-export const unreadCount = (notifs, readIds) => (notifs || []).reduce((n, x) => n + (readIds && readIds.has(x.id) ? 0 : 1), 0);
+export const unreadCount = (notifs, readIds) => (notifs || []).reduce((n, x) => n + (!x || (readIds && readIds.has(x.id)) ? 0 : 1), 0);
 
 /** Rail guruhi: waiting -> error -> busy/talk -> idle/off. */
 export function groupOf(state) {

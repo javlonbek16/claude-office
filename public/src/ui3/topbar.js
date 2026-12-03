@@ -14,6 +14,13 @@ export function mount(el, { store, actions }) {
   const empty = h("span", { class: "co-topbar__empty", hidden: true }, S.noOffice);
   // mehmonga bitta ofis ulashilgan: tablar o'rnida oddiy matn (guest-mode.md §1); .co-tabs DOM'dan olinadi
   const officeText = h("span", { class: "co-topbar__office" });
+  // <720 (DS §11): tablar o'rnida ofis <select> va rail o'rnida "Xodimlar" tugmasi (bottom drawer — roster.js, ui.railDrawer)
+  const officeSelect = h("select", { "aria-label": S.offices, onchange: () => { if (store.get().office?.sess !== officeSelect.value) actions.switchOffice(officeSelect.value); } });
+  const officeSel = h("label", { class: "co-select co-topbar__office-select" }, officeSelect, icon("chevdown"));
+  const staffBtn = h("button", {
+    type: "button", class: "co-iconbtn co-topbar__staff", title: S.staff, "aria-label": S.staff, "aria-expanded": "false",
+    onclick: () => actions.setUi({ railDrawer: !store.get().ui.railDrawer }),
+  }, icon("users", "co-icon--lg"));
 
   const connIcon = icon("wifi");
   const connPill = h("span", { class: "co-conn", role: "status", "aria-live": "polite", hidden: true }, connIcon, h("span"));
@@ -28,7 +35,8 @@ export function mount(el, { store, actions }) {
   const shareWrap = h("span", { class: "co-tipwrap", hidden: true }, sharePill);
   const meta = h("div", { class: "co-topbar__meta" }, connPill, shareWrap, branch, tokWrap);
 
-  const guestChip = h("span", { class: "co-guest-chip", title: S.guestTitle, hidden: true }, icon("eye", "co-icon--sm"), S.guestChip);
+  const guestChip = h("span", { class: "co-guest-chip", title: S.guestTitle, "aria-label": S.guestChip, hidden: true }, icon("eye", "co-icon--sm"),
+    h("span", { class: "co-guest-chip__text" }, S.guestChip));
   let countEl = null;
   const bell = h("button", {
     type: "button", class: "co-iconbtn co-owner-only", "aria-expanded": "false", "aria-haspopup": "dialog",
@@ -36,14 +44,14 @@ export function mount(el, { store, actions }) {
     onclick: () => actions.setUi({ notifOpen: !store.get().ui.notifOpen }),
   }, icon("bell", "co-icon--lg"));
   const openBtn = h("button", {
-    type: "button", class: "co-btn co-btn--primary co-owner-only",
+    type: "button", class: "co-btn co-btn--primary co-owner-only co-topbar__open", "aria-label": S.openOffice,
     onclick: () => actions.setUi({ modal: "open-office" }),
-  }, icon("plus"), S.openOffice);
+  }, icon("plus"), h("span", { class: "co-btn__label" }, S.openOffice));
 
   const root = h("header", { class: "co-topbar co-glass", role: "banner" },
-    h("div", { class: "co-brand" }, h("span", { class: "co-brand__mark" }, icon("logo")), S.brand),
+    h("div", { class: "co-brand" }, h("span", { class: "co-brand__mark" }, icon("logo")), h("span", { class: "co-brand__text" }, S.brand)),
     h("span", { class: "co-topbar__sep" }),
-    tabs, empty,
+    tabs, empty, officeSel, staffBtn,
     h("span", { class: "co-topbar__spacer" }),
     meta,
     h("span", { class: "co-topbar__sep" }),
@@ -106,6 +114,10 @@ export function mount(el, { store, actions }) {
       return btn;
     });
     tabs.replaceChildren(...list);
+    // tor ekran: ofis select (1 ta bo'lsa ham egasiga; mehmonda 1 ta — oddiy matn)
+    officeSelect.replaceChildren(...(offices || []).map((sess) => h("option", { value: sess }, officeName(sess))));
+    if (active) officeSelect.value = active;
+    officeSel.classList.toggle("is-empty", !list.length || (!!store.get().guest && list.length === 1));
     const single = !!store.get().guest && list.length === 1;
     if (single) {
       setText(officeText, officeName(offices[0]));
@@ -194,6 +206,13 @@ export function mount(el, { store, actions }) {
     openBtn.hidden = g;
   }
 
+  function renderStaff() {
+    const { ui, office } = store.get();
+    setAttr(staffBtn, "aria-expanded", String(!!ui.railDrawer));
+    staffBtn.classList.toggle("is-active", !!ui.railDrawer);
+    staffBtn.classList.toggle("is-empty", !office || !((office.agents || []).length || (office.services || []).length));
+  }
+
   function renderNotifOpen() {
     const open = !!store.get().ui.notifOpen;
     bell.classList.toggle("is-active", open);
@@ -201,7 +220,7 @@ export function mount(el, { store, actions }) {
   }
 
   // ---------- boshlang'ich chizish va obunalar ----------
-  renderShare(); renderTabs(); renderBell(); renderOffice(); renderTokens(); renderConn(); renderGuest(); renderNotifOpen();
+  renderShare(); renderTabs(); renderStaff(); renderBell(); renderOffice(); renderTokens(); renderConn(); renderGuest(); renderNotifOpen();
 
   sub((s) => s.offices, renderTabs);
   sub((s) => (s.office ? s.office.sess : null), renderTabs);
@@ -213,6 +232,8 @@ export function mount(el, { store, actions }) {
   sub((s) => s.guest, () => { renderGuest(); renderTabs(); renderShare(); });
   sub((s) => s.guestShare, () => { renderTabs(); renderShare(); });
   sub((s) => s.ui.notifOpen, renderNotifOpen);
+  sub((s) => s.ui.railDrawer, renderStaff);
+  sub((s) => s.office, renderStaff);
 
   return {
     destroy() {
