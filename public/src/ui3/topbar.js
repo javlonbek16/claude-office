@@ -1,7 +1,8 @@
 // Topbar (design-system §7.1, §7.11): brend, ofis tablari, branch/token chiplar, ulanish pill,
 // bell + son, "Ofis ochish", mehmon chipi. Store'ni o'qiydi, o'zgartirish — faqat ctx.actions orqali.
 import { h, icon, setIcon, setText, setAttr } from "./dom.js";
-import { S } from "./strings.js";
+import { S, SN } from "./strings.js";
+import { notifyPrefs } from "./notify-prefs.js";
 import { fmtTok, fmtInt, officeName, sumTokens, warnOffices, unreadCount } from "./util.js";
 import { richTip } from "./tooltip.js";
 
@@ -24,11 +25,12 @@ export function mount(el, { store, actions }) {
 
   const guestChip = h("span", { class: "co-guest-chip", title: S.guestTitle, hidden: true }, icon("eye", "co-icon--sm"), S.guestChip);
   let countEl = null;
+  const bellIcon = icon("bell", "co-icon--lg");
   const bell = h("button", {
     type: "button", class: "co-iconbtn co-owner-only", "aria-expanded": "false", "aria-haspopup": "dialog",
     title: S.bell(0), "aria-label": S.bell(0),
     onclick: () => actions.setUi({ notifOpen: !store.get().ui.notifOpen }),
-  }, icon("bell", "co-icon--lg"));
+  }, bellIcon);
   const openBtn = h("button", {
     type: "button", class: "co-btn co-btn--primary co-owner-only",
     onclick: () => actions.setUi({ modal: "open-office" }),
@@ -116,7 +118,12 @@ export function mount(el, { store, actions }) {
   function renderBell() {
     const { notifs, readIds } = store.get();
     const n = unreadCount(notifs, readIds);
-    const label = S.bell(n);
+    // sukut (notifications-spec §4): bell-off, title "Sukut 15:40 gacha"
+    const quiet = notifyPrefs.quiet();
+    const until = new Date(notifyPrefs.get().quietUntil);
+    const label = quiet ? `${SN.until(`${String(until.getHours()).padStart(2, "0")}:${String(until.getMinutes()).padStart(2, "0")}`)} · ${S.bell(n)}` : S.bell(n);
+    setIcon(bellIcon, quiet ? "bell-off" : "bell");
+    bell.classList.toggle("is-quiet", quiet);
     setAttr(bell, "aria-label", label);
     setAttr(bell, "title", label);
     if (!n) { if (countEl) { countEl.remove(); countEl = null; } }
@@ -179,6 +186,7 @@ export function mount(el, { store, actions }) {
   sub((s) => s.conn, renderConn);
   sub((s) => s.guest, renderGuest);
   sub((s) => s.ui.notifOpen, renderNotifOpen);
+  offs.push(notifyPrefs.subscribe(renderBell));
 
   return {
     destroy() {

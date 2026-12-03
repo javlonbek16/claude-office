@@ -767,3 +767,26 @@ body:has([data-guestcard="open"]) .co-hud__help { display: none; }
 .co-authbar__msg { display: inline-flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
 .co-authbar code { padding: 2px var(--co-space-3); border-radius: var(--co-radius-xs); background: var(--co-terminal-bg); border: 1px solid var(--co-border); color: var(--co-text-strong); }
 .co-authbar__login { text-decoration: none; margin-left: var(--co-space-2); }
+
+/* ===== Bildirishnoma UX (notifications-spec, notify.js / notify-alerts.js / tabsignal.js) ===== */
+/* Sukut: popover sarlavhasidagi tugma, ingichka qator va sozlamalar paneli (popover ichida ochiladi) */
+.co-nq__btn.is-active { color: var(--co-waiting); background: var(--co-waiting-soft); }
+.co-nq__line {
+  display: flex; align-items: center; gap: var(--co-space-2);
+  margin: calc(-1 * var(--co-space-2)) var(--co-space-6) var(--co-space-4);
+  font: var(--co-text-caption); color: var(--co-waiting);
+}
+.co-nq__line .co-linkbtn { color: var(--co-waiting); }
+.co-nq__menu {
+  display: flex; flex-direction: column; gap: var(--co-space-4);
+  margin: 0 var(--co-space-5) var(--co-space-4); padding: var(--co-space-4) var(--co-space-5);
+  border: 1px solid var(--co-border); border-radius: var(--co-radius-md); background: var(--co-surface-3);
+  animation: co-fade var(--co-dur-base) var(--co-ease-out);
+}
+.co-nq__row { display: flex; flex-wrap: wrap; gap: var(--co-space-3); }
+.co-nq__check { display: flex; align-items: center; gap: var(--co-space-4); font: var(--co-text-small); color: var(--co-text); cursor: pointer; }
+.co-nq__check input { accent-color: var(--co-accent); margin: 0; }
+.co-nq__os { align-self: flex-start; padding-left: var(--co-space-3); }
+.co-nq__os.is-active { color: var(--co-accent-text); background: var(--co-accent-soft); }
+/* topbar: sukut paytida bell xira, son ko'rinadi */
+.co-topbar .co-iconbtn.is-quiet { color: var(--co-text-subtle); }
