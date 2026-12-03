@@ -25,6 +25,8 @@ function createPoller({
   warn = console.warn,
   now = Date.now,
 }) {
+  let emptyStreak = 0;          // ketma-ket bo'sh ro'yxatlar (ofislar bor bo'lgan holatda)
+  const EMPTY_CONFIRM = 3;
   let offices = null;          // oxirgi ofislar ro'yxati (null — hali olinmagan)
   let officesJson = "[]";
   const entries = new Map();   // sess -> { subs, lastJson, lastState, guestJson, fails, at, msg }
@@ -49,12 +51,14 @@ function createPoller({
     if (sess && offices && offices.includes(sess)) entry(sess).subs.add(client);
   }
 
-  // Klientga ketadigan tayyor xabar; holat hali yo'q bo'lsa null
+  // Klientga ketadigan tayyor xabar; ro'yxat hali yo'q bo'lsa null.
+  // Ofis holati olinmagan bo'lsa ham ro'yxat yuboriladi (office:null) — klient boshqa ofisga o'ta olsin
   function message(client) {
     if (!offices) return null;
-    if (!client.office) return `{"t":"state","offices":${officesJson},"office":null}`;
+    const none = `{"t":"state","offices":${officesJson},"office":null}`;
+    if (!client.office) return none;
     const e = entries.get(client.office);
-    if (!e || !e.lastState) return null;
+    if (!e || !e.lastState) return e && e.fails > 0 ? none : null;
     if (!e.msg || e.msg.key !== officesJson) e.msg = { key: officesJson, full: null, guest: null };
     const kind = client.guest ? "guest" : "full";
     if (!e.msg[kind]) {
@@ -75,7 +79,12 @@ function createPoller({
 
   async function poll({ full = false, extra = [] } = {}) {
     polls++;
-    const list = await source.listOffices();
+    let list = await source.listOffices();
+    // Ofislar bor edi, birdan bo'sh ro'yxat — vaqtinchalik xato bo'lishi mumkin: ketma-ket 3 marta bo'lsagina qabul
+    if (Array.isArray(list) && !list.length && offices && offices.length) {
+      emptyStreak++;
+      if (emptyStreak < EMPTY_CONFIRM) list = null;
+    } else emptyStreak = 0;
     let officesChanged = false;
     if (Array.isArray(list)) {
       const j = JSON.stringify(list);
@@ -133,6 +142,21 @@ function createPoller({
           changed.add(s);
         }
       }));
+    }
+
+    // Ofisi avtomatik tanlangan klient: holati olinmayotgan ofisdan holati bor (yoki hali sinalmagan) keyingisiga
+    for (const c of clients) {
+      if (!c.visible || !c.autoOffice || !c.office) continue;
+      const e = entries.get(c.office);
+      if (!e || e.lastState || e.fails === 0) continue;
+      const ok = offices.find((s) => s !== c.office && entries.get(s) && entries.get(s).lastState);
+      const untried = offices.find((s) => s !== c.office && !(entries.get(s) && entries.get(s).fails > 0));
+      const to = ok || untried;
+      if (to) {
+        place(c, to);
+        pending.add(c);
+        if (!ok) enqueue({ extra: [to] });
+      }
     }
 
     for (const c of clients) {
@@ -201,6 +225,7 @@ function createPoller({
   function subscribe(client, sess) {
     clients.add(client);
     if (typeof client.visible !== "boolean") client.visible = true;
+    client.autoOffice = !sess; // ofisni klient o'zi tanlamagan — holati olinmasa keyingisiga o'tadi
     place(client, sess || (offices && offices[0]) || null);
     return refresh(client);
   }
