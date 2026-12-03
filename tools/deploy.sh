@@ -300,7 +300,11 @@ live_health() {
   code="$(http_code -H "Host: evil.test:$LIVE_PORT" "$base/")"; say "  Host: evil.test → $code"; [ "$code" = 403 ] || return 1
   code="$(http_code -H 'X-Forwarded-For: 1.2.3.4' "$base/")"; say "  X-Forwarded-For → $code"; [ "$code" = 403 ] || return 1
   code="$(http_code -H 'Tailscale-Funnel-Request: ?1' "$base/")"; say "  Tailscale-Funnel-Request → $code"; [ "$code" = 403 ] || return 1
-  # WS hello: haqiqiy HOME'dagi egasi tokeni bilan (fayl faqat o'qiladi)
+  live_ws
+}
+
+# WS hello: haqiqiy HOME'dagi egasi tokeni bilan (fayl faqat o'qiladi; egasi tokenisiz eski reliz sarlavhani e'tiborsiz qoldiradi)
+live_ws() {
   local hello
   hello="$(ws_hello "$LIVE/node_modules/ws" "ws://127.0.0.1:$LIVE_PORT/" "$LIVE_TOKEN_FILE")" || { warn "WS hello olinmadi"; return 1; }
   say "  WS ($(tok_label "$LIVE_TOKEN_FILE")) → $hello"
@@ -686,6 +690,9 @@ rollback() {
   guest_detect
   confirm "Jonli nusxa $bak bilan almashtiriladi va qayta ishga tushiriladi."
   restore "$bak" || die "rollback'dan keyin tekshiruv o'tmadi — log: $LOG"
+  # Qo'lda rollback: WS ham (avtomatik rollback'da emas — u token xatosidan keyin ham bo'lishi mumkin)
+  if [ "$APPLY" = 1 ]; then live_ws || die "rollback'dan keyin WS tekshiruvi o'tmadi — log: $LOG"
+  else say "[dry-run] WS hello ($LIVE_TOKEN_FILE bo'lsa X-Office-Token)"; fi
   say "Rollback tugadi$([ "$APPLY" = 1 ] || echo ' (dry-run)'); yiqilgan nusxa: $LIVE.failed-$TS"
   if [ "$WITH_GUEST" = 1 ]; then
     step "Mehmon serveri (--with-guest)"
