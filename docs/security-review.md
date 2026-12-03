@@ -379,8 +379,8 @@ Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtir
 
 | Band | Natija |
 |---|---|
-| B1 global login limiti (1560510) | **Tuzatish kerak (Medium).** 45 ta parallel noto'g'ri urinishdan keyin yangi IP'dan to'g'ri parol ham 429 oldi. Bir necha o'nlab IP'li hujumchi hamma mehmonni bloklab qo'yadi. Fix: bucket tugaganda 429 o'rniga qo'shimcha kechikish qo'yilsin va parol baribir tekshirilsin |
-| B2 xarita hajmi (9142958) | Yopildi. Low: eviction lock qilinmagan yozuvlardan boshlansin |
+| B1 global login limiti (1560510 → 93eb7f8) | **Yopildi (93eb7f8):** bucket tugasa 429 emas, +3 s kechikish va parol baribir tekshiriladi. Qayta probe: 45 parallel noto'g'ri urinishdan keyin yangi IP'dan to'g'ri parol → 303. Avvalgi holat: 45 ta parallel noto'g'ri urinishdan keyin yangi IP'dan to'g'ri parol ham 429 oldi. Bir necha o'nlab IP'li hujumchi hamma mehmonni bloklab qo'yadi. Fix: bucket tugaganda 429 o'rniga qo'shimcha kechikish qo'yilsin va parol baribir tekshirilsin |
+| B2 xarita hajmi (9142958, f21097c) | Yopildi. Eviction avval lock qilinmagan eng eski yozuvni chiqaradi (f21097c) |
 | B3 IP bo'yicha ≤3 WS (3f93890) | Yopildi: 4-ulanish → 429 |
 | B4 xabar tezligi (80ff455) | Yopildi: 400 xabarlik burst → 1008 |
 | Rad kodlari (4bfed98) | OK: `Origin: null` → 403, server tirik |
