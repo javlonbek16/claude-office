@@ -15,6 +15,7 @@ Kim uchun: ofisni ishga tushiradigan, yangilaydigan va tekshiradigan xodim. Manb
 - Tirikligini tekshirish: `curl -fs http://127.0.0.1:7788/health` → `ok`. Mehmonsiz rejimda `/health` ham faqat lokal so'rovga javob beradi.
 - Loglar: `~/.cache/claude-office.log` (asosiy), `~/.cache/claude-office-guest.log` (mehmon) — format va aylantirish "Loglar" bo'limida. PID: `~/.cache/claude-office-<port>.pid`, `~/.cache/claude-office-guest.pid`.
 - Permission audit (har `answer_permission` urinishi, pane matnisiz): `~/.cache/cpanel/permission-audit.jsonl`, 1 MB dan oshsa `.1` ga aylanadi.
+- Mehmon audit izi (faqat mehmon serveri): `~/.cache/cpanel/guest-audit.jsonl` — 3-bo'lim, "Mehmon audit izi".
 - WS protokoli v2: server ulanganda `hello {guest, v: 2}` yuboradi; `state` faqat o'zgarganda; `visibility {hidden}` yashirin tabda ekran ko'zgusini to'xtatadi.
 
 ### Health (`/health`)
@@ -74,7 +75,7 @@ for _ in $(seq 1 40); do [ "$(curl -s --max-time 1 "${url}health")" = ok ] && br
 Manba: `server/log.js`. Har modul o'z logger'i bilan (`createLogger("state-poller")` va h.k.) yozadi; har yozuv — bitta qator.
 
 - **Format** (`OFFICE_LOG_FORMAT`): `json` (standart) — `{"ts":"2026-12-03T10:00:00.000Z","level":"warn","mod":"state-poller","msg":"cp-a holati ketma-ket 3 marta olinmadi ...","office":"cp-a"}`. `text` — avvalgi odam o'qiydigan ko'rinish `mod: msg` (+ maydonlar `k=v`), terminalda ishlayotgan dasturchi uchun.
-- **Maydonlar:** `ts` (ISO, UTC), `level`, `mod` (modul: `server`, `config`, `state-poller`, `state-serve`, `state-source`, `ws`, `auth`, `owner`, `notifs`, `actions`, `permission`, `permission-wire`, `guest-share`, `service-watch`, `log`), `msg` (avvalgi matn; boshidagi `mod: ` takrorlanmaydi), qo'shimcha maydonlar (masalan `office`, `host`, `port`, `guest`).
+- **Maydonlar:** `ts` (ISO, UTC), `level`, `mod` (modul: `server`, `config`, `state-poller`, `state-serve`, `state-source`, `ws`, `auth`, `owner`, `notifs`, `actions`, `permission`, `permission-wire`, `guest-share`, `guest-audit`, `service-watch`, `log`), `msg` (avvalgi matn; boshidagi `mod: ` takrorlanmaydi), qo'shimcha maydonlar (masalan `office`, `host`, `port`, `guest`).
 - **Darajalar** (`OFFICE_LOG_LEVEL`): `debug` < `info` (standart) < `warn` < `error`. `debug`/`info` — stdout, `warn`/`error` — stderr. Noma'lum qiymat — standart va bitta ogohlantirish.
 - **Ishga tushish qatori:** `Claude Office: http://127.0.0.1:7788` stdout'ga har doim oddiy matn bo'lib chiqadi (odam va skriptlar o'qiydi), JSON rejimida undan keyin xuddi shu `msg` bilan log yozuvi ham bor (`mod: "server"`, `host`, `port`, `guest`).
 - **Aylantirish:** `cpanel-office` stdout/stderr'ni `nohup ... >> ~/.cache/claude-office.log` bilan yozadi — bu fayl server'niki emas, server uni aylantira olmaydi (hozircha cheksiz o'sadi). `OFFICE_LOG_FILE` berilsa server barcha yozuvlarni o'zi shu faylga qo'shadi (0600) va hajmi `OFFICE_LOG_MAX_BYTES` (standart 5 MB) dan oshganda aylantiradi: `fayl` → `fayl.1` → … → `fayl.<OFFICE_LOG_KEEP>` (standart 3; eng eskisi o'chadi). Hajm xotirada hisoblanadi (har yozuvda `stat` yo'q). Fayl ochilmasa/yozilmasa — bitta xato va stdout/stderr'ga qaytadi. Bir faylga ikki server (asosiy va mehmon) yozmasin — har biriga alohida fayl.
@@ -109,6 +110,7 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`, `server/
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |
+| `OFFICE_GUEST_AUDIT` | `~/.cache/cpanel/guest-audit.jsonl` | Mehmon audit izi (3-bo'lim); faqat mehmon serveri yozadi, egasi serveri bu faylga tegmaydi |
 | `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | Egasi tokeni fayli (4-bo'lim, "Egasi tokeni"); faqat `OFFICE_OWNER_TOKEN=on` da o'qiladi. `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_LOG_LEVEL` | `info` | Log darajasi: `debug` \| `info` \| `warn` \| `error` ("Loglar") |
 | `OFFICE_LOG_FORMAT` | `json` | `json` — bitta JSON qator; `text` — avvalgi `mod: msg` ko'rinishi |
@@ -143,6 +145,20 @@ Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` 
 - WS: ko'pi bilan 20 mehmon, xabar ≤ 64 KB, cookie va bir xil host Origin talab qilinadi.
 - Mehmon **ko'radi**: ofis nomi, repo, branch; agentlar roli, holati, model, rang, token sonlari, qisqartirilgan amal nomi (`Bash`, `SendMessage <kim>`), yordamchilar turi; servislar nomi va holati (`auth.js` `guestView` allowlist'i).
 - Mehmon **ko'rmaydi / qila olmaydi**: papka yo'llari, pane id, buyruq matnlari, ruxsat dialoglari ("ruxsat kutyapti" deb ko'rinadi), bildirishnomalar; terminal, topshiriq, model, ofis ochish, `answer_permission`. WS'da faqat `hello`, `office`, `visibility` qabul qilinadi.
+- **Mehmon audit izi** (`OFFICE_GUEST_AUDIT`, standart `~/.cache/cpanel/guest-audit.jsonl`) — har hodisa bitta JSON qatori, `ts` ISO UTC. Papka 0700, fayl 0600; fayl symlink bo'lsa yozilmaydi (bitta ogohlantirish). 1 MB dan oshsa `.1` ga aylanadi (0600). Yozish xatosi — bitta ogohlantirish, server ishlayveradi. Parol, token, cookie va pane matni yozilmaydi; sessiya `sid` — `co_guest` tokeni sha256'ining birinchi 8 hex belgisi (tokenning o'zi emas). `ip` — login limiti bilan bir xil (`X-Forwarded-For` faqat `OFFICE_TRUSTED_PROXY` dan).
+
+  | `ev` | Maydonlar | Qachon |
+  |---|---|---|
+  | `start` | `offices`, `showBranch`, `trustedProxy` | Ishga tushishda bir marta (ruxsat etilgan ofislar; proxy sozlanganmi) |
+  | `login_ok` | `ip`, `ua`, `sid` | To'g'ri parol (`ua` ≤ 120 belgi, boshqaruv belgilarisiz) |
+  | `login_fail` | `ip`, `ua`, `reason`, `fails` | `password` — noto'g'ri parol (`fails` — shu IP'ning ketma-ket urinishi, 5 da blok); `global_limit` — noto'g'ri parol umumiy limit tugagan (sekinlashtirilgan) paytda; `locked` — IP bloklangan (429); `busy` — shu IP'dan parallel `/login` (429) |
+  | `ws_reject` | `ip`, `code`, `reason`, `sid`?, `origin`? | `401 auth` — kirmagan/muddati o'tgan; `403 origin` — begona Origin (`origin` — faqat host, ≤ 100 belgi, URL emas bo'lsa `-`); `503 max_guests`; `429 per_ip` |
+  | `ws_close` | `ip`, `sid`, `code`, `reason` | `1008 rate` — xabar tezligi oshdi; `1009 size` — xabar 64 KB dan katta |
+  | `office_denied` | `ip`, `sid`, `req` (`len`) | Mehmon ruxsat etilmagan ofisni so'radi. `req` — nom `cp-*` shakliga mos bo'lsa, aks holda `-` va `len` (uzunlik) |
+  | `token_expired` | `ip`, `sid` | Token 12 soatlik muddati tugadi. `ip` — shu token bilan kelgan so'rovniki; boshqa so'rov paytidagi tozalashda `-` |
+  | `dropped` | `n` | Oldingi minutda chegaradan (600 qator/min) oshib tashlangan hodisalar soni |
+
+  Bir xil (`ev`, `ip`, `reason`, `code`) 10 s ichida takrorlansa — bitta qator, `n` (soni) bilan; qatorning qolgan maydonlari birinchi hodisaniki. Qator oyna yopilganda (10 s) yoki server to'xtaganda yoziladi. Chiqish (logout) oqimi yo'q — `logout` hodisasi ham yo'q. Ko'rish: `jq -c 'select(.ev != "login_ok")' ~/.cache/cpanel/guest-audit.jsonl`.
 - Kirishdan oldin ochiq fayllar (faqat GET/HEAD): `/styles/fonts.css`, `/styles/tokens.css`, `/styles/components.css`, `/styles/login.css`, `/icons.svg`, `/vendor/fonts/<nom>.woff2`. Qolgan hammasi login ortida. Ro'yxat `server/auth.js` `PREAUTH` da.
 
 ## 4. Xavfsizlik qoidalari
