@@ -187,6 +187,29 @@ test("WS: xabar hajmi 64 KiB bilan cheklangan (L2)", async () => {
   } finally { close(); }
 });
 
+test("WS: katta xabar faqat o'sha klientni yopadi; boshqa klientlar va yangi ulanishlar ishlayveradi", async () => {
+  const { MAX_PAYLOAD } = require("../../server/ws");
+  const { port, close, clients } = await start();
+  try {
+    const a = await wsOpen(port), b = await wsOpen(port);
+    assert.strictEqual(a.res, "open");
+    assert.strictEqual(b.res, "open");
+    assert.strictEqual(clients.size, 2);
+    const code = await new Promise((resolve) => { a.sock.on("close", resolve); a.sock.send(Buffer.alloc(MAX_PAYLOAD + 1, 0xff)); });
+    assert.strictEqual(code, 1009);
+    // B: buzilgan xabar, keyin oddiy xabar — ulanish ochiq, xabar ishlanadi
+    b.sock.send("{buzilgan");
+    b.sock.send(JSON.stringify({ t: "hello", v: 2, junk: "z".repeat(MAX_PAYLOAD - 100) }));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(b.sock.readyState, 1);
+    assert.strictEqual(clients.size, 1);
+    assert.strictEqual([...clients][0].v, 2, "B ning xabari ishlandi");
+    const c = await wsOpen(port);
+    assert.strictEqual(c.res, "open");
+    assert.strictEqual((await get(port, "/health")).body, "ok");
+  } finally { close(); }
+});
+
 test("mehmon WS: bir vaqtdagi ulanishlar soni cheklangan (L2)", async () => {
   const { port, close, clients } = await start({ guest: true, guestAuthed: () => true, maxGuests: 2 });
   const origin = `http://127.0.0.1:${port}`;

@@ -222,3 +222,42 @@ test("answer_permission: servis pane'iga rad (faqat agentlar)", async () => {
   assert.strictEqual(called, 0);
   assert.strictEqual(client.msgs("permission-result")[0].err, "pane");
 });
+
+test("router.handle: buzilgan JSON, obyekt bo'lmagan xabarlar va noto'g'ri turdagi maydonlar — throw yo'q, e'tiborsiz", async () => {
+  const { calls, warns, client, router } = setup();
+  const raws = [
+    "", "{", "}", "null", "[]", "[1,2]", "42", "\"satr\"", "true", "{\"t\":", "\u0000\u0001", "x".repeat(70000),
+    Buffer.from([0xff, 0xfe, 0x00, 0x7b]), Buffer.alloc(0),
+  ];
+  for (const raw of raws) await router.handle(client, raw);
+  const msgs = [
+    {}, { t: null }, { t: {} }, { t: ["watch"] }, { t: "nomalum" }, { t: "__proto__" }, JSON.parse('{"__proto__":{"t":"watch","pane":"%1"}}'),
+    { t: "input", pane: "%1", data: 5 }, { t: "input", pane: "%1", data: { a: 1 } }, { t: "input", pane: ["%1"], data: "x" },
+    { t: "watch", pane: { x: 1 } }, { t: "watch", pane: 1 }, { t: "fit", pane: null }, { t: "scroll", pane: [] },
+    { t: "task", pane: "%1" }, { t: "model", pane: { p: "%1" }, model: "opus" },
+    { t: "office", sess: { s: 1 } }, { t: "office", sess: 42 }, { t: "hello", v: { valueOf: 1 } }, { t: "visibility", hidden: "ha" },
+    { t: "convos", dir: 42 }, { t: "convos", dir: "   " },
+  ];
+  for (const m of msgs) await router.handle(client, JSON.stringify(m));
+  assert.deepStrictEqual(calls, [
+    ["subscribe", null], ["subscribe", null], ["pause"], ["visible", false], ["convos", 42], ["convos", "   "],
+  ]);
+  assert.strictEqual(client.v, 1);
+  assert.ok(warns.every((w) => w.length < 200), "log qisqa");
+});
+
+test("router.handle: ulkan satrli maydonlar (64 KiB gacha) — throw yo'q, log qisqartiriladi", async () => {
+  const { calls, warns, client, router } = setup();
+  const big = "%" + "9".repeat(60000);
+  await router.handle(client, JSON.stringify({ t: "watch", pane: big }));
+  await router.handle(client, JSON.stringify({ t: "input", pane: big + "\n\u001b[31m", data: "x" }));
+  await router.handle(client, JSON.stringify({ t: "task", pane: "%1", text: "a".repeat(60000) }));
+  await router.handle(client, JSON.stringify({ t: "convos", dir: "d/".repeat(30000) }));
+  await router.handle(client, JSON.stringify({ t: "answer_permission", pane: big, id: big, choice: big }));
+  assert.deepStrictEqual(calls.map((c) => c[0]), ["task", "convos"]);
+  assert.strictEqual(warns.length, 4);
+  assert.ok(warns.every((w) => w.length < 200 && !w.includes("\n") && !w.includes("\u001b")), warns.map((w) => w.length).join(","));
+  assert.match(warns[0], /pane rad etildi: %9{31}… \(ofis: cp-a\)/);
+  const r = client.msgs("permission-result").pop();
+  assert.deepStrictEqual([r.ok, r.err, r.pane, r.id], [false, "pane", null, null], "ulkan satr klientga qaytarilmaydi");
+});

@@ -37,6 +37,8 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
   // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
   const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
   const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
+  // Logga klient satri: qisqartirilgan, boshqaruv belgilari escape qilingan (64 KiB'lik pane log'ni to'ldirmasin)
+  const clip = (x) => (x ? JSON.stringify(String(x).slice(0, 32)).slice(1, -1) + (String(x).length > 32 ? "…" : "") : "-");
 
   // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane).
   // agentsOnly — faqat agent pane'i (topshiriq, model, ruxsat javobi); servis pane'i rad etiladi
@@ -49,7 +51,7 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     }
     const st = poller.stateOf(client.office);
     if (isOfficePane(st, pane) && (!agentsOnly || (st.agents || []).some((a) => a && a.pane === pane))) return true;
-    warn(`pane rad etildi: ${pane} (ofis: ${client.office || "-"})`);
+    warn(`pane rad etildi: ${clip(pane)} (ofis: ${clip(client.office)})`);
     return false;
   }
 
