@@ -1,0 +1,4 @@
+Odam modellari, sochlar va animatsiyalar: Quaternius — Universal Base Characters [Standard] va
+Universal Animation Library [Standard] (https://quaternius.com). Litsenziya: CC0 1.0 (public domain).
+Brauzer uchun qayta ishlangan: teksturalar kichraytirilgan (webp), faqat kerakli animatsiyalar qoldirilgan.
+Offline bake (tools/assets/bake-humans.mjs: kiyim qobiqlari, tana shakli, uzun soch) va gltfpack -cc (meshopt) bilan siqilgan.

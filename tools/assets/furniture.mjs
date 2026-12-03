@@ -1,0 +1,103 @@
+// Mebel batch: Kenney OBJ/MTL → normallashtirilgan GLB → gltfpack (meshopt). build.mjs chaqiradi.
+// Qoidalar (docs/scene-plan.md §9): 1 birlik = 1 m (furniture.json scale), pivot pastki markazda (x/z markaz, y = 0),
+// old tomon −Z (Kenney asl orientatsiyasi), material nomi = palitra sloti (furniture.json palette).
+// Bir modelda bir xil slotga tushgan qismlar bitta mesh'ga birlashadi → model × slot boshiga 1 draw call (instancing bilan).
+import fs from "node:fs";
+import path from "node:path";
+import * as THREE from "three";
+import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+// GLTFExporter (binary) Node'da FileReader talab qiladi
+globalThis.FileReader ??= class {
+  readAsArrayBuffer(b) { b.arrayBuffer().then((r) => { this.result = r; this.onloadend?.(); }); }
+  readAsDataURL(b) { b.arrayBuffer().then((r) => { this.result = "data:application/octet-stream;base64," + Buffer.from(r).toString("base64"); this.onloadend?.(); }); }
+};
+
+function material(slot, p) {
+  const m = new THREE.MeshStandardMaterial({ name: slot, color: p.color, roughness: p.roughness ?? 0.7, metalness: p.metalness ?? 0 });
+  if (p.opacity != null) { m.transparent = true; m.opacity = p.opacity; }
+  if (p.emissive) m.emissive.set(p.emissive);   // intensivlikni sahna boshqaradi (kunduz 0, kech 2.4)
+  return m;
+}
+
+/** Bitta model: OBJ/MTL → slot bo'yicha birlashtirilgan, metrdagi, pivoti pastki markazdagi THREE.Group */
+export function convert(srcDir, name, manifest) {
+  const mtl = new MTLLoader().parse(fs.readFileSync(path.join(srcDir, name + ".mtl"), "utf8"), "");
+  mtl.preload();
+  const obj = new OBJLoader().setMaterials(mtl).parse(fs.readFileSync(path.join(srcDir, name + ".obj"), "utf8"));
+  obj.updateMatrixWorld(true);
+  const over = manifest.models[name] || {};
+  const bySlot = new Map();
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const g0 = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    const groups = g0.groups.length ? g0.groups : [{ start: 0, count: g0.attributes.position.count, materialIndex: 0 }];
+    for (const gr of groups) {
+      const src = (mats[gr.materialIndex] || mats[0]).name;
+      const slot = over[src] || manifest.defaults[src];
+      if (!slot || !manifest.palette[slot]) throw new Error(`${name}: '${src}' materiali uchun palitra sloti yo'q`);
+      const g = new THREE.BufferGeometry();
+      for (const k of ["position", "normal"]) {
+        const a = g0.attributes[k];
+        if (a) g.setAttribute(k, new THREE.BufferAttribute(a.array.slice(gr.start * 3, (gr.start + gr.count) * 3), 3));
+      }
+      if (!bySlot.has(slot)) bySlot.set(slot, []);
+      bySlot.get(slot).push(g);
+    }
+  });
+  const box = new THREE.Box3(), parts = [];
+  for (const [slot, geos] of [...bySlot].sort(([a], [b]) => a.localeCompare(b))) {
+    const g = mergeGeometries(geos, false).toNonIndexed();
+    g.computeBoundingBox();
+    box.union(g.boundingBox);
+    parts.push([slot, g]);
+  }
+  const s = manifest.scale, c = box.getCenter(new THREE.Vector3());
+  const root = new THREE.Group();
+  root.name = name;
+  for (const [slot, g] of parts) {
+    g.translate(-c.x, -box.min.y, -c.z).scale(s, s, s);
+    const mesh = new THREE.Mesh(g, material(slot, manifest.palette[slot]));
+    mesh.name = `${name}_${slot}`;
+    root.add(mesh);
+  }
+  const size = box.getSize(new THREE.Vector3()).multiplyScalar(s);
+  return { root, size: size.toArray().map((v) => +v.toFixed(3)), slots: parts.map(([slot]) => slot), tris: parts.reduce((t, [, g]) => t + g.attributes.position.count / 3, 0) };
+}
+
+export async function buildFurniture({ root, here, out, pack, stats }) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "furniture.json"), "utf8"));
+  const src = path.join(here, "src/kenney-furniture"), tmp = path.join(out, "furniture"), dst = path.join(root, "public/models/furniture");
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  fs.mkdirSync(dst, { recursive: true });
+  const names = Object.keys(manifest.models).filter((n) => !n.startsWith("_"));
+  const index = { _doc: "Mebel katalogi (tools/assets/build.mjs furniture). size — [x, y, z] metr, pivot pastki markazda, old tomon −Z. slots — material nomlari (palette kalitlari).", palette: manifest.palette, models: {} };
+  const files = {};
+  const warn = console.warn;
+  console.warn = (m, ...a) => { if (!/usemap|already non-indexed/.test(String(m))) warn(m, ...a); };
+  for (const name of names) {
+    const r = convert(src, name, manifest);
+    const glb = await new GLTFExporter().parseAsync(r.root, { binary: true });
+    fs.writeFileSync(path.join(tmp, name + ".glb"), Buffer.from(glb));
+    // -cc: meshopt + kvantlash (statik model; sahna instance matritsasiga mesh.matrixWorld'ni ko'paytiradi)
+    pack(path.join(tmp, name + ".glb"), path.join(dst, name + ".glb"));
+    index.models[name] = { size: r.size, slots: r.slots, tris: r.tris };
+    files[name + ".glb"] = await stats(path.join(dst, name + ".glb"));
+  }
+  console.warn = warn;
+  fs.writeFileSync(path.join(dst, "catalog.json"), JSON.stringify(index, null, 1) + "\n");
+  fs.writeFileSync(path.join(dst, "LICENSE.txt"), `Mebel va dekor: Kenney — Furniture Pack 1.0 (www.kenney.nl)
+Manba: https://opengameart.org/content/furniture-kit (Kenney tomonidan yuklangan), kenney_furniturePack.zip (5.6 MB,
+sha256 68afa4e6dc8a53942379fb47f1e84ec735d46b77bb1c1ceb968e245693dde067). Asl License.txt: tools/assets/src/kenney-furniture/License.txt
+Litsenziya: CC0 1.0 Universal (public domain) — http://creativecommons.org/publicdomain/zero/1.0/ (atributsiya majburiy emas).
+Qayta ishlash: tools/assets/furniture.mjs — OBJ/MTL → GLB, metrga (×${manifest.scale}), pivot pastki markazda, material = palitra sloti,
+gltfpack -cc (EXT_meshopt_compression). Modellar (${names.length}): ${names.join(", ")}.
+`);
+  const total = Object.values(files).reduce((s, f) => s + f.bytes, 0);
+  return { count: names.length, bytes: total, files };
+}
