@@ -137,7 +137,7 @@ Sababi:
    - "Ofis ochish": suhbatlar ro'yxati, ochish;
    - bildirishnoma kelishi, toast va beep;
    - mehmon rejimi: login, noto'g'ri parol limiti, `guestView`, amallar yopiqligi.
-2. O'lchov maqsadlari (`tools/perf/srvcpu.js`, 7799-port, 20 s oyna):
+2. O'lchov maqsadlari (`tools/qa/srvcpu.js`, soxta ofis — `tools/qa/sandbox.sh`, 7799-port, 20 s oyna):
 
 | Holat | Maqsad (1 yadroga nisbatan) |
 |---|---|
@@ -162,7 +162,7 @@ Sababi:
 
 ## Tekshirish usuli
 - Ishga tushirish: `OFFICE_PORT=7799 node server.js` (ishlab turgan 7788'ga tegilmaydi).
-- O'lchovlar: `tools/perf/README.md`.
+- O'lchovlar: `tools/qa/` (qa-engineer). Hamma shu skriptlar bilan o'lchaydi.
 - Brauzer regressi: Chrome'da `http://127.0.0.1:7799/` va `?demo`.
 - Mehmon rejimi: `OFFICE_GUEST=1 OFFICE_PASSWORD=<10+ belgi> OFFICE_PORT=7797 node server.js`. HOST `0.0.0.0` bo'ladi — sinovdan keyin darhol to'xtating.
 - Og'ir ish qoidasi: bir vaqtda bitta o'lchov, oldin `uptime` (load ≤ 16).

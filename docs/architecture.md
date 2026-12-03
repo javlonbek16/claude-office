@@ -194,7 +194,8 @@ public/
   styles/tokens.css  styles/components.css   (ui-ux-designer, --co-* tokenlar)
   vendor/fonts/ (Inter, JetBrains Mono woff2)   icons.svg (Lucide sprite)
   models/ (GLB, meshopt)
-tools/perf/          — measure.js, srvcpu.js, wsstat.js (budjet tekshiruvi)
+tools/qa/            — sandbox.sh (soxta ofis), ws-probe.js, srvcpu.js, measure.js (WebGL draw call) — yagona o'lchov vositasi (qa-engineer)
+tools/perf/          — faqat Phase 0 baseline (eski klientga bog'langan); stage2 merge'idan keyin o'chiriladi
 ```
 
 ### 3.3 Holat boshqaruvi

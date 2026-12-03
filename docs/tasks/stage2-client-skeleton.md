@@ -200,7 +200,7 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
    - `?demo` rejimi;
    - qayta ulanish (serverni to'xtatib, qayta yoqish).
 3. **Mehmon rejimi:** sahna va yorliqlar ko'rinadi, terminal va boshqaruv yopiq.
-4. **O'lchovlar** (`tools/perf/measure.js`, ofisda 12 xodim, `quality=med`):
+4. **O'lchovlar** (`tools/qa/measure.js` — WebGL'dan draw call sanaydi, `__office3d`/`setView3d`'ga bog'liq emas; ofisda 12 xodim, `quality=med`):
 
 | Holat | Talab |
 |---|---|
@@ -219,7 +219,7 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
 
 - **Ishga tushirish:** `OFFICE_PORT=7795 node server.js`. Server 1-bosqich tugaguncha eski, keyin yangi bo'ladi.
 - **Brauzer:** Chrome'da `http://127.0.0.1:7795/`, `?demo` va `?debug` (`stats()` konsolda).
-- **O'lchovlar:** `tools/perf/README.md` bo'yicha. Bir vaqtda bitta o'lchov, oldin `uptime` bilan yuk tekshiriladi (load ≤ 16).
+- **O'lchovlar:** `tools/qa/` (qa-engineer, `qa-tools` branch'i main'ga merge qilingach). `tools/perf/measure.js` stage2'dan keyin ishlamaydi, chunki `__office3d`'ga bog'langan. Bir vaqtda bitta o'lchov, oldin `uptime` bilan yuk tekshiriladi (load ≤ 16).
 - **QA'ga topshirish:** oldin/keyin jadvali, qisqa video yoki screenshot (ko'rinish o'zgarmaganini tasdiqlash uchun) va diff tavsifi.
 
 ## Scope'dan tashqari
