@@ -79,6 +79,13 @@ const LOG_HOOK = `if (process.env.DEPLOY_STUB_LIVE === "1" && process.env.DEPLOY
         console.error("Error: deploy-test noisy error");
         for (let i = 0; i < 300; i++) console.log("deploy-test filler " + "x".repeat(1000));
       }
+      const slog = process.env.DEPLOY_TEST_SERVER_LOG;
+      if (mode === "json-error") {
+        // Server JSON logini aylantiradi: eski fayl .1 ga, yangisi kichikroq — boshidan o'qilishi kerak
+        try { require("fs").renameSync(slog, slog + ".1"); } catch {}
+        require("fs").appendFileSync(slog, '{"level":"error","msg":"deploy-test json error"}\\n');
+      }
+      if (mode === "json-info") require("fs").appendFileSync(slog, '{"level":"info","msg":"Error: deploy-test mentioned at info level"}\\n');
     }
     return emit.call(this, ev, req, ...rest);
   };
@@ -343,7 +350,7 @@ function deployPath(sb) { return path.join(sb.repo, "tools/deploy.sh"); }
 function assertSandboxed(sb, script = deployPath(sb), env = sb.env) {
   const out = sh(script, ["--print-config"], { env });
   const cfg = Object.fromEntries(out.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-  for (const k of ["LIVE", "CACHE", "LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL"]) {
+  for (const k of ["LIVE", "CACHE", "LOG", "SERVER_LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL"]) {
     if (!cfg[k] || !cfg[k].startsWith(sb.root + "/")) throw new Error(`SAFETY: ${k}=${cfg[k]} is outside the sandbox ${sb.root}`);
   }
   for (const k of ["LIVE_PORT", "GUEST_PORT"]) {

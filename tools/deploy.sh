@@ -37,7 +37,10 @@ LIVE="${DEPLOY_LIVE_DIR:-${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}
 LIVE_PORT="${DEPLOY_LIVE_PORT:-${OFFICE_PORT:-7788}}"
 GUEST_PORT="${DEPLOY_GUEST_PORT:-${OFFICE_GUEST_PORT:-7799}}"
 CACHE="${DEPLOY_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}"
-LOG="$CACHE/claude-office.log"
+# Jonli loglar (restartdan keyingi qatorlar tekshiriladi): stdout/stderr — "Error" (eski relizlar, stack trace),
+# serverning JSON logi (o'zi aylantiradi) — "level":"error". Yo'q fayl jim o'tkaziladi (eski reliz / rollback).
+LOG="${DEPLOY_LIVE_LOG:-$CACHE/claude-office.log}"
+SERVER_LOG="${DEPLOY_LIVE_SERVER_LOG:-$CACHE/claude-office.server.log}"
 PIDF="$CACHE/claude-office-$LIVE_PORT.pid"
 GUEST_PIDF="$CACHE/claude-office-guest.pid"
 GUEST_SHAREF="$CACHE/claude-office-guest.json"
@@ -84,7 +87,7 @@ cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik roll
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
 Faqat testlar uchun (test/deploy): DEPLOY_LIVE_DIR, DEPLOY_LIVE_PORT, DEPLOY_GUEST_PORT, DEPLOY_CACHE_DIR,
-DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD. tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
+DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD, DEPLOY_LIVE_LOG, DEPLOY_LIVE_SERVER_LOG. tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
 EOF
 }
 
@@ -128,7 +131,7 @@ done
 [ -z "$REF" ] || [ "$ACTION" = deploy ] || die "--ref faqat yangilash uchun (--rollback bilan emas)"
 
 if [ "$ACTION" = print-config ]; then
-  printf '%s=%s\n' SRC "$SRC" LIVE "$LIVE" LIVE_PORT "$LIVE_PORT" GUEST_PORT "$GUEST_PORT" CACHE "$CACHE" LOG "$LOG" \
+  printf '%s=%s\n' SRC "$SRC" LIVE "$LIVE" LIVE_PORT "$LIVE_PORT" GUEST_PORT "$GUEST_PORT" CACHE "$CACHE" LOG "$LOG" SERVER_LOG "$SERVER_LOG" \
     PIDF "$PIDF" GUEST_PIDF "$GUEST_PIDF" GUEST_SHAREF "$GUEST_SHAREF" CPANEL "$CPANEL" SANDBOX "$SANDBOX" MAX_LOAD "$MAX_LOAD"
   exit 0
 fi
@@ -273,9 +276,18 @@ wait_down() {
   return 1
 }
 
-# Logning $2 baytidan keyin yozilgan xato qatorlari (ko'pi bilan 5). awk kirishni oxirigacha o'qiydi: `| grep -q`
-# pipefail bilan xatoni yo'qotardi (grep birinchi moslikda chiqadi → 64 KiB dan ko'p qolgan bo'lsa tail SIGPIPE, 141)
-log_errors() { tail -c +"$(($2 + 1))" "$1" 2>/dev/null | awk '/TypeError|Error/ && n < 5 { print; n++ }' || true; }
+# Log belgisi: "inode hajm" (fayl yo'q — bo'sh)
+log_mark() { stat -c '%i %s' "$1" 2>/dev/null || true; }
+# Belgidan ($2) keyin yozilgan, $3 (awk ERE) ga mos qatorlar (ko'pi bilan 5). Fayl yo'q — hech narsa. Fayl aylantirilgan
+# bo'lsa (boshqa inode yoki kichraygan) — yangi fayl boshidan. awk kirishni oxirigacha o'qiydi: `| grep -q` pipefail
+# bilan xatoni yo'qotardi (grep birinchi moslikda chiqadi → 64 KiB dan ko'p qolgan bo'lsa tail SIGPIPE, 141)
+log_errors() {
+  local f="$1" mark="$2" cur from=0
+  [ -f "$f" ] || return 0
+  cur="$(log_mark "$f")"
+  if [ -n "$mark" ] && [ "${cur%% *}" = "${mark%% *}" ] && [ "${cur##* }" -ge "${mark##* }" ]; then from="${mark##* }"; fi
+  tail -c +"$((from + 1))" "$f" 2>/dev/null | awk -v re="$3" '$0 ~ re && n < 5 { print; n++ }' || true
+}
 
 latest_backup() { ls -1d "$LIVE".bak-* 2>/dev/null | sort | tail -1 || true; }
 
@@ -556,19 +568,19 @@ deploy() {
   restart_live "$old_pid" || ok=0
 
   step "5. Jonli tekshiruv ($LIVE_PORT)"
-  local log_size=0 errs
+  local log_m="" srv_m="" errs
   if [ "$APPLY" = 1 ]; then
     if [ "$ok" = 1 ]; then
-      log_size="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
+      log_m="$(log_mark "$LOG")" srv_m="$(log_mark "$SERVER_LOG")"
       live_health full || ok=0
       sleep 1
       if [ "$ok" = 1 ]; then
-        errs="$(log_errors "$LOG" "$log_size")"
+        errs="$(log_errors "$LOG" "$log_m" 'Error'; log_errors "$SERVER_LOG" "$srv_m" '"level" *: *"error"')"
         if [ -n "$errs" ]; then printf '%s\n' "$errs" >&2; warn "jonli logda xato"; ok=0; fi
       fi
     fi
   else
-    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, $LOG da Error yo'q"
+    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, yangi qatorlarda: $LOG da Error, $SERVER_LOG da \"level\":\"error\" yo'q (fayl yo'q — o'tkaziladi)"
   fi
 
   if [ "$ok" != 1 ]; then

@@ -16,6 +16,7 @@ test("config: defaults are the pre-refactor values; legacy env vars still apply"
   assert.equal(d.GUEST_PORT, "7799");
   assert.equal(d.CACHE, `${home}/.cache`);
   assert.equal(d.LOG, `${home}/.cache/claude-office.log`);
+  assert.equal(d.SERVER_LOG, `${home}/.cache/claude-office.server.log`);
   assert.equal(d.PIDF, `${home}/.cache/claude-office-7788.pid`);
   assert.equal(d.GUEST_PIDF, `${home}/.cache/claude-office-guest.pid`);
   assert.equal(d.GUEST_SHAREF, `${home}/.cache/claude-office-guest.json`);
