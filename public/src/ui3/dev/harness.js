@@ -1,16 +1,19 @@
 // ui-dev.html "main.js" roli: soxta store/bus/ws/actions yaratadi, komponentlarni mount qiladi,
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
 // URL: ?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
+//      &notif=1 (popover ochiq)
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
 import { createMockActions, createMockScene } from "./actions.js";
 import { SCENARIOS, scenario, guestView, officeFor, PERMISSION } from "./fixtures.js";
-import { h, icon } from "../dom.js";
-import { STATE_LABEL, STATE_ICON } from "../strings.js";
+import { h } from "../dom.js";
+import { STATE_LABEL } from "../strings.js";
 import * as topbar from "../topbar.js";
 import * as roster from "../roster.js";
 import * as sheet from "../sheet.js";
+import * as notify from "../notify.js";
+import * as toast from "../toast.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -68,6 +71,8 @@ const mounted = {
   topbar: topbar.mount($("#co-topbar"), ctx),
   roster: roster.mount($("#co-rail"), ctx),
   sheet: sheet.mount($("#co-sheet"), ctx),
+  notify: notify.mount($("#co-notify"), ctx),
+  toast: toast.mount($("#co-toasts"), ctx),
 };
 window.__ui3 = { store, bus, ws, actions, mounted };   // DevTools uchun
 
@@ -123,19 +128,6 @@ function renderTerm() {
 renderTerm();
 store.subscribe((s) => s.current, renderTerm);
 store.subscribe((s) => s.office, renderTerm);
-
-// ---------- soxta toast (haqiqiysi — ui/notify.js, keyingi faza) ----------
-const toasts = $("#dev-toasts");
-bus.on("toast", (t) => {
-  const state = t.warn ? "waiting" : "busy";
-  const node = h("div", { class: "co-toast co-glass", "data-state": state, role: t.warn ? "alert" : "status" },
-    h("span", { class: "co-toast__icon" }, icon(STATE_ICON[state])),
-    h("div", { class: "dev-toast__text" }, h("div", { class: "co-toast__title" }, t.text), h("div", { class: "co-toast__meta" }, "dev · hozir")),
-    h("span", { class: "co-toast__timer" }));
-  toasts.prepend(node);
-  while (toasts.children.length > 3) toasts.lastElementChild.remove();
-  setTimeout(() => node.remove(), t.warn ? 12000 : 6000);
-});
 
 // ---------- dev panel ----------
 const sel = (opts, value, onchange) => {
@@ -194,15 +186,19 @@ function applyState() {
   }) } });
 }
 
-function addNotif(warn) {
+function addNotif(kind) {
   const s = store.get();
   const others = s.offices.filter((x) => !s.office || x !== s.office.sess);
   const sess = others[Math.floor(Math.random() * others.length)] || (s.office && s.office.sess);
   if (!sess) return;
   const id = `dev-${Date.now()}`;
-  const role = warn ? "backend-developer" : "qa-engineer";
-  ws.emit("notif-add", { items: [{ id, sess, role, warn }] });
-  store.set({ notifs: [...s.notifs, { id, ts: Math.round(Date.now() / 1000), sess, pane: "%2", role, msg: warn ? `${role} ruxsat kutyapti` : `${role} ishini tugatdi`, warn, kind: warn ? "permission" : "done" }] });
+  const warn = kind === "permission";
+  const role = { permission: "backend-developer", done: "qa-engineer", error: "worker" }[kind];
+  const msg = { permission: `${role} ruxsat kutyapti`, done: `${role} ishini tugatdi`, error: `${role} servisi to'xtadi (kod 1)` }[kind];
+  const item = { id, ts: Math.round(Date.now() / 1000), sess, pane: "%2", role, msg, warn, kind };
+  // haqiqiy net/ws.js kabi: avval store, keyin ws.on tinglovchilari
+  store.set({ notifs: [...s.notifs, item] });
+  ws.emit("notif-add", { items: [item] });
 }
 
 const quietBox = h("input", { type: "checkbox", class: "dev-check", onchange: () => { quietHover = quietBox.checked; } });
@@ -219,7 +215,9 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
     row("Sheet", btn("Xodimni ochish", () => actions.openAgent(agentSel.value)),
       btn("Servis", () => { const o = store.get().office; if (o && o.services[0]) actions.openService(o.services[o.services.length - 1].name); }),
       btn("Yopish", () => actions.closeSheet())),
-    row("Bildirishnoma", btn("+ warn", () => addNotif(true)), btn("+ tugatdi", () => addNotif(false)), btn("Hammasi o'qildi", () => actions.markAllRead())),
+    row("Bildirishnoma", btn("+ ruxsat", () => addNotif("permission")), btn("+ tugatdi", () => addNotif("done")), btn("+ xato", () => addNotif("error"))),
+    row("", btn("Popover", () => actions.setUi({ notifOpen: !store.get().ui.notifOpen })), btn("Hammasi o'qildi", () => actions.markAllRead()),
+      btn("Toast", () => actions.toast("Oddiy toast matni", { meta: "dev · hozir" }))),
     row("Sahna", btn("select: rack", () => bus.emit("select", { kind: "rack" })), btn("select: null", () => bus.emit("select", null))),
     h("div", { class: "dev-row dev-row--log" }, h("span", { class: "dev-row__l" }, "Jurnal"),
       h("label", { class: "dev-row__q" }, quietBox, " highlight'ni yashirish"), btn("Tozalash", () => logList.replaceChildren())),
@@ -234,4 +232,5 @@ if (openQ) {
   if (openQ.startsWith("service:")) actions.openService(openQ.slice(8));
   else actions.openAgent(openQ);
 }
+if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
 log("dev", `harness tayyor · stsenariy=${scen}`);

@@ -513,6 +513,12 @@ body.is-guest .co-owner-only { display: none !important; }
 /* Topbar */
 .co-topbar__empty { font: var(--co-text-small); color: var(--co-text-muted); white-space: nowrap; }
 .co-topbar__meta .co-chip[tabindex]:focus-visible { border-radius: var(--co-radius-xs); }
+/* Tablar sig'masa: scroll, fade mask faqat davomi bor tomonda (topbar.js is-scroll-start/end) */
+.co-tabs { position: relative; mask-image: none; }
+.co-tab { flex: none; }
+.co-tabs.is-scroll-end { mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.co-tabs.is-scroll-start { mask-image: linear-gradient(90deg, transparent, #000 12%); }
+.co-tabs.is-scroll-start.is-scroll-end { mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
 
 /* Boy tooltip: anchor .co-tipwrap ichida, ostida o'ngga tekislangan */
 .co-tipwrap { position: relative; display: inline-flex; }
@@ -564,3 +570,26 @@ body.is-guest .co-owner-only { display: none !important; }
 @keyframes co-rise-center { from { transform: translate(-50%, 40px); opacity: 0; } }
 .co-topbar__meta { flex: none; }
 .co-conn { white-space: nowrap; }
+
+/* Bildirishnomalar popover (notify.js) */
+.co-popover__title { margin: 0; }
+button.co-notif { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.co-notif__body { display: flex; flex-direction: column; min-width: 0; }
+.co-notif__msg { overflow-wrap: anywhere; }
+.co-notif__meta .co-chip { height: 18px; padding: 0 var(--co-space-2); font-size: 11px; }
+.co-notif__empty { padding: var(--co-space-9) var(--co-space-7); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--co-space-4); }
+.co-notif__empty .co-empty__art { width: 44px; height: 44px; }
+.co-notif__empty-title { font: var(--co-text-body-strong); color: var(--co-text-strong); }
+.co-notif__empty-text { font: var(--co-text-small); color: var(--co-text-muted); max-width: 260px; }
+
+/* Toast (toast.js): muddat tokenlari JS shu yerdan o'qiydi */
+.co-toasts { --co-toast-dur: 6s; --co-toast-dur-warn: 12s; pointer-events: none; }
+.co-toasts > .co-toast { pointer-events: auto; }
+.co-toast.is-static { cursor: default; }
+.co-toast__text { flex: 1; min-width: 0; }
+.co-toast__title { overflow-wrap: anywhere; }
+.co-toast__close { align-self: flex-start; margin: calc(-1 * var(--co-space-2)) calc(-1 * var(--co-space-2)) 0 0; }
+.co-toast.is-paused .co-toast__timer { animation-play-state: paused; }
+/* popover ochiq — toastlar uning chap tomoniga suriladi */
+body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2 + var(--co-popover-w)); }
+@media (max-width: 720px) { body:has(.co-popover:not([hidden])) .co-toasts { right: var(--co-inset); } }

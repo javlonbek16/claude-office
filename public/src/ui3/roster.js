@@ -169,7 +169,7 @@ export function mount(el, { store, actions }) {
     const cnt = (f) => agents.filter(f).length;
     const w = cnt((a) => a.state === "waiting");
     pillWaiting.hidden = !w;
-    setText(pillWaiting.lastChild, String(w));
+    setText(pillWaiting.lastChild, S.sumWaitingPill(w));
     setAttr(pillWaiting, "title", S.sumWaiting(w));
     setText(pillBusy.lastChild, S.sumBusy(cnt((a) => a.state === "busy" || a.state === "talk")));
     setText(pillIdle.lastChild, S.sumIdle(cnt((a) => a.state === "idle" || a.state === "off")));
