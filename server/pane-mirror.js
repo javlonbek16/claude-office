@@ -9,19 +9,21 @@ const FMT = "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag}
 const FAST = 100, ACTIVE = 250, IDLE = 1000;
 const BOOST_MS = 2000, CHANGE_MS = 3000;
 
-function createPaneOps({ tmux = exec.tmux, run = exec.run } = {}) {
+function createPaneOps({ tmux = exec.tmux, tmuxNow = exec.tmuxNow, run = exec.run } = {}) {
   // back — sichqonchani qabul qilmaydigan pane'lar (servis loglari) uchun tmux tarixidagi siljish (qatorlar).
   // Bitta tmux chaqiruvi: `display ... ; capture-pane ...` — birinchi qator o'lchamlar, qolgani ekran.
   // back > 0 da oraliq uchun qatorlar soni kerak: oxirgi ma'lum `rows`, u ham yo'q bo'lsa ikki chaqiruv.
-  async function capture(pane, back = 0, knownRows = 0) {
+  // urgent — kiritishdan keyingi birinchi capture: navbatsiz (tmuxNow), taymer capture'lari navbat bilan
+  async function capture(pane, back = 0, knownRows = 0, urgent = false) {
+    const tm = urgent ? tmuxNow : tmux;
     const parse = (info) => info.trim().split(" ").map(Number);
     const rangeFor = (rows) => (back > 0 && rows > 0 ? ["-S", String(-back), "-E", String(rows - 1 - back)] : []);
     let cols, rows, cx, cy, cursor, dead, screen;
     if (back > 0 && !(knownRows > 0)) {
-      [cols, rows, cx, cy, cursor, dead] = parse(await tmux("display", "-p", "-t", pane, FMT));
-      screen = await tmux("capture-pane", "-p", "-e", "-t", pane, ...rangeFor(rows));
+      [cols, rows, cx, cy, cursor, dead] = parse(await tm("display", "-p", "-t", pane, FMT));
+      screen = await tm("capture-pane", "-p", "-e", "-t", pane, ...rangeFor(rows));
     } else {
-      const out = await tmux("display", "-p", "-t", pane, FMT, ";", "capture-pane", "-p", "-e", "-t", pane, ...rangeFor(knownRows));
+      const out = await tm("display", "-p", "-t", pane, FMT, ";", "capture-pane", "-p", "-e", "-t", pane, ...rangeFor(knownRows));
       const nl = out.indexOf("\n");
       [cols, rows, cx, cy, cursor, dead] = parse(nl < 0 ? out : out.slice(0, nl));
       screen = nl < 0 ? "" : out.slice(nl + 1);
@@ -31,13 +33,13 @@ function createPaneOps({ tmux = exec.tmux, run = exec.run } = {}) {
 
   function sendHex(pane, str) {
     const hex = [...Buffer.from(str, "utf8")].map((b) => b.toString(16).padStart(2, "0"));
-    if (hex.length) return tmux("send-keys", "-t", pane, "-H", ...hex);
+    if (hex.length) return tmuxNow("send-keys", "-t", pane, "-H", ...hex);
   }
 
   // Sichqoncha g'ildiragi: Claude kabi sichqonchani qabul qiladigan dasturlarga SGR hodisasini yuboramiz
   // (o'zi scroll qiladi); qabul qilmaydiganlar uchun tmux tarixidan ko'rsatamiz.
   async function scroll(pane, up, n, x, y, back) {
-    const [mouse, hist] = (await tmux("display", "-p", "-t", pane, "#{mouse_any_flag} #{history_size}")).trim().split(" ").map(Number);
+    const [mouse, hist] = (await tmuxNow("display", "-p", "-t", pane, "#{mouse_any_flag} #{history_size}")).trim().split(" ").map(Number);
     if (mouse === 1) {
       const ev = `\x1b[<${up ? 64 : 65};${Math.max(1, x)};${Math.max(1, y)}M`;
       await sendHex(pane, ev.repeat(Math.min(10, Math.max(1, n))));
@@ -92,6 +94,7 @@ function createMirror({ send, ops = createPaneOps(), now = Date.now, intervals =
   let soon = null;           // capture davomida so'ralgan keyingi kechikish
   let boostUntil = 0;
   let changedAt = 0;
+  let urgent = false;        // keyingi capture input/scroll dan keyin — navbatsiz
 
   const nextDelay = () => {
     const t = now();
@@ -103,7 +106,9 @@ function createMirror({ send, ops = createPaneOps(), now = Date.now, intervals =
   async function pushScreen() {
     const pane = watched;
     if (!pane) return;
-    const c = await ops.capture(pane, back, lastRows);
+    const fast = urgent;
+    urgent = false;
+    const c = await ops.capture(pane, back, lastRows, fast);
     if (pane !== watched) return; // shu orada boshqa pane tanlangan
     if (!Number.isInteger(c.cols) || !Number.isInteger(c.rows)) return; // pane yopilgan
     lastRows = c.rows;
@@ -167,6 +172,7 @@ function createMirror({ send, ops = createPaneOps(), now = Date.now, intervals =
     scrollChain = scrollChain.then(async () => {
       if (pane !== watched) return;
       back = await ops.scroll(pane, up, n, x, y, back);
+      urgent = true;
       boost();
       poke(40);
     }).catch(() => {});
@@ -176,6 +182,7 @@ function createMirror({ send, ops = createPaneOps(), now = Date.now, intervals =
   async function input(pane, data) {
     back = 0;
     if (pane && typeof data === "string") await ops.sendHex(pane, data);
+    urgent = true;
     boost();
     poke(30);
   }

@@ -58,3 +58,33 @@ test("mirror: dedupe, adaptiv interval, pause/resume, close'da restore", async (
   await sleep(80);
   assert.strictEqual(captures, c, "yopilgandan keyin capture yo'q");
 });
+
+test("interaktiv amallar navbatsiz: sendHex, scroll so'rovi va kiritishdan keyingi birinchi capture", async () => {
+  const queued = [], now = [];
+  const ops = createPaneOps({
+    tmux: async (...a) => { queued.push(a[0]); return "80 24 0 0 1 0\nx\n"; },
+    tmuxNow: async (...a) => { now.push(a[0]); return a[0] === "display" && a.length === 5 ? "0 0" : "80 24 0 0 1 0\nx\n"; },
+    run: async () => "",
+  });
+  await ops.sendHex("%1", "a");
+  await ops.scroll("%1", true, 1, 1, 1, 0);
+  await ops.capture("%1", 0, 0, true);
+  await ops.capture("%1", 0, 0, false);
+  assert.deepStrictEqual(now, ["send-keys", "display", "display"]);
+  assert.deepStrictEqual(queued, ["display"], "taymer capture'i navbat bilan");
+
+  const flags = [];
+  const m = createMirror({
+    send: () => {},
+    ops: { capture: async (p, b, r, urgent) => { flags.push(!!urgent); return { screen: String(flags.length), cols: 80, rows: 24, cx: 0, cy: 0, cursor: 1, dead: 0, back: 0 }; },
+      sendHex: async () => {}, restoreWindow: async () => {}, scroll: async () => 0, fitWindow: async () => null },
+    intervals: { fast: 5, active: 5, idle: 5, boost: 50, change: 50 },
+  });
+  await m.watch("%1");
+  await sleep(20);
+  await m.input("%1", "x");
+  await sleep(60);
+  await m.close();
+  assert.strictEqual(flags.filter(Boolean).length, 1, "faqat kiritishdan keyingi bitta capture navbatsiz");
+  assert.strictEqual(flags[0], false);
+});

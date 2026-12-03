@@ -40,6 +40,8 @@ async function runFull(cmd, args, opts = {}) {
 // Xato bo'lsa "" (avvalgidek)
 const run = (cmd, args, opts) => runFull(cmd, args, opts).then((r) => r.stdout);
 const tmux = (...args) => run("tmux", args);
+// Interaktiv amallar (klaviatura, g'ildirak, kiritishdan keyingi capture) — poll navbatini kutmaydi
+const tmuxNow = (...args) => run("tmux", args, { unlimited: true });
 // Pane tarixidan oxirgi `lines` qator (ranglar bilan)
 const capture = (pane, lines) => tmux("capture-pane", "-p", "-e", "-t", pane, "-S", `-${Math.max(0, Number(lines) || 0)}`);
 const sendKeysLiteral = (pane, key) => tmux("send-keys", "-t", pane, "-l", "--", key);
@@ -53,4 +55,4 @@ async function sendKeys(pane, keys, { tmuxFn = tmux } = {}) {
 
 const stats = () => ({ active, queued: queue.length });
 
-module.exports = { run, runFull, tmux, capture, sendKeysLiteral, sendKeys, SEND_KEYS, stats, LIMIT };
+module.exports = { run, runFull, tmux, tmuxNow, capture, sendKeysLiteral, sendKeys, SEND_KEYS, stats, LIMIT };
