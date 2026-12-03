@@ -171,7 +171,12 @@ function createOwner({ file, port, now = Date.now, warn = console.warn, pageFile
   // POST /owner/code: X-Office-Token -> {"code"} (60 s, bir martalik)
   function issue(req, res) {
     req.resume();
-    if (!headerOk(req)) { fail(); return reply(res, 403); }
+    // To'g'ri token limiter'dan o'tadi (boshqa lokal foydalanuvchi egasini 429 bilan to'sa olmasin)
+    if (!headerOk(req)) {
+      if (limited()) return reply(res, 429);
+      fail();
+      return reply(res, 403);
+    }
     reply(res, 200, { "Content-Type": "application/json" }, JSON.stringify({ code: newCode() }));
   }
 
@@ -180,7 +185,12 @@ function createOwner({ file, port, now = Date.now, warn = console.warn, pageFile
     readBody(req, res, (body) => {
       let code;
       try { code = JSON.parse(body).code; } catch { return reply(res, 400); }
-      if (!useCode(code)) { fail(); return reply(res, 401); }
+      // Yaroqli kod (128 bit, bir martalik) limiter'dan o'tadi; limiter faqat xatolarni cheklaydi
+      if (!useCode(code)) {
+        if (limited()) return reply(res, 429);
+        fail();
+        return reply(res, 401);
+      }
       if (!token()) return reply(res, 401);
       reply(res, 204, { "Set-Cookie": `co_owner=${cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_MAX_AGE}` });
     });
@@ -195,7 +205,6 @@ function createOwner({ file, port, now = Date.now, warn = console.warn, pageFile
       if (!isLocalRequest(req, lp) || !isLocalOrigin(req.headers.origin, lp)) { req.resume(); reply(res, 403); return true; }
       // faqat JSON: boshqa saytdan "oddiy" (preflight'siz) so'rov bu yerga yetmaydi
       if (String(req.headers["content-type"] || "").trim().toLowerCase() !== "application/json") { req.resume(); reply(res, 415); return true; }
-      if (limited()) { req.resume(); reply(res, 429); return true; }
       (p === "/owner/code" ? issue : login)(req, res);
       return true;
     }

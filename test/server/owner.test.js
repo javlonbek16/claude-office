@@ -203,10 +203,15 @@ test("egasi yo'llari: faqat POST JSON, lokal Host/Origin, noto'g'ri token 403; x
     assert.strictEqual(s.owner.sizes().fails, 0, "415/403 (guard) limitga sanalmaydi");
     assert.strictEqual((await s.json("/owner/code", {})).status, 403, "tokensiz");
     for (let i = 0; i < 9; i++) assert.strictEqual((await s.json("/owner/code", {}, { "X-Office-Token": "x".repeat(64) })).status, 403);
-    assert.strictEqual((await s.json("/owner/code", {}, tok)).status, 429, "limit: to'g'ri token ham 429");
-    assert.strictEqual((await s.json("/owner", { code: "0".repeat(32) })).status, 429);
+    assert.strictEqual((await s.json("/owner/code", {}, { "X-Office-Token": "y".repeat(64) })).status, 429, "limit: noto'g'ri token 429");
+    assert.strictEqual((await s.json("/owner", { code: "0".repeat(32) })).status, 429, "limit: noto'g'ri kod 429");
+    // to'g'ri token va yaroqli kod limiter'dan o'tadi — boshqa lokal foydalanuvchi egasini to'sa olmaydi
+    const r = await s.json("/owner/code", {}, tok);
+    assert.strictEqual(r.status, 200, "limitda ham to'g'ri token o'tadi");
+    const code = JSON.parse(r.body).code;
+    assert.strictEqual((await s.json("/owner", { code })).status, 204, "limitda ham yaroqli kod o'tadi");
     s.advance(61 * 1000);
-    assert.strictEqual((await s.json("/owner/code", {}, tok)).status, 200, "minutdan keyin ochiladi");
+    assert.strictEqual((await s.json("/owner/code", {}, { "X-Office-Token": "y".repeat(64) })).status, 403, "minutdan keyin limit tushadi");
   } finally { s.close(); }
 });
 
