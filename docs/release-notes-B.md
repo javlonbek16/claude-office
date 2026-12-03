@@ -1,6 +1,6 @@
 # Claude Office — Reliz B: nima o'zgardi
 
-> 2026-12-03 · Javlonbek uchun qisqa sharh · Teg: `reliz-b.1` (a72e96c)
+> 2026-12-03 · Javlonbek uchun qisqa sharh · Teg: `reliz-b.1` (commit 7947ecc)
 
 ## Qisqacha
 
@@ -106,5 +106,5 @@ To'liq ro'yxat: `docs/ops.md`.
 ## Keyingi relizda (C)
 
 - **Egasi tokeni** standart holatda yoqiladi.
-- **`/health`da poller holati:** `ok`, `degraded` yoki `fail`, batafsil JSON bilan. `cpanel-office restart` serverni shu holat `ok` bo'lguncha kutadi.
+- **`/health`da poller holati:** `ok`, `degraded` yoki `fail`, batafsil JSON bilan. (`cpanel-office start/restart` `ok`ni kutishni allaqachon biladi, lekin reliz-b.1 serveri doim `ok` qaytaradi — kutish haqiqiy ma'no C'da oladi.)
 - **`--serve` qayta ishga tushganda** birinchi holat 1.5 s ichida keladi.
