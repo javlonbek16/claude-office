@@ -420,7 +420,7 @@ Qo'shimcha ko'rildi, muammo yo'q:
 
 | # | Band | Egasi | Holat |
 |---|---|---|---|
-| R1 | Egasi tokeni main'da (e0a0340 → 9345029), `OFFICE_OWNER_TOKEN=on` flag'i ortida, standart o'chiq. O1 tuzatishi kodda bor (tekshirildi) | backend-developer + SA | Flag o'chiq ekan, egasi rejimi Reliz A darajasida (Host/Origin/proxy guard) himoyalangan. Origin'siz lokal ulanish (boshqa OS foydalanuvchisi) tokensiz o'tadi — bitta foydalanuvchili noutbukda Low. Standartni `on` qilish — B.1, brauzer E2E'dan keyin |
+| R1 | Egasi tokeni standart yoqilgan — relb1-owner-default-on f23459a (ko'rildi). Faqat aniq `off` o'chiradi (warn), noma'lum qiymat → yoqilgan (fail closed), mehmon + aniq `on` → exit 1. deploy.sh tokenni node ichida fayldan o'qiydi | backend-developer + SA | **Merge bo'lgach yopiladi.** Unga qadar main'da flag standart o'chiq (Reliz A guard'lari) |
 | R2 | `cpanel-office` `#c=<kod>` bilan ochadi, `owner-token new` bor | javlonbek-team-lead | **Yopildi** (tekshirildi): token argv'da emas, `-H @<(...)` orqali uzatiladi; yangi token `umask 077` + mktemp bilan yaratiladi |
 | R3 | `#c=` tozalash, WS 403 banneri | frontend | **Yopildi**: `public/src/main.js:27-28` `replaceState` (main), 403 banneri main'da |
 | R4 | CSP enforce (L4 qoldig'i) | backend-developer-2 | fe-1 ning lokal TLS (https/wss) bilan mehmon sahifasi tekshiruvi 0 buzilish bersa — standart `enforce` |
