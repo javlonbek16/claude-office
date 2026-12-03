@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, lookAt, leanForward, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { lookFor } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
+import { diamondScale, zzzScale } from "../fx/scale.js";
 
 const HELPER_SLOTS = [[-0.72, 0.55], [0.72, 0.55], [-0.72, 1.25], [0.72, 1.25]];   // ish joyi lokal (x, z)
 const SETTLE = 0.7;                                     // holat almashgandan keyin animatsiya o'tishi (s)
@@ -22,7 +23,7 @@ function disposeHuman(H) {
 
 export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
   const ents = new Map();
-  let kit = null, stations = [], shadows = false;
+  let kit = null, stations = [], shadows = false, selected = null;
   const placeholderGeo = new THREE.CapsuleGeometry(0.2, 0.55, 3, 10);
   const _v = new THREE.Vector3(), _d = new THREE.Vector3();
 
@@ -166,14 +167,16 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       return headOf(e, out).add(_v.set(0, e.anchorOff + offsetY, 0));
     },
     deskPos: (role) => { const e = ents.get(role); return e ? worldOf(e.st, 0, 0.9, 0.35) : null; },
+    /** Tanlangan xodim: unda "z z" chiqmaydi (labels-compact §6) */
+    setSelected(role) { selected = role || null; },
     setHover(role) { for (const e of ents.values()) fx.rings.set(e.role, { hover: e.role === role }); },
 
     /**
      * Har chizilgan kadrda. @returns {boolean} keyingi kadr ham kerakmi (ambient)
      */
     step(dt, t, camera, lod, motion, ppm = 100) {
-      // romb ekranda kamida ~18 px: uzoq kadrda kattalashadi (1…1.6)
-      const dScale = THREE.MathUtils.clamp(32 / (0.64 * ppm), 1, 1.6);
+      // glyph'lar ekranda 14…22 px (labels-compact §6): yaqin zoom'da DOM chipdan kattalashmaydi
+      const dScale = diamondScale(ppm), zScale = zzzScale(ppm);
       let animating = false;
       const diamonds = [], zzz = [], helpers = [];
       const now = performance.now() / 1000;
@@ -220,7 +223,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
         }
         const head = headOf(e, new THREE.Vector3());
         if (s === "waiting") diamonds.push({ x: head.x, y: head.y, z: head.z, phase: e.phase, scale: dScale });
-        if (s === "off" && motion) zzz.push({ x: head.x, y: head.y, z: head.z, phase: e.phase % 1 });
+        if (s === "off" && motion && e.role !== selected) zzz.push({ x: head.x, y: head.y, z: head.z, phase: e.phase % 1, scale: zScale });
         e.helpers.forEach((h, i) => {
           if (h.born < 0) h.born = t;
           if (t - h.born < 0.5) animating = true;
