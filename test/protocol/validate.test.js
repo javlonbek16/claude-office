@@ -16,6 +16,8 @@ const MALFORMED = [
   JSON.stringify({ t: "input", pane: "%1", data: ["ls\r"] }), JSON.stringify({ t: "office", sess: 42 }),
   JSON.stringify({ t: "visibility", hidden: "ha" }), JSON.stringify({ t: "convos", dir: { a: 1 } }),
   JSON.stringify({ t: "model", pane: "%1", model: ["opus"] }), JSON.stringify({ t: "open", dir: "/x", resume: 1 }),
+  JSON.stringify({ t: "close_office", office: "cp-a", confirm: "yes" }), JSON.stringify({ t: "close_office", office: "cp-a" }),
+  JSON.stringify({ t: "close_office", office: "cp-a; rm", confirm: "close" }),
 ];
 
 test("kadr tekshiruvi: buzilgan kadrlar javobsiz, ulanish ochiq, log'da qiymat yo'q; keyin to'g'ri oqim ishlaydi", async () => {
@@ -33,6 +35,7 @@ test("kadr tekshiruvi: buzilgan kadrlar javobsiz, ulanish ochiq, log'da qiymat y
     await tick(60);
     assert.deepStrictEqual(c.msgs.slice(n).filter((m) => m.t !== "screen"), [], "javob yo'q");
     assert.ok(!s.world.calls.slice(calls).some((x) => ["send-keys", "resize-window", "cpanel", "cpanel-sessions"].includes(x[0] === "tmux" ? x[1] : x[0])));
+    assert.deepStrictEqual(s.closeCalls(), [], "tasdiqsiz close_office buyruqqa yetmadi");
     assert.strictEqual(c.sock.readyState, 1, "ulanish ochiq");
     const rej = s.warns.filter((w) => w.startsWith("ws: kadr rad etildi"));
     assert.deepStrictEqual(rej, ["ws: kadr rad etildi: too_deep"], "10 s da bitta log");
@@ -83,6 +86,7 @@ test("schemas.cjs klient sxemasiga mos har kadr kadr tekshiruvidan o'tadi; chega
     { t: "convos", dir: "~/x" }, { t: "convos", dir: "" },
     { t: "open", dir: "/x" }, { t: "open", dir: "/x", resume: null }, { t: "open", dir: "/x", resume: "11111111-2222-4333-8444-555555555555" },
     { t: "answer_permission", pane: "%1", id: "a".repeat(S.LIMITS.id), choice: "y", confirm: "always" },
+    { t: "close_office", office: "cp-a", confirm: "close" }, { t: "close_office", office: "cp-a.b_c-1", confirm: "close", force: false },
   ];
   for (const t of Object.keys(S.CLIENT)) assert.ok(samples.some((m) => m.t === t), `namuna yo'q: ${t}`);
   for (const m of samples) {

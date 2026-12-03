@@ -22,7 +22,8 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
   4. ofis mehmonga ulashilgan bo'lsa, `claude-office-guest.json` dagi ro'yxatdan olib tashlanadi. Ishlab turgan mehmon serveri ofisni ro'yxatda ko'rmay qo'yadi.
 - Audit: `~/.cache/cpanel/office-audit.jsonl` ga (0600) `{ts, action:"close", sess, force, by:"ui"|"cli", result}`.
 - Chiqish kodlari: 0 — yopildi, 2 — topilmadi, 3 — rad etildi (busy yoki shaxsiy ofis), 1 — xato. stdout'ga bitta JSON qator chiqadi.
-- Tmux socket'i env'dan (`TMUX_TMPDIR`, `CPANEL_TMUX_SOCK`) olinadi, shuning uchun QA sandbox'ida o'z socket'i bilan ishlaydi.
+- `tmux`, `cpanel-state`, `cpanel-srv` PATH'dan olinadi: QA sandbox'i o'z shim'lari (o'z socket'i) bilan ishlaydi. `CPANEL_CLOSE_BY=ui` — server audit uchun beradi.
+- Holat (2026-12-03): yozildi, izolyatsiyalangan socket'da sinaldi (unknown/personal/usage/busy/force, guest fayli, audit 0600; ~150 ms). Zaxira `cpanel-office.bak-close-2026-12-03`.
 - Ishlatishdan oldin `.bak-<sana>` zaxira olinadi, javlonbek-team-lead'ga xabar beriladi.
 
 ## 2. Server (backend-developer)
@@ -35,12 +36,13 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
 - Bajarish: `execFile(config.CLOSE_CMD, ["close", office, ...(force ? ["--force"] : [])])`, timeout 20 s.
   - `CLOSE_CMD` standarti `cpanel-office`, env: `OFFICE_CLOSE_CMD`.
   - Har klient uchun bir vaqtda bitta yopish; parallel so'rovga `err:"busy-request"`.
-- Javob: `close-result {ok, office, err?: "guest"|"unknown"|"busy"|"refused"|"failed"|"timeout", busy?: [rollar]}`.
+- Javob: `close-result {ok, office, err?: "guest"|"unknown"|"busy"|"personal"|"refused"|"failed"|"timeout"|"busy-request", busy?: [rollar]}`. `personal` — shaxsiy ofis (`cp-javlonbek`: server o'zi yoki cpanel-office kod 3 `{"err":"personal"}`), `refused` — boshqa kod 3 holati (arxitektor qarori).
   - Muvaffaqiyatdan keyin poller darhol yangilanadi: ofis `offices` dan chiqadi.
   - Shu ofisda turgan klientlar mavjud qoidaga ko'ra birinchi ofisga o'tadi.
 - Yopilish davomida shu ofisga `task`/`input`/`answer_permission` rad etiladi, ochiq mirror'lar (watch) to'xtatiladi.
 - Server faqat `cpanel-office close` ni chaqiradi, tmux'ga o'zi tegmaydi (yopish mantig'i bitta joyda; server testlarida soxta CLOSE_CMD).
 - Server audit logi (obs-logging): `close_office` urinishi va natijasi. Mehmon urinishi `guest-audit` ga ham yoziladi.
+- `office-closing` broadcast — closing → closed/error, qo'shildi backend-developer-2, team-lead tasdiqlagan. Barcha egasi klientlariga: bajarish boshlanganda `{t:"office-closing", office, state:"closing"}`, tugaganda `state:"closed"` yoki `state:"error", err` (close-result kodlari, buyruq chiqishi emas). So'rovchi bundan tashqari `close-result` oladi.
 
 ## 3. UI (spec — ui-ux-designer, kod — frontend-developer-2)
 
