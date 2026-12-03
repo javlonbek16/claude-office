@@ -17,10 +17,11 @@ import { mount as mountModal } from "./ui3/modal-open.js";
 import { mount as mountEmpty } from "./ui3/empty.js";
 import { mount as mountGuest } from "./ui3/guestcard.js";
 import { mount as mountHud3 } from "./ui3/hud.js";
+import { mount as mountRackMenu } from "./ui3/rackmenu.js";
+import { mount as mountAttention } from "./ui3/attention.js";
 // 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
 import { mount as mountTerminal } from "./ui/terminal.js";
 import { mount as mountLabels } from "./ui/labels.js";
-import { mount as mountRackMenu } from "./ui/hud.js";   // faqat servislar menyusi (ui3 muqobili kelguncha)
 
 // Egasi kodi (`#c=<kod>`, bir martalik, 60 s) cookie bor bo'lsa ham manzil satrida qolmasin (tarix/ekran)
 if (location.hash.startsWith("#c=")) history.replaceState(null, "", location.pathname + location.search);
@@ -101,7 +102,8 @@ mountModal($("co-modal"), ctx);
 mountToast($("co-toasts"), ctx);
 mountLabels(labelLayer, ctx);
 mountHud3($("co-hud"), ctx);
-mountRackMenu(wrap, ctx);
+mountRackMenu($("co-rackmenu"), ctx);
+mountAttention($("co-attention"), ctx);
 
 // body holatlari: mehmon, ulanish, ochiq sheet; sahna sheet ustida qoladi (--stage-bottom)
 function syncBody() {
