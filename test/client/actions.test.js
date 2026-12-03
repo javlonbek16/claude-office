@@ -182,3 +182,30 @@ test("termInput/termScroll/termFit: current pane bilan yuboriladi", () => {
     { t: "fit", cols: 120, rows: 40, pane: "%1" },
   ]);
 });
+
+test("closeOffice: {t:'close_office', office, confirm:'close', force}", () => {
+  const { actions, sent } = setup();
+  assert.equal(actions.closeOffice("cp-b"), true);
+  actions.closeOffice("cp-b", { force: true });
+  actions.closeOffice("cp-b", { force: 1 });
+  assert.deepEqual(sent, [
+    { t: "close_office", office: "cp-b", confirm: "close", force: false },
+    { t: "close_office", office: "cp-b", confirm: "close", force: true },
+    { t: "close_office", office: "cp-b", confirm: "close", force: true },
+  ]);
+});
+
+test("closeOffice: mehmonda va bo'sh nomda no-op", () => {
+  const { actions, sent } = setup({ guest: true });
+  assert.equal(actions.closeOffice("cp-a", { force: true }), false);
+  const o = setup();
+  assert.equal(o.actions.closeOffice(""), false);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(o.sent, []);
+});
+
+test("closeOffice: aloqa yo'q → false", () => {
+  const { actions, ws } = setup();
+  ws.send = () => false;
+  assert.equal(actions.closeOffice("cp-a"), false);
+});

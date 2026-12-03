@@ -23,12 +23,17 @@ export const PROTOCOL_VERSION = 2;
  * @typedef {{t:'convos', dir:string, list:{id:string, title:string, when:string}[]}} ConvosMsg
  * @typedef {{t:'opened', ok:boolean, err:string}} OpenedMsg
  * @typedef {{t:'toast', text:string}} ToastMsg
+ * @typedef {{t:'close-result', ok:boolean, office:string, err?:'guest'|'unknown'|'busy'|'refused'|'personal'|'failed'|'timeout'|'busy-request',
+ *   busy?:string[]}} CloseResultMsg   faqat so'rovchi klientga; busy — band/kutayotgan xodimlar rollari (err:'busy')
+ * @typedef {{t:'office-closing', office:string, state:'closing'|'closed'|'error', err?:string}} OfficeClosingMsg
+ *   shu ofisni ko'rayotgan barcha egasi klientlariga (design/close-office.md §3)
  * @typedef {{id:string, ts:number, sess:string, pane:string, role:string, msg:string, warn?:boolean, kind?:string}} Notif
  *
  * Klient → server (mehmonga faqat hello, office, visibility; answer_permission — rad javobi bilan)
  * hello {v}, visibility {hidden}, office {sess}, watch {pane|null}, fit {pane, cols 40–400, rows 10–200},
  * scroll {pane, up, n, x, y}, input {pane, data}, task {pane, text}, model {pane, model: opus|sonnet|haiku|fable},
- * convos {dir}, open {dir, resume?}, answer_permission {pane, id ≤64, choice ≤8, confirm?: "always"}
+ * convos {dir}, open {dir, resume?}, answer_permission {pane, id ≤64, choice ≤8, confirm?: "always"},
+ * close_office {office, confirm: "close", force: boolean} (faqat egasi; docs/tasks/close-office.md §2)
  *
  * Ulanish rad kodlari (brauzer ko'rmaydi, 1006): 401 mehmon kirmagan, 403 lokal emas/Origin/egasi tokeni yo'q,
  * 429 IP limiti, 503 mehmonlar to'lgan. Egasi/mehmon sessiyasi tekshiruvi: GET /auth/status → {mode, ok}.
