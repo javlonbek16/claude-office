@@ -163,6 +163,7 @@ server/
   exec.js           — execFile o'rami: timeout, parallellik chegarasi (masalan 4), tmux yordamchilari
   http.js           — statik fayllar: ETag/Last-Modified + 304, vendor/three whitelist, gzip (ixtiyoriy)
   auth.js           — mehmon rejimi: login, token, rate-limit, guestView()
+                      login sahifasi: server/login.html; pre-auth ochiq fayllar — faqat aniq allowlist (§6.1 izohi)
   ws.js             — ulanishlar, protokol (xabarlarni marshrutlash), broadcast, klient holati (office, watched, visible)
   state-poller.js   — **har ofis uchun bitta** poll (obunachi bo'lsa). JSON hash orqali diff, o'zgarganda broadcast
   sessions.js       — liveSessions/activeHelpers: async fs, mtime kesh
@@ -464,6 +465,8 @@ Har ishchi faqat o'z ustunidagi fayllarga yozadi. Boshqa fayl kerak bo'lsa — e
 | technical-artist | `stage4-scene` / `../claude-office-stage4` | 7790 (prototip), **7791** (repo serveri) | `prototype/*`, `docs/scene-plan.md`, yangi sahna `public/src/scene/{render,world,props,characters,fx}/*`, `public/src/scene/assets.js`, `public/src/scene/new.js` (kontrakt bo'yicha `createScene`) | `public/humans.js` va `public/office3d.js` (stage2 ularni `scene/legacy/` ga ko'chiradi; yangi odamlar `scene/characters/` da yoziladi), `scene/index.js` (fasad — stage2; `?scene=new` tanlovi fasadda) |
 
 Ma'lum merge xavfi: main ish daraxtida `prototype/` va `design/` commit qilinmagan, `docs/scene-plan.md` o'zgartirilgan. stage4-scene'da `prototype/` va `scene-plan.md` commit qilingan. stage4-scene merge'idan oldin bu holat technical-artist bilan tozalanadi.
+
+**Login va pre-auth allowlist (2026-12-03).** Pre-auth statik allowlist (team-lead, 2026-12-03): autentifikatsiyadan oldin faqat aniq fayllar ochiq — `styles/fonts.css`, `styles/tokens.css`, `styles/components.css`, `styles/login.css`, `icons.svg` va `vendor/fonts/<nom>.woff2` (nom `^[A-Za-z0-9._-]+\.woff2$`). Butun papka ochilmaydi. Yo'l avval decode va normalize qilinadi, `..` yoki qo'shimcha `/` bo'lsa rad etiladi. Faqat GET/HEAD ishlaydi, Content-Type qat'iy belgilanadi. Ro'yxatdan tashqari hamma narsa auth'dan oldin yopiq: rasm, JS, WS va tashqi domen. Fayl yo'q bo'lsa 404 qaytadi. Ro'yxat bitta konstanta bo'lib turadi (`auth.js`), gate uni ishlatadi. `<!--ERR-->` matni serverda HTML-escape qilinadi. Ro'yxatni security-engineer security-review doirasida tasdiqlaydi.
 
 Portlar: 7788 — ishlab turgan nusxa (tegilmaydi), 7796 — dizayn mockup. Bo'sh portlar (2026-12-03 tekshirildi): 7789.
 
