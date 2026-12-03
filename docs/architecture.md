@@ -481,6 +481,13 @@ Ma'lum merge xavfi: main ish daraxtida `prototype/` va `design/` commit qilinmag
 
 **TAQIQLANGAN portlar (2026-12-03, security-engineer topilmasidan keyin):** 7788 — ishlab turgan nusxa. 7799 — cpanel-office mehmon porti, Tailscale Funnel `/office` orqali internetga ochiq. Shuningdek Funnel'dagi boshqa portlar ham taqiqlangan: 3200, 3410, 3500, 3600, 7890, 10000 (`tailscale serve status` bilan tekshirilgan). Bu portlarda dev/test server ishga tushirilmaydi. Phase 0'da 7799 noto'g'ri tanlangan edi (SA xatosi).
 
+**Haqiqiy ofislarga tegmaslik (2026-12-03, QA hodisasidan keyin):** brauzer va WS testlari, perf o'lchovlari haqiqiy cp-* sessiyalarga kiritish yubormasligi shart. Bunga uch qoida bilan erishiladi:
+- test serveri `eval "$(tools/qa/sandbox.sh env)"` muhitida ishga tushiriladi va faqat `cp-qa-sandbox` ni ko'radi;
+- Playwright skriptlari `tools/qa/ws-guard.js` ni ulaydi: sandbox'dan tashqari pane'larga `input/task/model/fit/scroll/open/answer_permission` bloklanadi;
+- haqiqiy ofis nomi bilan (masalan `measure.js auth-service`) faqat kiritishsiz, faqat ko'rish senariysi ishlatiladi.
+
+Hodisa: drawer'ni raqam tugmasi bilan ochishda raqam terminalga ham ketgan (BUG-1). Natijada QA testida `1` auth-service team-lead pane'iga tushgan.
+
 Dev server qoidalari: faqat `127.0.0.1` ga bind qilinadi. Mehmon rejimi sinovi (`OFFICE_GUEST=1`, HOST 0.0.0.0) qisqa bo'ladi va darhol to'xtatiladi. Yangi port olishdan oldin `ss -ltn` va `tailscale serve status` tekshiriladi.
 
 Portlar: 7796 — dizayn mockup, 7781–7784 — QA sandbox. Bo'sh portlar (2026-12-03 tekshirildi): 7789.
