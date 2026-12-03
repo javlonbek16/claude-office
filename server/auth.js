@@ -175,7 +175,7 @@ function createAuth({
         const p = new URLSearchParams(body).get("p") || "";
         if (!crypto.timingSafeEqual(sha(p), sha(password))) {
           log(`mehmon: noto'g'ri parol (${ip})`);
-          res.writeHead(401, { "Content-Security-Policy": LOGIN_CSP }); return res.end(page("error", "Parol noto'g'ri"));
+          res.writeHead(401, { "Content-Security-Policy": LOGIN_CSP }); return res.end(page("error", "Parol noto'g'ri. Qayta urinib ko'ring."));
         }
         loginFails.delete(ip);
         const tok = crypto.randomBytes(32).toString("hex");
