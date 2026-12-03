@@ -436,3 +436,25 @@ Qo'shimcha ko'rildi, muammo yo'q:
 - sabab qatorlarida qiymat yo'q, warn klient boshiga 10 s da bir marta;
 - main'dagi klient yuboradigan barcha turlar RULES'da, `confirm` faqat `"always"` — regress yo'q.
 Qoida: protokolga yangi klient turi qo'shilsa, `RULES` va test birga yangilanadi.
+
+### Mehmon audit izi (feat-guest-audit 628ca67) — ko'rildi, tasdiqlandi
+
+`~/.cache/cpanel/guest-audit.jsonl` (`OFFICE_GUEST_AUDIT`), faqat mehmon serveri yozadi.
+
+**Hodisalar:** `start`, `login_ok`, `login_fail` (reason: password, locked, global_limit, busy), `token_expired`, `ws_reject` (401/403/429/503, 403 da origin host), `ws_close` (1008/1009), `office_denied` (`req` regex'ga mos bo'lsa, aks holda `-` + `len`), `dropped`.
+
+**Xavfsizlik:**
+- maydonlar allowlist bo'yicha yoziladi; parol, token, cookie va pane matni yozilmaydi;
+- sid = sha256(token) ning 8 hex belgisi;
+- ua ≤120, boshqaruv belgilarisiz;
+- fayl `O_NOFOLLOW` bilan ochiladi, symlink'ka yozilmaydi; 0600, `.1` ham 0600, papka 0700;
+- xato bo'lsa bitta warn, server to'xtamaydi.
+
+**Floodga chidamlilik:** (ev, ip, reason, code) 10 s ichida bitta qatorga `n` bilan yig'iladi; minutiga ≤600 qator, ortig'i `dropped` ga sanaladi.
+
+**Qabul qilingan farqlar:**
+- `logout` yo'q (logout oqimi yo'q);
+- yig'ishda birinchi qatorning sid'i qoladi;
+- bitta `.1` avlod saqlanadi.
+
+**Low (ochiq):** yig'ish jadvali (`pending`) cheklanmagan, ko'p IP'li flood paytida xotira o'sadi. Fix: ≤2000 kalit, ortig'i `dropped` ga.
