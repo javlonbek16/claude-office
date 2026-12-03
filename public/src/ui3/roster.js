@@ -41,7 +41,7 @@ export function mount(el, { store, actions, bus }) {
   // <720 (DS §11): rail yashirin, topbar "Xodimlar" tugmasi (ui.railDrawer) uni pastdan drawer qilib ochadi
   const backdrop = h("div", { class: "co-rail-backdrop", hidden: true, onclick: () => closeDrawer() });
   el.append(backdrop, root);
-  const narrowMq = matchMedia("(max-width: 720px)");
+  const narrowMq = matchMedia("(max-width: 45em)");   // = components.css dagi 720 tor ekran chegarasi (media'da 1em = 16)
   const drawerOpen = () => !!store.get().ui.railDrawer && narrowMq.matches;
   function closeDrawer() { if (store.get().ui.railDrawer) actions.setUi({ railDrawer: false }); }
 
