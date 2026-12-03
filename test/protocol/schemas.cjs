@@ -91,6 +91,10 @@ const LIMITS = Object.freeze({
 });
 const MODELS = ["opus", "sonnet", "haiku", "fable"]; // server/config.js MODELS
 const PERM_ERR = ["guest", "pane", "stale", "choice", "tmux"];
+// close-result.err (docs/tasks/close-office.md §2); office-closing state:"error" — faqat buyruq natijasi kodlari
+const CLOSE_ERR = ["guest", "unknown", "busy", "personal", "refused", "failed", "timeout", "busy-request"];
+const CLOSING_ERR = ["unknown", "busy", "personal", "refused", "failed", "timeout"];
+const CLOSE_OFFICE = str({ pattern: /^cp-[A-Za-z0-9._-]{1,64}$/ }); // server/ws-validate.js close_office.office
 
 const Tokens = obj({
   today: num(), total: num(), ctx: num(), helpers: num(), parts: arr(num()),
@@ -187,6 +191,15 @@ const SERVER = {
   convos: obj({ t: lit("convos"), dir: str(), list: arr(obj({ id: str(), when: str(), title: str() })) }),
   opened: obj({ t: lit("opened"), ok: bool(), err: str() }),
   toast: obj({ t: lit("toast"), text: str({ min: 1 }) }),
+  // so'rovchiga; busy — faqat err:"busy" da (cpanel-office rollari: satr 1–64, ko'pi bilan 32)
+  "close-result": obj({
+    t: lit("close-result"), ok: bool(), office: CLOSE_OFFICE, err: opt(str({ enum: CLOSE_ERR })),
+    busy: opt(arr(str({ min: 1, max: 64 }), { max: 32 })),
+  }, { refine: (r) => okErr(r) || ("busy" in r && r.err !== "busy" ? "busy faqat err:busy da" : null) }),
+  // barcha egasi klientlariga: bajarish boshlanganda closing, oxirida closed yoki error (+ err)
+  "office-closing": obj({
+    t: lit("office-closing"), office: CLOSE_OFFICE, state: str({ enum: ["closing", "closed", "error"] }), err: opt(str({ enum: CLOSING_ERR })),
+  }, { refine: (r) => (r.state === "error" ? (!("err" in r) ? "state:error da err shart" : null) : "err" in r ? "err faqat state:error da" : null) }),
 };
 
 // Mehmonga faqat shu turlar boradi (notifs, screen va amal javoblari — hech qachon)
@@ -197,6 +210,8 @@ const guestServer = (o) => ({
     t: lit("permission-result"), ok: lit(false), pane: any(nul(), str({ max: 64 })), id: any(nul(), str({ max: 64 })),
     choice: any(nul(), str({ max: 64 })), err: lit("guest"),
   }),
+  // mehmonning o'zi yuborgan ofis nomi qaytadi (permission-result pane'i kabi)
+  "close-result": obj({ t: lit("close-result"), ok: lit(false), office: CLOSE_OFFICE, err: lit("guest") }),
 });
 const GUEST_SERVER = guestServer();
 
@@ -226,8 +241,10 @@ const CLIENT = {
     t: lit("answer_permission"), pane: PANE, id: str({ min: 1, max: LIMITS.id }),
     choice: str({ min: 1, max: LIMITS.choice, pattern: /^[1-9yn]$/ }), confirm: opt(lit("always")),
   }),
+  // confirm aynan "close" bo'lmasa server kadrni tashlaydi; mehmonga — close-result err:"guest"
+  close_office: obj({ t: lit("close_office"), office: CLOSE_OFFICE, confirm: lit("close"), force: opt(bool()) }),
 };
-// Mehmon serveri qabul qiladigan turlar (server/ws.js GUEST_OK); answer_permission — faqat err:"guest" javobi
+// Mehmon serveri qabul qiladigan turlar (server/ws.js GUEST_OK); answer_permission, close_office — faqat err:"guest" javobi
 const GUEST_CLIENT = ["hello", "visibility", "office"];
 
 // Xabarni tekshirish: { type, errors }. guest — mehmon sxemalari; showBranch — OFFICE_GUEST_SHOW_BRANCH=1
@@ -243,5 +260,5 @@ function check(dir, msg, { guest = false, showBranch = false } = {}) {
 module.exports = {
   validate, check, str, num, bool, nul, lit, any, arr, obj, opt,
   SERVER, CLIENT, GUEST_SERVER, GUEST_CLIENT, guestServer,
-  Permission, PermissionCore, Agent, Office, Notif, LIMITS, MODELS, PERM_ERR,
+  Permission, PermissionCore, Agent, Office, Notif, LIMITS, MODELS, PERM_ERR, CLOSE_ERR,
 };

@@ -20,8 +20,21 @@ const bad = (m, reason) => {
 
 test("turlar ro'yxati ws.js switch bilan bir xil", () => {
   assert.deepStrictEqual([...CLIENT_TYPES].sort(), [
-    "answer_permission", "convos", "fit", "hello", "input", "model", "office", "open", "scroll", "task", "visibility", "watch",
+    "answer_permission", "close_office", "convos", "fit", "hello", "input", "model", "office", "open", "scroll", "task", "visibility", "watch",
   ]);
+});
+
+test("close_office: office — cp-* nomi (≤ 64), confirm — aynan \"close\", force — boolean", () => {
+  ok({ t: "close_office", office: "cp-a", confirm: "close" });
+  ok({ t: "close_office", office: "cp-" + "x".repeat(64), confirm: "close", force: true });
+  ok({ t: "close_office", office: "cp-a.b_c-d", confirm: "close", force: false });
+  bad({ t: "close_office", office: "cp-a", confirm: "yes" }, "bad_field:confirm");
+  bad({ t: "close_office", office: "cp-a", confirm: "CLOSE" }, "bad_field:confirm");
+  bad({ t: "close_office", office: "cp-a", confirm: "close", force: "true" }, "bad_field:force");
+  for (const office of ["a", "cp-", "cp-a b", "cp-a;rm", "../cp-a", "cp-" + "x".repeat(65), "--force", 1, null]) {
+    bad({ t: "close_office", office, confirm: "close" }, "bad_field:office");
+  }
+  bad({ t: "close_office", office: "cp-a", confirm: "close", dir: "/" }, "unknown_field:dir");
 });
 
 test("har tur: haqiqiy klientlar (ui3, core, eski office.js) yuboradigan shakllar o'tadi", () => {

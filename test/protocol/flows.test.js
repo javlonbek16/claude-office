@@ -125,6 +125,22 @@ test("egasi v2: to'liq oqim — har xabar sxemaga mos, barcha server turlari uch
     const full = await c.wait("notifs", (m) => !m.initial);
     assert.deepStrictEqual([full.items.length, "initial" in full], [1, false]);
 
+    // ofisni yopish: band ofis force'siz — busy (rollar bilan); bo'sh ofis — closing -> close-result ok -> closed,
+    // ofis darhol ro'yxatdan chiqadi; tasdiqsiz kadr — javobsiz
+    c.send({ t: "close_office", office: "cp-secret" });
+    sendValid(c, { t: "close_office", office: "cp-a", confirm: "close" });
+    assert.deepStrictEqual(await c.next("close-result"), { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: ["team-lead", "coder", "qa"] });
+    const from = c.msgs.length;
+    sendValid(c, { t: "close_office", office: "cp-secret", confirm: "close" });
+    assert.deepStrictEqual(await c.next("close-result"), { t: "close-result", ok: true, office: "cp-secret" });
+    await c.wait("office-closing", (m) => m.office === "cp-secret" && m.state === "closed");
+    assert.deepStrictEqual(c.msgs.slice(from).filter((m) => m.t === "office-closing" || m.t === "close-result").map((m) => m.state || m.t),
+      ["closing", "close-result", "closed"]);
+    await c.wait("state", (m) => c.msgs.indexOf(m) > from && m.offices.length === 1 && m.offices[0] === "cp-a" && m.office && m.office.sess === "cp-a");
+    sendValid(c, { t: "close_office", office: "cp-secret", confirm: "close" });
+    assert.deepStrictEqual(await c.next("close-result"), { t: "close-result", ok: false, office: "cp-secret", err: "unknown" });
+    assert.deepStrictEqual(s.closeCalls(), ["ui\tclose\tcp-a", "ui\tclose\tcp-secret"], "faqat close, ofis; CPANEL_CLOSE_BY=ui");
+
     // ko'rinish: yashirin — keyin ko'ringanda oxirgi state darhol
     sendValid(c, { t: "visibility", hidden: true });
     await tick(10);
@@ -180,6 +196,14 @@ test("egasi v1 va v2 bir vaqtda: v1 — hello'siz ishlaydi, notif-add o'rniga to
     await s.poller.kick("cp-a");
     await tick(20);
     assert.strictEqual(v2.of("notif-add").filter((m) => m.items.some(srv)).length, 1);
+    // ofis yopilishi: v1 klientlar ham office-closing oladi (noma'lum t — e'tiborsiz), so'rovchi close-result
+    v2.send({ t: "close_office", office: "cp-secret", confirm: "close" });
+    assert.strictEqual((await v2.next("close-result")).ok, true);
+    for (const c of [v1, v1h]) {
+      await c.wait("office-closing", (m) => m.state === "closed");
+      assert.strictEqual(c.of("close-result").length, 0, "natija faqat so'rovchiga");
+      await c.wait("state", (m) => m.offices.length === 1);
+    }
     for (const c of [v1, v1h]) {
       conforms(c);
       assert.strictEqual(c.of("notif-add").length, 0, "v1 notif-add olmaydi");
@@ -214,6 +238,9 @@ test("mehmon: faqat hello/state/permission-result; guestView — pane/dir/branch
     ]) g.send(m);
     g.send({ t: "answer_permission", pane: "%1", id: perm.id, choice: "1" });
     assert.deepStrictEqual(await g.next("permission-result"), { t: "permission-result", ok: false, pane: "%1", id: perm.id, choice: "1", err: "guest" });
+    g.send({ t: "close_office", office: "cp-a", confirm: "close", force: true });
+    assert.deepStrictEqual(await g.next("close-result"), { t: "close-result", ok: false, office: "cp-a", err: "guest" });
+    assert.deepStrictEqual(s.closeCalls(), [], "mehmon so'rovi buyruqqa yetmadi");
     g.send({ t: "visibility", hidden: true });
     g.send({ t: "visibility", hidden: false });
     await g.next("state");

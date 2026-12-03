@@ -24,6 +24,7 @@ const { createPermissionEnricher, createAnswerHandler } = require("../../server/
 const { guestView } = require("../../server/auth");
 const { createGuestShare } = require("../../server/guest-share");
 const { createServiceWatcher, composeEnrich } = require("../../server/service-watch");
+const { createOfficeCloser } = require("../../server/office-close");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
 const fx = (name) => fs.readFileSync(path.join(FX, name), "utf8");
@@ -37,8 +38,30 @@ async function until(cond, what = "shart") {
 }
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
+// Soxta CLOSE_CMD (cpanel-office o'rniga, sh skript): chiqishi cpanel-office close bilan bir xil — bitta JSON qator.
+// cp-a (band xodimlar) — --force'siz kod 3 busy; boshqa ma'lum ofis — yopiladi (nomi closed fayliga, ro'yxatdan chiqadi);
+// noma'lum — kod 2. Har chaqiruv argumentlari calls fayliga
+function fakeCloseCmd(tmp) {
+  const cmd = path.join(tmp, "cpanel-office");
+  const calls = path.join(tmp, "close-calls.log");
+  const closed = path.join(tmp, "closed.txt");
+  fs.writeFileSync(cmd, `#!/bin/sh
+{ printf '%s' "$CPANEL_CLOSE_BY"; for a in "$@"; do printf '\\t%s' "$a"; done; printf '\\n'; } >> '${calls}'
+case "$2" in
+  cp-a)
+    if [ "$3" != "--force" ]; then echo '{"ok":false,"err":"busy","busy":["team-lead","coder","qa"]}'; exit 3; fi ;;
+  cp-secret) ;;
+  *) echo '{"ok":false,"err":"unknown"}'; exit 2 ;;
+esac
+echo "$2" >> '${closed}'
+echo "{\\"ok\\":true,\\"office\\":\\"$2\\"}"
+`, { mode: 0o755 });
+  const lines = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean) : []);
+  return { cmd, calls: () => lines(calls), closed: () => new Set(lines(closed)) };
+}
+
 // Soxta tmux/cpanel dunyosi: ofislar cp-a (3 agent + servis) va cp-secret (mehmonga ulashilmagan)
-function createWorld(tmp) {
+function createWorld(tmp, closer = null) {
   const repo = path.join(tmp, "repo");
   fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/feature/secret-branch\n");
@@ -65,6 +88,8 @@ function createWorld(tmp) {
     failSendKeys: new Set(),
     calls: [], // [cmd, ...args]
   };
+  // yopilgan (soxta CLOSE_CMD) ofislar ro'yxatdan chiqadi
+  const live = () => (closer ? w.offices.filter((s) => !closer.closed().has(s)) : w.offices);
   const paneSess = (p) => Object.keys(w.agents).find((s) => w.agents[s].some((a) => a.pane === p))
     || Object.keys(w.services).find((s) => w.services[s].some((x) => x.pane === p));
   const role = (p) => (Object.values(w.agents).flat().find((a) => a.pane === p) || {}).role || "";
@@ -117,7 +142,7 @@ function createWorld(tmp) {
       const t = args[args.indexOf("-t") + 1];
       if (args[0] === "list-sessions") {
         w.calls.push(["tmux", ...args]);
-        return ok([...w.offices, "boshqa-sessiya"].join("\n") + "\n");
+        return ok([...live(), "boshqa-sessiya"].join("\n") + "\n");
       }
       if (args[0] === "capture-pane") {
         w.calls.push(["tmux", ...args]);
@@ -141,7 +166,7 @@ function createWorld(tmp) {
     w.calls.push([cmd, ...args]);
     if (cmd === "cpanel-state" && args[0] === "--all") {
       const offices = {};
-      for (const s of w.offices) offices[s] = { agents: w.agents[s] };
+      for (const s of live()) offices[s] = { agents: w.agents[s] };
       return ok(JSON.stringify({ offices }));
     }
     if (cmd === "cpanel-sessions") return ok(w.sessionsOut);
@@ -185,7 +210,8 @@ const NOTIF = (i) => JSON.stringify({ id: `17960174${i}.27%1`, ts: 1796017400 + 
 // ulamaydi — bu yerda qat'iyroq). guestShare fayli — temp papkada, boshida yo'q (writeGuestShare yozadi)
 async function startServer({ guest = false, guestAuthed = () => true, maxGuests, maxPerIp } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "co-proto-"));
-  const world = createWorld(tmp);
+  const closeCmd = fakeCloseCmd(tmp);
+  const world = createWorld(tmp, closeCmd);
   const warns = [];
   const warn = (s) => warns.push(String(s));
   const sessions = createSessions({ claudeDir: fakeClaudeDir(tmp, world.repo) });
@@ -221,6 +247,8 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
     server, guest, guestAuthed, owner: false, home: tmp, poller, actions, answerPermission,
     notifs: { items: () => notifs.items() }, warn, port,
     makeMirror: (send) => createMirror({ send, ops, intervals: { fast: 5, active: 10, idle: 40, boost: 50, change: 100 } }),
+    // index.js kabi: yopish faqat egasi serverida (haqiqiy exec, soxta CLOSE_CMD)
+    closeOffice: guest ? null : createOfficeCloser({ cmd: closeCmd.cmd }), info: warn,
     ...(maxGuests ? { maxGuests } : {}), ...(maxPerIp ? { maxPerIp } : {}),
   });
 
@@ -299,7 +327,7 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   };
   const s0 = (name) => world.services["cp-a"].find((x) => x.name === name);
 
-  return { port, tmp, world, warns, audits, poller, api, notifs, connect, close, appendNotif, rotateNotifs, writeGuestShare, stopService };
+  return { port, tmp, world, warns, audits, poller, api, notifs, connect, close, appendNotif, rotateNotifs, writeGuestShare, stopService, closeCalls: closeCmd.calls };
 }
 
 module.exports = { startServer, until, tick, fx };
