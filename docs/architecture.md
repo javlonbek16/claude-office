@@ -327,6 +327,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
   - bildirishnomalar filtri: hammasi / ruxsat / tugatdi;
   - sahna HUD.
 - Serverdan yangi ma'lumot shart emas. Ixtiyoriy: bildirishnomaga `kind` maydoni (permission|done|error) — cpanel-hook yozadi, server o'zgarishsiz uzatadi.
+- **Blur qoidasi (2026-12-03, team-lead yakuniy qarori, Reliz B):** sahna ustidagi panellarda (rail, topbar, sheet, HUD, banner) `backdrop-filter` ishlatilmaydi — o'rniga to'qroq yarim shaffof "shisha" fon. Blur faqat modal scrim'da va sahna pauzada bo'lgan holatda qoladi. Sabab: TA-2 o'lchovi — UI blur'i 12 xodimli sahnada GPU'ni 17–28 % dan 92–119 % ga ko'taradi (har sahna kadrida butun ekran qayta xiralashtiriladi). "Faqat idle'da blur" varianti rad etildi (rejim o'tishida vizual sakrash va murakkablik).
 - Z-qatlam tartibi (`design/tokens.css`): scene 0 < labels 10 < hud 20 < rail 30 < topbar 40 < sheet 50 < banner 55 < popover 60 < modal 70 < toast 80 < tooltip 90.
 - Spec fayllari: `design/design-system.md` (§12 — eski id/klass → yangi klass xaritasi, 2- va 3-bosqichlar uchun), `design/tokens.css`, `design/components.css`, `design/screens.md` (QA qabul mezonlari bilan).
 - Ixtiyoriy P2 — waiting holatida "Ha / Ha, doim / Yo'q" ruxsat paneli (terminalga tugma yuboradi). Arxitektura sharti:
