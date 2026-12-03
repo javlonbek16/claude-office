@@ -72,7 +72,7 @@ Claude Code v2.1.312, alohida tmux sessiyada (`/tmp` dagi bo'sh papka, `--settin
 
 ### 3.5 `plan` — plan tasdig'i
 - Belgi: "Claude has written up a plan and is ready to execute. Would you like to proceed?", ustida "Ready to code?" va `╌╌╌` ichida plan matni.
-- `prompt` = "Would you like to proceed?", `detail` = plan matnining birinchi bo'sh bo'lmagan qatori.
+- `prompt` = "Would you like to proceed?", `detail` = plan matnining birinchi bo'sh bo'lmagan qatori. Plan to'liq ko'rinmagani uchun `truncated: true` doim qo'yiladi.
 - Variantlar: `Yes, and use auto mode` → `other` (faqat terminal, `options` da yo'q), `Yes, manually approve edits` → `allow`, `Tell Claude what to change` — erkin matn, tashlanadi. Eski label'lar: `Yes, and auto-accept edits` → `other` (faqat terminal), `No, keep planning` → `deny`.
 - Natija: `plan.txt` uchun ochiq `options` = `[{key:"2", label:"Yes, manually approve edits", kind:"allow"}]`.
 
