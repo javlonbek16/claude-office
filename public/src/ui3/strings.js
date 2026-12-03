@@ -112,6 +112,8 @@ export const S = {
     login: "Parol bilan qayta kiring",
   },
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
+  // servislar menyusi (rackmenu.js)
+  rack: { title: "Servislar" },
   // Diqqat banneri (DS §7.2)
   attn: {
     region: "Diqqat",

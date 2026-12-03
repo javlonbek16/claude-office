@@ -705,6 +705,18 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 .co-attention__list .co-attention__detail { flex: 1; max-width: none; }
 .co-attention__list .co-attention__permit { margin-left: auto; }
 
+/* Servislar menyusi (rackmenu.js): kichik popover, topbar ostida o'ngda */
+.co-rackmenu { width: min(320px, calc(100vw - 2 * var(--co-inset))); }
+.co-rackmenu__list { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--co-space-3) var(--co-space-3); overflow-y: auto; }
+.co-rackmenu__item { display: flex; align-items: center; gap: var(--co-space-5); width: 100%; padding: var(--co-space-3) var(--co-space-4); border: 1px solid transparent; border-radius: var(--co-radius-md); background: transparent; color: var(--co-text); text-align: left; transition: background var(--co-dur-fast); }
+.co-rackmenu__item:hover, .co-rackmenu__item:focus-visible { background: var(--co-surface-hover); }
+.co-rackmenu__item[data-state="error"] { background: var(--co-error-soft); border-color: var(--co-error-line); }
+.co-rackmenu__body { display: flex; flex-direction: column; min-width: 0; }
+.co-rackmenu__name { font: var(--co-text-body-strong); color: var(--co-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-rackmenu__what { font: var(--co-text-mono-sm); color: var(--co-text-muted); }
+.co-rackmenu__item[data-state="error"] .co-rackmenu__what { color: var(--co-error); }
+.co-rackmenu .co-popover__head { padding-right: var(--co-space-6); }
+
 /* Sheet: ruxsat paneli joyi (terminal va composer orasida) */
 .co-sheet__permit { flex: none; position: relative; }
 .co-sheet__permit:empty { display: none; }
