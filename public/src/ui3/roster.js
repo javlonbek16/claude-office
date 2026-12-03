@@ -83,7 +83,9 @@ export function mount(el, { store, actions, bus }) {
       type: "button", class: "co-btn co-btn--ghost co-btn--sm co-agent__answer co-owner-only", hidden: true,
       onclick: () => { if (actions.openAgent(role) !== false && bus) bus.emit("permit-focus", { role }); },
     }, S.answer);
-    const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, answer);
+    // zone — tugma atrofidagi bosilmaydigan hoshiya: qatorning asosiy maydonidan ≥ 8 masofa (tasodifan xodim ochilmasin)
+    const zone = h("span", { class: "co-agent__answerzone" }, answer);
+    const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, zone);
     return { wrap, btn, ini, num, name, what, helpers, when, model, answer, agent: null, n: 0, guest: null, iniTxt: "" };
   }
 

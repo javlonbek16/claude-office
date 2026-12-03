@@ -132,6 +132,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   let guardUntil = 0;
   let guardT = null;
   let armed = null;         // { id, opt, at, trunc } — trunc: qurollanmadi, "terminalda ko'ring" ko'rsatiladi
+  let refocus = null;       // { id, key } — qurollanish bekor bo'lgach fokus bosilgan variant tugmasiga qaytadi
   let armT = null;
   let confirmT = null;
   let sending = null;       // { id, opt, stale? }
@@ -175,6 +176,8 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   function restartArmTimer() { clear(armT); armT = later(() => disarm(), ARM_TIMEOUT); }
   function disarm(rerender = true) {
     if (!armed) return;
+    // fokus tasdiq blokida edi (blok yashirinadi) → bosilgan variant tugmasiga qaytaramiz
+    if (built && built.note && built.note.contains(document.activeElement)) refocus = { id: armed.id, key: armed.opt.key };
     armed = null;
     clear(armT); clear(confirmT);
     if (rerender) render();
@@ -308,7 +311,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
         ? h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm", onclick: () => onShowTerminal() }, icon("terminal", "co-icon--sm"), STR.showTerm)
         : null;
       const tools = h("div", { class: "co-permit__tools" }, more, showTerm);
-      const note = h("div", { class: "co-permit__note co-permit__confirm", hidden: true });
+      const note = h("div", { class: "co-permit__note co-permit__confirm", role: "group", tabindex: "-1", hidden: true });
       const err = h("div", { class: "co-permit__note co-field__error", role: "alert", hidden: true }, icon("alert", "co-icon--sm"), STR.error);
       const root = h("section", {
         class: `co-permit${p.type === "question" ? " co-permit--column" : ""}${termOnly ? " is-terminal-only" : ""}`, role: "group", "aria-labelledby": hid,
@@ -419,6 +422,15 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
         b.root.style.setProperty("--permit-actions-top", String(b.actionsEl.offsetTop));
       }
       b.note.hidden = !armed;
+      setAttr(b.note, "aria-label", b.confirm ? b.note.querySelector(".co-permit__full").textContent : null);
+      // qurollanganda fokus blok konteyneriga (tabindex=-1) — hech qachon tasdiq tugmasiga emas (M7)
+      if (b.confirm) b.note.focus({ preventScroll: true });
+    }
+    if (refocus) {
+      const x = perm && refocus.id === perm.id ? b.btns.find((y) => y.opt.key === refocus.key) : null;
+      const ae = document.activeElement;
+      if (!x || (ae && ae !== document.body && !b.root.contains(ae))) refocus = null;   // fokus boshqa joyga ketgan — tortib olmaymiz
+      else if (!x.b.disabled) { refocus = null; x.b.focus(); }                         // yuborilayotgan bo'lsa — tugma qaytib yoqilganda
     }
     if (b.confirm) {
       const early = now() - armed.at < CONFIRM_GUARD;
