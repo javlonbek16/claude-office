@@ -1,0 +1,97 @@
+// labels-compact §6 (glyph o'lchami) va reliz-b.2 "uy" kadri (kengroq xona).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { glyphScale, diamondScale, zzzScale, CHIP_PX, DIAMOND_H, DIAMOND_Y, DIAMOND_K_MAX, ZZZ_H } from "../../public/src/scene/fx/scale.js";
+import { fitBox, homeFrame, HOME_MIN_PPM } from "../../public/src/scene/render/camera.js";
+
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+test("romb: yaqin zoom'da ekranda chipdan (22 px) katta emas", () => {
+  for (const ppm of [40, 72.6, 100, 160, 300]) {
+    const px = DIAMOND_H * diamondScale(ppm) * ppm;
+    assert.ok(px <= CHIP_PX + 1e-9, `ppm ${ppm}: ${px} px`);
+  }
+});
+
+test("romb: uzoq kadrda kichrayib yo'qolmaydi (≥14 px, k ≤ K_MAX)", () => {
+  for (const ppm of [10, 20, 25, 30]) {
+    const k = diamondScale(ppm), px = DIAMOND_H * k * ppm;
+    assert.ok(k <= DIAMOND_K_MAX + 1e-9);
+    assert.ok(px >= 14 - 1e-9 || near(k, DIAMOND_K_MAX), `ppm ${ppm}: ${px} px`);
+  }
+});
+
+test("romb tepasi waiting chip anchor'idan (bosh+1.3) past — ustma-ust tushmaydi", () => {
+  const top = DIAMOND_Y + (DIAMOND_H / 2) * DIAMOND_K_MAX + 0.04;   // + tebranish
+  assert.ok(top < 1.3, String(top));
+});
+
+test("z z faqat kichrayadi va ≤ 22 px", () => {
+  for (const ppm of [5, 30, 72.6, 160, 300]) {
+    const k = zzzScale(ppm);
+    assert.ok(k <= 1);
+    assert.ok(ZZZ_H * k * ppm <= CHIP_PX + 1e-9);
+  }
+});
+
+test("glyphScale: ppm noto'g'ri bo'lsa 1", () => {
+  assert.equal(glyphScale(0, 1), 1);
+  assert.equal(glyphScale(NaN, 1), 1);
+});
+
+const W = 1557, H = 784, insets = { top: 38 };
+const AZ = Math.PI / 4, PPM1 = H / 12.4;
+
+test("uy kadri: kichik xona — butun xona (podZone e'tiborsiz)", () => {
+  const room = { x0: -5, x1: 5, z0: -4, z1: 4 };
+  const full = fitBox(room, AZ, W, H, insets);
+  assert.ok(full.zoom * PPM1 >= HOME_MIN_PPM);
+  const h = homeFrame({ room, podZone: { x0: -3, x1: 3, z0: -2, z1: 2 } }, AZ, W, H, insets);
+  assert.ok(near(h.zoom, full.zoom));
+  assert.ok(h.target.distanceTo(full.target) < 1e-9);
+});
+
+test("uy kadri: katta xona (20 xodim, 23.9×14 m) — pod'larga yaqinlashadi, lekin HOME_MIN_PPM dan oshmaydi", () => {
+  const room = { x0: -11.95, x1: 11.95, z0: -7, z1: 7 };
+  const podZone = { x0: -8, x1: 8, z0: -5, z1: 4 };
+  const full = fitBox(room, AZ, W, H, insets);
+  assert.ok(full.zoom * PPM1 < HOME_MIN_PPM, "test sharti: butun xona mayda");
+  const h = homeFrame({ room, podZone }, AZ, W, H, insets);
+  assert.ok(h.zoom > full.zoom);
+  assert.ok(h.zoom * PPM1 <= HOME_MIN_PPM + 1e-9);
+  assert.ok(near(h.fullZoom, full.zoom));
+});
+
+test("uy kadri: podZone yo'q (eski layout) — butun xona", () => {
+  const room = { x0: -11.95, x1: 11.95, z0: -7, z1: 7 };
+  const h = homeFrame({ room }, AZ, W, H, insets);
+  assert.ok(near(h.zoom, fitBox(room, AZ, W, H, insets).zoom));
+});
+
+import { labelPrio, pinned } from "../../public/src/scene/render/label-prio.js";
+
+test("yorliq ustuvorligi: waiting > tanlangan > hover > busy > talk > rack > idle > off (labels-compact §4)", () => {
+  const ctx = { hover: "h", selected: "s" };
+  const order = [
+    labelPrio("w", { state: "waiting" }, { hover: "w", selected: "w" }),
+    labelPrio("s", { state: "busy" }, ctx),
+    labelPrio("h", { state: "busy" }, ctx),
+    labelPrio("b", { state: "busy" }, ctx),
+    labelPrio("t", { state: "idle", talkTo: "x" }, ctx),
+    labelPrio("rack", undefined, ctx),
+    labelPrio("i", { state: "idle" }, ctx),
+    labelPrio("o", { state: "off" }, ctx),
+  ];
+  for (let i = 1; i < order.length; i++) assert.ok(order[i - 1] > order[i], `${i}: ${order}`);
+  // tanlangan waiting xodimdan past, hover tanlangandan past
+  assert.ok(labelPrio("a", { state: "waiting" }, {}) > labelPrio("b", { state: "idle" }, { selected: "b" }));
+  assert.ok(labelPrio("b", { state: "idle" }, { selected: "b" }) > labelPrio("c", { state: "idle" }, { hover: "c" }));
+});
+
+test("waiting, tanlangan va hover siqilmaydi; busy siqiladi", () => {
+  assert.ok(pinned(labelPrio("a", { state: "waiting" }, {})));
+  assert.ok(pinned(labelPrio("a", { state: "off" }, { selected: "a" })));
+  assert.ok(pinned(labelPrio("a", { state: "off" }, { hover: "a" })));
+  assert.ok(!pinned(labelPrio("a", { state: "busy" }, {})));
+  assert.ok(!pinned(labelPrio("rack", undefined, {})));
+});

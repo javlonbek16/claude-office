@@ -14,6 +14,28 @@ export const STATE_LABEL = {
 /** Holat matni: mehmonga "sizni kutyapti" emas — ruxsatni ofis egasi beradi (guest-mode.md G3). */
 export const stateLabel = (state, guest) => (guest && state === "waiting" ? "ruxsat kutyapti" : STATE_LABEL[state]);
 
+/** Sahna yorlig'i: rol asosi → qisqa nom (design/labels-compact.md §1). Oxiridagi -N alohida qo'shiladi. */
+export const SHORT_ROLE = {
+  "team-lead": "team-lead",
+  "system-architect": "architect",
+  "project-manager": "PM",
+  "business-analyst": "analyst",
+  "backend-developer": "backend",
+  "frontend-developer": "frontend",
+  "qa-engineer": "QA",
+  "database-engineer": "DB-eng",
+  "database-architect": "DB-arch",
+  "security-engineer": "security",
+  "ui-ux-designer": "UI/UX",
+  "technical-artist": "artist",
+  "devops-engineer": "devops",
+  "mobile-developer": "mobile",
+  "game-designer": "game",
+};
+
+/** Sahna yorlig'i matnlari (labels-compact §2–3). */
+export const LABEL_TEXT = { busy: "ishlayapti", waiting: "ruxsat kutyapti" };
+
 /** Holat → sprite ikonka id (§6). */
 export const STATE_ICON = {
   busy: "terminal",
