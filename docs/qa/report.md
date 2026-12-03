@@ -113,7 +113,7 @@ main: bola jarayonlar 11.3 % (`cpanel-state --all --json` har 1 s), node 2.5 %.
 
 **Xulosa: QA O'TDI** (kod `7e89c8d`, main `61544b6`). Critical/High ochiq bug yo'q.
 - Ochiq Medium: UI1 (ruxsat paneli qurollanganda tugmalar kengayib siljiydi, DA-1.5), UI2 (panel ko'rinib turganda `3` xodimni almashtiradi, DA-1.9) — team-lead qarori bilan Reliz B'dan keyin.
-- Ochiq Low: `cpanel-state --serve` javob bermasa birinchi state 5 s kechikadi (backend health-poller'da tuzatmoqda).
+- Yopildi (Low): `cpanel-state --serve` javob bermasa birinchi state 5 s kechikardi — 0e45783 dan keyin 1.75 s (1.5 s kutish + bir martalik `--all --json`), oddiy holatda 0.24 s; log matni dbc202e da aniqlashtirildi.
 
 ### Funksional regress (brauzer, sandbox 12 rol, ws-guard) — 26/26
 Reliz A to'plami to'liq (F-01…F-25, PF-C1/C6 yangi va legacy sahna, D-03/04, konsol). Egasi tokeni yoqilgan serverlar uchun `tools/qa/owner.js` (`ownerGoto`).
