@@ -1,6 +1,6 @@
 # design/ — Claude Office dizayni
 
-> Holat: **DS v1.1** (2026-12-03). Reliz A `main` da. Reliz B spec'lari tayyor, implementatsiya ketyapti. Muallif: ui-ux-designer.
+> Holat: **DS v1.2** (2026-12-03; v1.2 — glass blur'siz). Reliz A `main` da. Reliz B spec'lari tayyor, implementatsiya ketyapti. Muallif: ui-ux-designer.
 > Kod `public/styles/*` va `public/src/ui3/*` da. **Asl manba shu papka**: token yoki komponent avval shu yerda o'zgaradi, keyin frontend ko'chiradi.
 
 ## Keyingi dizayner — qayerdan boshlash (30 daqiqa)
@@ -16,7 +16,7 @@
 | Fayl | Nima | Versiya / holat |
 |---|---|---|
 | `design-system.md` | Tamoyillar, ranglar, tipografiya, o'lcham, ikonkalar, holat lug'ati, komponentlar §7.1–7.13, holatlar matritsasi, matnlar, a11y, responsive, eski→yangi xarita | v1.1 |
-| `tokens.css` | Barcha `--co-*` tokenlar → `public/styles/tokens.css` | v1.1 |
+| `tokens.css` | Barcha `--co-*` tokenlar → `public/styles/tokens.css` | v1.2 |
 | `components.css` | `.co-*` klasslar → `public/styles/components.css` (yangi: `.co-permit__confirm`, `.co-hint`, LOD-1 talk) | v1.1 |
 | `icons.svg` | Lokal ikonka sprite (Lucide uslubi) → `public/icons.svg` | v1 |
 | `fonts.css` | `@font-face` (Inter, JetBrains Mono); woff2 fayllar `public/vendor/fonts/` ga qo'yilgach ulanadi | kutilmoqda |
