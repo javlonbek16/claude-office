@@ -79,7 +79,7 @@ SA qarori: Reliz B da ulashish faqat CLI orqali qilinadi — `cpanel-office gues
 - **Ulashilgan ofis tabi:** ofis nomidan keyin `eye` ikonka (`co-icon--sm`, `--co-idle` rangi). Tab `title`: "{ofis} — mehmonlarga ko'rinadi (faqat ko'rish)". Faol tabda ham, nofaol tabda ham chiqadi.
 - **Topbar meta:** mehmon serveri ishlayotgan bo'lsa, ulanish pill'i yonida idle rangdagi pill `eye` + "Mehmon · N ofis" chiqadi. Hover/fokusda boy tooltip ochiladi: ulashilgan ofislar ro'yxati, branch ko'rinishi (yoqiq/yo'q), pastda mono matn "o'zgartirish: cpanel-office guest start …". Pill bosilmaydi.
 - Mehmon serveri o'chiq bo'lsa, na pill, na tabdagi `eye` ko'rinadi.
-- Ma'lumot manbai (kontrakt) — SA/backend: egasi serveri mehmon rejimining holatini va ulashilgan ofislar ro'yxatini faqat o'qish uchun beradi.
+- Ma'lumot manbai: `state.guestShare {enabled, offices, showBranch}` (architecture.md §3.6.2). `enabled=false` bo'lsa belgilar yo'q; `offices` — ulashilgan sess ro'yxati; `showBranch` — tooltip'dagi "Branch: ko'rinadi/yashirin".
 - Qabul: `guest start cp-mms` dan keyin egasi UI'sida mms tabida `eye` va "Mehmon · 1 ofis" ko'rinadi; `guest stop` dan keyin ikkalasi ham yo'qoladi.
 
 **Branch ko'rinishi (security-engineer qarori):** `cpanel-office guest start … --show-branch` (server tomonida `OFFICE_GUEST_SHOW_BRANCH=1`). Standart holatda o'chiq, UI'da sozlamasi yo'q. Shartlar:
