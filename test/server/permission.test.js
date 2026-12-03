@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { parse, detect, permissionId, detectWithId, answer } = require('../../server/permission.js');
+const { isOfficePane } = require('../../server/security.js');
 
 const FX = path.join(__dirname, '..', 'fixtures', 'permission');
 const fx = (name) => fs.readFileSync(path.join(FX, name), 'utf8');
@@ -15,7 +16,7 @@ const MKDIR_ALWAYS = "Yes, and don't ask again for mkdir -p /tmp/co-permfx/sub a
 
 // --- haqiqiy fixture'lar ---
 
-test('bash-curl: tool, 4 variant, typografik ’', () => {
+test('bash-curl: tool, auto mode varianti ochiq ro\'yxatda yo\'q, key\'lar asl raqam', () => {
   const p = detect(fx('bash-curl.txt'));
   assert.deepStrictEqual(p, {
     type: 'tool',
@@ -24,11 +25,17 @@ test('bash-curl: tool, 4 variant, typografik ’', () => {
     options: [
       { key: '1', label: 'Yes', kind: 'allow' },
       { key: '2', label: 'Yes, and don’t ask again for: curl *', kind: 'allow_always' },
-      { key: '3', label: AUTO, kind: 'other' },
       { key: '4', label: 'No', kind: 'deny' },
     ],
   });
-  assert.deepStrictEqual(parse(fx('bash-curl.txt')).input, { mode: 'digit', cursor: 0 });
+  const full = parse(fx('bash-curl.txt'));
+  assert.deepStrictEqual(full.input, { mode: 'digit', cursor: 0 });
+  assert.deepStrictEqual(full.options.map((o) => [o.key, o.label, o.kind, o.terminal]), [
+    ['1', 'Yes', 'allow', false],
+    ['2', 'Yes, and don’t ask again for: curl *', 'allow_always', false],
+    ['3', AUTO, 'other', true],
+    ['4', 'No', 'deny', false],
+  ]);
 });
 
 test('bash-mkdir: tool, 4 variant, oddiy apostrof', () => {
@@ -39,7 +46,6 @@ test('bash-mkdir: tool, 4 variant, oddiy apostrof', () => {
   assert.deepStrictEqual(opts(p), [
     ['1', 'Yes', 'allow'],
     ['2', MKDIR_ALWAYS, 'allow_always'],
-    ['3', AUTO, 'other'],
     ['4', 'No', 'deny'],
   ]);
 });
@@ -57,11 +63,11 @@ test('write-create: tool, 3 variant, detail faylsiz kontent', () => {
     detail: 'Create file · hello.txt',
     options: [
       { key: '1', label: 'Yes', kind: 'allow' },
-      { key: '2', label: ACCEPT_EDITS, kind: 'other' },
       { key: '3', label: 'No', kind: 'deny' },
     ],
   });
   assert.ok(!p.detail.includes('hi'));
+  assert.strictEqual(parse(fx('write-create.txt')).options[1].label, ACCEPT_EDITS);
 });
 
 test('write-create.ansi: ANSI/OSC tozalanadi, natija .txt bilan bir xil', () => {
@@ -78,23 +84,20 @@ test('edit: tool, diff detail\'ga tushmaydi', () => {
   assert.strictEqual(p.detail, 'Edit file · hello.txt');
   assert.deepStrictEqual(opts(p), [
     ['1', 'Yes', 'allow'],
-    ['2', ACCEPT_EDITS, 'other'],
     ['3', 'No', 'deny'],
   ]);
 });
 
-test('trust-folder: raqamsiz, arrows rejimi', () => {
-  const p = parse(fx('trust-folder.txt'));
-  assert.deepStrictEqual(p, {
+test('trust-folder: raqamsiz, arrows rejimi; ochiq variantlar yo\'q (faqat terminal)', () => {
+  assert.deepStrictEqual(detect(fx('trust-folder.txt')), {
     type: 'trust',
     prompt: 'Is this a project you created or one you trust?',
     detail: '/tmp/co-permfx',
-    options: [
-      { key: '1', label: 'No, exit', kind: 'deny' },
-      { key: '2', label: 'Yes, I trust this folder', kind: 'allow' },
-    ],
-    input: { mode: 'arrows', cursor: 0 },
+    options: [],
   });
+  const p = parse(fx('trust-folder.txt'));
+  assert.deepStrictEqual(opts(p), [['1', 'No, exit', 'deny'], ['2', 'Yes, I trust this folder', 'allow']]);
+  assert.deepStrictEqual(p.input, { mode: 'arrows', cursor: 0 });
 });
 
 test('trust-numbered (eski, sintetik): digit rejimi', () => {
@@ -103,6 +106,7 @@ test('trust-numbered (eski, sintetik): digit rejimi', () => {
   assert.strictEqual(p.prompt, 'Do you trust the files in this folder?');
   assert.deepStrictEqual(opts(p), [['1', 'Yes, proceed', 'allow'], ['2', 'No, exit', 'deny']]);
   assert.strictEqual(p.input.mode, 'digit');
+  assert.deepStrictEqual(detect(fx('trust-numbered.txt')).options, []);
 });
 
 test('ask-question: tavsiflar va erkin matn variantlari tashlanadi', () => {
@@ -156,10 +160,10 @@ test('plan: erkin matn varianti va uning maslahati tashlanadi', () => {
     prompt: 'Would you like to proceed?',
     detail: '1. Append a new line "bye" to /tmp/co-permfx/hello.txt.',
     options: [
-      { key: '1', label: 'Yes, and use auto mode', kind: 'other' },
       { key: '2', label: 'Yes, manually approve edits', kind: 'allow' },
     ],
   });
+  assert.strictEqual(parse(fx('plan.txt')).options[0].label, 'Yes, and use auto mode');
 });
 
 test('plan: eski label\'lar', () => {
@@ -168,10 +172,16 @@ test('plan: eski label\'lar', () => {
     .replace('2. Yes, manually approve edits', '2. Yes, manually approve edits\n   3. No, keep planning')
     .replace('3. Tell Claude what to change', '4. Tell Claude what to change');
   assert.deepStrictEqual(opts(detect(text)), [
-    ['1', 'Yes, and auto-accept edits', 'other'],
     ['2', 'Yes, manually approve edits', 'allow'],
     ['3', 'No, keep planning', 'deny'],
   ]);
+});
+
+test('terminal-only filtri: faqat auto mode qolgan plan → null; question label ham tekshiriladi', () => {
+  const onlyAuto = fx('plan.txt').replace('   2. Yes, manually approve edits\n', '').replace('3. Tell Claude', '2. Tell Claude');
+  assert.strictEqual(parse(onlyAuto), null);
+  const q = fx('ask-question.txt').replace('2. Green', '2. Green (auto mode)');
+  assert.deepStrictEqual(detect(q).options.map((o) => o.key), ['1', '3']);
 });
 
 for (const name of ['idle-3opt.txt', 'idle-after-plan.txt', 'after-answer.txt', 'after-deny.txt']) {
@@ -259,7 +269,7 @@ test('y/n so\'rovlari', () => {
     const p = parse(`some output\nOverwrite file? ${tail}\n\n`);
     assert.strictEqual(p.type, 'tool', tail);
     assert.strictEqual(p.prompt, `Overwrite file? ${tail}`.trim());
-    assert.deepStrictEqual(p.options, [
+    assert.deepStrictEqual(detect(`some output\nOverwrite file? ${tail}\n\n`).options, [
       { key: 'y', label: 'Yes', kind: 'allow' },
       { key: 'n', label: 'No', kind: 'deny' },
     ]);
@@ -296,7 +306,7 @@ test('permissionId: barqaror, pane va variantlarga bog\'liq', () => {
   const b = detectWithId('%1', fx('bash-curl.txt'));
   assert.match(a.id, /^[0-9a-f]{12}$/);
   assert.strictEqual(a.id, b.id);
-  assert.strictEqual(a.id, permissionId('%1', detect(fx('bash-curl.txt'))));
+  assert.strictEqual(a.id, permissionId('%1', parse(fx('bash-curl.txt'))));
   assert.notStrictEqual(a.id, detectWithId('%2', fx('bash-curl.txt')).id);
   assert.notStrictEqual(a.id, detectWithId('%1', fx('bash-mkdir.txt')).id);
   const changed = fx('bash-curl.txt').replace('4. No', '4. No, and tell Claude what to do');
@@ -313,15 +323,18 @@ function makeDeps(pane, screens, over = {}) {
   const list = Array.isArray(screens) ? screens.slice() : [screens];
   const perm = detectWithId(pane, list[0]);
   const calls = [];
+  const logs = [];
   const deps = {
     guest: false,
     state: { agents: [{ pane, permission: perm }], services: [{ pane: '%99' }] },
+    isOfficePane,
+    log: (l) => logs.push(l),
     capture: async () => (list.length > 1 ? list.shift() : list[0]),
     sendKeys: async (p, keys, o) => { calls.push([p, keys, o]); return true; },
     kick: () => { deps.kicked = (deps.kicked || 0) + 1; },
     ...over,
   };
-  return { deps, calls, perm };
+  return { deps, calls, perm, logs };
 }
 
 test('answer: mehmon → guest', async () => {
@@ -337,6 +350,10 @@ test('answer: pane noto\'g\'ri, servis yoki ro\'yxatda yo\'q → pane', async ()
   }
   const denied = makeDeps('%1', fx('bash-curl.txt'), { isOfficePane: () => false });
   assert.deepStrictEqual(await answer({ pane: '%1', id: denied.perm.id, choice: '1' }, denied.deps), { ok: false, err: 'pane' });
+  // isOfficePane berilmasa — fail closed.
+  const missing = makeDeps('%1', fx('bash-curl.txt'), { isOfficePane: undefined });
+  assert.deepStrictEqual(await answer({ pane: '%1', id: missing.perm.id, choice: '1' }, missing.deps), { ok: false, err: 'pane' });
+  assert.strictEqual(missing.calls.length, 0);
 });
 
 test('answer: kesh id mos emas yoki permission yo\'q → stale', async () => {
@@ -348,7 +365,7 @@ test('answer: kesh id mos emas yoki permission yo\'q → stale', async () => {
 
 test('answer: variant kalitlarida yo\'q → choice', async () => {
   const { deps, perm, calls } = makeDeps('%1', fx('bash-curl.txt'));
-  for (const choice of ['5', 'y', '12', '', 1, undefined]) {
+  for (const choice of ['3', '5', 'y', '12', '', 1, undefined]) {
     assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice }, deps), { ok: false, err: 'choice' }, String(choice));
   }
   assert.strictEqual(calls.length, 0);
@@ -356,9 +373,52 @@ test('answer: variant kalitlarida yo\'q → choice', async () => {
 
 test('answer: digit — Enter\'siz literal raqam, kick chaqiriladi', async () => {
   const { deps, perm, calls } = makeDeps('%1', fx('bash-curl.txt'));
-  assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice: '2' }, deps), { ok: true });
-  assert.deepStrictEqual(calls, [['%1', ['2'], { literal: true }]]);
+  assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice: '4' }, deps), { ok: true });
+  assert.deepStrictEqual(calls, [['%1', ['4'], { literal: true }]]);
   assert.strictEqual(deps.kicked, 1);
+});
+
+test('answer: allow_always faqat confirm:"always" bilan', async () => {
+  const { deps, perm, calls } = makeDeps('%1', fx('bash-curl.txt'));
+  for (const confirm of [undefined, '', 'yes', 'ALWAYS', true]) {
+    assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice: '2', confirm }, deps), { ok: false, err: 'choice' }, String(confirm));
+  }
+  assert.strictEqual(calls.length, 0);
+  assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice: '2', confirm: 'always' }, deps), { ok: true });
+  assert.deepStrictEqual(calls, [['%1', ['2'], { literal: true }]]);
+});
+
+test('answer: terminal-only variant keshga soxta qo\'shilsa ham rad (auto mode, accept edits, plan)', async () => {
+  for (const [name, choice] of [['bash-curl.txt', '3'], ['edit.txt', '2'], ['plan.txt', '1']]) {
+    const { deps, perm, calls } = makeDeps('%1', fx(name));
+    assert.ok(!perm.options.some((o) => o.key === choice), name);
+    deps.state.agents[0].permission = { ...perm, options: parse(fx(name)).options };
+    assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice, confirm: 'always' }, deps), { ok: false, err: 'choice' }, name);
+    assert.strictEqual(calls.length, 0, name);
+  }
+});
+
+test('answer: kesh terminal-only\'ni belgilamasa ham ekrandagi to\'liq ro\'yxat bo\'yicha rad', async () => {
+  const { deps, perm, calls } = makeDeps('%1', fx('bash-curl.txt'));
+  // Kesh label'i o'zgartirilgan, lekin ekranda 3 — auto mode.
+  deps.state.agents[0].permission = { ...perm, options: [...perm.options, { key: '3', label: 'Maybe', kind: 'other' }] };
+  assert.deepStrictEqual(await answer({ pane: '%1', id: perm.id, choice: '3' }, deps), { ok: false, err: 'choice' });
+  assert.strictEqual(calls.length, 0);
+});
+
+test('answer: log — natija, pane, type, kind; matn yo\'q', async () => {
+  const { deps, perm, logs } = makeDeps('%1', fx('bash-curl.txt'));
+  await answer({ pane: '%1', id: perm.id, choice: '1' }, deps);
+  await answer({ pane: '%1', id: perm.id, choice: '2' }, deps);
+  await answer({ pane: '%1', id: 'deadbeef0000', choice: '1' }, deps);
+  await answer({ pane: 'x; rm', id: perm.id, choice: '1' }, deps);
+  assert.deepStrictEqual(logs, [
+    'answer_permission ok pane=%1 type=tool kind=allow',
+    'answer_permission choice pane=%1 type=tool kind=allow_always',
+    'answer_permission stale pane=%1 type=- kind=-',
+    'answer_permission pane pane=- type=- kind=-',
+  ]);
+  assert.ok(logs.every((l) => !/curl|Yes|proceed/.test(l)));
 });
 
 test('answer: ikki marta bosish — ikkinchisi stale (lock)', async () => {
@@ -419,52 +479,16 @@ const trustMoved = () => fx('trust-folder.txt')
   .replace('❯ No, exit', '  No, exit')
   .replace('  Yes, I trust', '❯ Yes, I trust');
 
-test('answer: arrows — kursor to\'g\'ri joyga keldi → Down, keyin Enter', async () => {
-  const { deps, perm, calls } = makeDeps('%7', [fx('trust-folder.txt'), trustMoved()]);
-  assert.deepStrictEqual(await answer({ pane: '%7', id: perm.id, choice: '2' }, deps), { ok: true });
-  assert.deepStrictEqual(calls, [
-    ['%7', ['Down'], { literal: false }],
-    ['%7', ['Enter'], { literal: false }],
-  ]);
-  assert.strictEqual(deps.kicked, 1);
-});
-
-test('answer: arrows — kursor allaqachon tanlovda → faqat Enter', async () => {
-  const { deps, perm, calls } = makeDeps('%7', fx('trust-folder.txt'));
-  assert.deepStrictEqual(await answer({ pane: '%7', id: perm.id, choice: '1' }, deps), { ok: true });
-  assert.deepStrictEqual(calls, [['%7', ['Enter'], { literal: false }]]);
-});
-
-test('answer: arrows — yuqoriga harakat Up', async () => {
-  const { deps, perm, calls } = makeDeps('%7', [trustMoved(), fx('trust-folder.txt')]);
-  assert.deepStrictEqual(await answer({ pane: '%7', id: perm.id, choice: '1' }, deps), { ok: true });
-  assert.deepStrictEqual(calls, [
-    ['%7', ['Up'], { literal: false }],
-    ['%7', ['Enter'], { literal: false }],
-  ]);
-});
-
-test('answer: arrows — kursor siljimadi → Enter yo\'q, stale', async () => {
-  const { deps, perm, calls } = makeDeps('%7', fx('trust-folder.txt'));
-  assert.deepStrictEqual(await answer({ pane: '%7', id: perm.id, choice: '2' }, deps), { ok: false, err: 'stale' });
-  assert.deepStrictEqual(calls, [['%7', ['Down'], { literal: false }]]);
-  assert.strictEqual(deps.kicked, undefined);
-});
-
-test('answer: arrows — harakatdan keyin dialog yo\'qoldi → stale, capture xatosi → tmux', async () => {
-  const a = makeDeps('%7', [fx('trust-folder.txt'), fx('idle-3opt.txt')]);
-  assert.deepStrictEqual(await answer({ pane: '%7', id: a.perm.id, choice: '2' }, a.deps), { ok: false, err: 'stale' });
-  assert.strictEqual(a.calls.length, 1);
-
-  const b = makeDeps('%7', fx('trust-folder.txt'));
-  let n = 0;
-  b.deps.capture = async () => { if (n++ === 0) return fx('trust-folder.txt'); throw new Error('x'); };
-  assert.deepStrictEqual(await answer({ pane: '%7', id: b.perm.id, choice: '2' }, b.deps), { ok: false, err: 'tmux' });
-  assert.deepStrictEqual(b.calls, [['%7', ['Down'], { literal: false }]]);
-});
-
-test('answer: arrows — Down yuborilmadi → tmux', async () => {
-  const { deps, perm } = makeDeps('%7', fx('trust-folder.txt'));
-  deps.sendKeys = async () => false;
-  assert.deepStrictEqual(await answer({ pane: '%7', id: perm.id, choice: '2' }, deps), { ok: false, err: 'tmux' });
+test('answer: trust — har qanday tanlov rad (faqat terminal), tugma yuborilmaydi', async () => {
+  for (const screen of [fx('trust-folder.txt'), trustMoved(), fx('trust-numbered.txt')]) {
+    const { deps, perm, calls } = makeDeps('%7', screen);
+    assert.deepStrictEqual(perm.options, []);
+    // Kesh soxta to'liq ro'yxat bilan bo'lsa ham.
+    deps.state.agents[0].permission = { ...perm, options: parse(screen).options };
+    for (const choice of ['1', '2']) {
+      assert.deepStrictEqual(await answer({ pane: '%7', id: perm.id, choice, confirm: 'always' }, deps), { ok: false, err: 'choice' });
+    }
+    assert.strictEqual(calls.length, 0);
+    assert.strictEqual(deps.kicked, undefined);
+  }
 });
