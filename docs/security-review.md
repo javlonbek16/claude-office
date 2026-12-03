@@ -255,3 +255,34 @@ Qolgan Low'lar — b333559 da yopildi, ko'rildi:
 - `QA_TMUX_SOCK=default` yoki bo'sh qiymat rad etilsin;
 - `env` `OFFICE_MODELS_FILE` ni aniq bersin (`XDG_CONFIG_HOME` o'rnatilgan bo'lsa yozuv chetga chiqadi);
 - protokolga ofislar ro'yxatini olib yuradigan boshqa tur qo'shilsa, `observe` uni ham tekshirsin.
+
+### 3-tur: stage1-server a6a772d qayta tekshiruvi (2026-12-03)
+
+Kod ko'rildi. Isbotlar `git archive a6a772d` nusxasida, 127.0.0.1:7783 (mehmon) va :7784 (egasi) portlarida qayta ishga tushirildi.
+
+| Topilma | Commit | Natija |
+|---|---|---|
+| C1 kod | 431adc8, ac5aeb9 | **Yopildi.** HTTP: `X-Forwarded-For`, `X-Forwarded-Port`, `Forwarded`, `Tailscale-Funnel-Request`, `Host: evil.test:7784`, `Host: 127.0.0.1:9999` → 403. Oddiy so'rov → 200 |
+| H1 | 431adc8 | **Yopildi.** WS `Origin: http://localhost:5173`, `null`, Origin'siz, proxy sarlavhali → 401. Faqat `http://127.0.0.1:7784` → OPEN |
+| H2 | 95767ca, 6b02622 | **Yopildi.** Begona pane'ga input bormadi (`rad etildi` ×2, marker 0). `task`/`model` endi faqat agent pane'lariga |
+| M2 | 70e8542 | **Yopildi.** Mehmon `Origin: null` → 401, server tirik |
+| M1 | — | **Yopildi.** `null` xabaridan keyin server tirik |
+| M3 | — | **Yopildi.** `/vendor/three/constructor` → 404 |
+| M4 | f1246f8 | **Yopildi.** Parallel 15 ta noto'g'ri urinishdan 14 tasi 429 |
+| M8 (kod) | 25f8f6d | **Yopildi.** Mehmon standarti 127.0.0.1 |
+| M9 | d651309 | **Yopildi.** `guestView` allowlist (office: sess/repo/branch; agent: role/state/when/model/color/tokens/helpers.type) |
+| L1 | fa8321f | **Yopildi.** `resume` faqat UUID |
+| L2 | 22b8b6e | **Qisman.** 200 KB frame → 1009, server tirik (error listener'siz crash ham tuzatildi). Mehmon ulanishlari umumiy ≤20 |
+| L3 | e52ed56 | **Yopildi.** Daqiqasiga bir marta tozalanadi |
+| L4 | e53ee76 | **Qisman.** nosniff/XFO DENY/no-referrer hamma javobda. CSP faqat login'da (`script-src 'unsafe-inline'` login redirect skripti uchun) |
+| L5 | 94af07c / a6a772d | **Yopildi** |
+
+Reliz B ga qoldi:
+- global login sekinlatish;
+- xaritalar uchun maksimal hajm;
+- IP bo'yicha mehmon ulanishlari limiti va xabar tezligi limiti;
+- 3D ilova uchun CSP;
+- M6/M7 (stage1b-permission, ishlanmoqda);
+- K1 (system-architect).
+
+Diqqat (L2): umumiy ≤20 limit tufayli bitta kirgan mehmon 20 ta ulanish ochib qolganlarni kirita olmaydi. Parol bilan cheklangan, shuning uchun Low. IP bo'yicha limit Reliz B'da.
