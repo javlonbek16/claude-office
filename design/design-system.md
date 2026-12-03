@@ -1,11 +1,11 @@
 # Claude Office — dizayn tizimi v1
 
-> Sana: 2026-12-03 · Muallif: ui-ux-designer · Holat: v1.1 — 3-bosqich implementatsiyasi bilan moslangan (fe-2 harness design QA: `qa-fe2-harness.md`; ruxsat paneli: `handoff-frontend.md` §7, security M7).
+> Sana: 2026-12-03 · Muallif: ui-ux-designer · Holat: v1.2 (glass blur'siz) — 3-bosqich implementatsiyasi bilan moslangan (fe-2 harness design QA: `qa-fe2-harness.md`; ruxsat paneli: `handoff-frontend.md` §7, security M7).
 > Fayllar: **`design/tokens.css`** (barcha tokenlar, CSS custom properties) · **`design/components.css`** (komponent klasslari) · `design/mockup/components.html` (vizual katalog) · `design/art-direction.md` (3D sahna).
 
 ## 1. Tamoyillar
 
-1. **Sahna — qahramon, UI — shisha.** 3D ofis butun ekranni egallaydi; UI elementlari chetlardan 12px ichkarida suzuvchi qorong'i shisha panellar (blur 16px). Hech qanday to'liq kenglikdagi "polosa" yo'q.
+1. **Sahna — qahramon, UI — shisha.** 3D ofis butun ekranni egallaydi; UI elementlari chetlardan 12px ichkarida suzuvchi qorong'i yarim shaffof panellar (blur'siz — §2.1 v1.2). Hech qanday to'liq kenglikdagi "polosa" yo'q.
 2. **Diqqat bitta joyda.** Eng muhim holat — `waiting` (ruxsat kutyapti). U har doim: banner, rail tepasi, sahnada amber mayoq, tabdagi nuqta. Boshqa holatlar sokin.
 3. **Bir holat — bir nom — bir rang.** Holat lug'ati (§6) UI, sahna, bildirishnoma va toast'da bir xil.
 4. **Rang yagona belgi emas.** Har holatda matn yoki ikonka ham bor (rang ko'rlik, kunduz/kech).
@@ -26,11 +26,13 @@ Hamma qiymatlar `tokens.css` da. Bu yerda — ishlatish qoidalari.
 | `--co-surface-2` | `#1C212C` | modal, popover (solid) |
 | `--co-surface-3` | `#212734` | secondary tugma, chip, composer |
 | `--co-surface-hover` / `-press` | `#272E3C` / `#343C4D` | hover / bosilgan |
-| `--co-glass-bg` | `rgba(17,20,27,.72)` + blur 16 + saturate 140% | topbar, rail, HUD, toast, label chip |
-| `--co-glass-bg-strong` | `rgba(17,20,27,.88)` | sheet, banner, label chip (o'qilishi uchun) |
-| `--co-scrim` | `rgba(6,8,12,.62)` + blur 4 | modal orqasi |
+| `--co-glass-bg` | `rgba(17,20,27,.86)`, blur yo'q (v1.2) | topbar, rail, HUD, toast, label chip |
+| `--co-glass-bg-strong` | `rgba(17,20,27,.93)` | sheet, banner, label chip (o'qilishi uchun) |
+| `--co-scrim` | `rgba(6,8,12,.74)`; blur 4 faqat sahna to'xtatilganda (`body[data-scene="paused"]`) | modal orqasi |
 
-Qoida: sahna ustidagi panel → `.co-glass`; sahna ustida bo'lmagan yoki ko'p matnli panel (modal, bildirishnomalar) → `.co-solid`. `backdrop-filter` bo'lmasa avtomatik `glass-bg-strong`.
+Qoida: sahna ustidagi panel → `.co-glass`; sahna ustida bo'lmagan yoki ko'p matnli panel (modal, bildirishnomalar) → `.co-solid`.
+
+**v1.2 (2026-12-03, GPU):** sahna ustida `backdrop-filter` **ishlatilmaydi**. Sahna har kadrda chiziladi, blur esa har kadrda butun ekranni qayta xiralashtirib, GPU'ni 92–119% ga, FPS'ni ~25 ga tushirgan edi. "Shisha" hissi zich yarim shaffof fon, `--co-glass-border`, yuqori ichki chiziq va soya hisobiga beriladi. Blurni sahna rejimiga qarab yoqib-o'chirish taqiqlanadi, chunki rejim almashganda panel "lip" etib o'zgaradi.
 
 ### 2.2 Matn va accent — kontrast (`--co-surface-2` ustida, WCAG)
 
