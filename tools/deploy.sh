@@ -273,6 +273,10 @@ wait_down() {
   return 1
 }
 
+# Logning $2 baytidan keyin yozilgan xato qatorlari (ko'pi bilan 5). awk kirishni oxirigacha o'qiydi: `| grep -q`
+# pipefail bilan xatoni yo'qotardi (grep birinchi moslikda chiqadi → 64 KiB dan ko'p qolgan bo'lsa tail SIGPIPE, 141)
+log_errors() { tail -c +"$(($2 + 1))" "$1" 2>/dev/null | awk '/TypeError|Error/ && n < 5 { print; n++ }' || true; }
+
 latest_backup() { ls -1d "$LIVE".bak-* 2>/dev/null | sort | tail -1 || true; }
 
 # --ref ni /tmp ga eksport qilish: git archive (worktree emas, ishchi daraxtga tegilmaydi), node_modules — symlink
@@ -552,15 +556,15 @@ deploy() {
   restart_live "$old_pid" || ok=0
 
   step "5. Jonli tekshiruv ($LIVE_PORT)"
-  local log_size=0
+  local log_size=0 errs
   if [ "$APPLY" = 1 ]; then
     if [ "$ok" = 1 ]; then
       log_size="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
       live_health full || ok=0
       sleep 1
-      if [ "$ok" = 1 ] && tail -c +"$((log_size + 1))" "$LOG" 2>/dev/null | grep -qE 'TypeError|Error'; then
-        tail -c +"$((log_size + 1))" "$LOG" | grep -E 'TypeError|Error' | head -5 >&2
-        warn "jonli logda xato"; ok=0
+      if [ "$ok" = 1 ]; then
+        errs="$(log_errors "$LOG" "$log_size")"
+        if [ -n "$errs" ]; then printf '%s\n' "$errs" >&2; warn "jonli logda xato"; ok=0; fi
       fi
     fi
   else

@@ -66,6 +66,25 @@ const OLD_MARKER = "public/deploy-test-old.txt";
 let fixtureP = null;
 let fixtureDir = null;
 
+const LOG_HOOK = `if (process.env.DEPLOY_STUB_LIVE === "1" && process.env.DEPLOY_TEST_LOG_MODE) {
+  const http = require("http");
+  const emit = http.Server.prototype.emit;
+  let done = false;
+  http.Server.prototype.emit = function (ev, req, ...rest) {
+    if (ev === "request" && !done && req.headers["x-forwarded-for"]) {
+      done = true;
+      const mode = process.env.DEPLOY_TEST_LOG_MODE;
+      if (mode === "text") console.error("TypeError: deploy-test log error");
+      if (mode === "noisy") {
+        console.error("Error: deploy-test noisy error");
+        for (let i = 0; i < 300; i++) console.log("deploy-test filler " + "x".repeat(1000));
+      }
+    }
+    return emit.call(this, ev, req, ...rest);
+  };
+}
+`;
+
 function git(cwd, ...args) {
   return sh("git", ["-C", cwd, "-c", "user.name=deploy-test", "-c", "user.email=deploy-test@local", ...args]).trim();
 }
@@ -117,6 +136,9 @@ function makeFixture() {
     const p = path.join(r, "package.json");
     fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace('"version": "0.1.0"', '"version": "0.1.0-dt"'));
   });
+  // Jonli serverda (DEPLOY_STUB_LIVE=1) birinchi X-Forwarded-For so'rovida (deploy.sh jonli tekshiruvi, restartdan
+  // keyin) DEPLOY_TEST_LOG_MODE bo'yicha logga yozadi — jonli log tekshiruvi uchun
+  variant("dt-logs", () => prepend("server.js", LOG_HOOK));
   git(repo, "branch", "-q", "-D", "dt-variant");
   const base = path.join(fixtureDir, "base");
   sh(path.join(repo, "build.sh"), [base]);
@@ -318,8 +340,8 @@ async function destroySandbox(sb) {
 function deployPath(sb) { return path.join(sb.repo, "tools/deploy.sh"); }
 
 // Xavfsizlik: hisoblangan konfiguratsiya to'liq sandbox ichida bo'lmasa — test to'xtaydi
-function assertSandboxed(sb, script = deployPath(sb)) {
-  const out = sh(script, ["--print-config"], { env: sb.env });
+function assertSandboxed(sb, script = deployPath(sb), env = sb.env) {
+  const out = sh(script, ["--print-config"], { env });
   const cfg = Object.fromEntries(out.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   for (const k of ["LIVE", "CACHE", "LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL"]) {
     if (!cfg[k] || !cfg[k].startsWith(sb.root + "/")) throw new Error(`SAFETY: ${k}=${cfg[k]} is outside the sandbox ${sb.root}`);
@@ -332,9 +354,10 @@ function assertSandboxed(sb, script = deployPath(sb)) {
 }
 
 function runDeploy(sb, args, { script = deployPath(sb), env = {}, timeoutMs = 150000 } = {}) {
-  assertSandboxed(sb, script);
+  const fullEnv = { ...sb.env, ...env };
+  assertSandboxed(sb, script, fullEnv);
   return new Promise((resolve) => {
-    const child = spawn(script, args, { env: { ...sb.env, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(script, args, { env: fullEnv, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let stdout = "", stderr = "", all = "", timedOut = false;
     child.stdout.on("data", (d) => { stdout += d; all += d; });
     child.stderr.on("data", (d) => { stderr += d; all += d; });
