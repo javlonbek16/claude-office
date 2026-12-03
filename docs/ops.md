@@ -1,0 +1,107 @@
+# Claude Office — operator qo'llanmasi
+
+Kim uchun: ofisni ishga tushiradigan, yangilaydigan va tekshiradigan xodim. Manba: `server/config.js`, `server/*.js`, `build.sh`, `~/.local/bin/cpanel-office`, `docs/security-review.md`, `docs/architecture.md` §3.6/§6.1.
+
+## 1. Ishga tushirish
+
+| Buyruq | Nima qiladi |
+|---|---|
+| `cpanel-office` | Server ishlamasa ko'taradi va brauzerda `http://127.0.0.1:7788/` ni ochadi |
+| `cpanel-office start` / `restart` / `stop` / `status` | Faqat server (brauzersiz) / qayta ishga tushirish / to'xtatish / holat |
+| `cpanel-office guest [start\|stop\|status\|password [new]]` | Mehmon ofisi (7799, faqat ko'rish), 3-bo'limga qarang |
+| `node server.js` (yoki `node server/index.js`) | Repo ichidan qo'lda ishga tushirish; env 2-bo'limda |
+
+- `cpanel-office` ishlab turgan nusxani `~/.local/share/claude-office/server.js` dan ishga tushiradi (`CLAUDE_OFFICE_HOME` bilan almashtiriladi), `setsid nohup` bilan fonda.
+- Tirikligini tekshirish: `curl -fs http://127.0.0.1:7788/health` → `ok`. Mehmonsiz rejimda `/health` ham faqat lokal so'rovga javob beradi.
+- Loglar: `~/.cache/claude-office.log` (asosiy), `~/.cache/claude-office-guest.log` (mehmon). PID: `~/.cache/claude-office-<port>.pid`, `~/.cache/claude-office-guest.pid`.
+- Permission audit (har `answer_permission` urinishi, pane matnisiz): `~/.cache/cpanel/permission-audit.jsonl`, 1 MB dan oshsa `.1` ga aylanadi.
+- WS protokoli v2: server ulanganda `hello {guest, v: 2}` yuboradi; `state` faqat o'zgarganda; `visibility {hidden}` yashirin tabda ekran ko'zgusini to'xtatadi.
+
+## 2. Muhit o'zgaruvchilari
+
+Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
+
+| O'zgaruvchi | Standart | Ma'nosi |
+|---|---|---|
+| `OFFICE_PORT` | `7788` | HTTP/WS porti |
+| `OFFICE_GUEST` | — | `1` — mehmon rejimi (parol bilan, faqat ko'rish) |
+| `OFFICE_PASSWORD` | — | Mehmon paroli, kamida 10 belgi; aks holda server chiqib ketadi |
+| `OFFICE_HOST` | `127.0.0.1` | Faqat mehmon rejimida o'qiladi. Mehmonsiz rejim har doim `127.0.0.1` |
+| `OFFICE_TRUSTED_PROXY` | bo'sh | Vergul bilan IP'lar; `X-Forwarded-For` faqat shulardan kelgan so'rovda hisobga olinadi |
+| `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
+| `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
+| `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
+| `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
+| `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |
+
+Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` shu yerda).
+
+`cpanel-office` o'qiydiganlari (server bularni o'qimaydi):
+
+| O'zgaruvchi | Standart | Ma'nosi |
+|---|---|---|
+| `CLAUDE_OFFICE_HOME` | `~/.local/share/claude-office` | Ishlab turgan nusxa papkasi |
+| `OFFICE_PORT` | `7788` | Asosiy server porti (serverga uzatiladi) |
+| `OFFICE_GUEST_PORT` | `7799` | Mehmon porti (serverga `OFFICE_PORT` sifatida uzatiladi) |
+| `OFFICE_GUEST_LAN` | `0` | `1` — mehmon serveriga `OFFICE_HOST=0.0.0.0` beriladi (tavsiya etilmaydi) |
+| `XDG_CACHE_HOME` / `XDG_CONFIG_HOME` | `~/.cache` / `~/.config` | Log, PID va parol fayli (`claude-office/guest.env`) joyi |
+
+## 3. Mehmon rejimi qoidalari
+
+- Ishga tushirish faqat `cpanel-office guest start` orqali. U serverga `OFFICE_GUEST=1`, `OFFICE_HOST=127.0.0.1`, `OFFICE_TRUSTED_PROXY=127.0.0.1,::1`, `OFFICE_PORT=7799` va paroldan beradi.
+- Parol: kamida 10 belgi (skript 12 belgilik yaratadi, `~/.config/claude-office/guest.env`, 0600). Ko'rish: `guest password`, yangilash: `guest password new` va keyin `guest start`.
+- `OFFICE_HOST` standarti `127.0.0.1`. `0.0.0.0` faqat `OFFICE_GUEST_LAN=1` bilan: parol va cookie LAN'da ochiq HTTP'da ketadi, faqat ishonchli tarmoqda.
+- Tailscale Funnel (`https://<kompyuter>.ts.net/office/` → `127.0.0.1:7799`) faqat mehmon serveri ishlayotganda yoqiq:
+  - `start` Funnel'ni portda aynan `node $home/server.js` + `OFFICE_GUEST=1` turganini tekshirgandan keyin yoqadi;
+  - `stop`, `status` va server chiqib ketganda (o'rovchi `guest status` ni chaqiradi) `/office` o'chiriladi;
+  - 7799 da begona jarayon bo'lsa Funnel o'chiriladi va start rad etiladi.
+- Funnel ortida `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` shart: aks holda hamma mehmon bitta 127.0.0.1 limitiga tushadi va bitta odam hammani bloklaydi.
+- Login limiti (IP bo'yicha): 5 noto'g'ri urinish → 10 daqiqa blok (429); bir IP'dan bir vaqtda bitta `/login`; har javob ~400 ms kechiktiriladi. Token cookie `co_guest` (HttpOnly, SameSite=Strict, HTTPS'da Secure) 12 soat.
+- WS: ko'pi bilan 20 mehmon, xabar ≤ 64 KB, cookie va bir xil host Origin talab qilinadi.
+- Mehmon **ko'radi**: ofis nomi, repo, branch; agentlar roli, holati, model, rang, token sonlari, qisqartirilgan amal nomi (`Bash`, `SendMessage <kim>`), yordamchilar turi; servislar nomi va holati (`auth.js` `guestView` allowlist'i).
+- Mehmon **ko'rmaydi / qila olmaydi**: papka yo'llari, pane id, buyruq matnlari, ruxsat dialoglari ("ruxsat kutyapti" deb ko'rinadi), bildirishnomalar; terminal, topshiriq, model, ofis ochish, `answer_permission`. WS'da faqat `hello`, `office`, `visibility` qabul qilinadi.
+- Kirishdan oldin ochiq fayllar (faqat GET/HEAD): `/styles/fonts.css`, `/styles/tokens.css`, `/styles/components.css`, `/styles/login.css`, `/icons.svg`, `/vendor/fonts/<nom>.woff2`. Qolgan hammasi login ortida. Ro'yxat `server/auth.js` `PREAUTH` da.
+
+## 4. Xavfsizlik qoidalari
+
+- Mehmonsiz rejim = to'liq terminal, shuning uchun faqat lokal. HTTP va WS so'rovi 403 oladi, agar:
+  - proxy sarlavhasi bo'lsa (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`, `Tailscale-*`);
+  - `Host` aynan `127.0.0.1|localhost|[::1]:<PORT>` bo'lmasa;
+  - WS `Origin` bo'lsa va aynan `http://<lokal host>:<PORT>` bo'lmasa.
+- Mehmonsiz serverning oldiga hech qachon proxy, `tailscale serve` yoki Funnel qo'yilmaydi (2026-12-03 hodisasi: login'siz dev server 7799 orqali internetga chiqqan, `docs/security-review.md` C1).
+- Taqiqlangan portlar (dev/test server ishga tushirilmaydi): **7788** — ishlab turgan nusxa, **7799** — Funnel mehmon porti, shuningdek Funnel'dagi boshqa portlar (3200, 3410, 3500, 3600, 7890, 10000).
+- Dev nusxalar faqat `127.0.0.1` va **7801+** portlarda. Port olishdan oldin `ss -ltn` va `tailscale serve status` bilan tekshiring. QA sandbox: 7781–7784.
+- Pane allowlist: `input`, `task`, `model`, `scroll`, `fit`, `watch`, `answer_permission` faqat joriy ofisning agent yoki servis pane'iga (`security.isOfficePane`); boshqa pane rad etiladi.
+- Haqiqiy cp-* ofislarga testdan kiritish yuborilmaydi: test serveri sandbox muhitida, brauzer testlari `tools/qa/ws-guard.js` bilan.
+
+## 5. Yig'ish
+
+```bash
+./build.sh <chiqish-papkasi>
+```
+
+- Papkani **o'chirib** qayta yaratadi. Ko'chiradi: `server.js`, `package.json`, `server/`, `public/`, `node_modules/ws`, xterm (`xterm.js`, `xterm.css`, LICENSE) va ro'yxatdagi three.js fayllari. npm/internet kerak emas.
+- Yangi three.js addon qo'shilsa, uni **ikki joyga** yozing: `server/config.js` `THREE_FILES` (server shu ro'yxatdan tashqari faylni 404 qiladi) va `build.sh` dagi `for f in ...` ro'yxati.
+- Hozir (a991288) `THREE_FILES` dagi `libs/meshopt_decoder.module.js`, `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js` `build.sh` da yo'q — yig'ilgan nusxada ular 404 beradi.
+- Tekshirish: toza papkada `./build.sh /tmp/co-build && OFFICE_PORT=7801 node /tmp/co-build/server.js`.
+
+## 6. Tekshirish
+
+- Server testlari: `timeout 60 node --test test/server`.
+- Perf va QA skriptlari `tools/qa/` da (`tools/perf` stage2'da o'chirilgan): `srvcpu.js` (server CPU), `measure.js` (brauzer fps/draw call), `ws-probe.js` (WS zondi). Batafsil: `tools/qa/README.md`.
+- QA sandbox — alohida tmux socket (`-L qa-co`) va soxta HOME, jonli ofislar ko'rinmaydi:
+
+```bash
+tools/qa/sandbox.sh up 4
+( eval "$(tools/qa/sandbox.sh env)" && OFFICE_PORT=7781 node server.js ) &
+node tools/qa/ws-probe.js --port 7781 --hello 2 --office cp-qa-sandbox --secs 30
+kill %1; tools/qa/sandbox.sh down
+```
+
+- Perf o'lchovlari haqiqiy HOME bilan, bittadan, noutbukda boshqa og'ir ish yo'qligida.
+
+## 7. Yangilash
+
+- Ishlab turgan nusxa `~/.local/share/claude-office` (port 7788) faqat QA'dan o'tgach va **team-lead ruxsati** bilan yangilanadi; main'dagi vaqtinchalik bug unga yetib bormasligi kerak.
+- Tartib: `./build.sh ~/.local/share/claude-office`, keyin `cpanel-office restart`, `cpanel-office status`.
+- Mehmon serveri ishlayotgan bo'lsa: `cpanel-office guest start` (eski jarayonni to'xtatib yangisini ko'taradi), keyin `cpanel-office guest status`.

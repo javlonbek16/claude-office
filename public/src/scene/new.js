@@ -20,6 +20,17 @@ import { isLead } from "./characters/looks.js";
 import { createRings, createDiamonds, createSleepZ, createBlobs, createSelection, createScreens, createRackLeds, createHelpers, createEnvelopes } from "./fx/indicators.js";
 import { clearCache } from "./assets.js";
 
+/** WebGL ishlamasa: kontrakt metodlari bo'sh, `error {stage:'webgl'}` chiqadi (UI terminal/boshqaruv ishlayveradi). */
+function deadScene(err) {
+  const ls = {};
+  queueMicrotask(() => (ls.error || []).forEach((f) => f({ stage: "webgl", err })));
+  const noop = () => {};
+  return { setOffice: noop, focus: noop, setHighlight: noop, setViewportInsets: noop, resize: noop, setQuality: noop, invalidate: noop, setTimeOfDay: noop,
+    cameraCommand: noop, attachLabel: noop, detachLabel: noop, projectToScreen: () => null, dispose: noop,
+    on(n, cb) { (ls[n] ||= []).push(cb); return () => { ls[n] = ls[n].filter((f) => f !== cb); }; },
+    stats: () => ({ fps: 0, calls: 0, tris: 0, frameMs: 0, mode: "idle" }) };
+}
+
 const STATES = new Set(["busy", "waiting", "idle", "off"]);
 const HUMAN_LOD_PX = PX_PER_M_REF * 1.6;               // shundan kichik masshtabda odamlar LOD1 da (umumiy kadr)
 
@@ -39,10 +50,13 @@ export function createScene(container, opts = {}) {
   const emit = (ev, data) => (listeners[ev] || []).slice().forEach((f) => { try { f(data); } catch (e) { console.error(e); } });
 
   const canvas = document.createElement("canvas");
+  canvas.id = "scene3d";
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
   container.appendChild(canvas);
 
-  const pipe = createPipeline(canvas, opts.quality || "med");
+  let pipe;
+  try { pipe = createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion }); }
+  catch (err) { canvas.remove(); return deadScene(err); }
   const { scene } = pipe;
   const rig = createCameraRig(canvas);
   const camera = rig.camera;
@@ -62,7 +76,8 @@ export function createScene(container, opts = {}) {
   const world = new THREE.Group(), people = new THREE.Group();
   world.name = "world"; people.name = "people";
   scene.add(world, people, fxGroup);
-  const agents = createAgents(people, fx, { onActivity: (a) => emit("activity", a) });
+  const roles = opts.roles || {};
+  const agents = createAgents(people, fx, { onActivity: (a) => emit("activity", a), alias: roles.ALIAS || {}, helperColors: roles.HELPER_COLORS || {} });
   agents.setShadows(pipe.Q.humanShadow);
 
   // ---------------------------------------------------------------- holat
@@ -122,7 +137,7 @@ export function createScene(container, opts = {}) {
       await precompile(world);
       holdRender--;
       invalid = true; wake();
-    } catch (err) { emit("error", { stage: "furniture", err }); }
+    } catch (err) { emit("error", { stage: "assets", err }); }
     try {
       if (opts.debug) console.log("[scene] humans…");
       const kit = await loadHumanKit(humansBase);
@@ -133,7 +148,7 @@ export function createScene(container, opts = {}) {
       await precompile(people);
       holdRender--;
       invalid = true; wake();
-    } catch (err) { holdRender = 0; emit("error", { stage: "humans", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
+    } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
     if (!disposed) emit("ready");
   })();
 
@@ -203,7 +218,7 @@ export function createScene(container, opts = {}) {
     return hit ? hit.object.userData.target : null;
   }
   const sameTarget = (a, b) => (a && b ? a.kind === b.kind && a.role === b.role : a === b);
-  let down = null, hoverT = null, pendingMove = null, highlight = null;
+  let down = null, hoverT = null, pendingMove = null, highlight = null, selectedRole = null;
   function setHoverRing() {
     const role = (hoverT && hoverT.kind === "agent" && hoverT.role) || (highlight && highlight.kind === "agent" && highlight.role) || null;
     agents.setHover(role);
@@ -245,19 +260,45 @@ export function createScene(container, opts = {}) {
     for (const x of [r.x0, r.x1]) for (const z of [r.z0, r.z1]) { const d = _vz.set(x, 1, z).applyMatrix4(camera.matrixWorldInverse).z; lo = Math.min(lo, -d); hi = Math.max(hi, -d); }
     depthRange = [lo, hi];
   }
+  // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: tanlangan/hover > waiting > busy > idle > off; teng
+  // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
+  const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
+  function labelBox(L) {
+    const t = L.el.querySelector("[data-collide], .l3-tag, .co-label__chip") || L.el.firstElementChild || L.el;
+    const r = t.getBoundingClientRect(), o = L.el.getBoundingClientRect();
+    if (!r.width) return null;
+    return { dx: r.left - o.left, dy: r.top - o.top, w: r.width, h: r.height };
+  }
   function updateLabels() {
     if (!labels.size) return;
     updateDepthRange();
-    const p = new THREE.Vector3();
+    const p = new THREE.Vector3(), list = [];
+    const focusRole = (hoverT && hoverT.role) || (highlight && highlight.role) || selectedRole;
     for (const [key, L] of labels) {
       const w = anchorWorld(key, L.anchor, L.offsetY, p);
       if (!w) { if (L.vis !== false) { L.el.style.visibility = "hidden"; L.vis = false; } continue; }
       const depth = THREE.MathUtils.clamp((-_vz.copy(w).applyMatrix4(camera.matrixWorldInverse).z - depthRange[0]) / Math.max(1e-3, depthRange[1] - depthRange[0]), 0, 1);
-      const s = toScreen(w), x = Math.round((s.x + layerOff.x) * 2) / 2, y = Math.round((s.y + layerOff.y) * 2) / 2;
-      if (s.visible !== L.vis) { L.el.style.visibility = s.visible ? "" : "hidden"; L.vis = s.visible; }
-      if (x !== L.x || y !== L.y) { L.el.style.transform = `translate3d(${x}px, ${y}px, 0)`; L.x = x; L.y = y; }
-      const d = Math.round(depth * 100) / 100;
-      if (d !== L.depth) { L.el.style.setProperty("--depth", d); L.depth = d; }
+      const s = toScreen(w);
+      const e = agents.ents.get(key);
+      L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
+      L.prio = key === focusRole ? 9 : key === "rack" ? 2.5 : e ? PRIO[e.state] || 1 : 1;
+      if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
+      list.push(L);
+    }
+    list.sort((a, b) => b.prio - a.prio || a.ndepth - b.ndepth);
+    const placed = [];
+    for (const L of list) {
+      let hit = false;
+      if (L.box && L.nvis) {
+        const x0 = L.nx + L.box.dx + 3, y0 = L.ny + L.box.dy + 2, x1 = x0 + L.box.w - 6, y1 = y0 + L.box.h - 4;
+        hit = L.prio < 9 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
+        if (!hit) placed.push([x0, y0, x1, y1]);
+      }
+      if (hit !== !!L.collapsed) { L.collapsed = hit; if (hit) L.el.setAttribute("data-collapsed", ""); else L.el.removeAttribute("data-collapsed"); }
+      if (L.nvis !== L.vis) { L.el.style.visibility = L.nvis ? "" : "hidden"; L.vis = L.nvis; }
+      if (L.nx !== L.x || L.ny !== L.y) { L.el.style.transform = `translate3d(${L.nx}px, ${L.ny}px, 0)`; L.x = L.nx; L.y = L.ny; }
+      if (L.ndepth !== L.depth) { L.el.style.setProperty("--depth", L.ndepth); L.depth = L.ndepth; }
     }
   }
 
@@ -354,7 +395,7 @@ export function createScene(container, opts = {}) {
     invalid = false;
     updateLabels();
     const zoom = Math.round((rig.pxPerMeter() / PX_PER_M_REF) * 100) / 100, az = Math.round(rig.azimuth() * 100) / 100;
-    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az }; emit("view", { ...lastView }); }
+    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az, pxPerUnit: Math.round(rig.pxPerMeter() * 10) / 10 }; emit("view", { ...lastView }); }
     fpsN++; fpsT += dt;
     if (fpsT >= 0.5) {
       stats.fps = fpsN / fpsT; fpsN = 0; fpsT = 0;
@@ -391,10 +432,11 @@ export function createScene(container, opts = {}) {
       atHome = false;
       const p = focusPos(target);
       if (p) {
-        rig.focusOn(p, 2.2);
+        rig.focusOn(p);
         const e = target.kind === "agent" ? agents.ents.get(target.role) : null;
+        selectedRole = e ? e.role : null;
         fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
-      } else { rig.restore(); fx.select.show(null); }
+      } else { rig.restore(); fx.select.show(null); selectedRole = null; }
       animating = true; wake();
     },
     setHighlight(target) { highlight = target || null; setHoverRing(); },
@@ -403,23 +445,26 @@ export function createScene(container, opts = {}) {
     setQuality,
     invalidate() { invalid = true; wake(); },
     setTimeOfDay,
-    cameraCommand(action) {
+    cameraCommand(action, arg = {}) {
       atHome = action === "home";
-      if (action === "rotate-left") rig.rotate(-1);
-      else if (action === "rotate-right") rig.rotate(1);
-      else if (action === "zoom-in") rig.zoomBy(1.35);
-      else if (action === "zoom-out") rig.zoomBy(1 / 1.35);
-      else if (action === "home") rig.home();
+      const k = arg.k || 1.35;
+      if (action === "rotate-left") rig.rotate(-1, arg.dur);
+      else if (action === "rotate-right") rig.rotate(1, arg.dur);
+      else if (action === "zoom-in") rig.zoomBy(k, arg.dur);
+      else if (action === "zoom-out") rig.zoomBy(1 / k, arg.dur);
+      else if (action === "pan") rig.pan(arg.dx || 0, arg.dy || 0, arg.dur);
+      else if (action === "home") rig.home(arg.dur);
       wake();
     },
     attachLabel(key, el, o = {}) {
       labels.set(key, { el, anchor: o.anchor || "head", offsetY: o.offsetY || 0, x: NaN, y: NaN, vis: null, depth: NaN });
-      el.style.position = el.style.position || "absolute";
+      if (labelLayer && el.parentNode !== labelLayer) labelLayer.appendChild(el);
+      el.style.position = "absolute";
       el.style.left = "0px"; el.style.top = "0px";
       el.style.willChange = "transform";
       invalid = true; wake();
     },
-    detachLabel(key) { labels.delete(key); },
+    detachLabel(key) { const L = labels.get(key); if (L) { L.el.remove(); labels.delete(key); } },
     projectToScreen(key) {
       const L = labels.get(key);
       const w = anchorWorld(key, L ? L.anchor : "head", L ? L.offsetY : 0, new THREE.Vector3());
