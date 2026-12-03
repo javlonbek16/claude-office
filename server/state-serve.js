@@ -187,7 +187,9 @@ function createStateServe({
     c.asked = true;
     return new Promise((resolve) => {
       const kill = () => {
-        if (child === c) fail(`javob ${timeout} ms ichida kelmadi`);
+        if (child === c) fail(first
+          ? `birinchi javob ${timeout} ms ichida ham kelmadi (${firstTimeout} ms dan beri tiklar bir martalik yo'l bilan o'tyapti)`
+          : `javob ${timeout} ms ichida kelmadi`);
         close(c, { kill: true });
       };
       const w = { resolve };

@@ -362,7 +362,7 @@ test("serve: birinchi javob umuman kelmasa — 1,5 s da null, 5 s da kill + back
   s.advance(1);
   assert.strictEqual(f.procs[0].killed, "SIGTERM", "5 s dan keyin oddiy timeout");
   assert.strictEqual(warns.length, 1);
-  assert.match(warns[0], /5000 ms ichida kelmadi/);
+  assert.match(warns[0], /birinchi javob 5000 ms ichida ham kelmadi \(1500 ms dan beri tiklar bir martalik/);
   assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 1 });
   assert.strictEqual(serve.stats().retryAt, 6000);
   s.advance(1000);
