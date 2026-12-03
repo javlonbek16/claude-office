@@ -48,9 +48,13 @@ function serveFile(req, res, file, type) {
   });
 }
 
+// Barcha HTTP javoblari uchun (CSP — faqat login sahifasida, auth.js)
+const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
+
 // auth — mehmon rejimida { guestGate, preauthFile }
 function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, port }) {
   return (req, res) => {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham
     if (!guest && !isLocalRequest(req, port)) {
       res.writeHead(403);
@@ -87,4 +91,4 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
   };
 }
 
-module.exports = { createHttpHandler, resolvePublic, serveFile, notModified, TYPES };
+module.exports = { createHttpHandler, resolvePublic, serveFile, notModified, TYPES, SECURITY_HEADERS };

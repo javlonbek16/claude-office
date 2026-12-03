@@ -225,3 +225,33 @@ test("login: eskirgan token va urinish yozuvlari tozalanadi (L3)", async () => {
   });
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test("xavfsizlik sarlavhalari: hamma javobda; CSP faqat login sahifasida (L4)", async () => {
+  const { LOGIN_CSP } = require("../../server/auth");
+  const { root, pub } = tmpTree();
+  const generic = (r, p) => {
+    assert.strictEqual(r.headers["x-content-type-options"], "nosniff", p);
+    assert.strictEqual(r.headers["x-frame-options"], "DENY", p);
+    assert.strictEqual(r.headers["referrer-policy"], "no-referrer", p);
+  };
+  await serve(createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {} }), async (req) => {
+    for (const p of ["/", "/src/main.js", "/health", "/nope", "/../server.js"]) {
+      const r = await req(p);
+      generic(r, p);
+      assert.strictEqual(r.headers["content-security-policy"], undefined, `asosiy ilovada CSP yo'q: ${p}`);
+    }
+  });
+  const auth = createAuth({ password: "parol-1234567", trustedProxies: [], loginFile: path.join(root, "login.html"), log: () => {}, delayMs: 0 });
+  await serve(createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, guest: true, auth }), async (req) => {
+    const login = [await req("/"), await req("/src/main.js"), await req("/login", { method: "POST", body: "p=wrong" })];
+    for (let i = 0; i < 4; i++) await req("/login", { method: "POST", body: "p=wrong" });
+    login.push(await req("/login", { method: "POST", body: "p=wrong" }));
+    assert.deepStrictEqual(login.map((r) => r.status), [200, 401, 401, 429]);
+    for (const r of login) { generic(r, r.status); assert.strictEqual(r.headers["content-security-policy"], LOGIN_CSP); }
+    const css = await req("/styles/login.css");
+    generic(css, "css");
+    assert.strictEqual(css.headers["content-security-policy"], undefined);
+  });
+  assert.strictEqual(LOGIN_CSP, "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'; form-action 'self'");
+  fs.rmSync(root, { recursive: true, force: true });
+});

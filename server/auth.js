@@ -9,6 +9,9 @@ const security = require("./security");
 const TOKEN_TTL = 12 * 3600 * 1000;
 const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
 const SWEEP_MS = 60 * 1000;       // eskirgan yozuvlarni tozalash — ko'pi bilan minutiga bir marta
+// Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova sahifalariga CSP qo'yilmaydi
+const LOGIN_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; "
+  + "font-src 'self'; frame-ancestors 'none'; form-action 'self'";
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -115,7 +118,7 @@ function createAuth({
       const ip = clientIp(req);
       const tooMany = () => {
         req.resume();
-        res.writeHead(429, { "Content-Type": "text/html; charset=utf-8" });
+        res.writeHead(429, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": LOGIN_CSP });
         res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring"));
         return true;
       };
@@ -139,7 +142,7 @@ function createAuth({
         const p = new URLSearchParams(body).get("p") || "";
         if (!crypto.timingSafeEqual(sha(p), sha(password))) {
           log(`mehmon: noto'g'ri parol (${ip})`);
-          res.writeHead(401); return res.end(page("error", "Parol noto'g'ri"));
+          res.writeHead(401, { "Content-Security-Policy": LOGIN_CSP }); return res.end(page("error", "Parol noto'g'ri"));
         }
         loginFails.delete(ip);
         const tok = crypto.randomBytes(32).toString("hex");
@@ -152,7 +155,7 @@ function createAuth({
       return true;
     }
     if (guestAuthed(req)) return false;
-    res.writeHead(url.pathname === "/" ? 200 : 401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.writeHead(url.pathname === "/" ? 200 : 401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": LOGIN_CSP });
     res.end(page("", ""));
     return true;
   }
@@ -161,4 +164,4 @@ function createAuth({
   return { guestGate, guestAuthed, clientIp, preauthFile, sizes };
 }
 
-module.exports = { createAuth, guestView, renderLogin, preauthFile, escapeHtml, PREAUTH, TOKEN_TTL };
+module.exports = { createAuth, guestView, renderLogin, preauthFile, escapeHtml, PREAUTH, TOKEN_TTL, LOGIN_CSP };
