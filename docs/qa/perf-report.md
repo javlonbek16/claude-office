@@ -43,8 +43,26 @@ Node server jarayonining CPU sarfi va uning bola jarayonlari (`cpanel-state`, `t
 - **Bildirishnomalar:** `fs.watch` va tail ishlatiladi. v2 klientga faqat yangi yozuvlar (`notif-add`) yuboriladi, har safar 31 KB emas.
 - **HTTP:** ETag/`Last-Modified` bilan qayta yuklashda 304 qaytadi.
 
+### Reliz B (2026-12-03)
+
+**Manba:** QA rasmiy o'lchovi (main 61544b6, haqiqiy HOME, 20 s oyna) — `docs/qa/report.md`. `tools/qa/srvcpu.js` endi tirik bola jarayon (`cpanel-state --serve`) CPU'sini ham qo'shadi (qa-serve-shim). Eski usul (`cutime`/`cstime`) faqat tugagan bolalarni sanaydi va uzoq yashaydigan bolani ko'rmaydi.
+
+| Ssenariy | Reliz A oldin | Reliz A | Reliz B | Maqsad |
+|---|---|---|---|---|
+| 0 klient | 0.0 % | 0.2 % | 0.1 % | ≈ 0 |
+| 1 klient | 21.0 % | 12.6–13.8 % | 2.5 % | ≤ 12 % (B), ~10 % |
+| 3 klient, bitta ofis | 55.3 % | 12.4–13.9 % | 2.7 % | 1 ≈ 3 ≈ 5 |
+| 5 klient, bitta ofis | 83.6 % | 14.0–14.5 % | 2.4 % | 1 ≈ 3 ≈ 5 |
+| 5 klient, 3 xil ofis | — | 20.4–21.8 % | 5.4 % | ≤ 15 % |
+| yashirin tab | — | 0.1–0.3 % | 0.1 % | ≤ 1 % |
+
+**Nima o'zgardi (Reliz B):**
+- **Bitta tikdagi exec:** tmux meta barcha ofislar uchun bitta `list-panes -a` va `list-windows -a` bilan olinadi. git branch exec'siz, `.git/HEAD`dan mtime keshi bilan o'qiladi (perf-source-batch). Natijada tikdagi exec soni ofislar soniga bog'liq emas.
+- **`cpanel-state --all --json --serve`:** bitta uzoq yashaydigan bola jarayon, so'rovga ~0.02 s CPU. Python start narxi har tikda to'lanmaydi. Javob bo'lmasa — bir martalik `--all --json`. Klientsiz 30 s'dan keyin yopiladi.
+- **Moslashuvchan interval:** band yoki kutayotgan agent bo'lsa 1 s, hammasi bo'sh bo'lsa 2 s. Klient amalidan (task, model, open, ruxsat javobi, wake) keyin darhol poll va 5 s tezkor rejim. Klaviatura poll'ni soniyasiga 1 tadan ko'p chaqirmaydi.
+
 ### Qolgan narx va keyingi qadamlar
-- 1 klient narxining ~85 % i bola jarayonlarga to'g'ri keladi: `cpanel-state --all --json` (~0.10 s CPU/tik), `tmux` meta va `git branch`. Keyingi tejash cpanel tomonida mumkin, masalan `git branch`ni keshlash yoki tmux control mode push (alohida qaror).
+- Reliz A'da 1 klient narxining ~85 % i bola jarayonlarga to'g'ri kelardi: `cpanel-state --all --json` (~0.10 s CPU/tik), `tmux` meta va `git branch`. Reliz B'da uchalasi ham hal qilindi (yuqoriga qarang).
 - `when` maydoni sababli band ofisda har soniyada xabar ketadi. Klient vaqtni o'zi hisoblasa (`since` timestamp), bu ham 0 ga tushadi. Bu protokol o'zgarishi — architect qarori.
 
 ### Qayta o'lchash
