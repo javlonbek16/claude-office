@@ -20,6 +20,18 @@ const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = req
 
 const { PORT, HOST, GUEST } = config;
 
+// Ushlanmagan promise xatosi (taymer/watch callback'larida) server'ni o'chirmasin — faqat log.
+// Sinxron ushlanmagan xato — holat noaniq: log va chiqish (Node'ning odatiy xatti-harakati, aniq yozilgan)
+if (!process.listenerCount("unhandledRejection")) {
+  process.on("unhandledRejection", (err) => console.warn(`unhandledRejection: ${(err && err.stack) || err}`));
+}
+if (!process.listenerCount("uncaughtException")) {
+  process.on("uncaughtException", (err) => {
+    console.error(`uncaughtException: ${(err && err.stack) || err}`);
+    process.exit(1);
+  });
+}
+
 const auth = GUEST ? createAuth() : null;
 const sessions = createSessions();
 const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });

@@ -14,7 +14,10 @@ function panesOf(state) {
 }
 
 // Bo'sh yoki yarim holat yuborilmaydi — oxirgi holat saqlanadi
-const isState = (st) => !!st && typeof st === "object" && Array.isArray(st.agents) && st.agents.length > 0;
+const isState = (st) => !!st && typeof st === "object" && Array.isArray(st.agents) && st.agents.length > 0
+  && st.agents.every((a) => a && typeof a === "object");
+
+const errText = (err) => (err && err.message) || String(err);
 
 function createPoller({
   source,                     // { listOffices(), fetchStates(sessList) }
@@ -24,6 +27,7 @@ function createPoller({
   send = (client, str) => client.ws && client.ws.readyState === 1 && client.ws.send(str),
   warn = console.warn,
   now = Date.now,
+  sourceTimeout = 30000,      // listOffices/fetchStates shundan uzoq javob bermasa — xato (kechikkan natija tashlanadi)
 }) {
   let emptyStreak = 0;          // ketma-ket bo'sh ro'yxatlar (ofislar bor bo'lgan holatda)
   const EMPTY_CONFIRM = 3;
@@ -37,6 +41,20 @@ function createPoller({
   let timer = null;
   let loopGen = 0;
   let polls = 0;
+  let listFails = 0;           // listOffices ketma-ket xatolari
+  let pollFails = 0;           // kutilmagan poll xatolari (ketma-ket)
+
+  // Manba chaqiruvi: throw ham, timeout ham reject bo'ladi
+  function guard(label, fn) {
+    let t;
+    const timeout = new Promise((_, reject) => { t = setTimeout(() => reject(new Error(`${label}: timeout`)), sourceTimeout); });
+    return Promise.race([Promise.resolve().then(fn), timeout]).finally(() => clearTimeout(t));
+  }
+
+  function failed(e, sess, why) {
+    e.fails++;
+    if (e.fails === 3) warn(`state-poller: ${sess} holati ketma-ket 3 marta olinmadi${why ? ` (${errText(why)})` : ""} — oxirgi holat saqlanmoqda`);
+  }
 
   function entry(sess) {
     let e = entries.get(sess);
@@ -63,7 +81,12 @@ function createPoller({
     const kind = client.guest ? "guest" : "full";
     if (!e.msg[kind]) {
       // guestView har o'zgarishda bir marta hisoblanadi
-      if (client.guest && e.guestJson == null) e.guestJson = JSON.stringify(guestView(e.lastState));
+      if (client.guest && e.guestJson == null) {
+        try { e.guestJson = JSON.stringify(guestView(e.lastState)); } catch (err) {
+          warn(`state-poller: guestView ${client.office}: ${errText(err)}`);
+          return null;
+        }
+      }
       e.msg[kind] = `{"t":"state","offices":${officesJson},"office":${client.guest ? e.guestJson : e.lastJson}}`;
     }
     return e.msg[kind];
@@ -73,13 +96,21 @@ function createPoller({
     const msg = message(client);
     if (msg == null) return false;
     pending.delete(client);
-    send(client, msg);
+    // bitta klientning xatosi boshqalarga yuborishni to'xtatmasin
+    try { send(client, msg); } catch (err) { warn(`state-poller: send: ${errText(err)}`); }
     return true;
   }
 
   async function poll({ full = false, extra = [] } = {}) {
     polls++;
-    let list = await source.listOffices();
+    let list = null, listErr = null;
+    try { list = await guard("listOffices", () => source.listOffices()); } catch (err) { listErr = err; }
+    if (Array.isArray(list)) {
+      list = list.filter((s) => typeof s === "string" && s);
+      listFails = 0;
+    } else if (++listFails === 3) {
+      warn(`state-poller: ofislar ro'yxati ketma-ket 3 marta olinmadi${listErr ? ` (${errText(listErr)})` : ""} — oxirgi ro'yxat saqlanmoqda`);
+    }
     // Ofislar bor edi, birdan bo'sh ro'yxat — vaqtinchalik xato bo'lishi mumkin: ketma-ket 3 marta bo'lsagina qabul
     if (Array.isArray(list) && !list.length && offices && offices.length) {
       emptyStreak++;
@@ -118,22 +149,23 @@ function createPoller({
 
     const changed = new Set();
     if (want.size) {
-      const fetched = await source.fetchStates([...want]);
+      // fetchStates throw/timeout yoki Map bo'lmagan natija — so'ralgan ofislarning hammasi uchun xato
+      let fetched = null, why = null;
+      try { fetched = await guard("fetchStates", () => source.fetchStates([...want])); } catch (err) { why = err; }
+      if (!(fetched instanceof Map)) fetched = new Map();
       await Promise.all([...want].map(async (s) => {
         const e = entries.get(s);
         if (!e) return;
         const st = fetched.get(s);
+        let j = null, err2 = why;
         if (isState(st)) {
-          try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${err && err.message}`); }
+          if (!Array.isArray(st.services)) st.services = [];
+          try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`); }
+          try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
         }
-        if (!isState(st)) {
-          e.fails++;
-          if (e.fails === 3) warn(`state-poller: ${s} holati ketma-ket 3 marta olinmadi — oxirgi holat saqlanmoqda`);
-          return;
-        }
+        if (j == null) return failed(e, s, err2);
         e.fails = 0;
         e.at = now();
-        const j = JSON.stringify(st);
         if (j !== e.lastJson) {
           e.lastJson = j;
           e.lastState = st;
@@ -165,9 +197,11 @@ function createPoller({
     }
   }
 
-  // Poll'lar navbat bilan (bir vaqtda bittadan)
+  // Poll'lar navbat bilan (bir vaqtda bittadan). Kutilmagan xato — ketma-ket 3-sida bitta warn
   function enqueue(opts) {
-    const p = chain.then(() => poll(opts)).catch((err) => warn(`state-poller: ${err && err.message}`));
+    const p = chain.then(() => poll(opts)).then(() => { pollFails = 0; }, (err) => {
+      if (++pollFails === 3) warn(`state-poller: ${errText(err)}`);
+    });
     chain = p;
     return p;
   }
@@ -181,7 +215,7 @@ function createPoller({
     if (running || !hasVisible()) return;
     running = true;
     const g = ++loopGen;
-    timer = setTimeout(() => tick(g), 0);
+    timer = setTimeout(() => runTick(g), 0);
   }
 
   function stopLoop() {
@@ -200,7 +234,15 @@ function createPoller({
     await enqueue({ full: true });
     if (g !== loopGen) return;
     if (!hasVisible()) return stopLoop();
-    timer = setTimeout(() => tick(g), Math.max(0, interval - (now() - t0)));
+    timer = setTimeout(() => runTick(g), Math.max(0, interval - (now() - t0)));
+  }
+
+  // Taymerdan chaqiriladi: tik ichidagi xato unhandled rejection bo'lmaydi, sikl to'xtab qolmaydi
+  function runTick(g) {
+    tick(g).catch((err) => {
+      warn(`state-poller: tick: ${errText(err)}`);
+      if (g === loopGen && running && !timer) timer = setTimeout(() => runTick(g), interval);
+    });
   }
 
   function kick(sess) {

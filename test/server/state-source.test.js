@@ -239,3 +239,39 @@ test("fetchStates: 3 ofis — tikda 1 cpanel-state + 1 list-panes + 1 list-windo
   assert.strictEqual((await src.fetchStates(["cp-zzz"])).get("cp-zzz"), null);
   assert.deepStrictEqual(calls, ["cpanel-state --all --json"], "qatorli ofis yo'q — tmux chaqirilmaydi");
 });
+
+test("parseAllJson: yarim/buzilgan agentlar — null elementlar tashlanadi, maydonlar yo'q bo'lsa bo'sh qiymat", () => {
+  const out = JSON.stringify({ offices: {
+    "cp-a": { agents: [null, "x", 5, { pane: "%1", tokens: null }, { role: "qa", tokens: { split: "x", today: "abc" } }] },
+    "cp-b": { agents: "emas" },
+    "cp-c": { agents: [null] },
+    "cp-d": null,
+  } });
+  const all = parseAllJson(out, ["cp-a", "cp-b", "cp-c", "cp-d"]);
+  assert.deepStrictEqual(all.get("cp-a").map((a) => [a.role, a.pane, a.tokens.today, a.tokens.parts]), [["", "%1", 0, []], ["qa", "", 0, []]]);
+  assert.strictEqual(all.get("cp-b"), null);
+  assert.strictEqual(all.get("cp-c"), null, "faqat yaroqsiz agentlar — null");
+  assert.strictEqual(all.get("cp-d"), null);
+  for (const bad of ["", "null", "[]", "42", '"s"', JSON.stringify({ offices: [] }), JSON.stringify({ offices: "x" }), "\u0000￿{"]) {
+    const r = parseAllJson(bad, ["cp-a"]);
+    assert.ok(r === null || r.get("cp-a") === null, bad);
+  }
+});
+
+test("fetchStates: bitta ofisni yig'ishdagi xato faqat shu ofisni null qiladi; tmux ishlamasa — throw yo'q", async () => {
+  const runFull = async (cmd, args) => {
+    if (args[0] === "--all") return { ok: true, stdout: JSON.stringify({ offices: { "cp-a": { agents: [{ role: "dev", pane: "%1" }] }, "cp-b": { agents: [{ role: "dev", pane: "%2" }] } } }), timedOut: false };
+    return { ok: false, stdout: "", stderr: "", timedOut: false }; // tmux/git ishlamadi
+  };
+  const sessions = {
+    liveSessions: async () => ({ "b-dev": { cwd: 5, sessionId: "s" } }),
+    activeHelpers: async (s) => { if (s) throw new Error("buzilgan sessiya fayli"); return []; },
+  };
+  const src = createSource({ runFull, tmux: async () => "", sessions, stateCmd: "x" });
+  assert.strictEqual(await src.listOffices(), null, "tmux xatosi — oxirgi ro'yxat saqlanadi");
+  const m = await src.fetchStates(["cp-a", "cp-b"]);
+  assert.strictEqual(m.get("cp-a").agents[0].pane, "%1");
+  assert.deepStrictEqual(m.get("cp-a").services, []);
+  assert.strictEqual(m.get("cp-a").branch, "");
+  assert.strictEqual(m.get("cp-b"), null);
+});
