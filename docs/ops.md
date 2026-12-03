@@ -28,6 +28,8 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_PASSWORD` | — | Mehmon paroli, kamida 10 belgi; aks holda server chiqib ketadi |
 | `OFFICE_HOST` | `127.0.0.1` | Faqat mehmon rejimida o'qiladi. Mehmonsiz rejim har doim `127.0.0.1` |
 | `OFFICE_TRUSTED_PROXY` | bo'sh | Vergul bilan IP'lar; `X-Forwarded-For` faqat shulardan kelgan so'rovda hisobga olinadi |
+| `OFFICE_GUEST_OFFICES` | bo'sh | Mehmon rejimi: mehmonga ko'rinadigan ofislar, vergul bilan (`cp-*` nomlar; noto'g'rilari bitta ogohlantirish bilan tashlanadi). Bo'sh yoki berilmagan — mehmon hech bir ofisni ko'rmaydi. Ruxsat etilmagan ofisga o'tish e'tiborsiz qoldiriladi. `cpanel-office guest start --office <nom>` beradi (bu repodan tashqarida) |
+| `OFFICE_GUEST_SHOW_BRANCH` | o'chiq | Mehmon rejimi: faqat `1` mehmonga git branch nomini ko'rsatadi; aks holda bo'sh |
 | `OFFICE_GUEST_MAX_PER_IP` | 3 | Mehmon rejimi: bitta IP'dan bir vaqtdagi WS ulanishlari (umumiy chegara 20). Oshsa 429 |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | 30 | Mehmon rejimi: barcha IP'lar uchun daqiqasiga `/login` urinishlari. Tugasa rad etilmaydi, sekinlashadi (pastga qarang) |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | 3000 | Global limit tugaganda har urinishga qo'shimcha kechikish; parol baribir tekshiriladi, to'g'ri parol o'tadi (bloklash DoS'iga yo'l qo'ymaslik uchun) |
