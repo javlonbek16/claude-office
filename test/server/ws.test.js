@@ -159,8 +159,23 @@ test("answer_permission: xatolar — begona pane, noto'g'ri id/choice, answer xa
   assert.deepStrictEqual(res[0], { t: "permission-result", ok: false, pane: "%5", id: "abc", choice: "1", err: "pane" });
   assert.strictEqual(res[1].id, null, "obyekt qaytarilmaydi");
   assert.strictEqual(n, 1, "faqat tekshiruvdan o'tgani answerPermission'ga yetadi");
-  assert.ok(warns.some((w) => w === "answer_permission: pane %5"));
-  assert.ok(warns.some((w) => w === "answer_permission: stale %1"));
+  assert.ok(warns.includes("answer_permission pane pane=%5 type=- kind=- id=-"));
+  assert.ok(warns.includes("answer_permission choice pane=%1 type=- kind=- id=-"));
+  // stale ikki marta: id shakli (ws logi) va answerPermission (o'zi logga yozadi — ws takrorlamaydi)
+  assert.deepStrictEqual(warns.filter((w) => w.startsWith("answer_permission stale")), ["answer_permission stale pane=%1 type=- kind=- id=-"]);
+});
+
+test("answer_permission: confirm faqat \"always\" bo'lsa uzatiladi", async () => {
+  const got = [];
+  const { send } = setup({ answerPermission: async (msg) => (got.push(msg), { ok: true }) });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "yes" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: { x: 1 } });
+  assert.deepStrictEqual(got, [
+    { pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" },
+    { pane: "%1", id: "abc123abc123", choice: "2" },
+    { pane: "%1", id: "abc123abc123", choice: "2" },
+  ]);
 });
 
 test("answer_permission: mehmonga err guest; answerPermission yo'q — err tmux", async () => {

@@ -120,21 +120,29 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     if (!short(m.id, 64)) return { ok: false, err: "stale" };
     if (!short(m.choice, 8)) return { ok: false, err: "choice" };
     if (!answerPermission) return { ok: false, err: "tmux" };
+    // confirm faqat aniq "always" bo'lsa uzatiladi (allow_always ikkinchi tasdig'i)
+    const msg = { pane: m.pane, id: m.id, choice: m.choice };
+    if (m.confirm === "always") msg.confirm = "always";
     try {
       const office = client.office;
-      const r = await answerPermission({ pane: m.pane, id: m.id, choice: m.choice }, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office) });
-      return r && typeof r === "object" ? r : { ok: false, err: "tmux" };
+      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office) });
+      // answerPermission har urinishni o'zi logga yozadi
+      return r && typeof r === "object" ? { ok: !!r.ok, err: r.err, logged: true } : { ok: false, err: "tmux" };
     } catch {
       return { ok: false, err: "tmux" };
     }
   }
 
-  // Pane matni logga yozilmaydi — faqat sabab va pane id
+  // Pane matni logga yozilmaydi — faqat sabab, pane va id (answerPermission'gacha yetmagan rad etishlar)
   function permissionResult(client, m, r) {
     const out = { t: "permission-result", ok: !!r.ok, pane: echo(m.pane), id: echo(m.id), choice: echo(m.choice) };
     if (!out.ok) {
       out.err = r.err || "tmux";
-      warn(`answer_permission: ${out.err} ${/^%\d+$/.test(out.pane || "") ? out.pane : "-"}`);
+      if (!r.logged) {
+        const pane = /^%\d+$/.test(out.pane || "") ? out.pane : "-";
+        const id = /^[0-9a-f]{12}$/.test(out.id || "") ? out.id : "-";
+        warn(`answer_permission ${out.err} pane=${pane} type=- kind=- id=${id}`);
+      }
     }
     client.send(out);
   }

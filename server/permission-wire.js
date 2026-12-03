@@ -7,7 +7,7 @@ const permission = require("./permission");
 const { isOfficePane } = require("./security");
 
 const PANE_RE = /^%\d+$/;
-const LINES = 40;
+const LINES = 80; // permission.js WINDOW bilan bir xil: odatiy Edit diff'i sig'sin
 const LITERAL_KEY = /^[1-9yn]$/; // permission.answer faqat shu kalitlarni literal yuboradi
 
 // Poller enrich: `waiting` agentlar pane'i capture qilinadi (parallel), dialog topilsa agents[i].permission
@@ -59,10 +59,11 @@ function answerDeps(x = exec) {
   };
 }
 
-// ws `answer_permission` uchun: ({pane, id, choice}, {guest, state, kick}) -> {ok, err?}
-function createAnswerHandler({ exec: x = exec, answer = permission.answer } = {}) {
+// ws `answer_permission` uchun: ({pane, id, choice, confirm?}, {guest, state, kick}) -> {ok, err?}
+// isOfficePane har doim beriladi (permission.answer usiz rad etadi); har urinish `log` ga yoziladi
+function createAnswerHandler({ exec: x = exec, answer = permission.answer, log = console.warn } = {}) {
   const deps = answerDeps(x);
-  return (msg, { guest, state, kick } = {}) => answer(msg, { ...deps, guest, state, kick, isOfficePane });
+  return (msg, { guest, state, kick } = {}) => answer(msg, { ...deps, guest, state, kick, isOfficePane, log });
 }
 
 module.exports = { createPermissionEnricher, createAnswerHandler, answerDeps };

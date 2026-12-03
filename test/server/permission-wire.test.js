@@ -97,14 +97,36 @@ test("answer handler: raqam tmuxNow bilan literal yuboriladi, kick chaqiriladi",
   const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
   const { x, calls } = fakeExec(text);
   let kicks = 0;
-  const h = createAnswerHandler({ exec: x });
+  const logs = [];
+  const h = createAnswerHandler({ exec: x, log: (l) => logs.push(l) });
   const r = await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state, kick: () => kicks++ });
   assert.deepStrictEqual(r, { ok: true });
   assert.strictEqual(kicks, 1);
   assert.deepStrictEqual(calls, [
-    ["now", "capture-pane", "-p", "-e", "-t", "%3", "-S", "-40"],
+    ["now", "capture-pane", "-p", "-e", "-t", "%3", "-S", "-80"],
     ["now", "send-keys", "-t", "%3", "-l", "--", "1"],
   ]);
+  assert.deepStrictEqual(logs, [`answer_permission ok pane=%3 type=tool kind=allow id=${perm.id}`]);
+});
+
+test("answer handler: confirm uzatiladi; terminal-only variant va ofisda yo'q pane rad", async () => {
+  const text = fx("bash-mkdir.txt");
+  const perm = detectWithId("%3", text);
+  const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
+  const { x, calls } = fakeExec(text);
+  const logs = [];
+  const h = createAnswerHandler({ exec: x, log: (l) => logs.push(l) });
+  const deps = { guest: false, state };
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "2" }, deps), { ok: false, err: "choice" });
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "3", confirm: "always" }, deps), { ok: false, err: "choice" });
+  assert.deepStrictEqual(calls, []);
+  // isOfficePane (security) — agent ro'yxatida bo'lmagan pane
+  const other = { agents: [{ pane: "%4", state: "waiting", permission: perm }], services: [] };
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state: other }), { ok: false, err: "pane" });
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "2", confirm: "always" }, deps), { ok: true });
+  assert.deepStrictEqual(calls.at(-1), ["now", "send-keys", "-t", "%3", "-l", "--", "2"]);
+  assert.strictEqual(logs.length, 4);
+  assert.ok(logs.every((l) => !l.includes("mkdir")));
 });
 
 test("answer handler: guest belgilanmagan — rad (fail closed); tmuxNow yo'q bo'lsa exec.capture", async () => {
@@ -112,11 +134,11 @@ test("answer handler: guest belgilanmagan — rad (fail closed); tmuxNow yo'q bo
   const perm = detectWithId("%3", text);
   const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
   const { x, calls } = fakeExec(text, { now: false });
-  const h = createAnswerHandler({ exec: x });
+  const h = createAnswerHandler({ exec: x, log: () => {} });
   assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { state }), { ok: false, err: "guest" });
   assert.deepStrictEqual(calls, []);
   assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state }), { ok: true });
-  assert.deepStrictEqual(calls, [["capture", "%3", 40], ["literal", "%3", "1"]]);
+  assert.deepStrictEqual(calls, [["capture", "%3", 80], ["literal", "%3", "1"]]);
 });
 
 test("answerDeps: bo'sh capture — xato; literal faqat 1-9/y/n; nomli tugmalar tmuxNow orqali", async () => {
