@@ -62,6 +62,7 @@ function createAuth({
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until}
+  const loginBusy = new Set();   // hozir tekshirilayotgan /login so'rovlari (ip)
   let template = "";
   try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
@@ -80,17 +81,30 @@ function createAuth({
   function guestGate(req, res, url) {
     if (url.pathname === "/login" && req.method === "POST") {
       const ip = clientIp(req);
+      const tooMany = () => {
+        req.resume();
+        res.writeHead(429, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring"));
+        return true;
+      };
+      // Lock tekshiruvi va urinish hisobi so'rov boshida (kutishdan oldin) — parallel so'rovlar limitni chetlab o'tmasin.
+      // To'g'ri parol hisobni o'chiradi.
       const f = loginFails.get(ip) || { n: 0, until: 0 };
+      if (f.until > Date.now()) return tooMany();
+      f.n += 1;
+      if (f.n >= 5) { f.n = 0; f.until = Date.now() + 10 * 60 * 1000; }
+      loginFails.set(ip, f);
+      // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
+      if (loginBusy.has(ip)) return tooMany();
+      loginBusy.add(ip);
+      res.on("close", () => loginBusy.delete(ip));
       let body = "";
       req.on("data", (d) => { body += d; if (body.length > 4096) req.destroy(); });
       req.on("end", () => setTimeout(() => {
+        loginBusy.delete(ip);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
-        if (f.until > Date.now()) { res.writeHead(429); return res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring")); }
         const p = new URLSearchParams(body).get("p") || "";
         if (!crypto.timingSafeEqual(sha(p), sha(password))) {
-          f.n += 1;
-          if (f.n >= 5) { f.n = 0; f.until = Date.now() + 10 * 60 * 1000; }
-          loginFails.set(ip, f);
           log(`mehmon: noto'g'ri parol (${ip})`);
           res.writeHead(401); return res.end(page("error", "Parol noto'g'ri"));
         }

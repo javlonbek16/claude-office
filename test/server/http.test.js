@@ -147,3 +147,23 @@ test("clientIp: X-Forwarded-For faqat ishonchli proxy'dan", () => {
   assert.strictEqual(tr.clientIp(mk("::1", "")), "::1");
   assert.strictEqual(tr.clientIp(mk("10.0.0.9", "1.2.3.4")), "10.0.0.9");
 });
+
+test("login: parallel urinishlar limitni chetlab o'tolmaydi; to'g'ri parol hisobni tozalaydi (M4)", async () => {
+  const { root, pub } = tmpTree();
+  const auth = createAuth({ password: "parol-1234567", trustedProxies: [], loginFile: path.join(root, "login.html"), log: () => {}, delayMs: 50 });
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, guest: true, auth });
+  await serve(handler, async (req) => {
+    // 3 noto'g'ri + to'g'ri -> hisob nolga tushadi: keyingi 4 noto'g'ri hali 401
+    for (let i = 0; i < 3; i++) assert.strictEqual((await req("/login", { method: "POST", body: "p=wrong" })).status, 401);
+    assert.strictEqual((await req("/login", { method: "POST", body: "p=parol-1234567" })).status, 303);
+    for (let i = 0; i < 4; i++) assert.strictEqual((await req("/login", { method: "POST", body: "p=wrong" })).status, 401);
+    assert.strictEqual((await req("/login", { method: "POST", body: "p=parol-1234567" })).status, 303);
+    const rs = await Promise.all(Array.from({ length: 15 }, () => req("/login", { method: "POST", body: "p=wrong" })));
+    const n401 = rs.filter((r) => r.status === 401).length;
+    assert.ok(n401 <= 5, `401: ${n401}`);
+    assert.strictEqual(rs.filter((r) => r.status === 429).length, 15 - n401);
+    const locked = await req("/login", { method: "POST", body: "p=parol-1234567" });
+    assert.strictEqual(locked.status, 429, "lock paytida to'g'ri parol ham 429");
+  });
+  fs.rmSync(root, { recursive: true, force: true });
+});
