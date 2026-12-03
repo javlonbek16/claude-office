@@ -3,6 +3,7 @@
 // Tween'lar (focus, home, 90° burish, zoom) easeOutCubic. Nishon xona chegarasida ushlanadi.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { applyControlsMap, groundPan } from "./controls-map.js";
 
 export const EL = Math.atan(1 / Math.SQRT2);           // haqiqiy izometrik balandlik 35.26°
 const VIEW = 12.4;                                       // zoom=1 da kanvas balandligiga sig'adigan dunyo birligi
@@ -13,11 +14,8 @@ const ease = (t) => 1 - Math.pow(1 - t, 3);
 export function createCameraRig(canvas) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 20, 110);
   const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.12;
+  applyControlsMap(controls, THREE);                    // eski ofis xaritasi: chap — surish, o'ng — aylantirish
   controls.minPolarAngle = controls.maxPolarAngle = Math.PI / 2 - EL;
-  controls.screenSpacePanning = true;
-  controls.zoomToCursor = true;
   controls.minZoom = 0.5; controls.maxZoom = 4;
 
   let W = 1, H = 1, insets = { top: 0, left: 0, right: 0, bottom: 0 };
@@ -121,7 +119,7 @@ export function createCameraRig(canvas) {
       startTween(saved);
       saved = null;
     },
-    rotate(dir, dur = 0.5) {
+    rotate(dir, dur = 0.6) {
       const cur = tween ? tween.to.az : azimuth();
       const snapped = Math.round((cur - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4;
       startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
@@ -130,14 +128,20 @@ export function createCameraRig(canvas) {
       const z = THREE.MathUtils.clamp((tween ? tween.to.zoom : camera.zoom) * f, controls.minZoom, controls.maxZoom);
       startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, dur);
     },
-    /** Ekran piksellarida surish: dx > 0 — sahna o'ngga siljiydi (kamera chapga) */
-    pan(dx, dy, dur = 0.2) {
-      const ppm = (H / VIEW) * (tween ? tween.to.zoom : camera.zoom);
-      camera.updateMatrixWorld();
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      const to = (tween ? tween.to.target : controls.target).clone().addScaledVector(right, -dx / ppm).addScaledVector(up, dy / ppm);
-      to.x = THREE.MathUtils.clamp(to.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z, bounds.z0, bounds.z1); to.y = THREE.MathUtils.clamp(to.y, -1, 3);
-      startTween({ target: to, az: tween ? tween.to.az : azimuth(), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
+    /** Ekran piksellarida surish (pol tekisligida, eski ofis bilan bir xil): dx > 0 — kontent o'ngga. dur 0 — darhol */
+    pan(dx, dy, dur = 0) {
+      if (tween) return;                                 // eski ofisdagidek: animatsiya paytida surish e'tiborsiz
+      const zoom = camera.zoom;
+      const upp = (camera.right - camera.left) / zoom / Math.max(1, W);
+      const d = groundPan(dx, dy, tween ? tween.to.az : azimuth(), upp, EL);
+      const from = (tween ? tween.to.target : controls.target).clone();
+      const to = from.clone();
+      to.x = THREE.MathUtils.clamp(to.x + d.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z + d.z, bounds.z0, bounds.z1);
+      if (dur > 0) return startTween({ target: to, az: tween ? tween.to.az : azimuth(), zoom }, dur);
+      tween = null;
+      camera.position.add(to.clone().sub(controls.target));
+      controls.target.copy(to);
+      controls.update();
     },
     cancelTween() { tween = null; },
     dispose() { controls.dispose(); },
