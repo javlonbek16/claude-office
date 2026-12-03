@@ -470,10 +470,13 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const opt = optForCode(e.code);
-    if (!opt) return;
+    // panel ko'rinib turganda 1–3 va Y/N doim panelniki (P9, DA-1.9): mos variant bo'lmasa ham xodim almashmaydi
+    const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    const reserved = (m && Number(m[1]) <= 3) || e.code === "KeyY" || e.code === "KeyN";
+    if (!opt && !reserved) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // roster 1–9 shu key'ni olmasin
-    if (e.repeat) return;
+    if (e.repeat || !opt) return;
     choose(opt);                    // ikki bosqichli variantda faqat qurollaydi
   }
 
