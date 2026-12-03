@@ -739,6 +739,7 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
    Shuning uchun sheet'da u panel ustida, terminal chetiga yopishgan alohida qator bo'lib chiqadi — tugmalar x/y/kengligi o'zgarmaydi */
 .co-sheet__permit .co-permit { position: relative; }
 .co-sheet__permit .co-permit__confirm:not([hidden]) {
+  grid-column: auto; grid-row: auto;   /* containing block — butun panel (grid maydoni emas) */
   position: absolute; z-index: 1; left: -1px; right: -1px; bottom: calc(100% + var(--co-space-2));
   padding: var(--co-space-4) var(--co-space-4) var(--co-space-4) var(--co-space-5); border-radius: var(--co-radius-md);
   background: linear-gradient(var(--co-waiting-soft), var(--co-waiting-soft)), var(--co-surface-2);
@@ -908,6 +909,11 @@ body[data-scene="paused"] .co-scrim { -webkit-backdrop-filter: blur(4px); backdr
   .co-select select, .co-input-wrap { min-height: var(--co-control-md); }
   .co-linkbtn { display: inline-flex; align-items: center; }
   .co-composer__send { width: var(--co-control-md); height: var(--co-control-md); }
+  .co-linkbtn { min-width: var(--co-control-md); justify-content: center; }
+  .co-modal .co-input-wrap .co-btn--sm { min-width: var(--co-control-sm); }
+  /* grip: ko'rinishi 30, bosish maydoni pastga (sarlavha qatori ustiga) 44 gacha */
+  .co-sheet__grip { position: relative; height: 30px; }
+  .co-sheet__grip::after { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -14px; z-index: 1; }
   /* zich qatorlar (banner, ruxsat, asboblar): ko'rinishi --co-control-sm, bosish maydoni ::after bilan +4 har tomondan = 44 */
   .co-btn--sm, .co-iconbtn--sm { min-height: 0; min-width: 0; position: relative; }
   .co-btn--sm::after, .co-iconbtn--sm::after { content: ""; position: absolute; inset: -4px; }
