@@ -76,7 +76,12 @@ function createDeferredScene(container, opts) {
     scene.resize();
   }
   import("./new.js")
-    .then((m) => { if (!disposed) attach(m.createScene(container, opts)); })
+    .then((m) => {
+      if (disposed) return;
+      let sc = null;
+      try { sc = m.createScene(container, opts); attach(sc); }
+      catch (err) { real = null; offs.clear(); try { sc && sc.dispose(); } catch {} throw err; }   // legacy'dan oldin yangisini tozalash
+    })
     .catch((err) => {
       console.warn("[scene] yangi sahna yuklanmadi — eski sahna ishlatiladi", err);
       if (!disposed) attach(createLegacyScene(container, opts));
@@ -87,7 +92,7 @@ function createDeferredScene(container, opts) {
     setOffice: remember("office"),
     focus: remember("focus"),
     setHighlight: remember("highlight"),
-    setViewportInsets(v) { state.insets = { ...(state.insets || {}), ...v }; call("setViewportInsets", v); },
+    setViewportInsets(v) { state.insets = { ...(state.insets || {}), ...v }; call("setViewportInsets", state.insets); },
     resize: () => call("resize"),
     setQuality(q) { state.quality = q; call("setQuality", q); },
     setTimeOfDay(m) { state.tod = m; call("setTimeOfDay", m); },

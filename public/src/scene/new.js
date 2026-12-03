@@ -96,7 +96,7 @@ export function createScene(container, opts = {}) {
     world.add(room.group);
     rebuildFurniture();
     pipe.fitLights(layout);
-    rig.setRoom(layout.room, firstLayout);
+    rig.setRoom(layout.room, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
     firstLayout = false;
     fx.screens.setStations(layout.stations);
     for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
@@ -189,6 +189,7 @@ export function createScene(container, opts = {}) {
     fx.rack.set(layout.rack, services);
     updateRackRing();
     updateProxies();
+    if (selectedRole) { const e = agents.ents.get(selectedRole); fx.select.show(e ? { x: e.st.x, z: e.st.z } : null); if (!e) selectedRole = null; }
     invalid = true; wake();
   }
 
@@ -371,7 +372,9 @@ export function createScene(container, opts = {}) {
     mode = now < interactiveUntil ? "interactive" : animating || todMoving || fx.envelopes.active ? "ambient" : "idle";
     const due = !holdRender && (invalid || mode === "interactive" || (mode === "ambient" && now - lastDraw >= 1000 / 30 - 3));
     if (due) draw(now);
-    if (mode !== "idle" || invalid || holdRender) wake();
+    // draw() animating'ni yangilagan bo'lishi mumkin (idle → busy): rejim chizilgandan keyin qayta baholanadi
+    const live = now < interactiveUntil || animating || Math.abs(eveningTarget - evening) > 1e-3 || fx.envelopes.active;
+    if (live || invalid || holdRender) wake();
   }
   function draw(now) {
     const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0.016;
@@ -499,6 +502,7 @@ export function createScene(container, opts = {}) {
       for (const m of kmat.all()) m.dispose();
       for (const v of Object.values(M)) { if (v && v.isTexture) v.dispose(); else if (v && v.isMaterial) { for (const x of Object.values(v)) if (x && x.isTexture) x.dispose(); v.dispose(); } }
       proxyGeo.dispose(); rackGeo.dispose(); proxyMat.dispose();
+      for (const L of labels.values()) L.el.remove();
       labels.clear();
       pipe.dispose();
       clearCache();
