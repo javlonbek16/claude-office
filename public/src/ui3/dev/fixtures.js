@@ -106,7 +106,12 @@ function notifs(now = Date.now() / 1000) {
   const day = 86400;
   const today0 = new Date(); today0.setHours(9, 0, 0, 0);
   const t0 = Math.min(now - 60, today0.getTime() / 1000 + 2 * 3600);
-  const n = (id, ts, sess, role, msg, warn = false, kind) => ({ id, ts: Math.round(ts), sess, pane: "%3", role, msg, warn, ...(kind ? { kind } : {}) });
+  // server kontrakti (feat-notifs-kind): office (= sess), kind, key = "office:role|service:kind"; to'xtagan servis — role "" + service
+  const n = (id, ts, sess, role, msg, warn = false, kind) => {
+    const svc = kind === "error" ? role : "";
+    return { id, ts: Math.round(ts), sess, office: sess, pane: svc ? "%22" : "%3", role: svc ? "" : role, msg: svc ? `${svc} to'xtadi` : msg, warn,
+      ...(kind ? { kind } : {}), ...(svc ? { service: svc } : {}), key: `${sess}:${role}:${kind || (warn ? "permission" : "done")}` };
+  };
   return [
     n("n01", t0 - 2 * day, "cp-mms", "qa-engineer", "qa-engineer ishini tugatdi", false, "done"),
     n("n02", t0 - 2 * day + 1800, "cp-auth-service", "backend-developer", "backend-developer ruxsat kutyapti", true, "permission"),
