@@ -112,6 +112,33 @@ export const S = {
     login: "Parol bilan qayta kiring",
   },
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
+  // birinchi ochilish maslahatlari (hints.js, DS §7.13); matn: satr, ["kbd"] yoki ["matn", "b"]
+  hints: {
+    step: (n, total) => `Maslahat · ${n}/${total}`,
+    ok: "Tushunarli",
+    skipAll: "Hammasini o'tkazish",
+    reset: "Maslahatlarni qayta ko'rsatish",
+    rail: {
+      title: "Xodimlar shu yerda",
+      text: (guest) => (guest
+        ? ["Qatorni bosing yoki ", ["1"], "–", ["9"], " — xodim kartasi ochiladi. Panelni yig'ish — ", ["["], "."]
+        : ["Ruxsat kutayotganlar doim tepada. Ochish uchun qatorni bosing yoki ", ["1"], "–", ["9"], ". Panelni yig'ish — ", ["["], "."]),
+    },
+    waiting: {
+      title: "Amber — sizni kutyapti",
+      text: () => ["Xodim ruxsat so'rasa, shu banner va sahnadagi amber \"!\" chiqadi. ", ["Ochish", "b"],
+        " ni bosing — javobni panelda berasiz (", ["1"], " Ha · ", ["3"], " Yo'q)."],
+    },
+    sheet: {
+      title: "Xodim paneli",
+      text: () => ["Tutqichni sudrab balandligini o'zgartiring (", ["F"], " — kattalashtirish). Pastda topshiriq yozasiz: ",
+        ["Enter"], " yuboradi. ", ["Esc"], " — yopish."],
+    },
+    camera: {
+      title: "Kamera",
+      text: () => ["Sudrash — surish, g'ildirak — zoom, ", ["Q"], "/", ["E"], " — burish, ", ["Home"], " — boshiga. Barcha tugmalar: ", ["?"], "."],
+    },
+  },
   // servislar menyusi (rackmenu.js)
   rack: { title: "Servislar" },
   // Diqqat banneri (DS §7.2)

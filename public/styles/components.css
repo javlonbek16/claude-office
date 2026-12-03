@@ -767,3 +767,24 @@ body:has([data-guestcard="open"]) .co-hud__help { display: none; }
 .co-authbar__msg { display: inline-flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
 .co-authbar code { padding: 2px var(--co-space-3); border-radius: var(--co-radius-xs); background: var(--co-terminal-bg); border: 1px solid var(--co-border); color: var(--co-text-strong); }
 .co-authbar__login { text-decoration: none; margin-left: var(--co-space-2); }
+
+/* ---- Birinchi ochilish maslahatlari (designer components.css dan, DS §7.13) ---- */
+.co-hint { position: fixed; z-index: var(--co-z-popover); width: 300px; padding: var(--co-space-5) var(--co-space-5) var(--co-space-4); border-radius: var(--co-radius-md); background: var(--co-surface-2); border: 1px solid var(--co-border-strong); border-left: 3px solid var(--co-accent); box-shadow: var(--co-shadow-3); color: var(--co-text); display: flex; flex-direction: column; gap: var(--co-space-3); }
+.co-hint__step { font: var(--co-text-micro); letter-spacing: var(--co-tracking-micro); text-transform: uppercase; color: var(--co-accent-text); }
+.co-hint__title { font: var(--co-text-body-strong); color: var(--co-text-strong); margin: 0; }
+.co-hint__text { font: var(--co-text-small); color: var(--co-text-muted); margin: 0; }
+.co-hint__text .co-kbd { margin: 0 1px; }
+.co-hint__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--co-space-4); margin-top: var(--co-space-2); }
+/* strelka: data-side = left|right|top|bottom (maslahat anchor'ning qaysi tomonida) */
+.co-hint::before { content: ""; position: absolute; width: 10px; height: 10px; background: var(--co-surface-2); border: 1px solid var(--co-border-strong); transform: rotate(45deg); }
+.co-hint[data-side="right"]::before { left: -7px; top: var(--arrow, 20px); border-top: 0; border-right: 0; border-left-color: var(--co-accent); }
+.co-hint[data-side="bottom"]::before { top: -6px; left: var(--arrow, 50%); border-right: 0; border-bottom: 0; }
+.co-hint[data-side="top"]::before { bottom: -6px; left: var(--arrow, 50%); border-left: 0; border-top: 0; }
+.co-hint[data-side="left"]::before { right: -6px; top: var(--arrow, 20px); border-left: 0; border-bottom: 0; }
+.co-hint__target { box-shadow: 0 0 0 2px var(--co-accent), var(--co-shadow-glow-accent); border-radius: inherit; }
+@media (prefers-reduced-motion: no-preference) { .co-hint { animation: co-hint-in var(--co-dur-base) var(--co-ease-out); } }
+@keyframes co-hint-in { from { opacity: 0; transform: translateY(4px); } }
+@media (max-width: 720px) { .co-hint { display: none; } }
+/* hints.js joylashuvi: JS birliksiz son yozadi (--hint-x/y/arrow), px — shu yerda */
+.co-hint { left: calc(var(--hint-x, 0) * 1px); top: calc(var(--hint-y, 0) * 1px); --arrow: calc(var(--hint-arrow, 20) * 1px); }
+.co-keys__reset { align-self: flex-start; margin-top: var(--co-space-4); font: var(--co-text-caption); }

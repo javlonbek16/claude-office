@@ -22,7 +22,7 @@ export function mount(el, ctx) {
     onclick: () => setList(list.hidden),
   }, S.attn.more, icon("chevdown", "co-icon--sm"));
   const list = h("div", { class: "co-attention__list co-solid", id: listId, role: "group", "aria-label": S.attn.listLabel, hidden: true });
-  const root = h("div", { class: "co-attention", role: "region", "aria-label": S.attn.region, hidden: true },
+  const root = h("div", { class: "co-attention", role: "region", "aria-label": S.attn.region, hidden: true, "data-hint-anchor": "waiting" },
     icon("alert"), head, moreBtn, list, live);
   el.append(root);
 

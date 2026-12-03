@@ -30,7 +30,7 @@ export function mount(el, { store, actions, bus }) {
   const noMatch = h("div", { class: "co-rail__nomatch", role: "status", hidden: true }, S.filterEmpty);
   const list = h("div", { class: "co-rail__list" });
   const root = h("aside", { class: "co-rail co-glass", "aria-label": S.staff },
-    h("div", { class: "co-rail__head" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn),
+    h("div", { class: "co-rail__head", "data-hint-anchor": "rail" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn),
     h("div", { class: "co-rail__summary" }, pillWaiting, pillError, pillBusy, pillIdle),
     filterBox,
     list,
@@ -87,6 +87,7 @@ export function mount(el, { store, actions, bus }) {
     r.agent = a; r.n = n; r.guest = guest; r.iniTxt = ini;
     const st = STATE_LABEL[a.state] ? a.state : "off";
     setAttr(r.btn, "data-state", st);
+    setAttr(r.btn, "data-hint-anchor", st === "waiting" ? "waiting" : null);   // hints.js: banner yo'q bo'lsa shu qator
     const pv = personVar(a.color);
     if (pv) r.btn.style.setProperty("--person", pv); else r.btn.style.removeProperty("--person");
     setText(r.ini, ini);

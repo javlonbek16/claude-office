@@ -18,7 +18,7 @@ const CAMERA = [
   ["rotate-left", "rotl", "Q"], ["rotate-right", "rotr", "E"], ["home", "home", "Home"],
 ];
 
-export function mount(el, { store, actions, scene }) {
+export function mount(el, { store, actions, scene, bus }) {
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
   const hasCamera = !!(scene && typeof scene.cameraCommand === "function");
@@ -63,9 +63,11 @@ export function mount(el, { store, actions, scene }) {
     row([["F"]], K.max),
     row([["1"], " / ", ["2"], " / ", ["3"], ", ", ["Y"], " / ", ["N"]], K.permit),
     row([["Esc"]], K.close),
-    row([["?"]], K.help));
+    row([["?"]], K.help),
+    // hints.js: ko'rilgan maslahatlarni tozalaydi (bus "hints-reset")
+    bus ? h("button", { type: "button", class: "co-linkbtn co-keys__reset", onclick: () => { bus.emit("hints-reset"); setHelp(false); } }, S.hints.reset) : null);
   const helpBtn = h("button", {
-    type: "button", class: "co-btn co-btn--sm co-glass", "aria-expanded": "false", "aria-controls": keysId,
+    type: "button", "data-hint-anchor": "camera", class: "co-btn co-btn--sm co-glass", "aria-expanded": "false", "aria-controls": keysId,
     "aria-keyshortcuts": "?", title: `${S.hud.help} (?)`,
     onclick: () => setHelp(pop.hidden),
   }, icon("keyboard", "co-icon--sm"), S.hud.help, h("span", { class: "co-kbd", "aria-hidden": "true" }, "?"));
