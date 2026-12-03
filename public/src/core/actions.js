@@ -54,10 +54,13 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
     toast(`${cur.role}: ${model} modeliga o'tkazilmoqda (suhbat saqlanadi)…`);
     return true;
   }
-  function answerPermission(pane, id, choice) {
+  // opts.confirm: "always" — allow_always varianti uchun majburiy (server confirm'siz err:'choice' qaytaradi)
+  function answerPermission(pane, id, choice, opts = {}) {
     const st = store.get();
     if (st.guest || st.proto < 2 || !pane || !id) return false;
-    if (!ws.send({ t: "answer_permission", pane, id, choice })) return false;
+    const msg = { t: "answer_permission", pane, id, choice };
+    if (opts.confirm) msg.confirm = opts.confirm;
+    if (!ws.send(msg)) return false;
     store.set({ permPending: { ...st.permPending, [pane]: id } });
     return true;
   }
