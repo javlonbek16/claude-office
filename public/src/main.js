@@ -18,6 +18,7 @@ import { mount as mountEmpty } from "./ui3/empty.js";
 import { mount as mountGuest } from "./ui3/guestcard.js";
 import { mount as mountHud3 } from "./ui3/hud.js";
 import { mount as mountHints3 } from "./ui3/hints.js";
+import { mount as mountLoading3 } from "./ui3/loading.js";
 import { mount as mountRackMenu } from "./ui3/rackmenu.js";
 import { mount as mountAttention } from "./ui3/attention.js";
 // 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
@@ -59,9 +60,8 @@ scene.on("ready", () => { if (store.get().ui.sceneState === "loading") actions.s
 scene.on("error", ({ stage, err }) => {
   console.warn("sahna:", stage, err);
   if (stage !== "assets" && store.get().ui.sceneState !== "off") actions.setUi({ sceneState: "error" });
-  if (stage !== "assets") actions.toast(stage === "init"
-    ? "3D sahna yuklanmadi — sahifani yangilang. Terminal va boshqaruv ishlaydi."
-    : "3D sahna ishga tushmadi (WebGL). Terminal va boshqaruv ishlaydi.", { warn: true });
+  // WebGL/ishga tushish xatosi — yuklanish kartasi (ui3/loading.js) ko'rsatadi; modul yuklanmasa qo'shimcha "yangilang" toast'i
+  if (stage === "init") actions.toast("3D sahna yuklanmadi — sahifani yangilang. Terminal va boshqaruv ishlaydi.", { warn: true });
 });
 bus.on("select", (t) => {
   if (!t) return actions.closeSheet();
@@ -115,6 +115,7 @@ mountToast($("co-toasts"), ctx);
 mountLabels(labelLayer, ctx);
 mountHud3($("co-hud"), ctx);
 mountHints3($("co-hints"), ctx);
+mountLoading3($("co-loading"), ctx);
 mountRackMenu($("co-rackmenu"), ctx);
 mountAttention($("co-attention"), ctx);
 
