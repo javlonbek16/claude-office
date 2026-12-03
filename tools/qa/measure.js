@@ -3,7 +3,9 @@
 // window.__office.scene) klientda bir xil ishlaydi. tris/mode faqat ilova bersa (legacy renderer.info yoki scene.stats()).
 //
 //   node tools/qa/measure.js --port 7781 [--path '/?debug'] [--office cp-qa-sandbox] [--browser chrome|firefox]
-//        [--scenarios load,active,quiet,drawer,hidden] [--secs 15] [--noao] [--shot /tmp/qa-co/shots/x.png]
+//        [--scenarios load,active,quiet,drawer,hidden] [--secs 15] [--noao] [--sandbox] [--shot /tmp/qa-co/shots/x.png]
+// --sandbox: server `tools/qa/sandbox.sh env` bilan ishga tushirilgan (ws-guard buni o'zi ham tekshiradi).
+// --shot faqat --sandbox bilan: jonli ofis agentlarining ekranlari skrinshotga tushmasin (security Q4).
 //
 // Senariylar: load — yuklanish va long task'lar; active — kursor harakati; quiet — 6 s jimlikdan keyin;
 // drawer — `1` tugmasi bilan drawer ochiq, jim; hidden — document.hidden emulyatsiyasi (Playwright haqiqiy yashirishga yo'l qo'ymaydi).
@@ -26,10 +28,12 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--secs") (opt.secs = +v), i++;
   else if (k === "--noao") opt.noao = true;
   else if (k === "--shot") (opt.shot = v), i++;
+  else if (k === "--sandbox") opt.sandbox = true;
   else { console.error("noma'lum parametr:", k); process.exit(2); }
 }
 const FORBIDDEN = [7788, 7799, 3200, 3410, 3500, 3600, 7890, 10000]; // ishlab turgan nusxa va internetga ochiq (Funnel) portlar
 if (FORBIDDEN.includes(opt.port)) { console.error(`${opt.port} — taqiqlangan port (architecture §6.1)`); process.exit(1); }
+if (opt.shot && !opt.sandbox) { console.error("--shot faqat --sandbox bilan (jonli ofis skrinshoti olinmaydi)"); process.exit(1); }
 const URL0 = `http://127.0.0.1:${opt.port}${opt.path}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -109,7 +113,7 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
     const bcdp = isFF ? null : await b.newBrowserCDPSession();
     if (opt.noao) await ctx.addInitScript(() => localStorage.setItem("claude-office-ao", "0"));
     await ctx.addInitScript(INIT);
-    const guard = await guardWs(ctx);   // jonli ofis pane'lariga kiritish ketmasin (drawer senariysi `1` bosadi)
+    const guard = await guardWs(ctx, { sandbox: !!opt.sandbox });   // jonli ofis pane'lariga kiritish ketmasin (drawer senariysi `1` bosadi)
     const page = await ctx.newPage();
     const cdp = isFF ? null : await ctx.newCDPSession(page);
     if (cdp) await cdp.send("Performance.enable");
@@ -146,7 +150,8 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
     if (sc.includes("active")) await windowMeasure(page, cdp, bcdp, "active (kursor harakati)", { active: true });
     if (sc.includes("quiet")) { await page.mouse.move(5, 5); await sleep(6000); await windowMeasure(page, cdp, bcdp, "quiet (6 s jimlikdan keyin)"); }
     if (sc.includes("drawer")) { await page.keyboard.press("1"); await sleep(3000); await page.mouse.move(5, 5); await sleep(3000); await windowMeasure(page, cdp, bcdp, "drawer ochiq, jim"); await page.keyboard.press("Escape"); await sleep(1000); }
-    if (opt.shot) await page.screenshot({ path: opt.shot });
+    if (opt.shot && guard.mode === "sandbox") await page.screenshot({ path: opt.shot });
+    else if (opt.shot) console.log(`skrinshot olinmadi: guard rejimi ${guard.mode}`);
     if (sc.includes("hidden")) {
       // Playwright sahifalarni doim "visible" qilib turadi (tab almashtirish ham, minimallashtirish ham ta'sir qilmaydi).
       // Shuning uchun emulyatsiya: document.hidden/visibilityState almashtiriladi va visibilitychange chiqariladi.
@@ -160,7 +165,7 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
       await windowMeasure(page, cdp, bcdp, "hidden (emulyatsiya)");
       await setHidden(false);
     }
-    console.log(JSON.stringify({ label: "network/console", externalRequests: external.slice(0, 10), http4xx5xx: bad.slice(0, 10), consoleErrors: errors.slice(0, 10), wsGuardBlocked: guard.blocked.slice(0, 10) }));
+    console.log(JSON.stringify({ label: "network/console", externalRequests: external.slice(0, 10), http4xx5xx: bad.slice(0, 10), consoleErrors: errors.slice(0, 10), wsGuardMode: guard.mode, wsGuardBlocked: guard.blocked.slice(0, 10) }));
   } finally {
     await b.close();
   }

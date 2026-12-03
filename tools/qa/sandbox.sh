@@ -3,7 +3,8 @@
 # Jonli ofislarga input/task/model yubormaslik uchun. Faqat test paytida ishlating, keyin `down`.
 #
 #   tools/qa/sandbox.sh up [N]                 N rol (1..12, standart 4) + srv:echo, srv:dead; qa-foreign sessiyasi
-#   tools/qa/sandbox.sh down                   hammasini o'chiradi (tmux sessiyalar, /tmp/qa-co/home, proj)
+#   tools/qa/sandbox.sh down [--legacy]        hammasini o'chiradi (qa-co tmux serveri, /tmp/qa-co/home, proj);
+#                                              --legacy: eski default-socket sessiyalari (faqat aniq nom bilan)
 #   tools/qa/sandbox.sh state <rol> <busy|waiting|idle|off> [what]
 #   tools/qa/sandbox.sh helper <rol> <tur> [off]   yordamchi (subagent) ko'rsatish / olib tashlash
 #   tools/qa/sandbox.sh pane <rol|foreign|srv:echo>  pane id
@@ -16,7 +17,10 @@
 #   cpanel-wake   — faqat log (haqiqiy Claude ochilmaydi)
 #   cpanel        — faqat log + bo'sh cp-qa-opened sessiyasi ("Ofis ochish" testi)
 #   cpanel-sessions — haqiqiysi (o'qish)
+#   tmux          — haqiqiy tmux, lekin alohida socket'da (`-L qa-co`): QA serveri va real cpanel-state
+#                   faqat sandbox sessiyalarini ko'radi, jonli cp-* ofislar umuman ko'rinmaydi (security Q1)
 # Perf o'lchovlari (PF-S) haqiqiy HOME bilan qilinadi — shim narxi raqamlarga qo'shilmasin.
+# Sandbox pane'lari bilan qo'lda ishlash: tmux -L qa-co ... (masalan capture-pane -p -t %3)
 set -eu
 REAL_HOME="${QA_REAL_HOME:-$HOME}"
 ROOT=/tmp/qa-co
@@ -27,13 +31,21 @@ REPO=qa-sandbox
 FOREIGN=qa-foreign
 ROLES=(team-lead system-architect project-manager business-analyst backend-developer frontend-developer qa-engineer database-engineer database-architect security-engineer ui-ux-designer technical-artist)
 COLORS=(yellow colour39 magenta cyan blue green colour177 colour208 colour141 red colour45 colour214)
+SOCK="${QA_TMUX_SOCK:-qa-co}"
+case "$SOCK" in ""|default) echo "QA_TMUX_SOCK='$SOCK' ruxsat etilmaydi (haqiqiy tmux serveri)" >&2; exit 1 ;; esac
+# Haqiqiy tmux yo'li — shim katalogini PATH'dan chiqarib topiladi (aks holda shim o'zini chaqiradi)
+REAL_TMUX="${QA_REAL_TMUX:-$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$QH/.local/bin" | paste -sd:)" command -v tmux)}"
+[ -x "$REAL_TMUX" ] || { echo "tmux topilmadi" >&2; exit 1; }
+T() { "$REAL_TMUX" -L "$SOCK" "$@"; }
 
-pane_of() { tmux list-panes -s -t "$SESS" -F '#{pane_id}|#{@role}|#{window_name}' | awk -F'|' -v r="$1" '$2==r || $3==r {print $1; exit}'; }
+pane_of() { T list-panes -s -t "$SESS" -F '#{pane_id}|#{@role}|#{window_name}' | awk -F'|' -v r="$1" '$2==r || $3==r {print $1; exit}'; }
 
 mk_home() {
   mkdir -p "$QH/.local/bin" "$QH/.config/cpanel" "$QH/.cache/cpanel" "$QH/.claude/sessions" "$ROOT/sandbox/state" "$ROOT/shots"
   [ -f "$REAL_HOME/.config/cpanel/models.json" ] && cp "$REAL_HOME/.config/cpanel/models.json" "$QH/.config/cpanel/models.json"
   : > "$QH/.cache/cpanel/notifications.jsonl"
+  # tmux shim: server, cpanel-state va boshqa shim'lar faqat qa-co socket'ini ko'radi
+  printf '#!/bin/sh\nexec "%s" -L "%s" "$@"\n' "$REAL_TMUX" "$SOCK" > "$QH/.local/bin/tmux"
   # cpanel-state shim: haqiqiysini chaqiradi; cp-qa-sandbox agentlari holatini $ROOT/sandbox/state/<rol> dan override qiladi.
   # Ikkala rejim: `cpanel-state <sess>` (qator) va `cpanel-state --all --json` (JSON).
   cat > "$QH/.local/bin/cpanel-state" <<EOF
@@ -41,6 +53,8 @@ mk_home() {
 import json, os, subprocess, sys
 SESS, D = "$SESS", "$ROOT/sandbox/state"
 env = dict(os.environ, HOME="$REAL_HOME")
+if env.get("XDG_CONFIG_HOME", "").startswith("$QH"):
+    env.pop("XDG_CONFIG_HOME")
 r = subprocess.run(["$REAL_HOME/.local/bin/cpanel-state", *sys.argv[1:]], capture_output=True, text=True, env=env)
 sys.stderr.write(r.stderr)
 def ov(role):
@@ -79,13 +93,13 @@ EOF
 #!/usr/bin/env bash
 echo "\$(date +%T) cpanel-wake \$*" >> "$ROOT/calls.log"
 p=""; while [ \$# -gt 0 ]; do [ "\$1" = --pane ] && p="\$2"; shift; done
-[ -n "\$p" ] && tmux send-keys -t "\$p" 'echo QA-WOKE' Enter
+[ -n "\$p" ] && "$REAL_TMUX" -L "$SOCK" send-keys -t "\$p" 'echo QA-WOKE' Enter
 exit 0
 EOF
   cat > "$QH/.local/bin/cpanel" <<EOF
 #!/usr/bin/env bash
 echo "\$(date +%T) cpanel \$*" >> "$ROOT/calls.log"
-tmux has-session -t cp-qa-opened 2>/dev/null || tmux new-session -d -s cp-qa-opened -c "\${1:-/tmp}" 'bash --norc'
+"$REAL_TMUX" -L "$SOCK" has-session -t cp-qa-opened 2>/dev/null || "$REAL_TMUX" -L "$SOCK" new-session -d -s cp-qa-opened -c "\${1:-/tmp}" 'bash --norc'
 echo "OFFICE=cp-qa-opened"
 EOF
   cat > "$QH/.local/bin/cpanel-sessions" <<EOF
@@ -97,40 +111,45 @@ EOF
 
 up() {
   local n="${1:-4}"; [ "$n" -ge 1 ] && [ "$n" -le 12 ] || { echo "N 1..12" >&2; exit 1; }
-  tmux has-session -t "$SESS" 2>/dev/null && { echo "$SESS allaqachon bor (avval: down)" >&2; exit 1; }
+  T has-session -t "$SESS" 2>/dev/null && { echo "$SESS allaqachon bor (avval: down)" >&2; exit 1; }
   mk_home
   mkdir -p "$PROJ"; [ -d "$PROJ/.git" ] || { git -C "$PROJ" init -q -b qa-branch && git -C "$PROJ" -c user.name=qa -c user.email=qa@local commit -q --allow-empty -m init; }
   local roles=("${ROLES[@]:0:$n}")
-  tmux new-session -d -s "$SESS" -n "${roles[0]}" -c "$PROJ" -x 160 -y 45 "env PS1='qa-${roles[0]}\$ ' bash --norc"
-  tmux set -t "$SESS" base-index 1
-  for r in "${roles[@]:1}"; do tmux new-window -d -t "$SESS:" -n "$r" -c "$PROJ" "env PS1='qa-$r\$ ' bash --norc"; done
-  tmux new-window -d -t "$SESS:" -n "srv:echo" -c "$PROJ" "while :; do echo \"qa-srv \$(date +%T)\"; sleep 1; done"
-  tmux new-window -d -t "$SESS:" -n "srv:dead" -c "$PROJ" "echo 'qa: xato bilan tugadi'; sleep 2; exit 1"
-  tmux set -w -t "$SESS:srv:dead" remain-on-exit on
-  tmux move-window -r -t "$SESS"
-  tmux set -t "$SESS" @roles "${roles[*]} "
-  tmux set -t "$SESS" @dir "$PROJ"
+  T new-session -d -s "$SESS" -n "${roles[0]}" -c "$PROJ" -x 160 -y 45 "env PS1='qa-${roles[0]}\$ ' bash --norc"
+  T set -t "$SESS" base-index 1
+  for r in "${roles[@]:1}"; do T new-window -d -t "$SESS:" -n "$r" -c "$PROJ" "env PS1='qa-$r\$ ' bash --norc"; done
+  T new-window -d -t "$SESS:" -n "srv:echo" -c "$PROJ" "while :; do echo \"qa-srv \$(date +%T)\"; sleep 1; done"
+  T new-window -d -t "$SESS:" -n "srv:dead" -c "$PROJ" "echo 'qa: xato bilan tugadi'; sleep 2; exit 1"
+  T set -w -t "$SESS:srv:dead" remain-on-exit on
+  T move-window -r -t "$SESS"
+  T set -t "$SESS" @roles "${roles[*]} "
+  T set -t "$SESS" @dir "$PROJ"
   local i=0
   for r in "${roles[@]}"; do
     local p; p="$(pane_of "$r")"
-    tmux set -p -t "$p" @role "$r"
-    tmux set -p -t "$p" @color "${COLORS[$i]}"
-    tmux set -p -t "$p" @model opus
-    tmux set -p -t "$p" @label "$((i + 1)) $r (opus)"
-    tmux set -p -t "$p" @launch "echo QA-LAUNCH __MODEL__"
+    T set -p -t "$p" @role "$r"
+    T set -p -t "$p" @color "${COLORS[$i]}"
+    T set -p -t "$p" @model opus
+    T set -p -t "$p" @label "$((i + 1)) $r (opus)"
+    T set -p -t "$p" @launch "echo QA-LAUNCH __MODEL__"
     # Soxta HOME'dagi sessiya yozuvi: model almashtirish yo'li uchun (haqiqiy ~/.claude/sessions ga tegilmaydi)
-    local pid; pid="$(tmux display -p -t "$p" '#{pane_pid}')"
+    local pid; pid="$(T display -p -t "$p" '#{pane_pid}')"
     printf '{"pid":%s,"name":"%s-%s","sessionId":"00000000-0000-4000-8000-%012d","cwd":"%s","status":"idle"}\n' "$pid" "$REPO" "$r" "$i" "$PROJ" > "$QH/.claude/sessions/$pid.json"
     i=$((i + 1))
   done
-  tmux has-session -t "$FOREIGN" 2>/dev/null || tmux new-session -d -s "$FOREIGN" "env PS1='qa-foreign\$ ' bash --norc"
+  T has-session -t "$FOREIGN" 2>/dev/null || T new-session -d -s "$FOREIGN" "env PS1='qa-foreign\$ ' bash --norc"
   echo "OK: $SESS ($n rol + 2 servis), $FOREIGN. Server: eval \"\$($0 env)\"; OFFICE_PORT=7781 node server.js"
 }
 
 down() {
-  for s in "$SESS" "$FOREIGN" cp-qa-opened; do tmux kill-session -t "$s" 2>/dev/null || true; done
+  T kill-server 2>/dev/null || true
   rm -rf "$QH" "$PROJ" "$ROOT/sandbox"
-  echo "OK: sandbox o'chirildi"
+  echo "OK: sandbox o'chirildi (tmux -L $SOCK)"
+}
+
+# Eski (default socket'dagi) sandbox sessiyalari — faqat aniq nom bilan; boshqa birovniki bo'lishi mumkin, oldin egasidan so'rang
+down_legacy() {
+  for s in "$SESS" "$FOREIGN" cp-qa-opened; do "$REAL_TMUX" kill-session -t "=$s" 2>/dev/null && echo "o'chirildi (default socket): $s" || true; done
 }
 
 state() {
@@ -138,8 +157,8 @@ state() {
   case "$st" in busy|waiting|idle|off) ;; *) echo "holat: busy|waiting|idle|off" >&2; exit 1 ;; esac
   local p; p="$(pane_of "$r")"; [ -n "$p" ] || { echo "rol topilmadi: $r" >&2; exit 1; }
   printf '%s\t%s\n' "$st" "$what" > "$ROOT/sandbox/state/$r"
-  if [ "$st" = busy ] || [ "$st" = waiting ]; then tmux set -p -t "$p" @busy_since "$(date +%s)"; else tmux set -p -t "$p" @done_at "$(date +%s)"; fi
-  [ -n "$what" ] && tmux set -p -t "$p" @what "$what"
+  if [ "$st" = busy ] || [ "$st" = waiting ]; then T set -p -t "$p" @busy_since "$(date +%s)"; else T set -p -t "$p" @done_at "$(date +%s)"; fi
+  [ -n "$what" ] && T set -p -t "$p" @what "$what"
   echo "OK: $r → $st"
 }
 
@@ -157,11 +176,11 @@ helper() {
 
 case "${1:-}" in
   up) up "${2:-4}" ;;
-  down) down ;;
+  down) if [ "${2:-}" = --legacy ]; then down_legacy; else down; fi ;;
   state) state "$2" "$3" "${4:-}" ;;
   helper) helper "$2" "$3" "${4:-on}" ;;
-  pane) if [ "$2" = foreign ]; then tmux display -p -t "$FOREIGN" '#{pane_id}'; else pane_of "$2"; fi ;;
-  status) HOME="$QH" "$QH/.local/bin/cpanel-state" "$SESS" ;;
-  env) echo "export QA_REAL_HOME='$REAL_HOME' HOME='$QH' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
+  pane) if [ "$2" = foreign ]; then T display -p -t "$FOREIGN" '#{pane_id}'; else pane_of "$2"; fi ;;
+  status) HOME="$QH" PATH="$QH/.local/bin:$PATH" "$QH/.local/bin/cpanel-state" "$SESS" ;;
+  env) echo "export QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' XDG_CONFIG_HOME='$QH/.config' OFFICE_MODELS_FILE='$QH/.config/cpanel/models.json' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

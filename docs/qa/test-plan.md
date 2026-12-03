@@ -42,7 +42,7 @@ Shu sabab `cp-qa-sandbox` tmux sessiyasi yasaladi — **`tools/qa/sandbox.sh`** 
 - servis oynasi `srv:echo`: har soniya bitta qator chiqaradi; `srv:dead` — `exit 1` bilan tugaydi (kod 1);
 - "begona" pane uchun alohida sessiya: `qa-foreign` (`cp-` prefiksisiz, ofis sifatida ko'rinmaydi).
 
-Eslatma: `cp-` prefiksli sessiya 7788 dagi ishlab turgan ofis tablarida ham ko'rinadi. Sandbox faqat test paytida tursin va tugagach `tmux kill-session` bilan yopilsin.
+Sandbox alohida tmux socket'da (`tmux -L qa-co`, security Q1): QA serveri faqat sandbox'ni ko'radi, jonli ofislar unga ko'rinmaydi va 7788 da sandbox ko'rinmaydi. Tugagach `sandbox.sh down`. Jonli ofis ko'rinadigan serverda faqat ko'rish senariysi, skrinshotsiz (Q4).
 
 12 xodimli perf o'lchovi: `?demo` rejimi yoki 12 rolli sandbox. Qaysi biri ishlatilgani hisobotda yoziladi.
 
@@ -226,7 +226,7 @@ Server: `OFFICE_GUEST=1 OFFICE_PASSWORD=<10+ belgi> OFFICE_PORT=7782`. HOST 0.0.
 
 ## 7. Xavfsizlik smoke (SEC)
 
-To'liq audit — security-engineer (`docs/security-review.md`). QA faqat smoke qiladi.
+To'liq audit — security-engineer (`docs/security-review.md`). QA faqat smoke qiladi. SEC-09..15 — security-review "QA uchun" bo'limidan; SEC-16 — UX/security M7.
 
 | ID | Test | Qadamlar | Kutilgan natija | Bosqich |
 |---|---|---|---|---|
@@ -238,6 +238,14 @@ To'liq audit — security-engineer (`docs/security-review.md`). QA faqat smoke q
 | SEC-06 | Path traversal | `curl --path-as-is /../server.js`, `/%2e%2e/…`, `/node_modules/three/../../package.json`, whitelist'dan tashqari three fayli | 403/404, fayl qaytmaydi | 1+ |
 | SEC-07 | Egasi rejimi faqat localhost'da | `OFFICE_GUEST` siz server | `127.0.0.1` da tinglaydi (`ss -ltnp`), 0.0.0.0 da emas | 1+ |
 | SEC-08 | Katta WS xabari / noto'g'ri JSON | 1 MB xabar, buzilgan JSON | Server qulamaydi, ulanish yopilishi mumkin | 1+ |
+| SEC-09 | Mehmon WS: `null` xabari, `Origin: null`, `Origin: x` (security M1/M2) | `ws-probe.js --cookie … --origin null --send null`; keyin `curl /health` | Server tirik (`ok`), ulanish rad etilishi mumkin | 1+ |
+| SEC-10 | Prototip kaliti orqali yiqitish (M3) | `curl -i /vendor/three/constructor`, `/vendor/three/__proto__` | 404, server tirik | 1+ |
+| SEC-11 | Parallel login hujumi (M4) | Bir IP'dan parallel 15 ta noto'g'ri parol | Kamida 10 tasi 429 | 1+ |
+| SEC-12 | Egasi rejimi faqat lokal (C1, L6 Host-guard) | Egasi serveriga HTTP va WS: `X-Forwarded-For: 1.2.3.4`, `Tailscale-Funnel-Request: 1`, `Host: evil:PORT` | Hammasi **403** (WS ham) | 1+ |
+| SEC-13 | Origin aniq port (H1) | Egasi WS `Origin: http://localhost:5173` | Rad etiladi | 1+ |
+| SEC-14 | Ruxsat: huquqni kengaytiruvchi variant (M7) | `answer_permission` bilan `trust`/auto-mode varianti | `err: "choice"`, tugma yuborilmaydi | 1b+ (Reliz B) |
+| SEC-15 | Mehmonga `permission` sizmasligi (M9) | Mehmon `state` xabari | `agents[].permission` maydoni yo'q | 1b+ |
+| SEC-16 | Ruxsat paneli "Ha, doim" (M7 UI, `design/handoff-frontend.md` P4/P4a/P4b/P7/P12) | Panelda "Ha, doim" ni `2`, Enter, qayta bosish bilan; `[Tasdiqlash: doim]` ni 500 ms dan oldin va keyin; `truncated:true` label; `id` o'zgarishi | Tasdiq faqat alohida tugmani sichqoncha/tap bilan 500 ms dan keyin bosganda; raqam/Enter tasdiqlamaydi; truncated'da ikkinchi bosqich ochilmaydi; `id` o'zgarsa yopiladi; mehmonda panel yo'q | Reliz B |
 
 ---
 
