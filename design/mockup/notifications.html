@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Bildirishnomalar — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <!-- Qo'ng'iroq bosilgan: popover. Filtr, kun bo'yicha guruh, o'qilmagan nuqta.
+       Chapda yangi kelgan toast (ruxsat) — 12 s turadi, bosilsa o'sha xodim ochiladi. ?empty=1 — bo'sh holat -->
+  <main class="mk-stage" id="stage"></main>
+  <div id="chrome"></div>
+  <script>
+    const I = CO.I;
+    const empty = new URLSearchParams(location.search).get("empty");
+    document.getElementById("stage").innerHTML = CO.scene({ lod: 2 });
+    const N = [
+      ["Bugun", [
+        ["waiting", "alert", "<b>frontend-developer</b> ruxsat kutyapti", "auth-service", "11:27", "Bash npm install", true],
+        ["busy", "check", "<b>qa-engineer</b> ishini tugatdi", "mms", "11:22", "", true],
+        ["waiting", "alert", "<b>team-lead</b> ruxsat kutyapti", "javlonbek", "11:20", "WebFetch notion.so", true],
+        ["busy", "check", "<b>team-lead</b> ishini tugatdi", "chatbot-product", "11:19", "", false],
+        ["error", "server", "<b>worker</b> servisi to'xtadi (kod 1)", "auth-service", "11:12", "", false],
+        ["busy", "check", "<b>frontend-developer</b> ishini tugatdi", "mms", "11:18", "", false],
+      ]],
+      ["Kecha", [
+        ["busy", "check", "<b>backend-developer</b> ishini tugatdi", "warehouse-backend", "18:42", "", false],
+        ["busy", "check", "<b>team-lead</b> ishini tugatdi", "javlonbek", "17:05", "", false],
+      ]],
+    ];
+    const rows = N.map(([g, list]) => `<div class="co-notif__group">${g}</div>` + list.map(([st, ic, msg, sess, t, sub, unread]) => `
+      <div class="co-notif ${unread ? "is-unread" : ""}" data-state="${st}" role="button" tabindex="0">
+        <span class="co-notif__icon">${I(ic)}</span>
+        <div style="min-width:0">
+          <div class="co-notif__msg">${msg}${sub ? ` <span class="co-mono co-muted">· ${sub}</span>` : ""}</div>
+          <div class="co-notif__meta"><span class="co-chip" style="height:18px;padding:0 6px;font-size:11px">${sess}</span><span class="co-num">${t}</span></div>
+        </div>
+      </div>`).join("")).join("");
+    const emptyState = `<div style="padding:40px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px">
+        <span class="co-empty__art" style="width:44px;height:44px">${I("bell")}</span>
+        <div style="font:var(--co-text-body-strong)">Hozircha bildirishnoma yo'q</div>
+        <div class="co-muted" style="font:var(--co-text-small);max-width:260px">Xodim ishini tugatganda yoki ruxsat so'raganda shu yerda paydo bo'ladi.</div></div>`;
+
+    document.getElementById("chrome").innerHTML = `
+      ${CO.topbar({ bell: empty ? 0 : 3, bellOpen: true })}
+      ${CO.rail({})}
+      ${CO.hud({})}
+      ${CO.helpBtn()}
+
+      <section class="co-popover co-solid" role="dialog" aria-label="Bildirishnomalar">
+        <header class="co-popover__head">
+          <div class="co-popover__title">Bildirishnomalar</div>
+          <button class="co-btn co-btn--ghost co-btn--sm" ${empty ? "disabled" : ""}>${I("checkall", "co-icon--sm")} Hammasi o'qildi</button>
+        </header>
+        <div class="co-popover__bar">
+          <div class="co-seg" role="tablist">
+            <button class="is-active" role="tab">Hammasi</button>
+            <button role="tab">Ruxsat <span class="co-count co-count--warning">2</span></button>
+            <button role="tab">Tugatdi</button>
+            <button role="tab">Xato</button>
+          </div>
+        </div>
+        <div class="co-popover__list">${empty ? emptyState : rows}</div>
+        ${empty ? "" : `<footer class="co-popover__foot"><button class="co-btn co-btn--ghost co-btn--sm">Oldingilarini ko'rsatish (192)</button></footer>`}
+      </section>
+
+      <div class="co-toasts" style="right:auto;left:50%;transform:translateX(-50%);top:calc(var(--co-inset) * 2 + var(--co-topbar-h))">
+        <div class="co-toast co-glass" data-state="waiting" role="alert">
+          <span class="co-toast__icon">${I("alert")}</span>
+          <div style="min-width:0">
+            <div class="co-toast__title">frontend-developer ruxsat kutyapti</div>
+            <div class="co-toast__meta">auth-service · <span class="co-mono">Bash npm install</span></div>
+          </div>
+          <button class="co-btn co-btn--sm co-toast__action">Ochish</button>
+          <span class="co-toast__timer"></span>
+        </div>
+      </div>`;
+  </script>
+</body>
+</html>

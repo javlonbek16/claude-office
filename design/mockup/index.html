@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Claude Office — mockup galereyasi</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="assets/icons.js"></script>
+  <style>
+    body { overflow: auto; background: radial-gradient(ellipse at 50% 0%, var(--co-ink-800), var(--co-ink-950) 60%); }
+    .g { max-width: 1100px; margin: 0 auto; padding: 48px 32px 80px; }
+    .g header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+    .g h1 { font: var(--co-text-display); margin: 0; color: var(--co-text-strong); }
+    .g p { color: var(--co-text-muted); margin: 0 0 32px; max-width: 760px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .card { display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: var(--co-radius-lg); background: var(--co-surface-2); border: 1px solid var(--co-border); color: inherit; text-decoration: none; transition: border-color var(--co-dur-fast), transform var(--co-dur-fast); }
+    .card:hover { border-color: var(--co-accent-ring); transform: translateY(-2px); }
+    .card b { font: var(--co-text-heading); color: var(--co-text-strong); display: flex; align-items: center; gap: 8px; }
+    .card span { font: var(--co-text-small); color: var(--co-text-muted); }
+    .card .vars { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .card .vars a { font: var(--co-text-mono-sm); font-size: 11px; color: var(--co-accent-text); text-decoration: none; padding: 2px 6px; border-radius: 5px; background: var(--co-accent-soft); }
+  </style>
+</head>
+<body>
+<div class="g">
+  <header><span class="co-brand__mark"><svg class="co-icon"><use href="#i-logo"/></svg></span><h1>Claude Office — yangi dizayn (mockup)</h1></header>
+  <p>Statik HTML, haqiqiy <code class="co-mono">tokens.css</code> + <code class="co-mono">components.css</code> bilan. Sahna — vaqtinchalik rasm (eski 3D'dan), technical-artist yangi renderni bergach almashtiriladi. Istalgan sahifada <span class="co-kbd">N</span> — sahifalar ro'yxati. Eng yaxshi ko'rinish: 1440×900 va kattaroq, Chrome.</p>
+  <div class="cards">
+    <a class="card" href="office.html"><b>1. Ofis ko'rinishi</b><span>Suzuvchi topbar, xodimlar paneli, diqqat banneri, sahna yorliqlari, HUD, toast.</span>
+      <span class="vars"><a href="office.html?t=evening">kech</a><a href="office.html?lod=1">LOD-1</a><a href="office.html?lod=3">LOD-3</a><a href="office.html?rail=0">panel yig'ilgan</a></span></a>
+    <a class="card" href="drawer.html"><b>2. Drawer — xodim terminali</b><span>Pastki sheet: sarlavha, kontekst o'lchagich, model, terminal, ruxsat paneli, composer.</span>
+      <span class="vars"><a href="drawer.html?state=busy">ishlayotgan xodim</a><a href="drawer.html?max=1">kattalashtirilgan</a></span></a>
+    <a class="card" href="notifications.html"><b>3. Bildirishnomalar</b><span>Popover: filtr, kun guruhlari, o'qilmagan nuqta; ruxsat toast'i.</span>
+      <span class="vars"><a href="notifications.html?empty=1">bo'sh</a></span></a>
+    <a class="card" href="open-office.html"><b>4. "Ofis ochish" modal</b><span>Papka maydoni, oxirgi ofislar, suhbat radio-kartalari.</span>
+      <span class="vars"><a href="open-office.html?step=1">bo'sh forma</a><a href="open-office.html?loading=1">yuklanmoqda</a><a href="open-office.html?err=1">xato</a></span></a>
+    <a class="card" href="guest.html"><b>5. Mehmon rejimi</b><span>Faqat ko'rish: boshqaruvlar yo'q, xodim kartasi terminalsiz.</span></a>
+    <a class="card" href="empty.html"><b>6. Bo'sh ofis</b><span>Ochiq ofis yo'q — markaziy karta, buyruqni nusxalash.</span>
+      <span class="vars"><a href="empty.html?conn=1">aloqa uzilgan</a></span></a>
+    <a class="card" href="hints.html"><b>8. Birinchi ochilish maslahatlari</b><span>4 ta bir martalik coach mark (DS §7.13).</span>
+      <span class="vars"><a href="hints.html?h=2">ruxsat</a><a href="hints.html?h=3">panel</a><a href="hints.html?h=4">kamera</a></span></a>
+    <a class="card" href="login.html"><b>7. Kirish (mehmon)</b><span>server/login.html — hammasi inline, gradient fon.</span>
+      <span class="vars"><a href="login.html?err=1">noto'g'ri parol</a><a href="login.html?lock=1">bloklangan</a></span></a>
+    <a class="card" href="components.html"><b>Komponentlar va tokenlar</b><span>Ranglar, tipografiya, tugmalar, holatlar (hover/active/focus/disabled), yorliqlar.</span></a>
+  </div>
+</div>
+</body>
+</html>

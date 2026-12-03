@@ -1,0 +1,5 @@
+/* Claude Office — lokal shriftlar (SIL OFL). Joyi: public/styles/fonts.css.
+   Faqat public/vendor/fonts/ da InterVariable.woff2 va JetBrainsMono-Variable.woff2 bo'lgandagina
+   index.html da tokens.css DAN OLDIN ulang. Mockup'lar bu faylni ulamaydi. */
+@font-face { font-family: "Inter"; src: local("Inter Variable"), local("Inter"), url("../vendor/fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: local("JetBrains Mono"), url("../vendor/fonts/JetBrainsMono-Variable.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }

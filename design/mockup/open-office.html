@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Ofis ochish — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <!-- "Ofis ochish" modal. ?step=1 — papka kiritilmagan; default — suhbatlar yuklangan; ?err=1 — papka topilmadi; ?loading=1 -->
+  <main class="mk-stage" id="stage"></main>
+  <div id="chrome"></div>
+  <script>
+    const I = CO.I, q = new URLSearchParams(location.search);
+    const step1 = q.get("step") === "1", err = q.get("err"), loading = q.get("loading");
+    document.getElementById("stage").innerHTML = CO.scene({ lod: 2 });
+    const convos = [
+      ["Login sahifasini qayta dizayn qilish", "bugun 10:42"],
+      ["Refresh token muddati bug'i", "kecha 16:05"],
+      ["DEV-5662 — KM ishlari hisoboti", "1 dek"],
+      ["OAuth2 Google provider qo'shish", "28 noy"],
+    ];
+    const list = loading
+      ? [1, 2, 3].map(() => `<div class="co-skel" style="height:46px"></div>`).join("")
+      : `<label class="co-option"><input type="radio" name="c" checked><span class="co-option__title">${I("plus", "co-icon--sm")} Yangi suhbat</span><span class="co-option__meta">toza kontekst</span></label>` +
+        convos.map(([t, m]) => `<label class="co-option"><input type="radio" name="c"><span class="co-option__title">${t}</span><span class="co-option__meta">${m}</span></label>`).join("");
+
+    document.getElementById("chrome").innerHTML = `
+      ${CO.topbar({ bell: 3 })}
+      ${CO.rail({})}
+      ${CO.hud({})}
+      <div class="co-scrim">
+        <section class="co-modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+          <header class="co-modal__head">
+            <span class="co-modal__icon">${I("folder", "co-icon--lg")}</span>
+            <div style="flex:1">
+              <h2 class="co-modal__title" id="m-title">Ofis ochish</h2>
+              <p class="co-modal__desc">Loyiha papkasini tanlang — u yerda xodimlar jamoasi ishga tushadi.</p>
+            </div>
+            <button class="co-iconbtn" aria-label="Yopish (Esc)">${I("x")}</button>
+          </header>
+          <div class="co-modal__body">
+            <div class="co-field">
+              <label class="co-field__label" for="m-dir">Loyiha papkasi</label>
+              <div class="co-input-wrap ${err ? "is-invalid" : ""}">
+                ${I("folder")}
+                <input id="m-dir" class="co-input co-input--mono" value="${step1 ? "" : "/home/everlast/Desktop/ishonchsale/auth-service"}" placeholder="/home/…/Desktop/loyiha" autocomplete="off" spellcheck="false">
+                <button class="co-btn co-btn--sm" ${step1 ? "disabled" : ""}>${I("search", "co-icon--sm")} Suhbatlarni ko'rish</button>
+              </div>
+              ${err ? `<div class="co-field__error">${I("alert", "co-icon--sm")} Papka topilmadi yoki ruxsat yo'q</div>` : `<div class="co-field__hint">Oxirgi: <a href="#" style="color:var(--co-accent-text)">auth-service</a> · <a href="#" style="color:var(--co-accent-text)">warehouse-backend</a> · <a href="#" style="color:var(--co-accent-text)">mms</a></div>`}
+            </div>
+            ${step1 || err ? "" : `
+            <div class="co-field">
+              <div class="co-field__label">Suhbat <span class="co-muted" style="font-weight:400">— team-lead qaysi suhbatdan davom etadi</span></div>
+              <div class="co-options" role="radiogroup">${list}</div>
+            </div>`}
+          </div>
+          <footer class="co-modal__foot">
+            <span class="co-modal__note">${I("terminal", "co-icon--sm")} yoki terminalda: <code class="co-mono">cpanel ~/loyiha</code></span>
+            <button class="co-btn co-btn--ghost">Bekor qilish</button>
+            <button class="co-btn co-btn--primary" ${step1 || err ? "disabled" : ""}>Ofisni ochish</button>
+          </footer>
+        </section>
+      </div>`;
+  </script>
+</body>
+</html>
