@@ -180,6 +180,34 @@ test("xaritalar hajmi: to'lganda avval eskirgan/eng eski yozuv o'chadi, yangi ur
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("xaritalar hajmi: to'lganda bloklanmagan eng eski yozuv o'chadi, bloklanganlar faqat hammasi bloklangan bo'lsa (B2)", async () => {
+  const { dir, file } = loginFile();
+  let t = 1e12;
+  const auth = createAuth({ password: PASS, trustedProxies: [], loginFile: file, log: () => {}, delayMs: 0, now: () => t, globalPerMin: 1e9, maxFails: 4 });
+  const lock = async (ip) => { for (let i = 0; i < 5; i++) await fakeLogin(auth, ip, "wrong"); };
+  const status = async (ip) => (await fakeLogin(auth, ip, PASS)).status;
+  // eng eskilari bloklangan: [A*, B*, C, D]
+  await lock("1.0.0.1");
+  await lock("1.0.0.2");
+  await fakeLogin(auth, "1.0.0.3", "wrong");
+  await fakeLogin(auth, "1.0.0.4", "wrong");
+  assert.strictEqual(auth.sizes().fails, 4);
+  // yangi IP'lar C va D ni siqib chiqaradi, A va B qoladi
+  for (let i = 0; i < 10; i++) await fakeLogin(auth, `2.0.0.${i}`, "wrong");
+  assert.strictEqual(auth.sizes().fails, 4);
+  assert.strictEqual(await status("1.0.0.1"), 429, "A bloki saqlandi");
+  assert.strictEqual(await status("1.0.0.2"), 429, "B bloki saqlandi");
+  // hammasi bloklangan bo'lsa — eng eskisi (A) o'chadi
+  await lock("3.0.0.1");
+  await lock("3.0.0.2");
+  assert.strictEqual(auth.sizes().fails, 4);
+  await fakeLogin(auth, "4.0.0.1", "wrong");
+  assert.strictEqual(auth.sizes().fails, 4);
+  assert.strictEqual(await status("1.0.0.2"), 429, "B bloki saqlandi");
+  assert.strictEqual(await status("1.0.0.1"), 303, "A siqib chiqarilgan");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // Mehmon WS serveri: IP X-Forwarded-For'dan (127.0.0.1 ishonchli proxy), guestAuthed doim true
 async function startWs(opts = {}) {
   const server = http.createServer((req, res) => res.end());

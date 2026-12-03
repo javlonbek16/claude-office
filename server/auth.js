@@ -70,10 +70,16 @@ function guestView(o) {
 
 // Xaritaga hajm chegarasi bilan yozish: kalit oxiriga o'tadi, to'lsa boshidagi (eng eski) yozuv o'chiriladi.
 // Token muddati ham, urinish yozuvining eskirishi ham oxirgi yozilgan vaqtdan hisoblanadi — boshidagi yozuv birinchi
-// eskiradi, ya'ni avval eskirganlar, keyin eng eskilari o'chadi
-function capSet(map, key, val, max) {
+// eskiradi, ya'ni avval eskirganlar, keyin eng eskilari o'chadi.
+// keep(val) true bo'lgan yozuvlar (bloklangan IP'lar) faqat hammasi shunday bo'lsa o'chiriladi — aks holda ko'p IP'li
+// hujumchi ularni siqib chiqarib blokni bekor qilardi
+function capSet(map, key, val, max, keep) {
   map.delete(key);
-  while (map.size >= max) map.delete(map.keys().next().value);
+  while (map.size >= max) {
+    let victim = map.keys().next().value;
+    if (keep) for (const [k, v] of map) if (!keep(v)) { victim = k; break; }
+    map.delete(victim);
+  }
   map.set(key, val);
 }
 
@@ -156,7 +162,7 @@ function createAuth({
       f.n += 1;
       f.at = now();
       if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
-      capSet(loginFails, ip, f, maxFails);
+      capSet(loginFails, ip, f, maxFails, (x) => x.until > now());
       // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
       if (loginBusy.has(ip)) return tooMany();
       loginBusy.add(ip);
