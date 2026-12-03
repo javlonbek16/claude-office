@@ -266,3 +266,21 @@ test("createSource + serve: serve javobi ishlatiladi; error/yaroqsiz JSON — ma
   assert.strictEqual((await off.fetchStates(["cp-a"])).get("cp-a").agents[0].state, "idle");
   assert.deepStrictEqual(calls, ["--all --json"]);
 });
+
+test("serve: health() — alive, restarts (backoff), unsupported", async () => {
+  const { s, serve } = mk((i) => (i === 0 ? "silent" : i === 1 ? "serve" : "usage"));
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 0 });
+  const r = serve.request();
+  assert.strictEqual(serve.health().alive, true);
+  s.advance(5000);
+  assert.strictEqual(await r, null);
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 1 });
+  s.advance(1000);
+  assert.strictEqual(await serve.request(), LINE(1));
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: true, unsupported: false, restarts: 1 });
+  serve.shutdown();
+  assert.strictEqual(serve.health().alive, false);
+  assert.strictEqual(await serve.request(), null);
+  await new Promise((res) => setImmediate(res));
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: true, restarts: 1 });
+});

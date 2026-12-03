@@ -39,10 +39,12 @@ function createStateServe({
   let unsupportedUntil = 0;
   let failing = false;         // ketma-ket xatolar seriyasi (warn faqat birinchisida)
   let spawns = 0;
+  let restarts = 0;            // xato (timeout, chiqish, katta qator) tufayli backoff bilan qayta ishga tushirishlar
 
   const errText = (err) => (err && err.message) || String(err);
 
   function fail(why) {
+    restarts++;
     retryAt = now() + backoff;
     backoff = Math.min(backoff * 2, backoffMax);
     if (!failing) warn(`state-serve: ${why} — bir martalik --all --json, qayta ishga tushirish backoff bilan`);
@@ -195,6 +197,8 @@ function createStateServe({
   return {
     request, shutdown,
     stats: () => ({ running: !!child, alive: procs.size, spawns, backoff, retryAt, unsupportedUntil }),
+    // /health uchun: alive — joriy bola tirik (30 s so'rovsiz yopiladi, bu xato emas)
+    health: () => ({ enabled: true, alive: !!child && !child.gone, unsupported: now() < unsupportedUntil, restarts }),
   };
 }
 

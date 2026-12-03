@@ -64,6 +64,9 @@ function createPoller({
   let kicks = 0;
   let listFails = 0;           // listOffices ketma-ket xatolari
   let pollFails = 0;           // kutilmagan poll xatolari (ketma-ket)
+  let lastOkAt = null;         // oxirgi muvaffaqiyatli poll vaqti (/health); null — hali bo'lmagan
+  let okFails = 0;             // ketma-ket muvaffaqiyatsiz poll'lar (/health)
+  let runningSince = 0;        // tik sikli ishga tushgan vaqt (/health: eskirish shundan hisoblanadi)
   let tickAt = 0;              // joriy tik boshlangan vaqt (taymerni qayta rejalash uchun)
   let tickDelay = interval;    // rejalangan taymerning oralig'i
   const fastUntil = new Map(); // sess -> tez rejim tugash vaqti
@@ -131,10 +134,13 @@ function createPoller({
     return true;
   }
 
+  // true — muvaffaqiyatli poll (/health): so'ralgan ofislardan kamida bittasining holati olindi,
+  // ofis so'ralmagan bo'lsa — ofislar ro'yxati olindi
   async function poll({ full = false, extra = [] } = {}) {
     polls++;
     let list = null, listErr = null;
     try { list = await guard("listOffices", () => source.listOffices()); } catch (err) { listErr = err; }
+    const listOk = Array.isArray(list);
     if (Array.isArray(list)) {
       list = list.filter((s) => typeof s === "string" && s);
       listFails = 0;
@@ -157,7 +163,7 @@ function createPoller({
         for (const sess of [...inputKickAt.keys()]) if (!offices.includes(sess)) inputKickAt.delete(sess);
       }
     }
-    if (!offices) return; // ro'yxat hali olinmagan (timeout) — keyingi tikda
+    if (!offices) return false; // ro'yxat hali olinmagan (timeout) — keyingi tikda
     // guestShare (fayl, mtime keshi) o'zgarsa — faqat egasi klientlariga qayta yuboriladi
     let shareChanged = false;
     if (guestShare) {
@@ -186,6 +192,7 @@ function createPoller({
     }
 
     const changed = new Set();
+    let got = 0;
     if (want.size) {
       // fetchStates throw/timeout yoki Map bo'lmagan natija — so'ralgan ofislarning hammasi uchun xato
       let fetched = null, why = null;
@@ -202,6 +209,7 @@ function createPoller({
           try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
         }
         if (j == null) return failed(e, s, err2);
+        got++;
         e.fails = 0;
         e.at = now();
         if (j !== e.lastJson) {
@@ -233,11 +241,23 @@ function createPoller({
       if (!c.visible) continue;
       if (officesChanged || (shareChanged && !c.guest) || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
     }
+    return want.size ? got > 0 : listOk;
+  }
+
+  function record(ok) {
+    if (ok) {
+      lastOkAt = now();
+      okFails = 0;
+    } else okFails++;
   }
 
   // Poll'lar navbat bilan (bir vaqtda bittadan). Kutilmagan xato — ketma-ket 3-sida bitta warn
   function enqueue(opts) {
-    const p = chain.then(() => poll(opts)).then(() => { pollFails = 0; }, (err) => {
+    const p = chain.then(() => poll(opts)).then((ok) => {
+      pollFails = 0;
+      record(ok);
+    }, (err) => {
+      record(false);
       if (++pollFails === 3) warn(`state-poller: ${errText(err)}`);
     });
     chain = p;
@@ -273,6 +293,7 @@ function createPoller({
   function ensureLoop() {
     if (running || !hasVisible()) return;
     running = true;
+    runningSince = now();
     const g = ++loopGen;
     tickDelay = 0;
     timer = setTimeout(() => runTick(g), 0);
@@ -400,6 +421,17 @@ function createPoller({
     },
     isRunning: () => running,
     stats: () => ({ running, polls, kicks, clients: clients.size, delay: tickDelay }),
+    // /health uchun: staleMs — sikl ishlayotganda oxirgi muvaffaqiyatli poll'dan (yoki sikl boshidan, qaysi
+    // keyinroq bo'lsa) o'tgan vaqt; sikl to'xtagan bo'lsa 0 (obunachi yo'q — kutish atayin)
+    health: () => {
+      const t = now();
+      let subscribers = 0;
+      for (const c of clients) if (c.visible) subscribers++;
+      return {
+        running, subscribers, lastOkAgoMs: lastOkAt == null ? null : t - lastOkAt, consecutiveFails: okFails,
+        intervalMs: tickDelay || interval, staleMs: running ? t - Math.max(lastOkAt == null ? -Infinity : lastOkAt, runningSince) : 0,
+      };
+    },
     stop: stopLoop,
   };
 }
