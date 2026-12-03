@@ -7,6 +7,8 @@ const childProcess = require("child_process");
 const exec = require("./exec");
 const config = require("./config");
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function createActions({
   run = exec.run, tmux = exec.tmux, sessions, poller,
   models = config.MODELS, modelsFile = config.MODELS_FILE, spawn = childProcess.spawn,
@@ -80,6 +82,11 @@ function createActions({
   }
 
   function open(client, m) {
+    // resume — faqat suhbat UUID'si ("-" bilan boshlangan qiymat claude flag'i bo'lib o'qilmasin)
+    if (m.resume && (typeof m.resume !== "string" || !UUID_RE.test(m.resume))) {
+      client.send({ t: "opened", ok: false, err: "noto'g'ri suhbat id" });
+      return;
+    }
     if (!m.dir || !fs.existsSync(m.dir) || !fs.statSync(m.dir).isDirectory()) {
       client.send({ t: "opened", ok: false, err: `papka topilmadi: ${m.dir || "(bo'sh)"}` });
       return;
