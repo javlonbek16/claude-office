@@ -164,6 +164,7 @@ test('plan: erkin matn varianti va uning maslahati tashlanadi', () => {
     options: [
       { key: '2', label: 'Yes, manually approve edits', kind: 'allow' },
     ],
+    truncated: true,
   });
   assert.strictEqual(parse(fx('plan.txt')).options[0].label, 'Yes, and use auto mode');
 });
@@ -389,10 +390,11 @@ test('id: permissionId ochiq obyekt bilan ishlamaydi (raw yo\'q)', () => {
 
 test('truncated: fixture\'lar', () => {
   const t = (name) => detect(fx(name)).truncated;
-  for (const name of ['bash-curl.txt', 'bash-mkdir.txt', 'trust-folder.txt', 'trust-numbered.txt', 'plan.txt', 'ask-question.txt', 'ask-multi-tab.txt', 'ask-submit.txt']) {
+  for (const name of ['bash-curl.txt', 'bash-mkdir.txt', 'trust-folder.txt', 'trust-numbered.txt', 'ask-question.txt', 'ask-multi-tab.txt', 'ask-submit.txt']) {
     assert.strictEqual(t(name), undefined, name);
   }
-  for (const name of ['edit.txt', 'write-create.txt', 'write-create.ansi']) assert.strictEqual(t(name), true, name);
+  // plan: detail faqat birinchi qator — doim truncated
+  for (const name of ['edit.txt', 'write-create.txt', 'write-create.ansi', 'plan.txt']) assert.strictEqual(t(name), true, name);
   // Plan chegarasi oynadan chiqsa.
   const lines = fx('plan.txt').split('\n');
   const i = lines.findIndex((l) => l.includes('Here is Claude'));

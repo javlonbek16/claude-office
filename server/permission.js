@@ -270,8 +270,10 @@ function parseNumbered(lines, tail) {
   if (type === 'tool' && !kinds.includes('deny')) return null;
   if (type === 'trust' && !(kinds.includes('allow') && kinds.includes('deny'))) return null;
   if (type !== 'trust' && built.options.every((o) => o.terminal)) return null;
+  // plan: detail faqat birinchi qator — to'liq plan UI'da ko'rinmaydi, terminalda ko'rish kerak
   return finish(lines, {
-    type, prompt, detail, options: built.options, input: { mode: 'digit', cursor: built.cursor }, top, partial,
+    type, prompt, detail, options: built.options, input: { mode: 'digit', cursor: built.cursor }, top,
+    partial: partial || type === 'plan',
   });
 }
 
