@@ -21,6 +21,18 @@ if (GUEST && GUEST_PASSWORD.length < 10) {
   console.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");
   process.exit(1);
 }
+// Mehmonga ko'rinadigan ofislar (OFFICE_GUEST_OFFICES="cp-a,cp-b"): faqat shu cp-* sessiyalar. Bo'sh yoki berilmagan —
+// mehmon hech bir ofisni ko'rmaydi (fail closed). cpanel-office `guest start --office <nom>` beradi
+const GUEST_OFFICE_RE = /^cp-[A-Za-z0-9._-]+$/;
+function parseGuestOffices(v, warn = console.warn) {
+  const all = String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const bad = all.filter((s) => !GUEST_OFFICE_RE.test(s));
+  if (bad.length) warn(`OFFICE_GUEST_OFFICES: noto'g'ri nomlar tashlandi: ${JSON.stringify(bad)}`);
+  return [...new Set(all.filter((s) => GUEST_OFFICE_RE.test(s)))];
+}
+const GUEST_OFFICES = parseGuestOffices(process.env.OFFICE_GUEST_OFFICES);
+// Mehmonga git branch nomi faqat OFFICE_GUEST_SHOW_BRANCH=1 bilan ko'rsatiladi (standart — bo'sh)
+const GUEST_SHOW_BRANCH = process.env.OFFICE_GUEST_SHOW_BRANCH === "1";
 // X-Forwarded-For faqat shu manzillardan kelgan so'rovda hisobga olinadi (masalan "127.0.0.1,::1")
 const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
 // Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): report (standart) — Report-Only sarlavha, enforce — majburiy, off — yo'q
@@ -79,6 +91,7 @@ const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
 
 module.exports = {
   HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
+  GUEST_OFFICES, GUEST_SHOW_BRANCH, parseGuestOffices,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_ON,
 };

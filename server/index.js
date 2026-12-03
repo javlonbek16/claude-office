@@ -44,8 +44,12 @@ try {
 }
 const sessions = createSessions();
 const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
-// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi
-const poller = createPoller({ source, guestView, enrich: GUEST ? undefined : createPermissionEnricher() });
+// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
+// Mehmon faqat OFFICE_GUEST_OFFICES dagi ofislarni ko'radi
+const poller = createPoller({
+  source, guestView, enrich: GUEST ? undefined : createPermissionEnricher(),
+  guestOffices: GUEST ? config.GUEST_OFFICES : null,
+});
 const actions = createActions({ sessions, poller });
 const paneOps = createPaneOps();
 
