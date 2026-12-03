@@ -20,7 +20,7 @@ UI hech qayerda "o'chirish" so'zini ishlatmaydi, faqat "yopish". Bu so'z foydala
   - sarlavha — ofis nomi (mono, muted);
   - bitta band: `⏻ Ofisni yopish…` — `--co-error` rang. Uch nuqta modal ochilishini bildiradi.
 - **Mehmon:** `⋯` yo'q, `contextmenu` ham ishlov berilmaydi (brauzer menyusi chiqadi).
-- `cp-javlonbek` (shaxsiy ofis): band `disabled`, ostida izoh "Shaxsiy ofis — UI'dan yopilmaydi".
+- `cp-javlonbek` (shaxsiy ofis, egasining ro'yxatida ko'rinadi): band `disabled`, ostida izoh va `title` "Shaxsiy ofis — UI'dan yopilmaydi". Server ham rad etadi (`err:"personal"`).
 - Klaviatura: menyu `role="menu"`, band `role="menuitem"`. Ochilganda fokus bandga o'tadi. ↑/↓, Enter yoki Space — tanlash. Esc yoki tashqariga bosish yopadi va fokus ochgan elementga qaytadi. `rackmenu.js` naqshidan foydalaning.
 
 ## 2. Tasdiq modali — ikki bosqich
@@ -90,6 +90,11 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
   - Shu ofis tabiga bosish ishlaydi (ko'rish mumkin).
   - Composer, permit tugmalari va ruxsat banneridagi tugmalar `disabled` bo'ladi, izoh: "Ofis yopilmoqda". Server ularni baribir rad etadi.
 - Spinner: yangi `.co-spin` (14px, 2px chegara, `--co-text-muted` / `currentColor`, aylanish 0.8 s). `prefers-reduced-motion` da aylanmaydi — o'rniga "…" opacity pulsi.
+- **Ikki bosqichli holat (server `office-closing`):**
+  - *pending* — klient yuborgandan to `{t:"office-closing", office, state:"closing"}` kelguncha. Faqat so'rovchi modalida.
+  - *closing* — `office-closing` kelgandan keyin. Tab holati **barcha egasi klientlarida** shu ofis tabida ko'rinadi (boshqa oyna yoki qurilmada ham): spinner, composer `disabled`, izoh "Ofis yopilmoqda".
+  - Oxirida `state:"closed"` keladi (tab poller bilan yo'qoladi) yoki `state:"error"` + `err` keladi (tab spinneri yo'qoladi). So'rovchi bundan tashqari `close-result` oladi, §4 jadvali shunga qarab ishlaydi.
+  - Boshqa klientda `closed` kelsa — info toast "{nom} ofisi yopildi", `error` kelsa — toast yo'q, faqat spinner yo'qoladi.
 - **Klient timeout:** 25 s ichida `close-result` kelmasa `timeout` sifatida ko'rsatiladi. Server o'zi 20 s da timeout beradi, shuning uchun klient keyinroq ishlaydi.
 
 ## 4. Natija
@@ -97,7 +102,7 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
 |---|---|
 | `ok:true` | Modal yopiladi. Toast (`role="status"`, 6 s, ikonka `check`): **"claude-office yopildi"**, meta "Qayta ochish — «Ofis ochish»". Tab poller yangilanishi kelganda yo'qoladi (fade `--co-dur-base`). Joriy ofis yopilgan bo'lsa, server qoidasiga ko'ra birinchi ofis ochiladi va toast meta'si "→ {boshqa} ofisiga o'tdingiz" bo'ladi. Ofis qolmasa — bo'sh holat (DS §7.10) |
 | `err:"busy"` (`busy:[rollar]`) | Modal ochiq qoladi, pending tugaydi. Busy bloki server ro'yxati bilan chiqadi, checkbox belgilanmagan, fokus checkbox'ga tushadi. Yozilgan nom saqlanadi |
-| `err:"refused"` | Modal ichida xato (`.co-field__error`, `role="alert"`): "Bu ofisni UI'dan yopib bo'lmaydi." Tugma faol emas |
+| `err:"refused"` yoki `err:"personal"` | Modal ichida xato (`.co-field__error`, `role="alert"`): "Bu ofisni UI'dan yopib bo'lmaydi." Tugma faol emas |
 | `err:"busy-request"` | Modal ichida: "Boshqa yopish so'rovi bajarilyapti — tugashini kuting." Tugma faol, qayta urinish mumkin |
 | `err:"failed"` | Modal ichida: "Ofisni yopib bo'lmadi. Terminalda tekshiring:" + mono `cpanel-office close cp-…` + nusxa tugmasi. Tugma matni "Qayta urinish" |
 | `err:"timeout"` yoki klient 25 s | Modal ichida: "Javob 20 soniyada kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi." Tugma "Qayta urinish". Tab spinneri yo'qoladi |
