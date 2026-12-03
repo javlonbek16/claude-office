@@ -6,10 +6,15 @@
 // Ish joyi lokal tizimi: xodim (0,0) da +z ga qaraydi; stol +0.83, monitor +1.0 (Kenney old tomoni −Z).
 
 export const POD_SEATS = 6;
-const SEAT_DX = 1.44, SEAT_DZ = 1.54;              // pod ichida: stollar orasi, xodimdan pod markazigacha
+// Bo'sh joy (reliz-b.2, "xodimlar juda zich"): stol 1.44 m, stul ~0.66×0.62 m, suyanchig'i xodimdan ~0.33 m orqada.
+//   SEAT_DX 2.1 → pod ichida qo'shni stollar orasi 0.66 m (≥0.6);
+//   AISLE_X 1.8 → pod'lar orasida stol uchlaridan stol uchigacha 1.8 + 2·0.33 = 2.46 m (≥1.6, o'rtada o'simlik);
+//   AISLE_Z 2.0 → pod qatorlari orasida stul suyanchiqlari orasi 2.0 + 1.1 − 0.66 = 2.44 m (≥2.2);
+//   GAP 1.3 → yon zonalar bilan stol uchi orasida ~1.6 m; BACK/FRONT 1.8 → orqa devor (rack) va old devor bilan yo'lak.
+const SEAT_DX = 2.1, SEAT_DZ = 1.54;               // pod ichida: o'rinlar qadami, xodimdan pod markazigacha
 const POD_W = SEAT_DX * 3, POD_D = 2 * SEAT_DZ + 1.1;
-const AISLE_X = 1.3, AISLE_Z = 1.3;
-const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 0.8, BACK = 1.4, FRONT = 1.5;
+const AISLE_X = 1.8, AISLE_Z = 2.0;
+const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 1.3, BACK = 1.8, FRONT = 1.8;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
 import { DESK_DECOS as DECOS, libraryNook, gameCorner, meetingTable, podEnds, wallSconces } from "../props/decor.js";
@@ -163,6 +168,7 @@ export function computeLayout(nPods) {
 
   return {
     nPods, room, stations, lead, placements: P, rugs, glass, windows: win, kanban,
+    podZone: { x0: px0, x1: px0 + cw, z0: pz0, z1: pz0 + cd },     // pod'lar (ish stollari) bbox — kamera "uy" kadri uchun
     logo: { x: x0, y: 2.25, z: logoZ }, rack, lamps,
     center: { x: 0, z: 0 }, seatsPerPod: POD_SEATS,
   };

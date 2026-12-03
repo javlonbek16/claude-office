@@ -41,6 +41,10 @@ tools/qa/sandbox.sh permission team-lead off            # dialogni olib tashlash
 ```
 Audit log: `$QA_SANDBOX_ROOT/home/.cache/cpanel/permission-audit.jsonl`.
 
+## tools/deploy.sh testlari
+
+`node --test test/deploy` — alohida suite (`test/server` ga kirmaydi), ~2 daqiqa, load < 14 bo'lishini o'zi kutadi; boshqa og'ir ish bilan parallel ishga tushirmang. Har test /tmp da o'z sandbox'ini quradi (soxta HOME, soxta jonli papka, soxta `cpanel-office` stub, 7811–7830 portlar, o'z QA sandbox'i) — jonli nusxa, 7788/7799, haqiqiy `cpanel-office` va Funnel'ga tegilmaydi. Batafsil: `docs/ops.md` §7.
+
 ## Eslatmalar
 - **Perf (PF-S) haqiqiy HOME bilan** o'lchanadi: shim (python) har `cpanel-state` chaqiruviga narx qo'shadi. Sandbox HOME — funksional va xavfsizlik testlari uchun.
 - Sandbox alohida tmux serverida: socket `TMUX_TMPDIR=/tmp/qa-co/tmux`, label `qa-co`. 7788 dagi ishlab turgan ofisda ko'rinmaydi, QA serveri esa jonli ofislarni ko'rmaydi — shim'lar yo'qolsa ham (TMUX_TMPDIR sandbox ichida). Sandbox pane'lari bilan qo'lda ishlash: `TMUX= TMUX_TMPDIR=/tmp/qa-co/tmux tmux -L qa-co …`.

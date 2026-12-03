@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { STATE, C, rng } from "../world/palette.js";
 import { ringTexture, glyphTexture, blobTexture, selectTexture } from "../world/textures.js";
 import { acesInv } from "../render/pipeline.js";
+import { DIAMOND_Y } from "./scale.js";
 
 /** Tone mapping'dan keyin ekranda aynan shu hex chiqadigan HDR rang (k — yorqinlik, ≤1). Signal ranglari oqarib ketmasin. */
 export function displayColor(hex, k = 0.92) {
@@ -98,14 +99,14 @@ export function createDiamonds(cap = 32) {
   const gem = instanced(geo, m1, cap, "fx:diamond"), hull = instanced(geo, m2, cap, "fx:diamond-hull");
   return {
     meshes: [gem, hull],
-    /** list: [{x, y, z, phase}] — y bosh balandligi; t — vaqt */
+    /** list: [{x, y, z, phase, scale}] — y bosh balandligi; t — vaqt; scale — fx/scale.js diamondScale (ekranda 14…22 px) */
     update(list, t, motion = 1) {
       let n = 0;
       for (const d of list) {
         if (n >= cap) break;
-        const y = d.y + 0.85 + Math.sin((t * TAU) / 0.8 + d.phase) * 0.04 * motion;
+        const y = d.y + DIAMOND_Y + Math.sin((t * TAU) / 0.8 + d.phase) * 0.04 * motion;
         _q.setFromAxisAngle(UP, t * 1.6 * motion + d.phase);
-        const k = d.scale || 1;                        // umumiy kadrda kattaroq (ekranda ≥ 18 px)
+        const k = d.scale || 1;
         gem.setMatrixAt(n, _m.compose(_p.set(d.x, y, d.z), _q, _s.set(k, 1.45 * k, k)));
         hull.setMatrixAt(n, _m.compose(_p, _q, _s.set(1.14 * k, 1.45 * 1.14 * k, 1.14 * k)));
         n++;
@@ -117,7 +118,7 @@ export function createDiamonds(cap = 32) {
   };
 }
 
-// ------------------------------------------------------------------ "z z" (off)
+// ------------------------------------------------------------------ "z z" (faqat off; tanlangan xodimda yo'q — agents.js)
 export function createSleepZ(cap = 48) {
   const tex = glyphTexture("z", "#ffffff");
   const geo = new THREE.PlaneGeometry(1, 1);
@@ -126,12 +127,13 @@ export function createSleepZ(cap = 48) {
   mesh.renderOrder = 3;
   return {
     mesh,
+    /** list: [{x, y, z, phase, scale}] — scale: fx/scale.js zzzScale (yaqin zoom'da ≤ 22 px) */
     update(list, t, camera) {
       let n = 0;
       for (const d of list) for (let k = 0; k < 3 && n < cap; k++) {
-        const p = (t * 0.35 + k / 3 + d.phase) % 1;
+        const p = (t * 0.35 + k / 3 + d.phase) % 1, g = d.scale || 1;
         const s = (0.1 + p * 0.12) * Math.sin(p * Math.PI);   // paydo bo'lib so'nadi (opacity o'rniga o'lcham)
-        mesh.setMatrixAt(n++, _m.compose(_p.set(d.x + 0.12 + p * 0.15, d.y + 0.25 + p * 0.5, d.z), camera.quaternion, _s.setScalar(Math.max(1e-3, s * 1.6))));
+        mesh.setMatrixAt(n++, _m.compose(_p.set(d.x + (0.12 + p * 0.15) * g, d.y + (0.25 + p * 0.5) * g, d.z), camera.quaternion, _s.setScalar(Math.max(1e-3, s * 1.6 * g))));
       }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;

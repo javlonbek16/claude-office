@@ -23,18 +23,21 @@ function acquire() {
 }
 
 // {ok, stdout, stderr, timedOut, code} — code: spawn xatosi (masalan "ENOENT") yoki null. poller xatoni bo'sh natijadan ajratishi uchun. Hech qachon throw qilmaydi:
-// buyruq topilmasa (ENOENT) callback'da, noto'g'ri argument (masalan \0 li satr) execFile'da sinxron xato — ikkalasi ok:false
+// buyruq topilmasa (ENOENT) callback'da, noto'g'ri argument (masalan \0 li satr) execFile'da sinxron xato — ikkalasi ok:false.
+// { keepOutput: true } — xatoda ham stdout saqlanadi va `exit` (chiqish kodi, son yoki null) qo'shiladi (cpanel-office close)
 async function runFull(cmd, args, opts = {}) {
-  const { unlimited, ...execOpts } = opts;
+  const { unlimited, keepOutput, ...execOpts } = opts;
   if (!unlimited) await acquire();
   try {
     return await new Promise((resolve) => {
       try {
         execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 8000, ...execOpts }, (err, stdout, stderr) => {
-          resolve({ ok: !err, stdout: err ? "" : String(stdout), stderr: String(stderr || ""), timedOut: !!(err && err.killed), code: err && typeof err.code === "string" ? err.code : null });
+          const r = { ok: !err, stdout: err ? "" : String(stdout), stderr: String(stderr || ""), timedOut: !!(err && err.killed), code: err && typeof err.code === "string" ? err.code : null };
+          if (keepOutput) Object.assign(r, { stdout: String(stdout || ""), exit: !err ? 0 : typeof err.code === "number" ? err.code : null });
+          resolve(r);
         });
       } catch {
-        resolve({ ok: false, stdout: "", stderr: "", timedOut: false, code: null });
+        resolve({ ok: false, stdout: "", stderr: "", timedOut: false, code: null, ...(keepOutput ? { exit: null } : {}) });
       }
     });
   } finally {

@@ -10,6 +10,7 @@ const MAX_KEYS = 64;   // barcha darajalardagi kalit va massiv elementlari jami
 const LIMITS = Object.freeze({ pane: 16, id: 64, choice: 8, model: 32, sess: 128, resume: 64, helloV: 16 });
 
 const PANE_RE = /^%\d+$/;
+const OFFICE_RE = /^cp-[A-Za-z0-9._-]{1,64}$/; // close_office.office (server/office-close.js bilan bir xil)
 const isStr = (max, min = 0) => (v) => typeof v === "string" && v.length >= min && v.length <= max;
 const anyStr = (v) => typeof v === "string"; // uzunligi faqat kadr chegarasi (MAX_PAYLOAD) bilan — hozirgi xulq
 const isBool = (v) => typeof v === "boolean";
@@ -32,6 +33,8 @@ const RULES = new Map(Object.entries({
   convos: { dir: anyStr },
   open: { dir: anyStr, resume: orNull(isStr(LIMITS.resume)) },
   answer_permission: { pane, id: isStr(LIMITS.id, 1), choice: isStr(LIMITS.choice, 1), confirm: (v) => v === "always" },
+  // confirm aynan "close" bo'lmasa — kadr tashlanadi (office yoki confirm umuman yo'q bo'lsa ham — ws.js)
+  close_office: { office: (v) => typeof v === "string" && OFFICE_RE.test(v), confirm: (v) => v === "close", force: isBool },
 }).map(([t, f]) => [t, new Map(Object.entries(f))]));
 
 // Logga maydon nomi: faqat [A-Za-z0-9_$.-], 32 belgigacha
