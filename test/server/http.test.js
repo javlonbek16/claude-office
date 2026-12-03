@@ -102,7 +102,7 @@ test("mehmon rejimi: login oldi ochiq fayllar, qolgani gate ortida; login sahifa
     const bad = await req("/login", { method: "POST", body: "p=wrong", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
     assert.strictEqual(bad.status, 401);
     assert.ok(bad.body.includes('data-login="error"'));
-    assert.ok(bad.body.includes('<div class="err">Parol noto&#39;g&#39;ri</div>'));
+    assert.ok(bad.body.includes('<div class="err">Parol noto&#39;g&#39;ri. Qayta urinib ko&#39;ring.</div>'));
     for (let i = 0; i < 4; i++) await req("/login", { method: "POST", body: "p=wrong" });
     const locked = await req("/login", { method: "POST", body: "p=parol-1234567" });
     assert.strictEqual(locked.status, 429);
