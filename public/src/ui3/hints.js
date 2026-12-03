@@ -14,7 +14,7 @@ const MIN_WIDTH = 720;
 const ORDER = ["rail", "waiting", "sheet", "camera"];
 const SIDE = { rail: "right", waiting: "bottom", sheet: "top", camera: "top" };
 // maslahat bular bilan kesishmaydi — kesishsa pastga suriladi, strelka anchor'da qoladi (DS §7.13)
-const OBSTACLES = ".co-attention, .co-toast, .co-popover, .co-hud__keys, .co-sheet";
+const OBSTACLES = ".co-attention, .co-authbar, .co-toast, .co-popover, .co-hud__keys, .co-sheet";   // .co-authbar — sessiya banneri
 const CAMERA_KEYS = new Set(["KeyQ", "KeyE", "KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Home"]);
 
 const readList = (storage, key) => {
@@ -72,7 +72,8 @@ export function mount(el, { store, bus }) {
   /** Hozir maslahat ko'rsatish mumkin emas: modal, popover, ruxsat qurollangan, yozish, tor ekran. */
   function busy() {
     const s = st();
-    if (innerWidth < MIN_WIDTH || s.ui.modal || s.ui.notifOpen) return true;
+    // aloqa yo'q / sessiya eskirgan — banner muhimroq, maslahat kutadi (ochig'i yopiladi, ko'rilgan hisoblanmaydi)
+    if (innerWidth < MIN_WIDTH || s.ui.modal || s.ui.notifOpen || s.conn !== "open") return true;
     if (isEditable(document.activeElement)) return true;
     return [...document.querySelectorAll(".co-popover, .co-hud__keys, .co-attention__list, .co-scrim, .co-permit__btn.is-armed")]
       .some((e) => e.getClientRects().length > 0);   // ko'rinib turgan popover / modal / qurollangan ruxsat
@@ -250,6 +251,7 @@ export function mount(el, { store, bus }) {
   offs.push(store.subscribe((s) => s.office, evaluate));
   offs.push(store.subscribe((s) => s.ui, evaluate));
   offs.push(store.subscribe((s) => s.guest, evaluate));
+  offs.push(store.subscribe((s) => s.conn, evaluate));
   if (bus) offs.push(bus.on("hints-reset", () => {
     seen.clear();
     shown.clear();
