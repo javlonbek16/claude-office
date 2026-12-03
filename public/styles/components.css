@@ -593,3 +593,13 @@ button.co-notif { width: 100%; border: 0; background: transparent; color: inheri
 /* popover ochiq — toastlar uning chap tomoniga suriladi */
 body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2 + var(--co-popover-w)); }
 @media (max-width: 720px) { body:has(.co-popover:not([hidden])) .co-toasts { right: var(--co-inset); } }
+
+/* "Ofis ochish" modal (modal-open.js) */
+.co-modal__headtext { flex: 1; min-width: 0; }
+.co-field__sub { font-weight: 400; color: var(--co-text-muted); }
+.co-linkbtn { border: 0; padding: 0; background: none; color: var(--co-accent-text); font: inherit; cursor: pointer; }
+.co-linkbtn:hover { text-decoration: underline; }
+.co-option-skel { height: 46px; flex: none; }
+.co-input[readonly] { color: var(--co-text-muted); }
+.co-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: co-spin .8s linear infinite; }
+@keyframes co-spin { to { transform: rotate(360deg); } }

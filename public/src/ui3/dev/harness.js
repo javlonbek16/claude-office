@@ -1,12 +1,12 @@
 // ui-dev.html "main.js" roli: soxta store/bus/ws/actions yaratadi, komponentlarni mount qiladi,
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
 // URL: ?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
-//      &notif=1 (popover ochiq)
+//      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
 import { createMockActions, createMockScene } from "./actions.js";
-import { SCENARIOS, scenario, guestView, officeFor, PERMISSION } from "./fixtures.js";
+import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS } from "./fixtures.js";
 import { h } from "../dom.js";
 import { STATE_LABEL } from "../strings.js";
 import * as topbar from "../topbar.js";
@@ -14,6 +14,7 @@ import * as roster from "../roster.js";
 import * as sheet from "../sheet.js";
 import * as notify from "../notify.js";
 import * as toast from "../toast.js";
+import * as modalOpen from "../modal-open.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -45,6 +46,26 @@ const ws = createMockWs(log);
 const scene = createMockScene(log);
 const actions = createMockActions({ store, bus, ws, scene, log });
 
+// ---------- soxta server javoblari: suhbatlar ro'yxati va ofis ochish ----------
+let modalMode = ["1", "hang"].includes(q.get("modalerr")) ? (q.get("modalerr") === "1" ? "error" : "hang") : "ok";
+ws.respond("convos", (m) => {
+  if (modalMode === "hang") return;
+  ws.emit("convos", { dir: m.dir, list: /bosh|empty/.test(m.dir) ? [] : CONVOS() });
+});
+ws.respond("open", (m) => {
+  if (modalMode === "error" || !String(m.dir).startsWith("/")) return ws.emit("opened", { ok: false, err: `papka topilmadi: ${m.dir}` });
+  ws.emit("opened", { ok: true, err: "" });
+  const sess = `cp-${String(m.dir).replace(/\/+$/, "").split("/").pop()}`;
+  const s = store.get();
+  store.set({ offices: s.offices.includes(sess) ? s.offices : [...s.offices, sess], office: s.guest ? guestView(officeFor(sess)) : officeFor(sess) });
+});
+// "Oxirgi" papkalar bo'sh bo'lsa — demo uchun to'ldiriladi (faqat harness)
+try {
+  if (!localStorage.getItem("claude-office-recent-dirs")) {
+    localStorage.setItem("claude-office-recent-dirs", JSON.stringify(["auth-service", "warehouse-backend", "mms"].map((r) => `/home/everlast/Desktop/${r}`)));
+  }
+} catch { /* yo'q */ }
+
 // ---------- "main.js" vazifalari ----------
 const syncBody = () => {
   const s = store.get();
@@ -72,6 +93,7 @@ const mounted = {
   roster: roster.mount($("#co-rail"), ctx),
   sheet: sheet.mount($("#co-sheet"), ctx),
   notify: notify.mount($("#co-notify"), ctx),
+  modalOpen: modalOpen.mount($("#co-modal"), ctx),
   toast: toast.mount($("#co-toasts"), ctx),
 };
 window.__ui3 = { store, bus, ws, actions, mounted };   // DevTools uchun
@@ -218,6 +240,8 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
     row("Bildirishnoma", btn("+ ruxsat", () => addNotif("permission")), btn("+ tugatdi", () => addNotif("done")), btn("+ xato", () => addNotif("error"))),
     row("", btn("Popover", () => actions.setUi({ notifOpen: !store.get().ui.notifOpen })), btn("Hammasi o'qildi", () => actions.markAllRead()),
       btn("Toast", () => actions.toast("Oddiy toast matni", { meta: "dev · hozir" }))),
+    row("Modal", btn("Ofis ochish", () => actions.setUi({ modal: "open-office" })),
+      sel(["ok", "error", "hang"], modalMode, (v) => { modalMode = v; })),
     row("Sahna", btn("select: rack", () => bus.emit("select", { kind: "rack" })), btn("select: null", () => bus.emit("select", null))),
     h("div", { class: "dev-row dev-row--log" }, h("span", { class: "dev-row__l" }, "Jurnal"),
       h("label", { class: "dev-row__q" }, quietBox, " highlight'ni yashirish"), btn("Tozalash", () => logList.replaceChildren())),
@@ -233,4 +257,5 @@ if (openQ) {
   else actions.openAgent(openQ);
 }
 if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
+if (q.get("modal") === "open-office") actions.setUi({ modal: "open-office" });
 log("dev", `harness tayyor · stsenariy=${scen}`);
