@@ -559,6 +559,7 @@ export function createScene(container, opts = {}) {
     /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
     get _debug() {
       return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx,
+        programs: () => (pipe.renderer.info.programs || []).map((p) => p.name || p.cacheKey.slice(0, 60)),
         why: () => ({ animating, mode, invalid, holdRender, interactiveUntil: interactiveUntil - performance.now(), evening, eveningTarget, env: fx.envelopes.active, rings: fx.rings.animated(),
           ents: [...agents.ents.values()].map((e) => [e.role, e.state, +e.settle.toFixed(2), +e.anchorOff.toFixed(3), e.helpers.length]) }) };
     },
