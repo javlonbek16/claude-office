@@ -666,3 +666,12 @@ body:has(.co-rail[hidden]) .co-hud__help, body:not(:has(.co-rail)) .co-hud__help
 .co-keys__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--co-space-5); align-items: center; font: var(--co-text-caption); color: var(--co-text); padding: 2px 0; }
 .co-keys__k { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--co-text-muted); }
 .co-keys__v { color: var(--co-text); }
+
+/* Sessiya eskirgan (conn "denied", empty.js banneri + topbar pill): xato uslubida, doimiy */
+.co-conn[data-conn="denied"] { background: var(--co-error-soft); color: var(--co-error); border-color: var(--co-error-line); }
+.co-attention--error { background: color-mix(in srgb, var(--co-error) 16%, var(--co-glass-bg-strong)); border-color: var(--co-error-line); box-shadow: var(--co-shadow-2); }
+.co-attention--error > .co-icon { color: var(--co-error); }
+.co-authbar { padding-right: var(--co-space-3); max-width: calc(100vw - 2 * var(--co-inset)); }
+.co-authbar__msg { display: inline-flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
+.co-authbar code { padding: 2px var(--co-space-3); border-radius: var(--co-radius-xs); background: var(--co-terminal-bg); border: 1px solid var(--co-border); color: var(--co-text-strong); }
+.co-authbar__login { text-decoration: none; margin-left: var(--co-space-2); }

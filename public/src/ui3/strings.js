@@ -98,6 +98,19 @@ export const S = {
   newlineHint: "yangi qator",
   connOffTitle: "Aloqa tiklanganda yuborish mumkin",
   connOffPh: "Aloqa yo'q — qayta ulanganda yozish mumkin",
+  // conn === "denied": token/sessiya eskirgan, qayta ulanish to'xtagan (store-api)
+  deniedPill: "Sessiya eskirgan",
+  deniedTitle: "Sessiya eskirgan — qayta kirgandan keyin yuborish mumkin",
+  deniedPh: "Sessiya eskirgan — qayta kirgach yozish mumkin",
+  connTitle: (conn) => (conn === "denied" ? S.deniedTitle : S.connOffTitle),
+  connPh: (conn) => (conn === "denied" ? S.deniedPh : S.connOffPh),
+  denied: {
+    ownerPre: "Sessiya eskirgan — ofisni",
+    ownerPost: "bilan qayta oching",
+    cmd: "cpanel-office",
+    guest: "Sessiya eskirgan.",
+    login: "Parol bilan qayta kiring",
+  },
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
   // HUD (DS §7.4): kun vaqti, kamera, "Boshqaruv ?"
   hud: {
@@ -176,6 +189,7 @@ export const S = {
     opening: "Ochilmoqda…",
     needDir: "Avval loyiha papkasini kiriting",
     connOff: "Aloqa yo'q — qayta ulanganda urinib ko'ring",
+    denied: "Sessiya eskirgan — ofisni cpanel-office bilan qayta oching",
     failed: "Ofis ochilmadi",
     opened: "Ofis ochildi",
   },

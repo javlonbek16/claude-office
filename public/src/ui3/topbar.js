@@ -1,6 +1,6 @@
 // Topbar (design-system §7.1, §7.11): brend, ofis tablari, branch/token chiplar, ulanish pill,
 // bell + son, "Ofis ochish", mehmon chipi. Store'ni o'qiydi, o'zgartirish — faqat ctx.actions orqali.
-import { h, icon, setText, setAttr } from "./dom.js";
+import { h, icon, setIcon, setText, setAttr } from "./dom.js";
 import { S } from "./strings.js";
 import { fmtTok, fmtInt, officeName, sumTokens, warnOffices, unreadCount } from "./util.js";
 import { richTip } from "./tooltip.js";
@@ -13,7 +13,8 @@ export function mount(el, { store, actions }) {
   const tabs = h("nav", { class: "co-tabs", "aria-label": S.offices });
   const empty = h("span", { class: "co-topbar__empty", hidden: true }, S.noOffice);
 
-  const connPill = h("span", { class: "co-conn", role: "status", "aria-live": "polite", hidden: true }, icon("wifi"), h("span"));
+  const connIcon = icon("wifi");
+  const connPill = h("span", { class: "co-conn", role: "status", "aria-live": "polite", hidden: true }, connIcon, h("span"));
   const branchB = h("b");
   const branch = h("span", { class: "co-chip", title: S.branch }, icon("branch"), branchB);
   const tokB = h("b");
@@ -146,7 +147,10 @@ export function mount(el, { store, actions }) {
     const c = store.get().conn;
     if (c === "open") wasOpen = true;
     connPill.hidden = c === "open";
-    setText(connPill.lastChild, wasOpen || c === "closed" ? S.reconnecting : S.connecting);
+    // denied: qayta ulanish to'xtagan — "Qayta ulanmoqda…" emas (banner — empty.js)
+    setText(connPill.lastChild, c === "denied" ? S.deniedPill : wasOpen || c === "closed" ? S.reconnecting : S.connecting);
+    setIcon(connIcon, c === "denied" ? "lock" : "wifi");
+    setAttr(connPill, "title", c === "denied" ? S.deniedTitle : null);
     setAttr(connPill, "data-conn", c);
   }
 

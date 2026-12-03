@@ -175,7 +175,8 @@ export function mount(el, { store, actions }) {
     if (document.activeElement !== select && a.model) select.value = a.model;
     const busy = a.state === "busy";
     select.disabled = busy || store.get().conn !== "open";
-    setAttr(modelSel, "title", store.get().conn !== "open" ? S.connOffTitle : busy ? S.modelBusy : S.modelTitle);
+    const conn = store.get().conn;
+    setAttr(modelSel, "title", conn !== "open" ? S.connTitle(conn) : busy ? S.modelBusy : S.modelTitle);
   }
 
   function renderSnap() {
@@ -195,10 +196,11 @@ export function mount(el, { store, actions }) {
   function renderConn() {
     const off = store.get().conn !== "open";
     ta.disabled = off;
-    setAttr(ta, "title", off ? S.connOffTitle : null);
+    const conn = store.get().conn;
+    setAttr(ta, "title", off ? S.connTitle(conn) : null);
     const c = store.get().current;
-    ta.placeholder = off ? S.connOffPh : c && c.kind === "agent" ? S.placeholder(c.role) : "";
-    setAttr(send, "title", off ? S.connOffTitle : S.send);
+    ta.placeholder = off ? S.connPh(conn) : c && c.kind === "agent" ? S.placeholder(c.role) : "";
+    setAttr(send, "title", off ? S.connTitle(conn) : S.send);
     renderSend();
   }
 

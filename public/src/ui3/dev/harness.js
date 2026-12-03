@@ -1,6 +1,6 @@
 // ui-dev.html "main.js" roli: soxta store/bus/ws/actions yaratadi, komponentlarni mount qiladi,
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
-// URL: ?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
+// URL: ?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
 //      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
 //      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)
 import { createStore, initialState } from "./store.js";
@@ -185,7 +185,7 @@ const guestBox = h("input", { type: "checkbox", class: "dev-check", onchange: ()
   else store.set({ guest: false, office: ownerOffice || (o ? officeFor(o.sess) : null) });
 } });
 guestBox.checked = !!store.get().guest;
-const connSel = sel(["open", "connecting", "closed"], store.get().conn, (v) => store.set({ conn: v }));
+const connSel = sel(["open", "connecting", "closed", "denied"], store.get().conn, (v) => store.set({ conn: v }));
 
 const agentSel = h("select", { class: "dev-input" });
 function refreshAgentSel() {

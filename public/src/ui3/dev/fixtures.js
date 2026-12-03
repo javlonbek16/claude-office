@@ -128,12 +128,12 @@ function notifs(now = Date.now() / 1000) {
 const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];
 
 // ---------- stsenariylar ----------
-export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "all-busy", "many"];
+export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "denied-owner", "denied-guest", "all-busy", "many"];
 
 /** Stsenariy → store patch (ui saqlanadi, current yopiladi). */
 export function scenario(name) {
   const base = {
-    conn: "open", proto: 2, guest: false, offices: OFFICES.slice(), office: officeFor("cp-auth-service"),
+    conn: "open", authMode: null, proto: 2, guest: false, offices: OFFICES.slice(), office: officeFor("cp-auth-service"),
     current: null, notifs: notifs(), readIds: new Set(READ), permPending: {},
   };
   switch (name) {
@@ -145,6 +145,11 @@ export function scenario(name) {
       return { ...base, office: { ...base.office, agents: [], services: [] } };
     case "disconnected":
       return { ...base, conn: "closed" };
+    // token / mehmon sessiyasi eskirgan: qayta ulanish to'xtagan (store-api conn "denied")
+    case "denied-owner":
+      return { ...base, conn: "denied", authMode: "owner" };
+    case "denied-guest":
+      return { ...base, guest: true, office: guestView(base.office), conn: "denied", authMode: "guest" };
     case "all-busy":
       return {
         ...base,
