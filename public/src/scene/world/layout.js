@@ -1,4 +1,5 @@
 // Ofis joylashuvi — sof ma'lumot (three.js'siz). Xodimlar soniga qarab xona o'sadi:
+//   pod'lar avval chuqurlikka (z) qo'shiladi — 2 pod 1×2, xona deyarli kvadrat (izometrik kadrga mos);
 //   chap zona — dam olish (orqa) va oshxona (old), markaz — 6 kishilik pod'lar (3×2, bir-biriga qaragan),
 //   o'ng zona — team-lead shisha xonasi (orqa) va uchrashuv stoli (old). Server rack orqa devorda.
 // Koordinatalar: metr, y — tepaga. Kamera standart holatda +x +z tomondan qaraydi (orqa devor z0, chap devor x0).
@@ -11,11 +12,11 @@ const AISLE_X = 1.3, AISLE_Z = 1.3;
 const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 0.8, BACK = 1.4, FRONT = 1.5;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
-const DECOS = ["plantSmall1", "books", "plantSmall2", null, "plantSmall3", null, "books", "plantSmall1", null];
+import { DESK_DECOS as DECOS, libraryNook, quietCorner, podEnds } from "../props/decor.js";
 
-/** Pod'lar soni → ustun/qator. 1 → 1×1, 2 → 2×1, 3–4 → 2×2, 5–6 → 3×2 … */
+/** Pod'lar soni → ustun/qator. 1 → 1×1, 2 → 1×2, 3–4 → 2×2, 5–6 → 3×2 … (o'rin tartibi: pod 0, 1, … qatorma-qator) */
 export function podGrid(nPods) {
-  const cols = nPods <= 2 ? nPods : Math.ceil(nPods / 2);
+  const cols = Math.ceil(nPods / 2);
   return { cols, rows: Math.ceil(nPods / cols) };
 }
 
@@ -62,6 +63,7 @@ export function computeLayout(nPods) {
     for (let k = 0; k < 3; k++) station(cx + (k - 1) * SEAT_DX, cz - SEAT_DZ, 0, DECOS[(p * 6 + k) % DECOS.length]);
     for (let k = 0; k < 3; k++) station(cx + (k - 1) * SEAT_DX, cz + SEAT_DZ, Math.PI, DECOS[(p * 6 + k + 3) % DECOS.length]);
     if (c < cols - 1) put("pottedPlant", cx + POD_W / 2 + AISLE_X / 2, cz, p);   // pod'lar orasida o'simlik
+    if (c === cols - 1) podEnds(put, cx, cz, POD_W, p);                             // o'ng chekka pod: o'simlik + axlat qutisi
   }
 
   // ---- o'ng zona: team-lead shisha xonasi
@@ -101,12 +103,19 @@ export function computeLayout(nPods) {
     put("stoolBar", x0 + 2.75, z1 - 2.25, -Math.PI / 2, 0, 0.85); put("stoolBar", x0 + 2.75, z1 - 1.35, -Math.PI / 2, 0, 0.85);
   }
 
-  // ---- orqa devor: javon, kanban, rack
-  const kx = px0 + cw / 2;
-  put("bookcaseOpen", px0 + 0.3, z0 + 0.26, 0);
-  put("plantSmall3", px0 + 0.3, z0 + 0.3, 0, 1.72);
-  const rack = { x: px0 + cw - 0.45, z: z0 + 0.5, ry: 0, w: 0.62, d: 0.8, h: 1.9 };
-  put("cardboardBoxClosed", rack.x - 0.75, z0 + 0.35, 0.3); put("cardboardBoxClosed", rack.x - 0.8, z0 + 0.4, -0.2, 0.55, 0.75);
+  // ---- chuqur xona (2+ qator pod): chap va o'ng zonalarning o'rtasi bo'sh qolmasin
+  if (D >= 11) {
+    libraryNook(put, x0, (z0 + 3.3 + z1 - 3.6) / 2);
+    quietCorner(put, lx0, x1, lz1);
+  }
+
+  // ---- orqa devor (pod'lar zonasi): chapda rack (lead shishasidan uzoqda), o'rtada kanban, o'ngda javon
+  const rack = { x: px0 + 0.45, z: z0 + 0.5, ry: 0, w: 0.62, d: 0.8, h: 1.9 };
+  const kx = px0 + Math.max(2.2, cw / 2 + 0.2);
+  const bx = Math.min(lx0 - 0.9, kx + 1.6);
+  put("bookcaseOpen", bx, z0 + 0.26, 0);
+  put("plantSmall3", bx, z0 + 0.3, 0, 1.72);
+  put("cardboardBoxClosed", rack.x + 0.6, z0 + 0.35, 0.3); put("cardboardBoxClosed", rack.x + 0.62, z0 + 0.4, -0.2, 0.55, 0.75);
 
   const rugs = [
     { w: 2.8, d: 2.3, mat: "rugLead", x: x1 - RIGHT_W / 2, z: z0 + 1.6 },
@@ -128,15 +137,15 @@ export function computeLayout(nPods) {
   const kanban = { x: kx, y: 1.65, z: z0, w: 2.0, h: 1.0 };
   const logoZ = (z0 + z1) / 2 + 0.2;
   const win = {
-    N: windows(x0 - WALL_T, x1, [[kx - 1.1, kx + 1.1], [px0, px0 + 0.75], [rack.x - 0.5, rack.x + 0.5], [x1 - 1.6, x1]]),
-    W: windows(z0, z1, [[logoZ - 0.9, logoZ + 0.9], [z1 - 0.9, z1]]),
+    N: windows(x0 - WALL_T, x1, [[kx - 1.1, kx + 1.1], [bx - 0.5, bx + 0.5], [rack.x - 0.45, rack.x + 0.9], [x1 - 1.6, x1]]),
+    W: windows(z0, z1, [[logoZ - 0.9, logoZ + 0.9], [z1 - 0.9, z1]]),   // kitob burchagi logotip ostida
     S: windows(x0 - WALL_T, x1 + WALL_T, []),
     E: windows(z0, z1, []),
   };
 
   // ---- kechki chiroqlar (soyasiz PointLight; 4 tadan oshmaydi)
   const lamps = [[x0 + 0.75, 1.5, z0 + 0.75, 0.7, 4], [lead.x - 0.55, 1.05, lead.z + 0.95, 1.6, 4]];
-  const pc = podCenters.length <= 2 ? [[px0 + cw / 2, pz0 + cd / 2]] : [[px0 + cw / 2, pz0 + POD_D / 2], [px0 + cw / 2, pz0 + cd - POD_D / 2]];
+  const pc = rows < 2 ? [[px0 + cw / 2, pz0 + cd / 2]] : [[px0 + cw / 2, pz0 + POD_D / 2], [px0 + cw / 2, pz0 + cd - POD_D / 2]];
   for (const [x, z] of pc) lamps.push([x, 2.3, z, 16 * Math.min(1.6, cw / POD_W) ** 0.5, 7 + cw / 3]);
 
   return {
