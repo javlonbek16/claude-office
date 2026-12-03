@@ -342,12 +342,9 @@ test("mirror close: capture davomida yopilsa natija yuborilmaydi, taymer qayta q
   assert.strictEqual(h.caps.length, 1);
 });
 
-// BUG (regress, baseline'da setInterval 150 ms bor edi): poke() har chaqiruvda schedule() orqali taymerni qayta
-// qo'yadi (pane-mirror.js:139-142 poke, 131-136 schedule — clearTimeout), ya'ni debounce. Kiritish 30 ms dan, g'ildirak hodisalari 40 ms dan tez
-// kelib tursa (key repeat, trackpad inertsiya bilan scroll ~16 ms), capture umuman bo'lmaydi — ekran hodisalar to'xtaguncha
-// qotib qoladi. Kutilgan: boost davrida ham kamida ~100 ms da bir capture (masalan poke mavjud taymerdan kechroq
-// bo'lsa uni qayta qo'ymasin).
-test.skip("mirror: tez-tez kiritish (har 20 ms) capture'ni och qoldirmaydi", async (t) => {
+// Regress testi: poke() debounce emas, throttle bo'lishi kerak — tez kiritish/scroll'da (key repeat, trackpad ~16 ms)
+// ham capture davom etadi (baseline'da setInterval 150 ms edi).
+test("mirror: tez-tez kiritish (har 20 ms) capture'ni och qoldirmaydi", async (t) => {
   const h = harness(t);
   await h.m.watch("%1");
   await h.flush();
@@ -361,7 +358,7 @@ test.skip("mirror: tez-tez kiritish (har 20 ms) capture'ni och qoldirmaydi", asy
   await h.m.close();
 });
 
-test.skip("mirror: uzluksiz scroll (har 16 ms) capture'ni och qoldirmaydi", async (t) => {
+test("mirror: uzluksiz scroll (har 16 ms) capture'ni och qoldirmaydi", async (t) => {
   const h = harness(t);
   await h.m.watch("%1");
   await h.flush();
