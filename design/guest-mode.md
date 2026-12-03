@@ -14,7 +14,17 @@
 | Servislar: nom, ishlayapti / to'xtagan · kod | servis loglari |
 | 3D sahna (bir xil), yorliqlar | terminal, composer, model select, "Ofis ochish", bildirishnomalar (server yubormaydi) |
 
-Bu matritsa to'g'ri: buyruq va papka matnlari internetga chiqmaydi. Bitta savol security/BA uchun (UX emas): **barcha ofis nomlari va branch'lar** mehmonga ko'rinadi. Bu ochiq qolsinmi yoki mehmon faqat bitta tanlangan ofisni ko'rsinmi — qarorni ular qabul qilsin.
+**Qaror (security-engineer, 2026-12-03, server filtri — backend B9):** mehmonga eng kam ma'lumot beriladi. Mehmon **faqat egasi ulashgan ofis(lar)ni** ko'radi, boshqa ofis nomlari unga umuman yuborilmaydi. Branch standart holatda yashirin, faqat egasi aniq yoqsa ko'rinadi. Token, rol, holat, model va rang ko'rinaveradi.
+
+UI (mehmon):
+| Holat | Ko'rinish |
+|---|---|
+| 1 ta ulashilgan ofis | tablar qatori yo'q; brenddan keyin ofis nomi oddiy matn (`--co-text-small`, muted) sifatida turadi, bosilmaydi |
+| 2+ ofis | odatdagi tablar, faqat ulashilganlar |
+| 0 ta ofis | `.co-empty` kartasi: ikonka `users`, sarlavha "Egasi hali ofis ulashmagan", matn "Ofis ulashilishi bilan jamoa shu yerda paydo bo'ladi." CTA va buyruq yo'q. Rail va HUD yashirin |
+| branch yashirin | topbar'da branch chipi yo'q (bo'sh joy qolmaydi) |
+
+Qabul: mehmon WS xabarlarida ulashilmagan sess nomlari yo'q (Network → WS); 1 ofisda `.co-tabs` DOM'da yo'q; 0 ofisda "Egasi hali ofis ulashmagan".
 
 ## 2. Topilmalar
 
