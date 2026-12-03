@@ -154,3 +154,73 @@ Jiddiylik bo'yicha: **Critical 1 · High 2 · Medium 9 · Low 6**. Ko'pi stage1/
 | SEC-13 | Egasi WS `Origin: http://localhost:5173` | Rad etiladi |
 | SEC-14 | Ruxsat: `trust`/auto-mode varianti `answer_permission` bilan | `err: "choice"`, tugma yuborilmaydi |
 | SEC-15 | Mehmon holatida `permission` maydoni | Yo'q |
+
+## 2-tur: fix'lar holati, QA izolyatsiyasi, klient (2026-12-03)
+
+### Fix'lar holati (branch'larda, main'ga merge hali yo'q)
+
+| Topilma | Holat | Qayerda |
+|---|---|---|
+| C1 kod tomoni (proxy sarlavhalari, Host, Origin aniq port) | Yopildi, ko'rildi | stage1 431adc8, 59ab11a (`security.isLocalRequest/isLocalOrigin`) |
+| C1 Funnel `/office` yo'li | **Ochiq** — team-lead/foydalanuvchi qarori | Repo'dan tashqarida |
+| H1 Origin istalgan port | Yopildi (egasi tokeni yo'q) | 431adc8 |
+| H2 begona pane | Yopildi | stage1 `authorizePane` → `security.isOfficePane` (95767ca) |
+| M1, M3 | Yopildi | stage1 |
+| M2, M4, M8 (config), M9 (allowlist), L1–L4 | Ishlanmoqda (backend-developer) | stage1-server |
+| M5, M8 (`cpanel-office` 58-qator `OFFICE_HOST=0.0.0.0`) | **Ochiq** — skript repo'dan tashqarida | team-lead/foydalanuvchi |
+| M6, M7 | Ishlanmoqda (backend-developer-2) | stage1b-permission |
+| M9 `permission` mehmonga | Yopildi (9ea75fb, `guestView` uni olib tashlaydi). Allowlist hali yo'q | stage1b-permission |
+| L5 | Yopildi, ko'rildi | stage1b-sec 94af07c |
+
+`answer_permission` ulanishi (fef5416, 8cae385) ko'rildi:
+- `state` `client.office` dan olinadi, `isOfficePane` deps'da beriladi.
+- Mehmonga `err:"guest"` qaytadi.
+- Literal kalitlar faqat `[1-9yn]`, pane matni logga yozilmaydi.
+
+Qolgan talab (M7 audit): hozir logga faqat rad etilgan javoblar yoziladi. Muvaffaqiyatli javob ham `pane`, `type`, `kind`, `id` bilan yozilsin.
+
+**`allow_always` UI (frontend-developer-2 ga yuborildi):** modal o'rniga panel ichida ikki bosqichli tasdiq qabul qilinadi, quyidagi shartlar bilan:
+- ikkinchi bosqichda to'liq label ko'rinadi, `truncated:true` bo'lsa ikkinchi bosqich ochilmaydi;
+- tasdiq tugmasi birinchi tugma joyida turmaydi yoki ~500 ms o'chiq turadi;
+- raqam tugmalari va Enter tasdiqni bosmaydi;
+- `id` o'zgarsa ikkinchi bosqich yopiladi;
+- matn faqat `textContent` bilan chiziladi;
+- mehmonda panel yo'q.
+
+### QA sandbox va ws-guard (`tools/qa/sandbox.sh`, `tools/qa/ws-guard.js`)
+
+Yaxshi tomonlari:
+- sandbox agent pane'larida Claude emas, `bash --norc` ishlaydi;
+- `cpanel`/`cpanel-wake` shim'lari faqat log yozadi, HOME soxta;
+- ws-guard sandbox yo'q bo'lsa hamma xavfli xabarni bloklaydi (fail closed);
+- tmux pane id'lari tmux server qayta ishga tushmaguncha qayta ishlatilmaydi.
+
+Kamchiliklar:
+- **Q1 (Medium) — QA serveri haqiqiy tmux serverini bo'lishadi.**
+  - Ofislar ro'yxatida barcha jonli `cp-*` ofislar bor.
+  - stage1 yangi klientni `offices[0]` ga obuna qiladi (alifbo bo'yicha jonli ofis, masalan `cp-auth-service`, `cp-qa-sandbox` emas).
+  - Shuning uchun ofis tanlamagan har qanday test jonli ofis bilan ishlaydi. Raqam tugmasi hodisasi (BUG-1) aynan shu yo'l bilan sodir bo'lgan.
+  - Fix:
+    - sandbox HOME'ning `.local/bin` iga `tmux` shim qo'yilsin (`exec /usr/bin/tmux -L qa-co "$@"`);
+    - `sandbox.sh` sessiyalarni ham shu socket'da yaratsin.
+    - Shunda QA serveri, haqiqiy `cpanel-state` (PATH meros qoladi) va testlar faqat sandbox'ni ko'radi. Jonli ofislar umuman ko'rinmaydi.
+- **Q2 (Medium) — `tools/qa/ws-probe.js` da himoya yo'q.**
+  - `--send` istalgan pane'ga `input`/`task` yuboradi.
+  - Fix: xavfli turlar uchun `sandboxPanes()` tekshiruvi qo'shilsin, faqat `--unsafe` flag bilan o'chirilsin.
+- **Q3 (Low) — ws-guard xavfli turlarning qora ro'yxatiga (`DANGER`) tayanadi.**
+  - Protokolga yangi yozuvchi tur qo'shilsa, u avtomatik o'tib ketadi.
+  - Fix: xavfsiz turlar allowlist'i bo'lsin (`hello`, `visibility`, `office`, `watch`, `convos`), qolgani faqat sandbox pane bilan o'tsin. JSON bo'lmagan xabar ham bloklansin.
+- **Q4 (Low) — `watch` bloklanmaydi.**
+  - Jonli ofis bilan o'tkazilgan "faqat ko'rish" testlarida haqiqiy agent ekranlari `/tmp/qa-co/shots` skrinshotlariga tushadi.
+  - Fix: skrinshotlar faqat sandbox bilan olinsin yoki test tugagach o'chirilsin.
+
+### Klient XSS yuzasi
+
+main (`public/src`, stage2) va stage3 (`public/src/ui3`) tekshirildi:
+- `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`eval`/`new Function` yo'q.
+- `ui3/dom.js` `h()` matnni faqat `textContent`/text node orqali yozadi.
+- Dinamik atributlar faqat konstanta ikonka nomlari (`icons.svg#i-…`).
+- Agent rangi `personVar` allowlist orqali CSS o'zgaruvchisiga aylanadi.
+- Ruxsat paneli hali yozilmagan. Unga talab yuqorida (`textContent`) berilgan.
+
+Saqlanishi kerak bo'lgan qoida: server/agentdan kelgan satrni (`what`, bildirishnoma, ruxsat label/detail, ofis/rol nomi, convos sarlavhasi) hech qachon `h()` ning `href`/`src`/`style`/`on*` atributlariga bermang. Faqat matn sifatida chizing.
