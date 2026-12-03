@@ -38,7 +38,12 @@ export function mount(el, { store, actions, bus }) {
       h("span", null, h("span", { class: "co-kbd" }, "1"), "–", h("span", { class: "co-kbd" }, "9"), ` ${S.railHint} · `,
         h("span", { class: "co-kbd" }, "["), ` ${S.railHintCollapse}`)),
   );
-  el.append(root);
+  // <720 (DS §11): rail yashirin, topbar "Xodimlar" tugmasi (ui.railDrawer) uni pastdan drawer qilib ochadi
+  const backdrop = h("div", { class: "co-rail-backdrop", hidden: true, onclick: () => closeDrawer() });
+  el.append(backdrop, root);
+  const narrowMq = matchMedia("(max-width: 720px)");
+  const drawerOpen = () => !!store.get().ui.railDrawer && narrowMq.matches;
+  function closeDrawer() { if (store.get().ui.railDrawer) actions.setUi({ railDrawer: false }); }
 
   // ---------- agent qatorlari (role bo'yicha) ----------
   const recs = new Map();       // role -> rec
@@ -239,9 +244,12 @@ export function mount(el, { store, actions, bus }) {
 
   function renderCollapse() {
     const { ui } = store.get();
-    const collapsed = (autoCollapsed() || !!ui.railCollapsed) && !peek;
+    const drawer = drawerOpen();
+    const collapsed = (autoCollapsed() || !!ui.railCollapsed) && !peek && !drawer;
     root.classList.toggle("is-collapsed", collapsed);
-    root.classList.toggle("is-open", peek);
+    root.classList.toggle("is-open", peek || drawer);
+    root.classList.toggle("is-drawer", drawer);
+    backdrop.hidden = !drawer;
     const snap = sheetSnap();
     setAttr(root, "data-sheet", snap ? String(snap) : null);
     const label = collapsed || looksCollapsed() ? S.railExpand : S.railCollapse;
@@ -282,6 +290,7 @@ export function mount(el, { store, actions, bus }) {
 
   // ---------- klaviatura ----------
   function onKey(e) {
+    if (e.key === "Escape" && drawerOpen() && !e.defaultPrevented) { e.preventDefault(); return closeDrawer(); }
     // ruxsat paneli ko'rinib turganda 1–3 uniki (P9): u preventDefault qiladi
     if (e.defaultPrevented || !plainKey(e) || root.hidden) return;
     const st = store.get();
@@ -308,7 +317,11 @@ export function mount(el, { store, actions, bus }) {
   renderCollapse();
   sub((s) => s.office, renderList);
   sub((s) => s.guest, () => { renderList(); renderCollapse(); });
-  sub((s) => s.current, () => { peek = false; renderSelection(); renderCollapse(); });
+  sub((s) => s.current, (c) => { peek = false; if (c) closeDrawer(); renderSelection(); renderCollapse(); });
+  sub((s) => s.ui.railDrawer, renderCollapse);
+  // keng ekranga qaytilsa drawer yopiladi
+  const onMq = () => { if (!narrowMq.matches) closeDrawer(); renderCollapse(); };
+  narrowMq.addEventListener("change", onMq);
   sub((s) => s.ui.railCollapsed, renderCollapse);
   sub((s) => snapOf(s.ui), renderCollapse);
 
@@ -316,6 +329,8 @@ export function mount(el, { store, actions, bus }) {
     destroy() {
       for (const off of offs) off();
       document.removeEventListener("keydown", onKey);
+      narrowMq.removeEventListener("change", onMq);
+      backdrop.remove();
       root.remove();
     },
   };

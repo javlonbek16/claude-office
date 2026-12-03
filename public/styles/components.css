@@ -831,3 +831,52 @@ body[data-scene="paused"] .co-scrim { -webkit-backdrop-filter: blur(4px); backdr
 .co-progress.is-indeterminate > i { width: 40%; animation: co-indeterminate 1.4s ease-in-out infinite; }
 @keyframes co-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .co-loading[data-state="error"] .co-brand__mark { filter: grayscale(1); opacity: .6; }
+
+/* ---- Tor ekran <720 (DS §11, qa-fe2-harness H1, guest-mode G1): mehmon telefonda ---- */
+.co-topbar__office-select.is-empty { display: none !important; }
+.co-topbar__staff { display: none; }
+.co-rail-backdrop { position: fixed; inset: 0; z-index: calc(var(--co-z-sheet) + 1); background: var(--co-scrim); }
+@media (min-width: 721px) { .co-rail-backdrop { display: none; } }
+@media (max-width: 720px) {
+  /* topbar: mark, ofis select, Xodimlar, (pill) ... bell, ikonka primary; overflow yo'q */
+  .co-topbar { gap: var(--co-space-3); padding: 0 var(--co-space-2) 0 var(--co-space-3); }
+  .co-brand__text, .co-topbar__sep, .co-btn__label, .co-guest-chip__text, .co-conn > span { display: none; }
+  .co-topbar__meta .co-chip, .co-topbar__meta .co-tipwrap { display: none; }
+  .co-topbar__staff { display: inline-grid; flex: none; }
+  .co-topbar__staff.is-empty { display: none; }
+  .co-topbar__office-select { flex: 0 1 auto; min-width: 0; }
+  .co-topbar__office-select select { max-width: 40vw; height: var(--co-control-md); text-overflow: ellipsis; }
+  .co-topbar__office { flex: 0 1 auto; }
+  .co-topbar .co-iconbtn, .co-topbar__open { min-width: var(--co-control-lg); height: var(--co-control-lg); flex: none; }
+  .co-topbar__open { padding: 0; }
+  .co-guest-chip { padding: 0 var(--co-space-4); height: var(--co-control-md); }
+  .co-conn { padding: 0 var(--co-space-3); }
+
+  /* rail: drawer (pastdan) — topbar "Xodimlar" tugmasi */
+  .co-rail.is-open.is-drawer { display: flex; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 75vh; z-index: calc(var(--co-z-sheet) + 2);
+    border-radius: var(--co-radius-xl) var(--co-radius-xl) 0 0; border-bottom: 0; }
+  .co-rail.is-open.is-drawer .co-agent { min-height: var(--co-control-lg); }
+
+  /* sheet header 2 qator: avatar · nom · pill / model · ⤢ · ✕; token chip va o'lchagich yashirin */
+  .co-sheet__head { flex-wrap: wrap; row-gap: var(--co-space-3); padding: 0 var(--co-space-4) var(--co-space-4) var(--co-space-5); }
+  .co-sheet__id { flex: 1 1 100%; min-width: 0; }
+  .co-sheet__idtext { flex: 1; }
+  .co-sheet__name { min-width: 0; }
+  .co-sheet__name .co-pill { flex: none; }
+  .co-sheet__tools { margin-left: auto; }
+  .co-sheet__tools .co-tipwrap { display: none; }
+
+  /* banner: ekran kengligida, kerak bo'lsa 2 qator */
+  .co-attention { left: var(--co-inset); right: var(--co-inset); transform: none; height: auto; min-height: 40px; white-space: normal;
+    padding: var(--co-space-3) var(--co-space-3) var(--co-space-3) var(--co-space-5); border-radius: var(--co-radius-md); animation-name: co-fadein; }
+  .co-attention__row { flex-wrap: wrap; row-gap: var(--co-space-2); }
+  .co-attention__detail { max-width: 100%; }
+  .co-attention__list { left: 0; right: 0; transform: none; width: auto; }
+
+  /* mehmon kartasi, HUD */
+  .co-guestcard__head { flex-wrap: wrap; }
+  .co-hud { flex-direction: row; }
+  .co-hud[data-sheet] { display: none; }
+  .co-hud__group .co-iconbtn { width: var(--co-control-md); height: var(--co-control-md); }
+}
+
