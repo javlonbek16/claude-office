@@ -15,7 +15,7 @@ const STATES = (qs.get("states") || "busy,busy,waiting,idle,busy,off,busy,idle,b
 const labelLayer = document.getElementById("labels");
 const scene = createScene(document.getElementById("stage"), {
   assetsBase: "../public/models/", quality: qs.get("q") || "med", labelLayer, reducedMotion: qs.has("rm"),
-  timeOfDay: qs.get("tod") || "day", autoQuality: false, debug: true,
+  timeOfDay: qs.get("tod") || "day", autoQuality: false, debug: true, env: qs.get("env") !== "0",
 });
 window.__scene = scene;
 window.__stats = () => scene.stats();
