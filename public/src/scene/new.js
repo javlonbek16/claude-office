@@ -274,7 +274,7 @@ export function createScene(container, opts = {}) {
     evening = k;
     pipe.setEvening(k);
     M.sky.map = k > 0.5 ? M.skyEve : M.skyDay;
-    kmat.lamp.emissiveIntensity = 2.4 * k;
+    kmat.lamp.emissiveIntensity = 1.5 * k;          // bloom threshold 1.1 — lampa porlaydi, lekin kuydirmaydi
     fx.screens.uniforms.uBright.value = THREE.MathUtils.lerp(1.05, 1.5, k);
     fx.rings.uniforms.uDay.value = 0.2 * (1 - k);       // kunduz yorug' polda halqa +0.2 opacity
   }
