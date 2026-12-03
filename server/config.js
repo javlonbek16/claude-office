@@ -124,4 +124,7 @@ Object.assign(module.exports, {
 Object.assign(module.exports, {
   POLL_BUSY_MS: envInt("OFFICE_POLL_BUSY_MS", 1000),
   POLL_IDLE_MS: envInt("OFFICE_POLL_IDLE_MS", 2000),
+  // Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` (server/state-serve.js); 0 — har tikda
+  // bir martalik `--all --json` (avvalgidek)
+  STATE_SERVE: process.env.OFFICE_STATE_SERVE !== "0",
 });

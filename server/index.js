@@ -11,6 +11,7 @@ const { createHttpHandler } = require("./http");
 const { createAuth, guestView } = require("./auth");
 const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
+const { createStateServe } = require("./state-serve");
 const { createPoller } = require("./state-poller");
 const { createGuestShare } = require("./guest-share");
 const { createMirror, createPaneOps } = require("./pane-mirror");
@@ -44,7 +45,18 @@ try {
   process.exit(1);
 }
 const sessions = createSessions();
-const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
+// Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
+const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD }) : null;
+if (stateServe) {
+  process.on("exit", () => stateServe.shutdown());
+  for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {
+    process.once(sig, () => {
+      stateServe.shutdown();
+      process.exit(128 + n);
+    });
+  }
+}
+const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions, serve: stateServe });
 // Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
 // Mehmon faqat OFFICE_GUEST_OFFICES dagi ofislarni ko'radi
 const poller = createPoller({
