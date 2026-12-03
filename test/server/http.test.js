@@ -167,3 +167,32 @@ test("login: parallel urinishlar limitni chetlab o'tolmaydi; to'g'ri parol hisob
   });
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test("guestView: faqat allowlist maydonlari; yangi maydonlar (permission) mehmonga bormaydi (M9)", () => {
+  const { guestView } = require("../../server/auth");
+  const tokens = { today: 1, total: 2, ctx: 3, helpers: 4, parts: [5, 6] };
+  const agent = { role: "dev", pane: "%1", state: "busy", when: "1m", what: "Bash rm -rf /x", tokens, model: "opus", color: "#fff", helpers: [{ type: "Explore", desc: "maxfiy" }] };
+  const st = {
+    sess: "cp-a", repo: "a", dir: "/home/u/a", branch: "main",
+    agents: [agent, { role: "qa", pane: "%2", state: "waiting", when: "", what: "Edit /x", tokens }, { role: "pm", pane: "%3", state: "busy", what: "SendMessage team-lead: salom", tokens }],
+    services: [{ name: "app", pane: "%9", running: true, code: "" }],
+  };
+  const want = {
+    sess: "cp-a", repo: "a", dir: "", branch: "main",
+    agents: [
+      { role: "dev", pane: "", state: "busy", when: "1m", what: "Bash", tokens, model: "opus", color: "#fff", helpers: [{ type: "Explore", desc: "" }] },
+      { role: "qa", pane: "", state: "waiting", when: "", what: "ruxsat kutyapti", tokens, helpers: [] },
+      { role: "pm", pane: "", state: "busy", what: "SendMessage team-lead:", tokens, helpers: [] },
+    ],
+    services: [{ name: "app", pane: "", running: true, code: "" }],
+  };
+  assert.deepStrictEqual(guestView(st), want);
+  const extra = {
+    ...st, secret: "s", permission: { ask: "x" },
+    agents: [{ ...agent, permission: { detail: "rm -rf" }, secret: "s", tokens: { ...tokens, secret: 1 }, helpers: [{ type: "Explore", desc: "d", secret: 1 }] }, ...st.agents.slice(1)],
+    services: [{ ...st.services[0], secret: "s", cmd: "npm run x" }],
+  };
+  assert.deepStrictEqual(guestView(extra), want);
+  assert.ok(!/permission|secret|rm -rf|npm run/.test(JSON.stringify(guestView(extra))));
+  assert.strictEqual(guestView(null), null);
+});

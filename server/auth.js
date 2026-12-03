@@ -32,7 +32,19 @@ function preauthFile(req) {
   return null;
 }
 
-// Mehmonga ketadigan holat: papka yo'li, buyruq matnlari va yordamchi tavsiflari olib tashlanadi
+// Mehmonga faqat shu maydonlar ketadi (allowlist): holatga yangi maydon (masalan permission) qo'shilsa, u bu yerga
+// aniq yozilmaguncha mehmonga bormaydi
+const pick = (o, keys) => {
+  const r = {};
+  for (const k of keys) if (o && Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k];
+  return r;
+};
+const GUEST_OFFICE = ["sess", "repo", "branch"];
+const GUEST_AGENT = ["role", "state", "when", "model", "color"];
+const GUEST_TOKENS = ["today", "total", "ctx", "helpers", "parts"];
+const GUEST_SERVICE = ["name", "running", "code"];
+
+// Mehmonga ketadigan holat: papka yo'li, pane, buyruq matnlari va yordamchi tavsiflari olib tashlanadi
 function guestView(o) {
   if (!o) return o;
   const what = (w) => {
@@ -40,9 +52,14 @@ function guestView(o) {
     return m ? m[0] : String(w || "").split(/[\s:(]/)[0];
   };
   return {
-    ...o, dir: "",
-    agents: o.agents.map((a) => ({ ...a, pane: "", what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what), helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })) })),
-    services: o.services.map((x) => ({ ...x, pane: "" })),
+    ...pick(o, GUEST_OFFICE), dir: "",
+    agents: o.agents.map((a) => ({
+      ...pick(a, GUEST_AGENT), pane: "",
+      what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what),
+      ...(a.tokens ? { tokens: pick(a.tokens, GUEST_TOKENS) } : {}),
+      helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })),
+    })),
+    services: o.services.map((x) => ({ ...pick(x, GUEST_SERVICE), pane: "" })),
   };
 }
 
