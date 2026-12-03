@@ -29,6 +29,7 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 | `ws-validate.js` | Sof modul: kiruvchi WS kadr tekshiruvi (JSON, chuqurlik/kalitlar, `t` va maydon turlari; `docs/protocol-v2.md` §1) | `validateClientFrame`, `LIMITS`, `MAX_DEPTH`, `MAX_KEYS` | — |
 | `ws.js` | WS: ulanish tekshiruvi (`verifyClient`), klient holati, marshrutlash, `authorizePane`, notif broadcast, mehmon limitlari | `attachWs`, `createRouter`, `broadcastNotifs`, `GUEST_OK`, `MAX_PAYLOAD`, `MAX_GUESTS` | `config`, `security`, `ws-validate`, `ws` paketi; `poller`/`actions`/`makeMirror`/`answerPermission` beriladi |
 | `permission.js` | Sof modul: Claude Code dialogini pane matnidan aniqlash (fail closed), `id`, javob yuborish (qayta capture bilan) | `parse`, `detect`, `detectWithId`, `permissionId`, `answer`, `stripAnsi` | — |
+| `guest-audit.js` | Mehmon audit izi (JSONL, faqat mehmon serveri): login, WS rad etish/yopilish, ruxsatsiz ofis; birlashtirish (`n`), minut chegarasi (`dropped`), O_NOFOLLOW/0600, 1 MB → `.1` | `createGuestAudit` → `record`, `flush`, `stop`; `sidOf`, `sidFromReq`, `NOOP` | `log`; `auth`/`ws`/`state-poller` ga `index` ulaydi |
 | `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator, `permission.since`), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
 | `login.html` | Mehmon login shabloni (`__LOGIN_STATE__`, `<!--ERR-->`); CSP — `auth.js` `LOGIN_CSP` | — | `auth.js` o'qiydi |
 | `owner.html` | Cookie'siz `/` da egasi sahifasi: `#c=<kod>` ni `POST /owner` ga yuboradi | — | `owner.js` o'qiydi (inline script hash'i CSP'da) |
@@ -75,6 +76,7 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | `config` → `sessions` | `sessions/`, `projects/` |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | `config` → `actions` | Rol bo'yicha modellar; model almashganda yoziladi |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | `permission-wire` | Ruxsat javoblari audit'i. `config` da emas: modul yuklanganda `os.homedir()` dan |
+| `OFFICE_GUEST_AUDIT` | `~/.cache/cpanel/guest-audit.jsonl` | `guest-audit` → `index` (`auth`, `ws`, `state-poller` ga) | Mehmon audit izi; faqat `OFFICE_GUEST=1` da yoziladi. `config` da emas: modul yuklanganda `os.homedir()` dan |
 | `OFFICE_OWNER_TOKEN` | o'chiq | `config` → `owner` | Faqat `on` yoqadi; `on` + `OFFICE_GUEST=1` — `exit 1` |
 | `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | `config` → `owner` | Faqat `OFFICE_OWNER_TOKEN=on` da (`docs/ops.md` "Egasi tokeni") |
 | `XDG_CONFIG_HOME` | `~/.config` | `config` | `models.json` va token fayli standart yo'li |

@@ -47,6 +47,7 @@ function createPoller({
   sourceTimeout = 30000,      // listOffices/fetchStates shundan uzoq javob bermasa — xato (kechikkan natija tashlanadi)
   guestOffices = null,        // mehmonga ruxsat etilgan ofislar (massiv/Set); null — filtr yo'q (egasi rejimi)
   guestShare = null,          // () => {enabled, offices, showBranch}|null — faqat egasi klientlariga state.guestShare (§3.6.2)
+  onGuestDenied = null,       // (client, sess) — mehmon ruxsat etilmagan ofisni so'radi (guest-audit office_denied)
 }) {
   // Mehmon faqat ruxsat etilgan ofislarni ko'radi va ularga o'tadi; boshqa ofis nomi mehmonga hech qachon ketmaydi
   const allowG = guestOffices == null ? null : new Set(guestOffices);
@@ -403,6 +404,9 @@ function createPoller({
     clients.add(client);
     if (typeof client.visible !== "boolean") client.visible = true;
     client.autoOffice = !sess; // ofisni klient o'zi tanlamagan — holati olinmasa keyingisiga o'tadi
+    if (sess && onGuestDenied && !guestOk(client, sess)) {
+      try { onGuestDenied(client, sess); } catch {}
+    }
     place(client, sess || defaultOffice(client));
     return refresh(client);
   }
