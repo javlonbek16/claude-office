@@ -318,7 +318,7 @@ Diqqat (L2): umumiy ≤20 limit tufayli bitta kirgan mehmon 20 ta ulanish ochib 
 | B3 (L2 qoldig'i) | `server/ws.js:167-180` | Mehmon WS: IP bo'yicha ≤ 3 ulanish (IP `security.clientIp` orqali), umumiy limit (20) qoladi | backend |
 | B4 (L2 qoldig'i) | `server/ws.js:194` | Mehmon xabar tezligi: ulanish boshiga ≤ 10 xabar/s, oshsa ulanish 1008 bilan yopiladi. Egasi rejimi cheklanmaydi | backend |
 | B5 (L4 qoldig'i) | `server/http.js:52-57` | Asosiy ilova uchun CSP: `default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'`. Avval `Content-Security-Policy-Report-Only` bilan 3D klientda sinalsin, keyin majburiy | backend + frontend |
-| B6 (K1) | `~/.local/bin/cpanel-office` | Mehmon server o'lganda Funnel `/office` avtomatik o'chsin | system-architect |
+| B6 (K1) | `~/.local/bin/cpanel-office` | **Yopildi.** O'rovchi: `node` chiqqanda `guest status` → Funnel `/office` o'chadi. Reboot qorovuli: `~/.config/systemd/user/cpanel-office-funnel-guard.{service,timer}` (boot'dan 45 s keyin va har 5 daqiqada `guest status`), timer enabled — security-engineer tekshirdi. Qoldiq: qorovul 5 daqiqada bir ishlaydi, lekin o'rovchi crash'ni darhol yopadi, egasi rejimi esa Host-guard + token bilan himoyalangan | system-architect |
 | B7 (M6 UI) | `public/src/ui3/*` (ruxsat paneli) | `truncated:true` va plan'da tasdiq tugmasi o'rniga "terminalda ko'rish". `allow_always` inline tasdiq shartlari (2-tur) | frontend-developer-2 |
 | B8 (QA) | `docs/qa/test-plan.md` | SEC-09..15 test-plan'ga qo'shilsin, B1–B4 uchun testlar yozilsin | QA |
 
@@ -392,3 +392,20 @@ Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtir
 - token fayli atomar 0600 bilan yaratiladi, o'qishda uid va ruxsatlar tekshiriladi;
 - token muddatsiz, qo'lda almashtirish buyrug'i bor;
 - `OFFICE_OWNER_TOKEN=off` hech qachon standart emas.
+
+### Egasi tokeni (H1 qoldig'i) — relb-owner-token 9933781, ko'rildi
+
+`git archive 9933781` nusxasi sandbox HOME bilan 127.0.0.1:7784 da end-to-end sinaldi.
+
+Hammasi o'tdi:
+- token fayli 0600, `O_NOFOLLOW` bilan ochiladi, uid/rejim tekshiriladi;
+- cookie'siz `GET /` (soxta `Sec-Fetch-*` bilan ham) → `owner.html` (CSP hash, `no-store`), cookie berilmaydi;
+- `/owner/code`: tokensiz → 403, begona Origin → 403;
+- `/owner`: form → 415, JSON kod → 204 + `co_owner` = HMAC(token), kod qayta → 401;
+- WS: cookie'siz → 403, cookie yoki `X-Office-Token` bilan → OPEN, soxta cookie → 403;
+- mehmon rejimida `/owner*` → 404.
+
+Qoldiq:
+- **O1 — yopildi (f83f294):** limiter endi faqat xatolarni sanaydi, to'g'ri token va yaroqli kod o'tadi. Avval: noto'g'ri urinishlar limiti umumiy va `/owner/code` dan oldin tekshiriladi. 10 ta noto'g'ri koddan keyin to'g'ri token bilan ham 429 qaytadi. Lokal foydalanuvchi egasining kirishini to'sib turishi mumkin. Fix: to'g'ri `X-Office-Token` limiter'dan o'tsin.
+- **O2 (Low):** cookie allaqachon bo'lsa `#c=` URL'da qoladi. Klient yuklanishda uni `replaceState` bilan o'chirsin.
+- **O3 (qabul qilingan):** `xdg-open` argv'idagi bir martalik kodni 60 s ichida `ps` dan o'g'irlash mumkin.
