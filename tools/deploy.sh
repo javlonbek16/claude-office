@@ -44,6 +44,8 @@ TS="$(date +%Y%m%d-%H%M%S)"
 APPLY=0 YES=0 WITH_SMOKE=0 ACTION=deploy ROLLBACK_DIR=""
 PREFLIGHT_BAD=0
 STAGE_PARENT="" STAGE="" SMOKE_PID="" SANDBOX_STARTED=0
+# --ref: ref git archive bilan /tmp ga eksport qilinadi, build/testlar o'sha daraxtdan (ishchi daraxtga tegilmaydi)
+REF="" COMMIT="HEAD" BUILD_SRC="$SRC" EXPORT_PARENT=""
 
 usage() {
   cat <<EOF
@@ -53,11 +55,19 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
   tools/deploy.sh --dry-run --with-smoke
                                        DRY-RUN + staging build (/tmp) va staging smoke (7803..7809 dagi bo'sh port, QA sandbox)
   tools/deploy.sh --apply [--yes]      haqiqiy yangilash ("ha" tasdig'i so'raladi; --yes bilan so'ralmaydi)
+  tools/deploy.sh --ref <git-ref> ...  ishchi daraxt/HEAD o'rniga berilgan ref (tag, commit, branch) chiqariladi:
+                                       git archive → /tmp, node_modules — $SRC/node_modules ga symlink
+                                       (package.json/package-lock.json farq qilsa — xato), build va testlar
+                                       ref'ning o'z build.sh va test/server i bilan. Masalan:
+                                       tools/deploy.sh --ref reliz-a --dry-run --with-smoke
   tools/deploy.sh --rollback [<zaxira>] [--apply [--yes]]
                                        zaxirani (berilmasa — oxirgi $LIVE.bak-*) qaytarish va restart
 
-Qadamlar: preflight (git toza, main, testlar, load < $MAX_LOAD) → staging build → staging smoke →
-zaxira + almashtirish → cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; testlar, load < $MAX_LOAD) → staging build →
+buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → zaxira + almashtirish →
+cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+--ref berilmasa ishchi daraxt (HEAD) ishlatiladi — ogohlantirish chiqadi.
+/tmp dagi eksport va staging papkalari chiqishda (har qanday rejimda) o'chiriladi.
 Mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
@@ -89,6 +99,9 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1 ;;
     -y|--yes) YES=1 ;;
     --with-smoke) WITH_SMOKE=1 ;;
+    --ref)
+      [ $# -gt 1 ] && [ -n "$2" ] && [ "${2#-}" = "$2" ] || { usage >&2; die "--ref uchun git ref kerak"; }
+      REF="$2"; shift ;;
     --rollback)
       ACTION=rollback
       if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then ROLLBACK_DIR="$2"; shift; fi ;;
@@ -96,6 +109,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ -z "$REF" ] || [ "$ACTION" = deploy ] || die "--ref faqat yangilash uchun (--rollback bilan emas)"
 
 # Smoke porti: DEPLOY_SMOKE_PORT yoki 7803..7809 dagi birinchi bo'sh port (7788/7799 hech qachon)
 if [ -z "$SMOKE_PORT" ]; then
@@ -112,6 +126,7 @@ cleanup() {
   if [ -n "$SMOKE_PID" ]; then stop_smoke || true; fi
   if [ "$SANDBOX_STARTED" = 1 ]; then "$SANDBOX" down >/dev/null 2>&1 || warn "sandbox o'chirilmadi: $SANDBOX down"; fi
   if [ -n "$STAGE_PARENT" ] && [ -d "$STAGE_PARENT" ]; then rm -rf "$STAGE_PARENT"; fi
+  if [ -n "$EXPORT_PARENT" ] && [ -d "$EXPORT_PARENT" ]; then rm -rf "$EXPORT_PARENT"; fi
   exit "$rc"
 }
 trap cleanup EXIT
@@ -175,33 +190,64 @@ wait_down() {
 
 latest_backup() { ls -1d "$LIVE".bak-* 2>/dev/null | sort | tail -1 || true; }
 
+# --ref ni /tmp ga eksport qilish: git archive (worktree emas, ishchi daraxtga tegilmaydi), node_modules — symlink
+export_ref() {
+  COMMIT="$(git -C "$SRC" rev-parse -q --verify "$REF^{commit}")" || die "ref topilmadi: $REF"
+  say "Ref: $REF → $(git -C "$SRC" rev-parse --short "$COMMIT") ($(git -C "$SRC" log -1 --format=%s "$COMMIT"))"
+  local nm
+  nm="$(readlink -f "$SRC/node_modules" 2>/dev/null || true)"
+  [ -n "$nm" ] && [ -d "$nm" ] || die "node_modules topilmadi: $SRC/node_modules"
+  EXPORT_PARENT="$(mktemp -d "/tmp/co-ref-$TS.XXXXXX")"
+  BUILD_SRC="$EXPORT_PARENT/src"
+  mkdir "$BUILD_SRC"
+  git -C "$SRC" archive "$COMMIT" | tar -x -C "$BUILD_SRC"
+  say "Eksport: $BUILD_SRC"
+  # Bog'liqliklar bir xil bo'lsin — aks holda symlink qilingan node_modules ref'ga mos kelmaydi
+  local f
+  for f in package.json package-lock.json; do
+    [ -e "$BUILD_SRC/$f" ] || [ -e "$SRC/$f" ] || continue
+    cmp -s "$BUILD_SRC/$f" "$SRC/$f" || die "$f $REF da va $SRC da farq qiladi — node_modules mos kelmaydi"
+  done
+  [ ! -e "$BUILD_SRC/node_modules" ] || die "eksportda node_modules bor: $BUILD_SRC/node_modules"
+  ln -s "$nm" "$BUILD_SRC/node_modules"
+  say "package.json/package-lock.json bir xil; node_modules → $nm"
+}
+
 # --- preflight -----------------------------------------------------------------
 
 preflight() {
   step "0. Preflight"
   say "Rejim: $([ "$APPLY" = 1 ] && echo APPLY || echo DRY-RUN), manba: $SRC, jonli: $LIVE (port $LIVE_PORT)"
   local branch load out
-  for c in git node curl ss; do command -v "$c" >/dev/null || die "$c topilmadi"; done
+  for c in git node curl ss tar; do command -v "$c" >/dev/null || die "$c topilmadi"; done
   [ -x "$CPANEL" ] || die "cpanel-office topilmadi: $CPANEL"
   [ -f "$LIVE/server.js" ] || die "jonli nusxa topilmadi: $LIVE"
 
-  say "Commit: $(git -C "$SRC" log -1 --format='%h %s')"
-  branch="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"
-  [ "$branch" = main ] || bad "branch main emas: $branch"
-  # Kuzatiladigan fayllarda o'zgarish bo'lmasin; build kirishlarida (server.js, package.json, server/, public/,
-  # build.sh) kuzatilmagan fayl ham bo'lmasin — ular build'ga tushib qoladi. Boshqa joydagi kuzatilmaganlar — ogohlantirish.
-  git -C "$SRC" diff --quiet HEAD -- || bad "git toza emas (commit qilinmagan o'zgarishlar bor)"
-  out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json server public build.sh)"
-  [ -z "$out" ] || bad "build kirishlarida kuzatilmagan fayllar: $(printf '%s' "$out" | head -5 | paste -sd' ')"
-  out="$(git -C "$SRC" status --porcelain)"
-  [ -z "$out" ] || warn "kuzatilmagan fayllar (build'ga tushmaydi): $(printf '%s' "$out" | head -5 | paste -sd' ')"
+  if [ -n "$REF" ]; then
+    export_ref
+    say "Build manbasi — ref eksporti; ishchi daraxt (branch, o'zgarishlar) build'ga ta'sir qilmaydi"
+  else
+    warn "--ref berilmadi: ishchi daraxt (HEAD) chiqariladi — reliz uchun --ref <tag> bering"
+    say "Commit: $(git -C "$SRC" log -1 --format='%h %s') (HEAD)"
+    branch="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"
+    [ "$branch" = main ] || bad "branch main emas: $branch"
+    # Kuzatiladigan fayllarda o'zgarish bo'lmasin; build kirishlarida (server.js, package.json, server/, public/,
+    # build.sh) kuzatilmagan fayl ham bo'lmasin — ular build'ga tushib qoladi. Boshqa joydagi kuzatilmaganlar — ogohlantirish.
+    git -C "$SRC" diff --quiet HEAD -- || bad "git toza emas (commit qilinmagan o'zgarishlar bor)"
+    out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json server public build.sh)"
+    [ -z "$out" ] || bad "build kirishlarida kuzatilmagan fayllar: $(printf '%s' "$out" | head -5 | paste -sd' ')"
+    out="$(git -C "$SRC" status --porcelain)"
+    [ -z "$out" ] || warn "kuzatilmagan fayllar (build'ga tushmaydi): $(printf '%s' "$out" | head -5 | paste -sd' ')"
+  fi
 
   load="$(cut -d' ' -f1 /proc/loadavg)"
   if awk -v l="$load" -v m="$MAX_LOAD" 'BEGIN { exit !(l < m) }'; then say "Load average: $load (< $MAX_LOAD)"
   else bad "load average yuqori: $load (>= $MAX_LOAD) — keyinroq urinib ko'ring"; fi
 
-  say "Testlar: timeout 60 node --test test/server"
-  if out="$(cd "$SRC" && timeout 60 node --test test/server 2>&1)"; then
+  say "Testlar: timeout 60 node --test test/server ($BUILD_SRC)"
+  if [ ! -d "$BUILD_SRC/test/server" ]; then
+    warn "test/server yo'q ($BUILD_SRC) — testlar o'tkazib yuborildi"
+  elif out="$(cd "$BUILD_SRC" && timeout 60 node --test test/server 2>&1)"; then
     say "  $(printf '%s\n' "$out" | grep -E '^# (pass|fail)' | paste -sd' ')"
   else
     printf '%s\n' "$out" | tail -20 >&2
@@ -224,8 +270,11 @@ stage_build() {
   step "1. Staging build"
   STAGE_PARENT="$(mktemp -d "/tmp/co-build-$TS.XXXXXX")"
   STAGE="$STAGE_PARENT/build"
-  say "+ $(q "$SRC/build.sh" "$STAGE")"
-  "$SRC/build.sh" "$STAGE"
+  say "+ $(q "$BUILD_SRC/build.sh" "$STAGE")"
+  "$BUILD_SRC/build.sh" "$STAGE"
+  # buildcheck — joriy repodan (ref'dan emas): THREE_FILES va statik import'lar build'da hal bo'ladimi
+  say "+ $(q node "$SRC/tools/buildcheck.cjs" "$STAGE")"
+  OFFICE_GUEST='' node "$SRC/tools/buildcheck.cjs" "$STAGE" | sed 's/^/  /' || die "buildcheck o'tmadi"
   local junk
   junk="$(cd "$STAGE" && { ls -d public/ui-dev*.html public/src/ui3/dev test tools docs 2>/dev/null || true
     find . \( -name '*.map' -o -name '*.jsonl' -o -name '.playwright-mcp' -o -iname '*fixture*' \) -print; })"
@@ -350,7 +399,8 @@ deploy() {
     stage_smoke
   else
     step "1. Staging build"
-    say "[dry-run] $(q "$SRC/build.sh" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
+    say "[dry-run] $(q "$BUILD_SRC/build.sh" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
+    say "[dry-run] $(q node "$SRC/tools/buildcheck.cjs" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
     step "2. Staging smoke"
     say "[dry-run] sandbox + OFFICE_PORT=$SMOKE_PORT node <staging>/server.js; /health, GET /, host-guard, THREE_FILES, ETag 304, WS hello  # --with-smoke bilan bajariladi"
     STAGE="/tmp/co-build-$TS.XXXXXX/build"
@@ -360,7 +410,7 @@ deploy() {
   local old_pid; old_pid="$(listen_pids "$LIVE_PORT")"
   [ ! -e "$new" ] && [ ! -e "$bak" ] || die "$new yoki $bak allaqachon bor"
 
-  confirm "Jonli nusxa ($LIVE, port $LIVE_PORT) $(git -C "$SRC" log -1 --format=%h) bilan almashtiriladi va qayta ishga tushiriladi."
+  confirm "Jonli nusxa ($LIVE, port $LIVE_PORT) ${REF:-HEAD} ($(git -C "$SRC" log -1 --format=%h "$COMMIT")) bilan almashtiriladi va qayta ishga tushiriladi."
 
   step "3. Zaxira va almashtirish"
   run cp -a "$STAGE" "$new"
@@ -399,7 +449,7 @@ deploy() {
   fi
 
   step "Tayyor"
-  [ "$APPLY" = 1 ] && say "Jonli nusxa yangilandi: $(git -C "$SRC" log -1 --format='%h %s')"
+  [ "$APPLY" = 1 ] && say "Jonli nusxa yangilandi: ${REF:-HEAD} — $(git -C "$SRC" log -1 --format='%h %s' "$COMMIT")"
   guest_reminder
   say "Brauzerda tekshiring (checklist §5): cpanel-office — bitta ofis, 3D sahna; hech narsa yozmang."
   say "Qo'lda rollback:"
