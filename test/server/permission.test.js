@@ -412,11 +412,13 @@ test('answer: log — natija, pane, type, kind; matn yo\'q', async () => {
   await answer({ pane: '%1', id: perm.id, choice: '2' }, deps);
   await answer({ pane: '%1', id: 'deadbeef0000', choice: '1' }, deps);
   await answer({ pane: 'x; rm', id: perm.id, choice: '1' }, deps);
+  await answer({ pane: '%1', id: 'not an id; rm', choice: '1' }, deps);
   assert.deepStrictEqual(logs, [
-    'answer_permission ok pane=%1 type=tool kind=allow',
-    'answer_permission choice pane=%1 type=tool kind=allow_always',
-    'answer_permission stale pane=%1 type=- kind=-',
-    'answer_permission pane pane=- type=- kind=-',
+    `answer_permission ok pane=%1 type=tool kind=allow id=${perm.id}`,
+    `answer_permission choice pane=%1 type=tool kind=allow_always id=${perm.id}`,
+    'answer_permission stale pane=%1 type=- kind=- id=deadbeef0000',
+    `answer_permission pane pane=- type=- kind=- id=${perm.id}`,
+    'answer_permission stale pane=%1 type=- kind=- id=-',
   ]);
   assert.ok(logs.every((l) => !/curl|Yes|proceed/.test(l)));
 });

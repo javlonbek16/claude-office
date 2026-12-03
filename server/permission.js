@@ -26,6 +26,7 @@ const TRUST_LABELS = ['No, exit', 'Yes, I trust this folder'];
 // Rejim/ishonchni o'zgartiradigan variantlar faqat terminaldan (security-review M7).
 const TERMINAL_ONLY_RE = /auto mode|auto-accept|accept edits/i;
 const SAFE_WORD_RE = /^[a-z_]{1,16}$/;
+const ID_RE = /^[0-9a-f]{12}$/;
 
 // --- matn tozalash ---
 
@@ -357,9 +358,10 @@ async function answer(msg = {}, deps = {}) {
   const ctx = { type: '-', kind: '-' };
   const r = await answerChecked(msg || {}, deps, ctx);
   const pane = msg && typeof msg.pane === 'string' && PANE_RE.test(msg.pane) ? msg.pane : '-';
+  const id = msg && typeof msg.id === 'string' && ID_RE.test(msg.id) ? msg.id : '-';
   const log = typeof deps.log === 'function' ? deps.log : console.warn;
   try {
-    log(`answer_permission ${r.ok ? 'ok' : r.err} pane=${pane} type=${ctx.type} kind=${ctx.kind}`);
+    log(`answer_permission ${r.ok ? 'ok' : r.err} pane=${pane} type=${ctx.type} kind=${ctx.kind} id=${id}`);
   } catch (_) { /* log xatosi javobni buzmaydi */ }
   return r;
 }
