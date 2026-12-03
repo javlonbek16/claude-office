@@ -14,13 +14,14 @@ const { attachWs } = require("../../server/ws");
 async function start({ guest = false, guestAuthed = () => false, maxGuests } = {}) {
   const pub = fs.mkdtempSync(path.join(os.tmpdir(), "co-local-"));
   fs.writeFileSync(path.join(pub, "index.html"), "<h1>ofis</h1>");
-  const handler = createHttpHandler({ publicDir: pub, xtermDir: pub, threeDir: pub, threeFiles: {}, guest });
+  // egasi tokeni bu yerda o'chiq (owner: false) — u test/server/owner.test.js da
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: pub, threeDir: pub, threeFiles: {}, guest, owner: false });
   const server = http.createServer(handler);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
   const poller = { subscribe() {}, unsubscribe() {} };
   const ws = attachWs({
-    server, guest, guestAuthed, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
+    server, guest, guestAuthed, owner: false, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
     makeMirror: () => ({ close: async () => {} }), warn: () => {}, port, maxGuests,
   });
   const close = () => {

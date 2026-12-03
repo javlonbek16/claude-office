@@ -216,7 +216,7 @@ async function startWs(opts = {}) {
   const calls = [];
   const poller = { subscribe() {}, unsubscribe() {}, setVisible: async (c, v) => { calls.push(v); } };
   const ws = attachWs({
-    server, guest: true, guestAuthed: () => true, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
+    server, guest: true, guestAuthed: () => true, owner: false, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
     makeMirror: () => ({ close: async () => {} }), warn: () => {}, port,
     clientIp: (req) => security.clientIp(req, { trustProxy: ["127.0.0.1", "::1"] }), ...opts,
   });
