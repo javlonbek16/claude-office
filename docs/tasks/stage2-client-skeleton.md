@@ -176,7 +176,9 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
 **Quality:**
 
 - GTAO hech qaysi sifatda yo'q (2026-12-03 qarori): eski sahnadan GTAO pass'i olib tashlanadi. EffectComposer faqat GTAO uchun ishlatilgan bo'lsa, u ham olib tashlanadi (rang va tone mapping o'zgarmasligi kerak).
-- `med`/`high` farqini (pixelRatio, soya) frontend-developer tanlaydi va brief'ga yozadi.
+- `low` — pixelRatio 1, shadowMap 1024, PCFShadowMap.
+- `med` (standart) — pixelRatio min(dpr, 1.5), shadowMap 2048, PCFSoftShadowMap.
+- `high` — pixelRatio min(dpr, 2), shadowMap 2048, PCFSoftShadowMap (hozirgi ko'rinish). 1x ekranda med va high bir xil.
 
 **Arzon tuzatishlar:**
 
