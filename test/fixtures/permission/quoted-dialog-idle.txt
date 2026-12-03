@@ -1,0 +1,14 @@
+❯ What does the Claude Code permission dialog look like?
+
+● It shows a question and numbered choices, for example:
+
+  Do you want to proceed?
+  ❯ 1. Yes
+    2. No
+
+✻ Worked for 2s · done 1:30 PM
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

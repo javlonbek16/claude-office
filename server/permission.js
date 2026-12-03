@@ -1,0 +1,425 @@
+'use strict';
+// Claude Code ruxsat dialoglarini pane matnidan aniqlash va javob yuborish (docs/architecture.md §3.6.1).
+// Sof modul — faqat Node built-in, tmux/state tashqaridan (deps) beriladi.
+// Qoida: naqsh aniq mos kelmasa — null (fail closed).
+
+const crypto = require('crypto');
+
+const WINDOW = 40;
+const MAX_PROMPT = 200;
+const MAX_DETAIL = 200;
+const MAX_LABEL = 120;
+const PANE_RE = /^%\d+$/;
+
+const OPTION_RE = /^(\s*)(❯\s*)?(\d)\.\s+(.+)$/;
+const SEP_RE = /^\s*─{3,}\s*$/;
+const DASH_RE = /^\s*╌{3,}\s*$/;
+const FOOTER_RE = /^(Esc to cancel|Enter to (confirm|select)|Tab to amend|ctrl\+g to edit|shift\+tab to approve|[^·]{0,30}\bto navigate)\b/i;
+const YN_RE = /(\(y\/n\)|\[y\/N\]|\[Y\/n\]|\[y\/n\])\s*:?\s*$/;
+const CHIP_RE = /^\s*[☐☒✔✓]\s+(\S.*)$/;
+const TABBAR_RE = /^\s*←.*→\s*$/;
+const TOOL_PROMPT_RE = /^Do you want .+\?$/;
+const PLAN_PROMPT_RE = /Would you like to proceed\?$/;
+const TRUST_SENTENCE_RE = /[^.?!:]*\btrust\b[^.?!:]*\?/i;
+const MULTISELECT_RE = /^\[[ xX✓✔×]\]/;
+const TRUST_LABELS = ['No, exit', 'Yes, I trust this folder'];
+
+// --- matn tozalash ---
+
+function stripAnsi(text) {
+  return String(text)
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '') // OSC (giperhavola va h.k.)
+    .replace(/\x1b[PX^_][^\x1b]*\x1b\\/g, '') // DCS/SOS/PM/APC
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '') // CSI
+    .replace(/\x1b[()*+][0-9A-Za-z]/g, '') // charset
+    .replace(/\x1b[@-Z\\-_]/g, '') // qolgan 2 belgili
+    .replace(/\t/g, ' ')
+    .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '');
+}
+
+function truncate(s, max) {
+  const chars = Array.from(s);
+  return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : s;
+}
+
+function clean(s, max) {
+  const t = String(s)
+    .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return truncate(t, max);
+}
+
+const isBlank = (l) => l.trim() === '';
+const indentOf = (l) => l.length - l.trimStart().length;
+const isFooter = (l) => FOOTER_RE.test(l.trim());
+const isTrailer = (l) => isBlank(l) || SEP_RE.test(l) || isFooter(l);
+
+function kindOf(label) {
+  if (/^Yes$/i.test(label)) return 'allow';
+  if (['Yes, proceed', 'Yes, I trust this folder', 'Submit answers', 'Yes, manually approve edits'].includes(label)) {
+    return 'allow';
+  }
+  if (/^Yes,? and don['’]t ask again/i.test(label)) return 'allow_always';
+  if (/^No\b/i.test(label) || label === 'Cancel') return 'deny';
+  return 'other';
+}
+
+// Bo'sh qatorgacha (yoki stop indeksigacha) bo'lgan paragrafni yuqoriga qarab yig'adi.
+function paragraphAbove(lines, end, stop) {
+  const parts = [];
+  for (let i = end; i > stop && !isBlank(lines[i]); i--) parts.unshift(lines[i].trim());
+  return parts.join(' ');
+}
+
+function prevNonBlank(lines, i, stop) {
+  for (let j = i; j > stop; j--) if (!isBlank(lines[j])) return j;
+  return -1;
+}
+
+function lastIndex(lines, re, from, stop) {
+  for (let j = from; j > stop; j--) if (re.test(lines[j])) return j;
+  return -1;
+}
+
+// --- raqamlangan variantlar bloki ---
+
+// Pastdan: oxirgi variant qatori, uning davomi, keyin faqat trailer bo'lishi shart.
+function findNumberedBlock(lines, tail) {
+  let last = -1;
+  for (let i = tail; i >= 0; i--) {
+    if (OPTION_RE.test(lines[i])) { last = i; break; }
+  }
+  if (last < 0) return null;
+  const col = (l) => l.search(/\d/);
+  const lastCol = col(lines[last]);
+  for (let i = last + 1; i <= tail; i++) {
+    if (isBlank(lines[i]) || indentOf(lines[i]) <= lastCol) return null;
+  }
+  // Yuqoriga: variantlar, chuqurroq qatorlar, blok ichidagi ──── ajratgich.
+  let start = last;
+  for (let i = last - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (OPTION_RE.test(l)) { start = i; continue; }
+    if (isBlank(l)) break;
+    if (SEP_RE.test(l)) {
+      const above = lines[i - 1];
+      if (above !== undefined && !isBlank(above) && (OPTION_RE.test(above) || indentOf(above) > lastCol)) continue;
+      break;
+    }
+    if (indentOf(l) > lastCol) continue;
+    break;
+  }
+  // Blok boshidagi yetim chuqur qatorlar variant emas — start birinchi variantda.
+  const entries = [];
+  for (let i = start; i <= tail; i++) {
+    const l = lines[i];
+    const m = OPTION_RE.exec(l);
+    if (m) {
+      if (col(l) !== lastCol) return null;
+      entries.push({ key: m[3], text: m[4].trim(), cursor: !!m[2], cont: [] });
+    } else if (SEP_RE.test(l)) {
+      continue;
+    } else if (entries.length && indentOf(l) > lastCol) {
+      entries[entries.length - 1].cont.push(l.trim());
+    } else {
+      return null;
+    }
+  }
+  if (entries.length < 1 || entries.length > 9) return null;
+  for (let k = 0; k < entries.length; k++) {
+    if (entries[k].key !== String(k + 1)) return null;
+  }
+  if (entries.filter((e) => e.cursor).length !== 1) return null;
+  if (entries.some((e) => MULTISELECT_RE.test(e.text))) return null;
+  return { start, entries };
+}
+
+function buildOptions(entries, type) {
+  const dropRe = type === 'question' ? /^(Type something\.?|Chat about this)$/i
+    : type === 'plan' ? /^Tell Claude what to change\b/i
+    : null;
+  const options = [];
+  let cursor = -1;
+  for (const e of entries) {
+    if (dropRe && dropRe.test(e.text)) continue;
+    // question'da chuqur qatorlar — tavsif, label'ga qo'shilmaydi; boshqalarda — o'ralgan davomi.
+    const raw = type === 'question' ? e.text : [e.text, ...e.cont].join(' ');
+    const label = clean(raw, MAX_LABEL);
+    if (!label) return null;
+    if (e.cursor) cursor = options.length;
+    options.push({ key: e.key, label, kind: kindOf(clean(raw, 1000)) });
+  }
+  if (options.length < 1 || options.length > 9) return null;
+  return { options, cursor };
+}
+
+function toolDetail(lines, border, prompt) {
+  if (border < 0) return '';
+  let dash = -1;
+  for (let i = border + 1; i < prompt; i++) if (DASH_RE.test(lines[i])) { dash = i; break; }
+  const headerEnd = dash < 0 ? prompt : dash;
+  const header = [];
+  for (let i = border + 1; i < headerEnd; i++) {
+    const t = lines[i].trim();
+    if (t && !/^Tip:/.test(t)) header.push(t);
+  }
+  if (!header.length) return '';
+  if (/command/i.test(header[0]) && dash >= 0) {
+    const body = [];
+    for (let i = dash + 1; i < prompt && !DASH_RE.test(lines[i]); i++) {
+      const t = lines[i].trim();
+      if (t) body.push(t);
+    }
+    if (body.length) header.push(body.join(' '));
+  }
+  return clean(header.join(' · '), MAX_DETAIL);
+}
+
+function parseNumbered(lines, tail) {
+  const block = findNumberedBlock(lines, tail);
+  if (!block) return null;
+  const { start, entries } = block;
+  const border = lastIndex(lines, SEP_RE, start - 1, -1);
+  const p = prevNonBlank(lines, start - 1, border);
+  if (p < 0) return null;
+
+  let type;
+  let prompt;
+  let detail = '';
+
+  if (border >= 0 && border + 1 < lines.length && (CHIP_RE.test(lines[border + 1]) || TABBAR_RE.test(lines[border + 1]))) {
+    if (p <= border + 1) return null;
+    type = 'question';
+    prompt = paragraphAbove(lines, p, border + 1);
+    const chip = CHIP_RE.exec(lines[border + 1]);
+    if (chip && !TABBAR_RE.test(lines[border + 1])) detail = chip[1];
+  } else if (p === start - 1 && TOOL_PROMPT_RE.test(lines[p].trim())) {
+    type = 'tool';
+    prompt = lines[p].trim();
+    detail = toolDetail(lines, border, p);
+  } else {
+    const para = paragraphAbove(lines, p, border);
+    if (PLAN_PROMPT_RE.test(para)) {
+      let ctx = para;
+      for (let i = border + 1; i < p; i++) ctx += ' ' + lines[i];
+      if (!/\bplan\b/i.test(ctx)) return null;
+      type = 'plan';
+      prompt = 'Would you like to proceed?';
+      const d2 = lastIndex(lines, DASH_RE, p - 1, -1);
+      const d1 = d2 > 0 ? lastIndex(lines, DASH_RE, d2 - 1, -1) : -1;
+      if (d1 >= 0) {
+        for (let i = d1 + 1; i < d2; i++) {
+          if (!isBlank(lines[i])) { detail = lines[i]; break; }
+        }
+      }
+    } else {
+      // Eski trust dialogi: savol dialog chegarasidan keyingi istalgan paragrafda bo'lishi mumkin.
+      if (border < 0) return null;
+      let region = '';
+      for (let i = border + 1; i <= p; i++) region += ' ' + lines[i].trim();
+      const m = TRUST_SENTENCE_RE.exec(region);
+      if (!m) return null;
+      type = 'trust';
+      prompt = m[0];
+    }
+  }
+
+  const built = buildOptions(entries, type);
+  if (!built) return null;
+  const kinds = built.options.map((o) => o.kind);
+  if (type === 'tool' && !kinds.includes('deny')) return null;
+  if (type === 'trust' && !(kinds.includes('allow') && kinds.includes('deny'))) return null;
+  prompt = clean(prompt, MAX_PROMPT);
+  if (!prompt) return null;
+  return {
+    type,
+    prompt,
+    detail: clean(detail, MAX_DETAIL),
+    options: built.options,
+    input: { mode: 'digit', cursor: built.cursor },
+  };
+}
+
+// Yangi trust dialogi: raqamsiz "❯ No, exit" / "  Yes, I trust this folder".
+function parseTrustArrows(lines, tail) {
+  if (tail < 1) return null;
+  const items = [lines[tail - 1], lines[tail]].map((l) => {
+    const m = /^\s*(❯\s*)?(\S.*)$/.exec(l);
+    return m && { cursor: !!m[1], text: m[2].trim() };
+  });
+  if (items.some((x) => !x)) return null;
+  const texts = items.map((x) => x.text);
+  if (!TRUST_LABELS.every((t) => texts.includes(t)) || texts[0] === texts[1]) return null;
+  if (items.filter((x) => x.cursor).length !== 1) return null;
+  const top = tail - 2;
+  if (top >= 0 && !isBlank(lines[top])) return null;
+
+  const border = lastIndex(lines, SEP_RE, top, -1);
+  if (border < 0) return null;
+  let text = '';
+  let detail = '';
+  for (let i = border + 1; i <= top; i++) {
+    text += ' ' + lines[i].trim();
+    if (/^\s*Accessing workspace:\s*$/.test(lines[i]) && !detail) {
+      const j = (() => { for (let k = i + 1; k <= top; k++) if (!isBlank(lines[k])) return k; return -1; })();
+      if (j >= 0) detail = lines[j];
+    }
+  }
+  const m = TRUST_SENTENCE_RE.exec(text);
+  if (!m) return null;
+  const prompt = clean(m[0], MAX_PROMPT);
+  if (!prompt) return null;
+  const options = items.map((x, i) => ({ key: String(i + 1), label: x.text, kind: kindOf(x.text) }));
+  return {
+    type: 'trust',
+    prompt,
+    detail: clean(detail, MAX_DETAIL),
+    options,
+    input: { mode: 'arrows', cursor: items.findIndex((x) => x.cursor) },
+  };
+}
+
+// Ichki natija: {type, prompt, detail, options, input:{mode, cursor}} yoki null.
+function parse(text) {
+  if (typeof text !== 'string' || !text) return null;
+  let lines = stripAnsi(text).split(/\r?\n|\r/).map((l) => l.trimEnd());
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  if (!lines.length) return null;
+  if (lines.length > WINDOW) lines = lines.slice(lines.length - WINDOW);
+
+  const lastLine = lines[lines.length - 1].trim();
+  if (YN_RE.test(lastLine)) {
+    const prompt = clean(lastLine, MAX_PROMPT);
+    return {
+      type: 'tool',
+      prompt,
+      detail: '',
+      options: [
+        { key: 'y', label: 'Yes', kind: 'allow' },
+        { key: 'n', label: 'No', kind: 'deny' },
+      ],
+      input: { mode: 'yn', cursor: -1 },
+    };
+  }
+
+  let tail = lines.length - 1;
+  while (tail >= 0 && isTrailer(lines[tail])) tail--;
+  if (tail < 0) return null;
+  return parseNumbered(lines, tail) || parseTrustArrows(lines, tail);
+}
+
+function detect(text) {
+  const p = parse(text);
+  if (!p) return null;
+  return {
+    type: p.type,
+    prompt: p.prompt,
+    detail: p.detail,
+    options: p.options.map((o) => ({ key: o.key, label: o.label, kind: o.kind })),
+  };
+}
+
+function permissionId(pane, perm) {
+  const payload = JSON.stringify([
+    pane, perm.type, perm.prompt, perm.detail,
+    perm.options.map((o) => [o.key, o.label]),
+  ]);
+  return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 12);
+}
+
+function detectWithId(pane, text) {
+  const perm = detect(text);
+  return perm ? { id: permissionId(pane, perm), ...perm } : null;
+}
+
+// --- javob yuborish ---
+
+const inFlight = new Set();
+
+async function answer({ pane, id, choice } = {}, deps = {}) {
+  if (deps.guest !== false) return { ok: false, err: 'guest' };
+  const state = deps.state;
+  const agents = state && Array.isArray(state.agents) ? state.agents : [];
+  const agent = typeof pane === 'string' && PANE_RE.test(pane)
+    ? agents.find((a) => a && typeof a === 'object' && a.pane === pane)
+    : null;
+  if (!agent) return { ok: false, err: 'pane' };
+  if (typeof deps.isOfficePane === 'function' && !deps.isOfficePane(state, pane)) return { ok: false, err: 'pane' };
+
+  const cached = agent.permission;
+  if (!cached || typeof id !== 'string' || cached.id !== id) return { ok: false, err: 'stale' };
+  if (typeof choice !== 'string' || !Array.isArray(cached.options) || !cached.options.some((o) => o && o.key === choice)) {
+    return { ok: false, err: 'choice' };
+  }
+  if (inFlight.has(pane)) return { ok: false, err: 'stale' };
+  inFlight.add(pane);
+  try {
+    // Kesh emas — ekran hozir qanday bo'lsa, shuni tekshiramiz.
+    const fresh = await recapture(pane, id, deps);
+    if (fresh.err) return { ok: false, err: fresh.err };
+    const p = fresh.parsed;
+    const idx = p.options.findIndex((o) => o.key === choice);
+    if (idx < 0) return { ok: false, err: 'stale' };
+
+    if (p.input.mode === 'digit') {
+      // Raqam Enter'siz darhol tanlaydi.
+      if (!(await send(deps, pane, [choice], true))) return { ok: false, err: 'tmux' };
+    } else if (p.input.mode === 'yn') {
+      if (!(await send(deps, pane, [choice], true))) return { ok: false, err: 'tmux' };
+      if (!(await send(deps, pane, ['Enter'], false))) return { ok: false, err: 'tmux' };
+    } else if (p.input.mode === 'arrows') {
+      if (p.input.cursor < 0) return { ok: false, err: 'stale' };
+      const delta = idx - p.input.cursor;
+      if (delta !== 0) {
+        const keys = new Array(Math.abs(delta)).fill(delta > 0 ? 'Down' : 'Up');
+        if (!(await send(deps, pane, keys, false))) return { ok: false, err: 'tmux' };
+        // Enter'dan oldin kursor haqiqatan tanlangan variantga kelganini tekshiramiz.
+        const after = await recapture(pane, id, deps);
+        if (after.err) return { ok: false, err: after.err };
+        if (after.parsed.input.mode !== 'arrows' || after.parsed.input.cursor !== idx) {
+          return { ok: false, err: 'stale' };
+        }
+      }
+      if (!(await send(deps, pane, ['Enter'], false))) return { ok: false, err: 'tmux' };
+    } else {
+      return { ok: false, err: 'stale' };
+    }
+
+    if (typeof deps.kick === 'function') {
+      try { deps.kick(); } catch (_) { /* kick xatosi javobni buzmaydi */ }
+    }
+    return { ok: true };
+  } finally {
+    inFlight.delete(pane);
+  }
+}
+
+async function recapture(pane, id, deps) {
+  let text;
+  try {
+    text = await deps.capture(pane);
+  } catch (_) {
+    return { err: 'tmux' };
+  }
+  const parsed = parse(text);
+  if (!parsed || permissionId(pane, parsed) !== id) return { err: 'stale' };
+  return { parsed };
+}
+
+async function send(deps, pane, keys, literal) {
+  try {
+    return (await deps.sendKeys(pane, keys, { literal })) === true;
+  } catch (_) {
+    return false;
+  }
+}
+
+module.exports = {
+  parse,
+  detect,
+  permissionId,
+  detectWithId,
+  answer,
+  stripAnsi,
+};
