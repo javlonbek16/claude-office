@@ -23,8 +23,8 @@ export const SHORT = {
 };
 export const shortName = (role) => SHORT[role] || role;
 
-// mockup bilan bir xil: front-end / back-end
-const INI = { "frontend-developer": "FE", "backend-developer": "BE" };
+// aniq initsiallar (mockup: front-end / back-end; "ui-ux-designer" UU emas UX). Sahna LOD-1 yorlig'i ham shu funksiyani ishlatadi (DS §7.5)
+const INI = { "frontend-developer": "FE", "backend-developer": "BE", "ui-ux-designer": "UX", "technical-artist": "TA" };
 
 /** Avatar initsiallari: "frontend-developer" -> "FE", "team-lead" -> "TL", "qa-engineer" -> "QA". */
 export function initials(role) {

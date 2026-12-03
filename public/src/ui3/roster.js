@@ -59,8 +59,6 @@ export function mount(el, { store, actions, bus }) {
     const helpers = h("span", { class: "co-agent__helpers", hidden: true });
     const when = h("span", { class: "co-num" });
     const model = h("span");
-    // "Javob berish" faqat o'ng ustun joyida chiqadi: ustun tugma kengligini shu ko'rinmas nusxadan oladi (M3)
-    const sizer = h("span", { class: "co-btn co-btn--sm co-agent__sizer", "aria-hidden": "true", hidden: true }, S.answer);
     const btn = h("button", {
       type: "button", class: "co-agent",
       onclick: () => actions.openAgent(role),
@@ -71,7 +69,7 @@ export function mount(el, { store, actions, bus }) {
     },
       h("span", { class: "co-avatar", "aria-hidden": "true" }, ini, dot),
       h("span", { class: "co-agent__body" }, h("span", { class: "co-agent__role" }, num, name), what, helpers),
-      h("span", { class: "co-agent__side" }, when, model, sizer),
+      h("span", { class: "co-agent__side" }, when, model),
     );
     // "Javob berish": sheet ochiladi va fokus ruxsat panelining "Ha" tugmasiga o'tadi (permit.js permit-focus)
     const answer = h("button", {
@@ -79,7 +77,7 @@ export function mount(el, { store, actions, bus }) {
       onclick: () => { if (actions.openAgent(role) !== false && bus) bus.emit("permit-focus", { role }); },
     }, S.answer);
     const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, answer);
-    return { wrap, btn, ini, num, name, what, helpers, when, model, answer, sizer, agent: null, n: 0, guest: null, iniTxt: "" };
+    return { wrap, btn, ini, num, name, what, helpers, when, model, answer, agent: null, n: 0, guest: null, iniTxt: "" };
   }
 
   function updateRec(r, a, n, guest, ini) {
@@ -103,7 +101,6 @@ export function mount(el, { store, actions, bus }) {
     r.helpers.hidden = !hs.length;
     r.helpers.replaceChildren(...hs.map((x) => h("span", { class: "co-helper", title: x.desc || null }, icon("robot"), x.type || "")));
     r.answer.hidden = guest || !(st === "waiting" && a.permission);
-    r.sizer.hidden = r.answer.hidden;
     r.wrap.classList.toggle("has-answer", !r.answer.hidden);
   }
 
@@ -198,6 +195,7 @@ export function mount(el, { store, actions, bus }) {
 
     // sarlavha va xulosa
     setText(subT, office ? S.staffSub(agents.length, officeName(office.sess)) : "");
+    setAttr(subT, "title", office ? officeName(office.sess) : null);   // uzun nom 1 qatorda kesiladi (E4)
     const cnt = (f) => agents.filter(f).length;
     const w = cnt((a) => a.state === "waiting");
     const err = cnt((a) => a.state === "error");

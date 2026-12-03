@@ -74,7 +74,7 @@ export function mount(el, { store, actions }) {
         type: "button", class: `co-tab${isActive ? " is-active" : ""}`, "aria-current": isActive ? "page" : null,
         title: sess,
         onclick: () => { if (store.get().office?.sess !== sess) actions.switchOffice(sess); },
-      }, dot, officeName(sess));
+      }, dot, h("span", { class: "co-tab__name" }, officeName(sess)));   // uzun nom ellipsis, to'liq — title (E3)
       tabMap.set(sess, { btn, dot });
       return btn;
     });

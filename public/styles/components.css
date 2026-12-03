@@ -576,9 +576,13 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-agent__answer:hover { background: var(--co-surface-hover); color: var(--co-waiting); }
 /* .co-btn:active transform'i markazlashni (-50%) bekor qilmasin — aks holda tugma bosilganda sakraydi va click yo'qoladi */
 .co-agent__answer:active { transform: translateY(calc(-50% + 1px)); }
-/* "Javob berish" faqat o'ng ustun joyida (QA M3): ustun tugma kengligini ko'rinmas nusxadan oladi, nom hover'da ham bir xil kesiladi */
-.co-agent__sizer { visibility: hidden; height: 0; margin-top: calc(-1 * var(--co-space-2)); padding-block: 0; border-block-width: 0; overflow: hidden; pointer-events: none; }
+/* "Javob berish" (QA M3 + E2): o'ng ustun tabiiy kengligida; hover/fokusda tugma ustun ustiga chiqadi, nom oxiri mask bilan
+   xiralashadi (tugma ostida matn ko'rinmaydi), qator balandligi o'zgarmaydi */
 .co-agent-row.has-answer:hover .co-agent__side, .co-agent-row.has-answer:focus-within .co-agent__side { visibility: hidden; }
+.co-agent-row.has-answer:hover .co-agent__body, .co-agent-row.has-answer:focus-within .co-agent__body {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent calc(100% - 48px));
+  mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent calc(100% - 48px));
+}
 .co-avatar > .co-icon { width: var(--co-icon-md); height: var(--co-icon-md); }
 .co-rail.is-collapsed .co-agent, .co-rail.is-collapsed .co-rail__head { justify-content: center; padding-left: var(--co-space-2); padding-right: var(--co-space-2); }
 .co-rail.is-collapsed .co-rail__headtext, .co-rail.is-collapsed .co-agent__answer, .co-rail.is-collapsed .co-rail__filter { display: none; }
@@ -788,3 +792,10 @@ body:has([data-guestcard="open"]) .co-hud__help { display: none; }
 /* hints.js joylashuvi: JS birliksiz son yozadi (--hint-x/y/arrow), px — shu yerda */
 .co-hint { left: calc(var(--hint-x, 0) * 1px); top: calc(var(--hint-y, 0) * 1px); --arrow: calc(var(--hint-arrow, 20) * 1px); }
 .co-keys__reset { align-self: flex-start; margin-top: var(--co-space-4); font: var(--co-text-caption); }
+
+/* Chekka holatlar (qa-fe2-harness.md E1, E3, E4): uzun ofis nomi */
+.co-notif__meta .co-chip { max-width: 180px; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 18px; }
+.co-popover__list { overflow-x: hidden; }
+.co-tab { max-width: 200px; }
+.co-tab__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-rail__sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
