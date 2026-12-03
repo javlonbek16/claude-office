@@ -140,3 +140,13 @@ test("isLocalOrigin: yo'q yoki aynan http://<lokal>:<port>", () => {
   for (const o of ["http://127.0.0.1:7802", "https://localhost:7801", "http://evil.example:7801", "http://localhost:7801.evil.example", "null"])
     assert.ok(!isLocalOrigin(o, 7801), o);
 });
+
+test("mehmon WS: URL bo'lmagan Origin rad etiladi, server tirik qoladi (M2)", async () => {
+  const { port, close } = await start({ guest: true, guestAuthed: () => true });
+  try {
+    for (const o of ["null", "%%%", "x"]) {
+      assert.notStrictEqual(await upgrade(port, { Origin: o }), 101, o);
+      assert.strictEqual((await get(port, "/health")).body, "ok", o);
+    }
+  } finally { close(); }
+});

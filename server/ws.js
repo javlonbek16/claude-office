@@ -25,6 +25,12 @@ function broadcastNotifs(clients, change, items) {
   }
 }
 
+// Mehmon WS: Origin sahifa bilan bir xil host'dan. URL bo'lmagan Origin ("null", "%%%") — rad, throw qilmaydi
+function sameHostOrigin(origin, host) {
+  if (!origin) return false;
+  try { return new URL(origin).host === host; } catch { return false; }
+}
+
 function createRouter({ guest = false, home, poller, actions, warn = console.warn }) {
   // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane)
   async function authorizePane(client, pane) {
@@ -114,7 +120,7 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, m
     server,
     // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
     verifyClient: ({ origin, req }) => {
-      if (guest) return guestAuthed(req) && !!origin && new URL(origin).host === req.headers.host;
+      if (guest) return guestAuthed(req) && sameHostOrigin(origin, req.headers.host);
       const p = port || req.socket.localPort;
       return isLocalRequest(req, p) && isLocalOrigin(origin, p);
     },
