@@ -226,8 +226,15 @@ function createPoller({
     return e ? e.lastState : null;
   };
 
+  // Pane qaysi ofisning oxirgi holatida bor (topilmasa null)
+  const findOffice = (pane) => {
+    if (!pane || !offices) return null;
+    for (const [sess, e] of entries) if (offices.includes(sess) && panesOf(e.lastState).has(pane)) return sess;
+    return null;
+  };
+
   return {
-    subscribe, unsubscribe, setVisible, kick, stateOf,
+    subscribe, unsubscribe, setVisible, kick, stateOf, findOffice,
     allowedPanes: (sess) => panesOf(stateOf(sess)),
     offices: () => offices || [],
     subscribers: (sess) => {

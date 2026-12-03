@@ -160,6 +160,8 @@ test("enrich hook dedupe'dan oldin; kick va allowedPanes", async () => {
   assert.ok(p.allowedPanes("cp-a").has("%2"));
   assert.strictEqual(c.msgs("state").length, 2);
   assert.deepStrictEqual([...panesOf(null)], []);
+  assert.strictEqual(p.findOffice("%9"), "cp-a");
+  assert.strictEqual(p.findOffice("%404"), null);
   p.stop();
 });
 

@@ -1,5 +1,5 @@
 // WebSocket: ulanishlar, xabarlarni marshrutlash, klient holati, bildirishnoma broadcast'i.
-// Klient: { ws, office, v: 1|2, visible, guest, mirror }. v2 klient {t:"hello", v:2} yuboradi; yubormagani v1.
+// Klient: { ws, office, v: 1|2, visible, guest, mirror, chosen }. v2 klient {t:"hello", v:2} yuboradi; yubormagani v1.
 "use strict";
 
 const path = require("path");
@@ -62,10 +62,20 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
         break;
       }
       case "office":
+        client.chosen = true;
         await poller.subscribe(client, typeof m.sess === "string" ? m.sess : null);
         break;
       case "watch": {
         const pane = m.pane || null; // bo'sh pane — drawer yopildi (tekshiruvsiz)
+        // Qayta ulanish: eski klient faqat `watch` yuboradi (`office`ni emas). Ofis hali tanlanmagan bo'lsa va
+        // pane boshqa ma'lum ofisda bo'lsa — klient o'sha ofisga o'tadi (bir marta)
+        if (pane && !client.chosen && !paneAllowed(poller.stateOf(client.office), pane)) {
+          const other = poller.findOffice(pane);
+          if (other && other !== client.office) {
+            client.chosen = true;
+            await poller.subscribe(client, other);
+          }
+        }
         if (pane && !(await authorizePane(client, pane))) break;
         if (mirror) await mirror.watch(pane);
         break;
@@ -89,6 +99,7 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
         await actions.convos(client, m);
         break;
       case "open":
+        client.chosen = true;
         actions.open(client, m);
         break;
     }
@@ -109,7 +120,7 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, m
   });
 
   wss.on("connection", (ws) => {
-    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, closed: false };
+    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false };
     client.send = (obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
     if (!guest) client.mirror = makeMirror(client.send);
     clients.add(client);

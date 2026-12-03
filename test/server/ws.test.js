@@ -6,12 +6,14 @@ const { paneAllowed } = require("../../server/actions");
 const { fakeClient } = require("./helpers");
 
 const STATE = { sess: "cp-a", agents: [{ pane: "%1", state: "idle" }], services: [{ name: "app", pane: "%9" }] };
+const STATE_B = { sess: "cp-b", agents: [{ pane: "%5", state: "idle" }], services: [] };
 
 function setup({ guest = false } = {}) {
   const calls = [];
   const warns = [];
   const poller = {
-    stateOf: (s) => (s === "cp-a" ? STATE : null),
+    stateOf: (s) => (s === "cp-a" ? STATE : s === "cp-b" ? STATE_B : null),
+    findOffice: (pane) => (paneAllowed(STATE, pane) ? "cp-a" : paneAllowed(STATE_B, pane) ? "cp-b" : null),
     kick: async () => {},
     subscribe: async (c, s) => { calls.push(["subscribe", s]); c.office = s; },
     setVisible: async (c, v) => { calls.push(["visible", v]); c.visible = v; },
@@ -102,4 +104,29 @@ test("bildirishnomalar: v2 ga notif-add (faqat yangilari), v1 ga to'liq notifs, 
   assert.deepStrictEqual(g.msgs(), []);
   broadcastNotifs([v1, v2], { added: items, reset: true }, items);
   assert.deepStrictEqual(v2.msgs().pop(), { t: "notifs", items }, "rotate — to'liq ro'yxat");
+});
+
+test("qayta ulanish: ofis tanlanmagan klient boshqa ofis pane'ini watch qilsa o'sha ofisga o'tadi", async () => {
+  const { calls, warns, client, send } = setup();
+  await send({ t: "watch", pane: "%5" });
+  assert.deepStrictEqual(calls, [["subscribe", "cp-b"], ["watch", "%5"]]);
+  assert.strictEqual(client.office, "cp-b");
+  assert.strictEqual(warns.length, 0);
+  // bir marta: endi ofis tanlangan — boshqa ofis pane'i rad etiladi
+  await send({ t: "watch", pane: "%1" });
+  assert.strictEqual(calls.length, 2);
+  assert.strictEqual(warns.length, 1);
+});
+
+test("qayta ulanish: hech bir ofisda yo'q pane rad etiladi; office tanlangandan keyin o'tish yo'q", async () => {
+  const a = setup();
+  await a.send({ t: "watch", pane: "%404" });
+  assert.deepStrictEqual(a.calls, []);
+  assert.strictEqual(a.client.office, "cp-a");
+  assert.strictEqual(a.warns.length, 1);
+  const b = setup();
+  await b.send({ t: "office", sess: "cp-a" });
+  await b.send({ t: "watch", pane: "%5" });
+  assert.deepStrictEqual(b.calls, [["subscribe", "cp-a"]]);
+  assert.strictEqual(b.client.office, "cp-a");
 });
