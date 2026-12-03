@@ -6,7 +6,7 @@
 Node server jarayonining CPU sarfi va uning bola jarayonlari (`cpanel-state`, `tmux`, `git`) birga. Qiymat 1 yadroga nisbatan foizda berilgan. Manba — `/proc/<pid>/stat`: utime+stime va cutime+cstime, 20 s oyna.
 
 ### Metodika
-- **Skriptlar:** `tools/qa/srvcpu.js` (0/1/3/5 klient), `srvcpu2.js` (1 klient + drawer, ya'ni `watch`) va qo'shimcha ssenariylar: 3 xil ofisda 5 klient, `visibility hidden` va 30 s'dagi `state` xabarlari soni.
+- **Skriptlar:** o'sha paytdagi `tools/perf/srvcpu.js` (0/1/3/5 klient) va `srvcpu2.js` (1 klient + drawer, ya'ni `watch`) hamda qo'shimcha ssenariylar: 3 xil ofisda 5 klient, `visibility hidden` va 30 s'dagi `state` xabarlari soni. Hozir hammasi `tools/qa/srvcpu.js` parametrlarida.
 - **Ulanish:** har klient — Origin'siz WS. Ulangandan keyin 2 s isinish, keyin 20 s o'lchov.
 - **Server:** haqiqiy HOME, jonli tmux, 7 ta ofis. O'lchov vaqtida kuzatilgan ofis cp-claude-office edi, 12 agentdan 7–8 tasi band.
 - **Port:** dev serverlar faqat 7801+ portda. 7788 — ishlab turgan nusxa, 7799 — Funnel orqali mehmon porti.
@@ -51,9 +51,11 @@ Node server jarayonining CPU sarfi va uning bola jarayonlari (`cpanel-state`, `t
 ```bash
 uptime   # 1-min load < 14
 OFFICE_PORT=7802 node server.js &
-node tools/qa/srvcpu.js "$PWD" <pid>     # port skript ichida
-node tools/qa/srvcpu2.js "$PWD" <pid>
-kill <pid>
+node tools/qa/srvcpu.js --port 7802 --clients 0,1,3,5
+node tools/qa/srvcpu.js --port 7802 --clients 5 --offices cp-a,cp-b,cp-c
+node tools/qa/srvcpu.js --port 7802 --clients 1 --hidden
+kill %1
 ```
+Drawer ssenariysi (`--watch %pane`) faqat sandbox pane'i bilan o'lchanadi (`tools/qa/sandbox.sh`). Jonli ofis pane'ini bermang.
 
 ## 2. Klient (QA qo'shadi)
