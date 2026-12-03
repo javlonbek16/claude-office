@@ -13,6 +13,7 @@ const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
 const { createStateServe } = require("./state-serve");
 const { createPoller } = require("./state-poller");
+const { createHealth } = require("./health");
 const { createGuestShare } = require("./guest-share");
 const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
@@ -47,7 +48,7 @@ try {
 }
 const sessions = createSessions();
 // Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
-const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD }) : null;
+const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD, firstTimeout: config.STATE_SERVE_FIRST_MS }) : null;
 if (stateServe) {
   process.on("exit", () => stateServe.shutdown());
   for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {
@@ -76,6 +77,7 @@ const paneOps = createPaneOps();
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
+  health: createHealth({ poller, serve: stateServe }),
 }));
 
 const ws = attachWs({

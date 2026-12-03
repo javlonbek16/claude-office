@@ -3,6 +3,9 @@
 // yo'liga o'tadi. Xatolar:
 //   - javob 5 s ichida kelmasa yoki qator 8 MB dan oshsa — bola o'ldiriladi, keyingi ishga tushirish backoff bilan
 //     (1, 2, 4 .. 30 s; muvaffaqiyatli javobdan keyin yana 1 s);
+//   - (qayta) ishga tushgandan keyingi birinchi so'rov: javob 1,5 s ichida kelmasa bola o'ldirilmaydi — shu tik null
+//     (UI 5 s bo'sh turmaydi), kechikkan javob kelganda tashlab yuboriladi (keyingi so'rovga javob deb o'qilmaydi;
+//     u kelguncha so'rovlar null, stdin'ga yozilmaydi). 5 s ichida ham kelmasa — oddiy timeout (kill + backoff);
 //   - bola ≤1 javobdan keyin chiqsa (eski cpanel-state --serve'ni bilmaydi: bitta JSON chiqarib chiqib ketadi),
 //     ishga tushmasa yoki xato kodi bilan chiqsa — "qo'llab-quvvatlanmaydi", 10 daqiqadan keyin qayta sinaladi.
 // Bola birinchi so'rovda ishga tushadi; 30 s so'rov bo'lmasa (poller to'xtagan) stdin yopiladi — bola EOF bilan
@@ -24,6 +27,7 @@ function createStateServe({
   },
   clearTimer = clearTimeout,
   timeout = 5000,              // javob kutish
+  firstTimeout = 1500,         // (qayta) ishga tushgandan keyingi birinchi javob kutish (kechikkani tashlanadi)
   idleMs = 30000,              // shuncha vaqt so'rov bo'lmasa stdin yopiladi
   exitGraceMs = 5000,          // stdin yopilgach shuncha vaqtda chiqmasa — kill
   backoffMin = 1000,
@@ -31,7 +35,7 @@ function createStateServe({
   reprobeMs = 10 * 60 * 1000,  // qo'llab-quvvatlanmasa qayta sinash oralig'i
   warn = console.warn,
 }) {
-  let child = null;            // joriy bola: { proc, buf, responses, waiter, gone, closing, stderr, killTimer }
+  let child = null;            // joriy bola: { proc, buf, responses, asked, late, waiter, gone, closing, stderr, killTimer }
   const procs = new Set();     // hali chiqmagan barcha bolalar (yopilayotganlari ham)
   let idleTimer = null;
   let retryAt = 0;             // backoff: shu vaqtgacha yangi bola ishga tushirilmaydi
@@ -39,10 +43,12 @@ function createStateServe({
   let unsupportedUntil = 0;
   let failing = false;         // ketma-ket xatolar seriyasi (warn faqat birinchisida)
   let spawns = 0;
+  let restarts = 0;            // xato (timeout, chiqish, katta qator) tufayli backoff bilan qayta ishga tushirishlar
 
   const errText = (err) => (err && err.message) || String(err);
 
   function fail(why) {
+    restarts++;
     retryAt = now() + backoff;
     backoff = Math.min(backoff * 2, backoffMax);
     if (!failing) warn(`state-serve: ${why} — bir martalik --all --json, qayta ishga tushirish backoff bilan`);
@@ -62,10 +68,18 @@ function createStateServe({
     w.resolve(line);
   }
 
+  // Kechikkan birinchi javob kutilmaydi (keldi yoki bola yopildi)
+  function clearLate(c) {
+    if (!c.late) return;
+    clearTimer(c.late);
+    c.late = null;
+  }
+
   // Bolani to'xtatish: stdin yopiladi; kill — darhol yoki exitGraceMs dan keyin
   function close(c, { kill = false } = {}) {
     c.closing = true;
     if (child === c) child = null;
+    clearLate(c);
     answer(c, null);
     try { c.proc.stdin.end(); } catch {}
     if (c.gone) return;
@@ -88,6 +102,10 @@ function createStateServe({
       s = s.slice(i + 1);
       if (line.length > MAX_LINE) return tooLong(c);
       c.responses++;
+      if (c.late) {
+        clearLate(c); // kechikkan birinchi javob: shu tik bir martalik yo'l bilan o'tgan — tashlanadi
+        continue;
+      }
       if (child === c && c.waiter) {
         backoff = backoffMin;
         failing = false;
@@ -109,6 +127,7 @@ function createStateServe({
     if (c.gone) return;
     c.gone = true;
     procs.delete(c);
+    clearLate(c);
     if (c.killTimer) {
       clearTimer(c.killTimer);
       c.killTimer = null;
@@ -134,7 +153,7 @@ function createStateServe({
       unsupported(errText(err));
       return null;
     }
-    const c = { proc, buf: "", responses: 0, waiter: null, gone: false, closing: false, stderr: "", killTimer: null };
+    const c = { proc, buf: "", responses: 0, asked: false, late: null, waiter: null, gone: false, closing: false, stderr: "", killTimer: null };
     procs.add(c);
     for (const h of [proc, proc.stdin, proc.stdout, proc.stderr]) if (h && typeof h.unref === "function") h.unref();
     if (proc.stdout && typeof proc.stdout.setEncoding === "function") proc.stdout.setEncoding("utf8");
@@ -159,19 +178,31 @@ function createStateServe({
     const t = now();
     if (t < unsupportedUntil || t < retryAt) return Promise.resolve(null);
     if (child && child.waiter) return Promise.resolve(null); // parallel so'rov (poller'da bo'lmaydi)
+    if (child && child.late) return Promise.resolve(null); // birinchi javob hali kelmadi — juftlik buzilmasin
     if (!child) child = start();
     const c = child;
     if (!c) return Promise.resolve(null);
     armIdle();
+    const first = !c.asked && firstTimeout < timeout;
+    c.asked = true;
     return new Promise((resolve) => {
-      c.waiter = {
-        resolve,
-        timer: setTimer(() => {
-          if (!c.waiter) return;
-          if (child === c) fail(`javob ${timeout} ms ichida kelmadi`);
-          close(c, { kill: true });
-        }, timeout),
+      const kill = () => {
+        if (child === c) fail(`javob ${timeout} ms ichida kelmadi`);
+        close(c, { kill: true });
       };
+      const w = { resolve };
+      w.timer = setTimer(() => {
+        if (c.waiter !== w) return;
+        if (!first) return kill();
+        // birinchi javob kechikdi: bola tirik qoladi, shu tik null; javob kelsa tashlanadi, 5 s gacha kelmasa — kill
+        c.waiter = null;
+        c.late = setTimer(() => {
+          c.late = null;
+          kill();
+        }, timeout - firstTimeout);
+        resolve(null);
+      }, first ? firstTimeout : timeout);
+      c.waiter = w;
       try { c.proc.stdin.write("\n"); } catch {} // bola o'lgan bo'lsa close hodisasi javob beradi
     });
   }
@@ -195,6 +226,8 @@ function createStateServe({
   return {
     request, shutdown,
     stats: () => ({ running: !!child, alive: procs.size, spawns, backoff, retryAt, unsupportedUntil }),
+    // /health uchun: alive — joriy bola tirik (30 s so'rovsiz yopiladi, bu xato emas)
+    health: () => ({ enabled: true, alive: !!child && !child.gone, unsupported: now() < unsupportedUntil, restarts }),
   };
 }
 
