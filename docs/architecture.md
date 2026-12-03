@@ -356,6 +356,12 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 - Flag (kodda, 2026-12-03): egasi tokeni faqat `OFFICE_OWNER_TOKEN=on` bilan yoqiladi, standart O'CHIQ (main bilan bir xil xulq: /owner* → 404, /auth/status → ok:true). `on` + GUEST=1 bo'lsa start rad etiladi. Mehmon serveri co_owner'ni qabul qilmaydi va logga yozmaydi. QA sandbox'i o'z HOME'idagi token faylidan foydalanadi. Standartni `on` qilish — jonli cpanel-office owner-token'ni qo'llab-quvvatlagach va brauzerda sinalgach (deploy-checklist §0).
 - `GET /auth/status` → `{mode: 'owner'|'guest', ok}`, `no-store`, boshqa maydon yo'q. Klient 2 ta onopen'siz yopilishdan keyin bir marta so'raydi. `ok:false` bo'lsa `conn: 'denied'`, backoff to'xtaydi va banner chiqadi (egasi uchun: "cpanel-office bilan qayta oching", mehmon uchun: "parol bilan qayta kiring").
 
+#### 3.6.2 Mehmonga ulashish (B9, Reliz B; 2026-12-03 kelishilgan: SA, security-engineer, ui-ux-designer, backend, fe)
+- Ulashish faqat CLI orqali: `cpanel-office guest start <sess…> [--show-branch]`. Mehmon serveriga ro'yxat `OFFICE_GUEST_OFFICES`, branch sozlamasi `OFFICE_GUEST_SHOW_BRANCH=1` env'i bilan beriladi. Standartda 0 ofis ulashiladi, cp-javlonbek hech qachon ulashilmaydi. Filtr serverda ishlaydi: offices ro'yxati, office tanlash va har bir state; ulashilmagan sess nomlari mehmonga umuman yuborilmaydi.
+- Egasi uchun faqat o'qiladigan holat: cpanel-office guest start/stop `~/.cache/claude-office-guest.json` ni atomik yozadi — `{enabled, port, offices: [sess], showBranch, since}`. Egasi serveri uni mtime keshi bilan o'qiydi va faqat egasi klientlariga `state.guestShare = {enabled, offices, showBranch} | null` yuboradi (fayl yo'q bo'lsa null). Mehmon klientiga bu maydon yuborilmaydi.
+- Klient: `store.guestShare` (ulashilgan tabda `eye` belgisi, topbar'da "Mehmon · N ofis" pill). UI'da toggle yo'q — C bosqichida.
+- Mehmon serveri tirikligini fayl emas, `cpanel-office guest status` (gours) belgilaydi. Fayl faqat ko'rsatish uchun ishlatiladi: guest yiqilib, fayl eskirib qolsa, egasi `enabled:true` ni ko'rishi mumkin. Buni qabul qilamiz, guard timer 5 daqiqada `guest status` orqali faylni ham tuzatadi.
+
 #### 3.6.1 Ruxsat so'rovlari (permission) — 2026-12-03 kelishilgan (system-architect + backend-developer)
 
 Server qismi 1-bosqichda, UI tugmalari ("Ha / Ha, doim / Yo'q") 3-bosqichda.
