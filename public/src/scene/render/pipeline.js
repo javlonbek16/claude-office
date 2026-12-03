@@ -152,6 +152,15 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
     setSize, render, fitLights, setEvening,
     compileAsync: (obj, camera) => renderer.compileAsync(obj, camera, scene),
     /**
+     * Shader'ni haqiqiy render nishoni (HDR RT) bilan kompilyatsiya qiladi: dastur kaliti outputColorSpace/toneMapping'ga
+     * bog'liq — RT'siz kompilyatsiya ekran varianti bo'lib, keyin baribir qayta kompilyatsiya bo'lardi.
+     */
+    compileFor(obj, camera) {
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(composer ? composer.renderTarget1 : null);
+      try { renderer.compile(obj, camera, scene); } finally { renderer.setRenderTarget(prev); }
+    },
+    /**
      * Bloom'ning ~8 ta shader'ini (highpass, 5 xil blur yadrosi, composite, blend) bittadan alohida task'larda kompilyatsiya
      * qiladi, keyin bloom'ni yoqadi — birinchi kadr bu dasturlarni bir task'da kompilyatsiya qilmasin.
      */
@@ -163,7 +172,10 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
       for (const m of mats) {
         const q = new THREE.Mesh(geo, m);
         q.frustumCulled = false;
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(composer.renderTarget1);   // bloom pass'lari RT'ga chizadi — o'sha variant
         try { renderer.compile(q, camera); } catch (err) { console.warn("[scene] bloom compile", err); }
+        renderer.setRenderTarget(prev);
         await nextTask();
       }
       geo.dispose();

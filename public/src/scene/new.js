@@ -163,7 +163,7 @@ export function createScene(container, opts = {}) {
       const tmp = new THREE.Group();
       tmp.add(c);
       tmp.updateMatrixWorld(true);
-      try { pipe.renderer.compile(tmp, camera, scene); } catch (err) { console.warn("[scene] compile", err); }
+      try { pipe.compileFor(tmp, camera); } catch (err) { console.warn("[scene] compile", err); }
       await nextTask();
     }
     startup[`compile_${stage}`] = Math.round(performance.now() - t0);
