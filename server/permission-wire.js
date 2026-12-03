@@ -88,27 +88,35 @@ const str = (x, n) => (typeof x === "string" && x.length <= n ? x : null);
 // isOfficePane har doim beriladi (permission.answer usiz rad etadi); har urinish `log` va `audit` ga yoziladi
 function createAnswerHandler({ exec: x = exec, answer = permission.answer, log = console.warn, audit = null, now = () => new Date() } = {}) {
   const deps = answerDeps(x);
-  return async (msg, { guest, state, kick, office = null, who = "local" } = {}) => {
-    let r;
-    try {
-      r = await answer(msg, { ...deps, guest, state, kick, isOfficePane, log });
-    } catch {
-      r = { ok: false, err: "tmux" };
-    }
+  const record = (msg, { state, office, who, r }) => {
+    if (!audit) return;
     // type/kind poller keshidan (javobdan oldingi holat)
     const pane = str(msg && msg.pane, 16);
     const agent = state && Array.isArray(state.agents) ? state.agents.find((a) => a && a.pane === pane) : null;
     const perm = agent && agent.permission;
     const choice = str(msg && msg.choice, 8);
     const opt = perm && Array.isArray(perm.options) ? perm.options.find((o) => o.key === choice) : null;
-    if (audit) audit({
+    audit({
       ts: now().toISOString(), who, office: str(office, 128), pane: pane && PANE_RE.test(pane) ? pane : null,
-      role: agent && str(agent.role, 64), id: str(msg && msg.id, 64), type: perm ? perm.type : null,
+      role: agent ? str(agent.role, 64) : null, id: str(msg && msg.id, 64), type: perm ? perm.type : null,
       choice, kind: opt ? opt.kind : null, confirm: msg && msg.confirm === "always" ? "always" : null,
       ok: !!(r && r.ok), err: r && !r.ok ? r.err : null,
     });
+  };
+  const handler = async (msg, { guest, state, kick, office = null, who = "local" } = {}) => {
+    let r;
+    try {
+      r = await answer(msg, { ...deps, guest, state, kick, isOfficePane, log });
+    } catch {
+      r = { ok: false, err: "tmux" };
+    }
+    record(msg, { state, office, who, r });
     return r;
   };
+  // ws darajasida (handler'gacha) rad etilgan urinishlar — holat keshisiz, faqat so'rov maydonlari
+  handler.reject = (msg, { err, office = null, guest = false } = {}) =>
+    record(msg, { state: null, office, who: guest ? "guest" : "local", r: { ok: false, err } });
+  return handler;
 }
 
 module.exports = { createPermissionEnricher, createAnswerHandler, answerDeps, createAuditWriter, AUDIT_FILE };

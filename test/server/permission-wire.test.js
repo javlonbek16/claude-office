@@ -192,3 +192,11 @@ test("audit: createAuditWriter faylga yozadi va 1 MB dan keyin aylantiradi", () 
   assert.strictEqual(fs.readFileSync(file, "utf8"), '{"a":3}\n');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("audit: ws darajasidagi rad etish (reject) ham yoziladi", () => {
+  const recs = [];
+  const h = createAnswerHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
+  h.reject({ pane: "%38", id: "abc", choice: "1" }, { err: "pane", office: "cp-x" });
+  h.reject({ pane: "%1", id: "abc", choice: "1" }, { err: "guest", office: "cp-x", guest: true });
+  assert.deepStrictEqual(recs.map((r) => [r.who, r.pane, r.err, r.ok]), [["local", "%38", "pane", false], ["guest", "%1", "guest", false]]);
+});
