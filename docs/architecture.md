@@ -470,6 +470,13 @@ Ma'lum merge xavfi: main ish daraxtida `prototype/` va `design/` commit qilinmag
 **Uzluksiz merge (2026-12-03, team-lead, foydalanuvchi "tezroq" degach):**
 - Developer o'z qabul mezonlarini tekshiradi va SA'ga "tayyor" deydi.
 - SA branch'ni main ustiga rebase qiladi va smoke o'tkazadi: server ko'tariladi, sahifa ochiladi, `tools/qa/ws-probe.js` va `tools/qa/srvcpu.js` 1 daqiqa ishlaydi. O'tsa — darhol `--no-ff` merge. QA kutilmaydi.
+- Merge smoke ro'yxati (SA, 127.0.0.1:7801, sandbox env, load < 14 bo'lganda):
+  1. server ko'tariladi, `/` → 200 (mehmonsiz rejim);
+  2. Host-guard: `Host: evil.example` yoki `X-Forwarded-For` bilan so'rov → 403;
+  3. mehmon rejimi (`OFFICE_GUEST=1`, 127.0.0.1): `Origin: null` bilan WS ulanishi server'ni yiqitmaydi (rad etiladi yoki login so'raydi, jarayon tirik qoladi);
+  4. `tools/qa/ws-probe.js` — hello v2, state keladi;
+  5. `tools/qa/srvcpu.js` 1 daqiqa — raqam team-lead'ga yuboriladi;
+  6. klient bosqichlaridan keyin `tools/qa/measure.js` (ws-guard bilan) — draw call va fps.
 - QA main'ni parallel tekshiradi. Bug egasiga to'g'ridan-to'g'ri beriladi, egasi main'da yoki qisqa fix branch'da tuzatadi.
 - Ishlab turgan nusxa (7788) faqat `build.sh` bilan yangilanadi, shuning uchun main'dagi vaqtinchalik bug unga yetib bormaydi.
 - Qisman merge mumkin, agar main ishlaydigan holatda qolsa (masalan stage2'da avval store/net qismi, sahna adapteri keyin).
