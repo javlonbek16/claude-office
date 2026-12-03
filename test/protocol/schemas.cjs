@@ -147,15 +147,18 @@ const Notif = obj({
   warn: opt(bool()), kind: opt(str()),
 }, { extra: true });
 
-// state.guestShare — docs/architecture.md §3.6.2 (faqat egasi klientiga). Hozirgi server yubormaydi
-const GuestShare = any(nul(), obj({ enabled: bool(), offices: arr(OFFICE_NAME), showBranch: bool(), port: opt(num()), since: opt(any(str(), num())) }));
+// state.guestShare (server/guest-share.js normalize) — faqat egasi klientiga, har state'da; fayl yo'q/buzilgan — null.
+// Mehmon state'ida maydon umuman yo'q (guestServer sxemasi qat'iy)
+const GuestShare = any(nul(), obj({
+  enabled: bool(), offices: arr(str({ pattern: /^cp-[A-Za-z0-9._-]+$/ }), { max: 64 }), showBranch: bool(),
+}));
 
 const okErr = (r) => (r.ok ? ("err" in r ? "ok:true da err bo'lmaydi" : null) : !("err" in r) ? "ok:false da err shart" : null);
 
 // --- server -> klient ---
 const SERVER = {
   hello: obj({ t: lit("hello"), guest: bool(), v: lit(2) }),
-  state: obj({ t: lit("state"), offices: arr(OFFICE_NAME), office: any(nul(), Office), guestShare: opt(GuestShare) }),
+  state: obj({ t: lit("state"), offices: arr(OFFICE_NAME), office: any(nul(), Office), guestShare: GuestShare }),
   notifs: obj({ t: lit("notifs"), items: arr(Notif, { max: LIMITS.notifs }), initial: opt(lit(true)) }),
   "notif-add": obj({ t: lit("notif-add"), items: arr(Notif, { min: 1, max: LIMITS.notifs }) }),
   screen: obj({

@@ -42,6 +42,12 @@ test("egasi v2: to'liq oqim — har xabar sxemaga mos, barcha server turlari uch
     assert.strictEqual(lead.permission.type, "tool");
     assert.deepStrictEqual(lead.helpers, [{ type: "tester", desc: "maxfiy vazifa tavsifi" }]);
     assert.ok(!("permission" in st.office.agents.find((a) => a.pane === "%3")), "dialog topilmasa maydon umuman yo'q");
+    assert.strictEqual(st.guestShare, null, "guestShare fayli yo'q — null");
+
+    // mehmonga ulashish holati: fayl yozilgach egasiga obyekt (normalize: faqat 3 maydon, noto'g'ri nomlar tashlanadi)
+    await s.writeGuestShare({ enabled: true, port: 7799, offices: ["cp-a", "cp-a", "x; rm"], showBranch: false, since: "2026-12-03" });
+    const shared = await c.wait("state", (m) => m.guestShare);
+    assert.deepStrictEqual(shared.guestShare, { enabled: true, offices: ["cp-a"], showBranch: false });
 
     // ofis almashish
     sendValid(c, { t: "office", sess: "cp-secret" });
@@ -112,6 +118,8 @@ test("egasi v2: to'liq oqim — har xabar sxemaga mos, barcha server turlari uch
     await s.appendNotif(3);
     const add = await c.wait("notif-add");
     assert.deepStrictEqual(add.items.map((n) => n.msg), ["✓ team-lead tugatdi 3"]);
+    await s.writeGuestShare("{buzilgan");
+    await c.wait("state", (m) => m.guestShare === null && c.msgs.indexOf(m) > c.msgs.indexOf(shared));
     await s.rotateNotifs(7);
     const full = await c.wait("notifs", (m) => !m.initial);
     assert.deepStrictEqual([full.items.length, "initial" in full], [1, false]);
@@ -188,6 +196,11 @@ test("mehmon: faqat hello/state/permission-result; guestView — pane/dir/branch
     g.send({ t: "visibility", hidden: true });
     g.send({ t: "visibility", hidden: false });
     await g.next("state");
+    // guestShare fayli bor (mehmon serverida ham ulangan) — mehmon state'ida maydon baribir yo'q
+    await s.writeGuestShare({ enabled: true, offices: ["cp-a"], showBranch: true });
+    g.send({ t: "visibility", hidden: true });
+    g.send({ t: "visibility", hidden: false });
+    await g.next("state");
     // bildirishnoma broadcast'i mehmonga yetmaydi
     s.api.broadcastNotifs({ added: [{ id: "x" }], reset: false }, [{ id: "x" }]);
     s.api.broadcastNotifs({ added: [{ id: "x" }], reset: true }, [{ id: "x" }]);
@@ -198,8 +211,9 @@ test("mehmon: faqat hello/state/permission-result; guestView — pane/dir/branch
     assert.ok(!s.world.calls.some((x) => ["send-keys", "resize-window"].includes(x[1]) || x[0] === "cpanel-sessions" || x[0] === "cpanel"),
       "mehmon amallari tmux/cpanel'ga yetmadi");
     // xom kadrlar: ulashilmagan ofis, pane id'lar, papka, branch, buyruq va dialog matni yo'q
+    assert.ok(g.raw.length > 3 && !g.raw.some((r) => r.includes("guestShare")), "hech bir mehmon kadrida guestShare yo'q");
     const raw = g.raw.filter((r) => !r.includes('"permission-result"')).join("\n");
-    for (const secret of ["cp-secret", "%1", "%9", s.tmp, "secret-branch", "curl", "Do you want", "maxfiy", "/home/u/secret", '"permission"']) {
+    for (const secret of ["guestShare", "cp-secret", "%1", "%9", s.tmp, "secret-branch", "curl", "Do you want", "maxfiy", "/home/u/secret", '"permission"']) {
       assert.ok(!raw.includes(secret), `mehmonga ketdi: ${secret}`);
     }
   } finally {

@@ -37,7 +37,7 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 | `t` | Maydonlar | Qachon | Mehmon | v1 / v2 |
 |---|---|---|---|---|
 | `hello` | `guest`: boolean, `v`: `2` | ulanganda, doim birinchi | ha (`guest:true`) | bir xil |
-| `state` | `offices`: `cp-*` satrlar; `office`: Office \| `null`; `guestShare?` (§4) | obuna bo'lganda, ofis almashganda, tab ko'ringanda, holat yoki ro'yxat o'zgarganda (o'zgarmasa yuborilmaydi) | ha: `office` — guestView (§4), `offices` — faqat `OFFICE_GUEST_OFFICES` | bir xil |
+| `state` | `offices`: `cp-*` satrlar; `office`: Office \| `null`; `guestShare`: GuestShare \| `null` (§4, faqat egasiga) | obuna bo'lganda, ofis almashganda, tab ko'ringanda, holat yoki ro'yxat o'zgarganda (o'zgarmasa yuborilmaydi) | ha: `office` — guestView (§4), `offices` — faqat `OFFICE_GUEST_OFFICES`, `guestShare` maydoni yo'q | bir xil |
 | `notifs` | `items`: Notif[] (≤ 200), `initial?`: `true` | ulanganda (`initial:true`); v1 ga har yangi yozuvda; hammaga fayl almashganda (rotate) | yo'q | ikkalasi |
 | `notif-add` | `items`: Notif[] (≥ 1, faqat yangilari) | yangi yozuv paydo bo'lganda | yo'q | faqat v2 |
 | `screen` | `pane`, `screen`: satr (ANSI), `cols`, `rows`, `cx`, `cy`: butun son, `cursor`: `0`\|`1`, `dead`: `0`\|`1`, `back`: butun ≥ 0 | kuzatilayotgan pane ekrani o'zgarganda (100/250/1000 ms) | yo'q | bir xil |
@@ -68,7 +68,10 @@ Boshqa turlar yuborilmaydi.
   - `what` qisqartiriladi: birinchi so'z; `waiting` bo'lsa "ruxsat kutyapti".
   - `tokens` ixtiyoriy. `permission` va allowlist'da (`auth.js`) yo'q boshqa maydonlar umuman bo'lmaydi.
   - Mehmonga yuborilgan hech bir kadrda ulashilmagan ofis nomi, pane id yoki papka yo'li bo'lmaydi. Istisno: `permission-result` mehmonning o'zi yuborgan `pane` ni qaytaradi.
-- **guestShare** (`state.guestShare`, faqat egasi klientiga): `{enabled, offices, showBranch} | null` — `docs/architecture.md` §3.6.2. Hozirgi server bu maydonni yubormaydi (§6).
+- **guestShare** (`state.guestShare`): `{enabled: boolean, offices: cp-* satrlar (≤ 64), showBranch: boolean} | null` — `docs/architecture.md` §3.6.2, `server/guest-share.js`.
+  - Faqat egasi klientiga ketadi, unga har `state` da bo'ladi. Mehmon `state` ida bu maydon umuman yo'q.
+  - Manba — `cpanel-office guest start/stop` yozadigan fayl (`OFFICE_GUEST_SHARE_FILE`, standart `~/.cache/claude-office-guest.json`). Fayl yo'q yoki buzilgan bo'lsa `null`. Fayldagi boshqa maydonlar (`port`, `since`) uzatilmaydi.
+  - Fayl o'zgarsa, keyingi poll'da egasi klientlariga yangi `state` ketadi.
 
 ## 5. Xato kodlari
 
@@ -97,11 +100,15 @@ Ulanish:
 
 Brauzer upgrade rad kodini ko'rmaydi, unga `1006` keladi. Klient ketma-ket 2 ta muvaffaqiyatsiz ulanishdan keyin `GET /auth/status` → `{mode, ok}` so'raydi.
 
-## 6. Ma'lum farqlar (ochiq)
+## 6. Ma'lum farqlar
 
-Testlarda `test.todo` sifatida yozilgan. Server tuzatilgach todo olib tashlanadi.
+Ochiq (server kamchiliklari testlarda `test.todo` sifatida yozilgan, tuzatilgach todo olib tashlanadi):
 
 - `fit`: `cols`/`rows` butun son ekani tekshirilmaydi, masalan `80.5` tmux'ga boradi va tmux uni rad etadi. Xavfsizlikka ta'siri yo'q.
 - `convos`: javobdagi `dir` — so'rovdagi qiymatning o'zi. `dir` yuborilmasa javobda bu maydon bo'lmaydi, satr bo'lmasa o'sha qiymat qaytadi.
-- `state.guestShare`: klient (`public/src/net/ws.js`) va `docs/architecture.md` §3.6.2 bu maydonni kutadi, lekin server hali yubormaydi.
 - `trust`: `docs/architecture.md` §3.6.1 (M7) da "faqat 'No, exit' qoladi" deyilgan. Kod va `docs/tasks/permission-protocol.md` esa `options: []` beradi. Shu hujjat kodga mos.
+
+Tuzatilganlar:
+
+- `state.guestShare` endi yuboriladi (`server/guest-share.js`, faqat egasiga).
+- Noma'lum model endi javobsiz qolmaydi: `model-result {ok:false, err:"noma'lum model"}` qaytadi.

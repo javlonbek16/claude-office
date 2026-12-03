@@ -42,14 +42,18 @@ test("validator: turlar, chegaralar (code point), qat'iy obyekt, anyOf, refine",
 test("server sxemalari: to'g'ri namunalar o'tadi, buzilganlari ushlanadi", () => {
   ok("server", { t: "hello", guest: false, v: 2 });
   bad("server", { t: "hello", guest: false }, /"v"/);
-  ok("server", { t: "state", offices: ["cp-a"], office: office() });
-  ok("server", { t: "state", offices: [], office: null });
-  ok("server", { t: "state", offices: ["cp-a"], office: office([{ ...AGENT, permission: PERM }]) });
-  ok("server", { t: "state", offices: ["cp-a"], office: null, guestShare: { enabled: true, offices: ["cp-a"], showBranch: false } });
-  bad("server", { t: "state", offices: ["main"], office: null }, /cp-/);
-  bad("server", { t: "state", offices: ["cp-a"], office: office([]) }, /< 1/);
-  bad("server", { t: "state", offices: ["cp-a"], office: office([{ ...AGENT, state: "sleeping" }]) });
-  bad("server", { t: "state", offices: ["cp-a"], office: office([{ ...AGENT, pane: "cp-a:1" }]) });
+  const st = (o) => ({ t: "state", offices: ["cp-a"], office: null, guestShare: null, ...o });
+  ok("server", st({ office: office() }));
+  ok("server", st({ offices: [] }));
+  ok("server", st({ office: office([{ ...AGENT, permission: PERM }]) }));
+  ok("server", st({ guestShare: { enabled: true, offices: ["cp-a"], showBranch: false } }));
+  bad("server", { t: "state", offices: ["cp-a"], office: null }, /"guestShare" maydoni yo'q/);
+  bad("server", st({ guestShare: { enabled: true, offices: ["cp-a"], showBranch: false, port: 7799 } }), /port/);
+  bad("server", st({ guestShare: { enabled: true, offices: ["cp-a b"], showBranch: false } }), /offices/);
+  bad("server", st({ offices: ["main"] }), /cp-/);
+  bad("server", st({ office: office([]) }), /< 1/);
+  bad("server", st({ office: office([{ ...AGENT, state: "sleeping" }]) }));
+  bad("server", st({ office: office([{ ...AGENT, pane: "cp-a:1" }]) }));
   ok("server", { t: "notifs", items: [{ id: "1", ts: 1, sess: "cp-a", pane: "%1", role: "r", msg: "m", warn: false, extra: 1 }], initial: true });
   bad("server", { t: "notifs", items: [], initial: false });
   bad("server", { t: "notif-add", items: [] }, /< 1/);

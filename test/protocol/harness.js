@@ -8,6 +8,9 @@ const path = require("path");
 const http = require("http");
 const { EventEmitter } = require("events");
 const WebSocket = require("ws");
+// Haqiqiy ~/.cache/claude-office-guest.json hech qachon o'qilmasin: standart yo'l (modul yuklanganda env'dan) — mavjud
+// bo'lmagan vaqtinchalik fayl; har server baribir o'z temp faylini `file` bilan oladi
+process.env.OFFICE_GUEST_SHARE_FILE = path.join(os.tmpdir(), `co-proto-share-${process.pid}`, "yoq.json");
 const { attachWs } = require("../../server/ws");
 const { createPoller } = require("../../server/state-poller");
 const { createSource } = require("../../server/state-source");
@@ -17,6 +20,7 @@ const { createActions } = require("../../server/actions");
 const { createNotifs } = require("../../server/notifs");
 const { createPermissionEnricher, createAnswerHandler } = require("../../server/permission-wire");
 const { guestView } = require("../../server/auth");
+const { createGuestShare } = require("../../server/guest-share");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
 const fx = (name) => fs.readFileSync(path.join(FX, name), "utf8");
@@ -172,8 +176,9 @@ function fakeClaudeDir(tmp, cwd) {
 
 const NOTIF = (i) => JSON.stringify({ id: `17960174${i}.27%1`, ts: 1796017400 + i, sess: "cp-a", pane: "%1", role: "team-lead", msg: `✓ team-lead tugatdi ${i}`, warn: false });
 
-// guest — mehmon serveri (OFFICE_GUEST=1 kabi). Mehmonda ham enricher ulanadi: guestView permission'ni olib tashlashi
-// shu orqali tekshiriladi (index.js mehmon rejimida enricher'ni umuman ulamaydi — bu yerda qat'iyroq)
+// guest — mehmon serveri (OFFICE_GUEST=1 kabi). Mehmonda ham enricher va guestShare ulanadi: guestView permission'ni,
+// poller esa guestShare'ni mehmondan yashirishi shu orqali tekshiriladi (index.js mehmon rejimida ikkalasini ham
+// ulamaydi — bu yerda qat'iyroq). guestShare fayli — temp papkada, boshida yo'q (writeGuestShare yozadi)
 async function startServer({ guest = false, guestAuthed = () => true, maxGuests, maxPerIp } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "co-proto-"));
   const world = createWorld(tmp);
@@ -181,8 +186,10 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   const warn = (s) => warns.push(String(s));
   const sessions = createSessions({ claudeDir: fakeClaudeDir(tmp, world.repo) });
   const source = createSource({ runFull: world.runFull, tmux: world.tmux, sessions, stateCmd: "cpanel-state", warn });
+  const shareFile = path.join(tmp, "claude-office-guest.json");
   const poller = createPoller({
     source, interval: 5000, warn,
+    guestShare: createGuestShare({ file: shareFile, warn }).read,
     guestView: (s) => guestView(s, { showBranch: false }),
     enrich: createPermissionEnricher({ capture: async (p) => world.captures[p] || "" }),
     guestOffices: guest ? ["cp-a"] : null,
@@ -270,7 +277,14 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
     await notifs.check();
   };
 
-  return { port, tmp, world, warns, audits, poller, api, notifs, connect, close, appendNotif, rotateNotifs };
+  // cpanel-office guest start kabi: faylni atomik yozadi, keyin poll (guestShare faqat tikda o'qiladi)
+  const writeGuestShare = async (obj) => {
+    fs.writeFileSync(shareFile + ".tmp", typeof obj === "string" ? obj : JSON.stringify(obj));
+    fs.renameSync(shareFile + ".tmp", shareFile);
+    await poller.kick("cp-a");
+  };
+
+  return { port, tmp, world, warns, audits, poller, api, notifs, connect, close, appendNotif, rotateNotifs, writeGuestShare };
 }
 
 module.exports = { startServer, until, tick, fx };
