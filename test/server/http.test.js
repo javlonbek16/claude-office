@@ -187,7 +187,7 @@ test("guestView: faqat allowlist maydonlari; yangi maydonlar (permission) mehmon
     services: [{ name: "app", pane: "%9", running: true, code: "" }],
   };
   const want = {
-    sess: "cp-a", repo: "a", dir: "", branch: "main",
+    sess: "cp-a", repo: "a", dir: "", branch: "",
     agents: [
       { role: "dev", pane: "", state: "busy", when: "1m", what: "Bash", tokens, model: "opus", color: "#fff", helpers: [{ type: "Explore", desc: "" }] },
       { role: "qa", pane: "", state: "waiting", when: "", what: "ruxsat kutyapti", tokens, helpers: [] },
