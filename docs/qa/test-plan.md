@@ -168,15 +168,15 @@ Har o'lchov baseline (7784, `af71e4d`) va bosqich branch'i (7781) uchun **bir xi
 | ID | Holat | Maqsad (1 yadroga nisbatan) | Hozir | Usul |
 |---|---|---|---|---|
 | PF-S1 | 0 klient | ≈ 0 (≤ 0.5 %); poll ≥ 5 s ga sekinlashadi yoki to'xtaydi (`cpanel-state` chaqirilmaydi) | 0.1 % | `tools/qa/srvcpu.js --clients 0`, `pgrep -c cpanel-state` 1 s interval bilan |
-| PF-S2 | 1 klient | **≤ 12 %** (maqsad ~10 %) | 17.8 % | `tools/qa/srvcpu.js`, port 7781, 20 s oyna |
-| PF-S3 | 3 klient, bir ofis | **≤ 12 %** va PF-S2 dan farqi **≤ 2 foiz punkt** | 40.6 % | shu |
-| PF-S4 | 5 klient, bir ofis | **≤ 12 %** va PF-S2 dan farqi **≤ 2 foiz punkt** | 55.5 % | shu |
-| PF-S5 | 5 klient, 3 xil ofis | ≤ 12 % (`--all` bitta chaqiruvda barcha ofislarni oladi, ofislar soniga ham bog'liq emas) | — | `tools/qa/srvcpu.js --offices a,b,c` |
+| PF-S2 | 1 klient | Reliz A: **≤ 20 %**; Reliz B: **≤ 12 %** (maqsad ~10 %) | 17.8 % | `tools/qa/srvcpu.js`, port 7781, 20 s oyna |
+| PF-S3 | 3 klient, bir ofis | PF-S2 chegarasi va PF-S2 dan farqi **≤ 2 foiz punkt** | 40.6 % | shu |
+| PF-S4 | 5 klient, bir ofis | PF-S2 chegarasi va PF-S2 dan farqi **≤ 2 foiz punkt** | 55.5 % | shu |
+| PF-S5 | 5 klient, 3 xil ofis | PF-S2 chegarasi (`--all` bitta chaqiruvda barcha ofislarni oladi, ofislar soniga ham bog'liq emas) | — | `tools/qa/srvcpu.js --offices a,b,c` |
 | PF-S6 | 1 klient, `visibility hidden` | ≤ 1 % | — | `tools/qa/srvcpu.js --clients 1 --hidden` |
 | PF-S7 | 1 klient + drawer, ekran o'zgarmayapti | PF-S2 + ≤ 4 % | +11 % | `tools/qa/srvcpu.js --clients 1 --watch <role>` |
 | PF-S8 | Notif o'zgarishida trafik | v2: yuzlab bayt (faqat yangi yozuvlar) | 31 KB | `tools/qa/ws-probe.js` |
 
-**Qaror (team-lead, 2026-12-03, yangilangan):** `cpanel-state --all --json` tayyor (barcha ofislar bitta chaqiruvda, ~0.10 s CPU), backend poller'ni unga ulaydi. 1-bosqich qabul chegarasi: server CPU klientlar soniga bog'liq emas (1 ≈ 3 ≈ 5 tab, farq ≤ 2 p.p.) **va** jami **≤ 12 %** (maqsad ~10 %); klient ulanmaganda ≈ 0. Avvalgi "< 10 % 5-bosqichda" bandi bekor qilindi. Qo'shimcha tekshiruv: tik boshiga `cpanel-state` faqat bir marta, `--all --json` bilan chaqiriladi (`--count-exec`, `strace -f -e execve`).
+**Qaror (team-lead, 2026-12-03, yakuniy):** Reliz A — 1 tab ≤ 20 %, klient soniga bog'liq emas (1 ≈ 3 ≈ 5, ≤ 2 p.p.), klientsiz ≈ 0. O'lchov 13.8 / 13.9 / 14.0 % bilan **qabul**. ≤ 12 % (maqsad ~10 %) — Reliz B: cpanel-state'ni arzonlashtirish va moslashuvchan poll (hamma idle/off bo'lsa 2 s; task/input/answer/wake kelsa darhol; busy/waiting bo'lsa 1 s). Har tik `cpanel-state` faqat bir marta, `--all --json` bilan chaqiriladi (`--count-exec`).
 
 ### 5.2 Klient va sahna (PF-C)
 
