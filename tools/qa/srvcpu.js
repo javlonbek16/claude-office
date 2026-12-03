@@ -2,7 +2,8 @@
 // CPU = node jarayoni + tugagan bola jarayonlar (cpanel-state, tmux), 1 yadroga nisbatan.
 //
 //   node tools/qa/srvcpu.js --port 7781 [--pid N] [--clients 0,1,3,5] [--secs 20] [--settle 3]
-//        [--office cp-x | --offices cp-a,cp-b,cp-c] [--hello 2] [--hidden] [--watch %pane] [--count-exec]
+//        [--office cp-x | --offices cp-a,cp-b,cp-c] [--hello 2] [--hidden] [--watch %pane] [--count-exec] [--sandbox]
+// Egasi tokeni (Reliz B) avtomatik: --sandbox bo'lsa sandbox HOME'dagi fayldan, aks holda ~/.config/cpanel/office-owner.token.
 //
 // --pid berilmasa port bo'yicha topiladi (ss -ltnp).
 // --hidden: har klient {t:"visibility",hidden:true} yuboradi (PF-S6). --hello 2 avtomatik qo'shiladi.
@@ -12,6 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { execSync } = require("child_process");
 const WebSocket = require(path.join(__dirname, "../../node_modules/ws"));
+const { authHeaders } = require("./owner.js");
 
 const a = process.argv.slice(2);
 const opt = { port: 7781, clients: [0, 1, 3, 5], secs: 20, settle: 3 };
@@ -28,6 +30,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--hidden") opt.hidden = true;
   else if (k === "--watch") (opt.watch = v), i++;
   else if (k === "--count-exec") opt.countExec = true;
+  else if (k === "--sandbox") opt.sandbox = true;
   else { console.error("noma'lum parametr:", k); process.exit(2); }
 }
 if (opt.hidden && !opt.hello) opt.hello = 2;
@@ -55,7 +58,7 @@ const kids = () => {
 async function run(k) {
   const socks = [];
   for (let i = 0; i < k; i++) {
-    const ws = new WebSocket(`ws://127.0.0.1:${opt.port}/ws`);
+    const ws = new WebSocket(`ws://127.0.0.1:${opt.port}/ws`, { headers: authHeaders({ sandbox: !!opt.sandbox }) });
     ws.on("error", () => {});
     ws.on("open", () => {
       if (opt.hello) ws.send(JSON.stringify({ t: "hello", v: opt.hello }));

@@ -10,7 +10,7 @@ const config = require("./config");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function createActions({
-  run = exec.run, tmux = exec.tmux, sessions, poller,
+  run = exec.run, tmux = exec.tmux, runFull = exec.runFull, sessions, poller,
   models = config.MODELS, modelsFile = config.MODELS_FILE, spawn = childProcess.spawn,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
@@ -22,17 +22,35 @@ function createActions({
     fs.writeFileSync(modelsFile, JSON.stringify(data, null, 2) + "\n");
   }
 
+  // tmux xatosi (tmux yo'q, pane yopilgan) — throw; chaqiruvchi klientga xato natijasini yuboradi
+  async function tmuxOk(...args) {
+    const r = await runFull("tmux", args);
+    if (!r.ok) throw new Error(r.timedOut ? "tmux javob bermadi" : "tmux xatosi (pane yopilgan yoki tmux yo'q)");
+    return r.stdout;
+  }
+
   async function sendTask(pane, text) {
-    await tmux("send-keys", "-t", pane, "-l", "--", text);
+    await tmuxOk("send-keys", "-t", pane, "-l", "--", text);
     await sleep(400);
-    await tmux("send-keys", "-t", pane, "Enter");
+    await tmuxOk("send-keys", "-t", pane, "Enter");
   }
 
   async function model(client, m) {
+    if (!m.pane || !models.includes(m.model)) return;
+    const ctx = { role: "" };
+    try {
+      await switchModel(client, m, ctx);
+    } catch (err) {
+      client.send({ t: "model-result", ok: false, role: ctx.role, err: err.message });
+    }
+  }
+
+  // ctx.role — xato bo'lsa ham model-result'da rol ko'rinsin
+  async function switchModel(client, m, ctx) {
     const pane = m.pane;
-    if (!pane || !models.includes(m.model)) return;
     const office = client.office || "";
-    const role = (await tmux("show", "-pv", "-t", pane, "@role")).trim();
+    await tmuxOk("display", "-p", "-t", pane, "#{pane_id}");
+    const role = (ctx.role = (await tmux("show", "-pv", "-t", pane, "@role")).trim());
     const launch = (await tmux("show", "-pv", "-t", pane, "@launch")).trim();
     // band-bo'shligi poller keshidan (alohida cpanel-state chaqirilmaydi)
     const st = ((poller.stateOf(office) || {}).agents || []).find((a) => a.pane === pane);
@@ -50,23 +68,28 @@ function createActions({
     }
     if (!exited) return fail(`${role} yopilmadi — keyinroq urinib ko'ring`);
     const cmd = `${launch.replace("__MODEL__", m.model)} -r ${live.sessionId}`;
-    await tmux("send-keys", "-t", pane, `clear; ${cmd}`, "Enter");
+    await tmuxOk("send-keys", "-t", pane, `clear; ${cmd}`, "Enter");
     const label = (await tmux("show", "-pv", "-t", pane, "@label")).trim();
     await tmux("set", "-p", "-t", pane, "@model", m.model);
     await tmux("set", "-p", "-t", pane, "@label", label.replace(/\([^)]*\)$/, `(${m.model})`));
-    if (role) saveModel(role, m.model);
+    // model almashdi — faylga saqlash xatosi natijani buzmasin
+    if (role) try { saveModel(role, m.model); } catch (err) { console.warn(`actions: models faylga yozilmadi: ${err.message}`); }
     client.send({ t: "model-result", ok: true, role, model: m.model });
     poller.kick(office);
   }
 
   async function task(client, m) {
     if (!m.pane || !m.text) return;
-    // xodim uxlab yotgan bo'lsa — avval uyg'otamiz (Claude ochilib, tayyor bo'lguncha)
-    if ((await tmux("display", "-p", "-t", m.pane, "#{pane_current_command}")).trim() !== "claude" && (await tmux("show", "-pv", "-t", m.pane, "@launch")).trim()) {
-      client.send({ t: "toast", text: "⏰ xodim uyg'onyapti…" });
-      await run("cpanel-wake", ["--pane", m.pane, "--wait", "45"], { timeout: 60000, unlimited: true });
+    try {
+      // xodim uxlab yotgan bo'lsa — avval uyg'otamiz (Claude ochilib, tayyor bo'lguncha)
+      if ((await tmuxOk("display", "-p", "-t", m.pane, "#{pane_current_command}")).trim() !== "claude" && (await tmux("show", "-pv", "-t", m.pane, "@launch")).trim()) {
+        client.send({ t: "toast", text: "⏰ xodim uyg'onyapti…" });
+        await run("cpanel-wake", ["--pane", m.pane, "--wait", "45"], { timeout: 60000, unlimited: true });
+      }
+      await sendTask(m.pane, String(m.text));
+    } catch (err) {
+      client.send({ t: "toast", text: `✗ topshiriq yuborilmadi: ${err.message}` });
     }
-    await sendTask(m.pane, String(m.text));
   }
 
   async function convos(client, m) {

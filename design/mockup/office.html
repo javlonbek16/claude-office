@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Ofis ko'rinishi — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <!-- Ofis ko'rinishi: sahna to'liq ekran, ustida suzuvchi shisha panellar.
+       ?t=evening — kech rejimi, ?lod=1|2|3 — yorliq zichligi, ?rail=0 — panel yig'ilgan -->
+  <main class="mk-stage" id="stage"></main>
+  <div id="chrome"></div>
+
+  <script>
+    const q = new URLSearchParams(location.search);
+    const evening = q.get("t") === "evening";
+    const lod = +(q.get("lod") || 2);
+    const I = CO.I;
+    document.getElementById("stage").innerHTML = CO.scene({ img: evening ? "assets/scene-evening-v2.png" : "assets/scene-day-v2.png", lod });
+    document.getElementById("chrome").innerHTML = `
+      ${CO.topbar({ bell: 3 })}
+      ${CO.rail({ collapsed: q.get("rail") === "0" })}
+
+      <!-- Diqqat banneri: kimdir ruxsat kutayotganda, har doim ko'rinadi (yopilmaydi, holat o'zgarsa yo'qoladi) -->
+      <div class="co-attention" role="status" aria-live="polite">
+        ${I("alert")}
+        <span><b>frontend-developer</b> ruxsat kutyapti: <code>Bash npm install</code></span>
+        <span class="co-muted co-num">· 1 daq</span>
+        <button class="co-btn co-btn--warning co-btn--sm" style="border-radius:999px">Ochish ${I("chevright", "co-icon--sm")}</button>
+      </div>
+
+      ${CO.hud({ time: evening ? "evening" : "auto" })}
+      ${CO.helpBtn()}
+
+      <div class="co-toasts">
+        <div class="co-toast co-glass" data-state="busy" role="status">
+          <span class="co-toast__icon">${I("check")}</span>
+          <div style="min-width:0">
+            <div class="co-toast__title">qa-engineer ishini tugatdi</div>
+            <div class="co-toast__meta">mms · hozir</div>
+          </div>
+          <span class="co-toast__timer"></span>
+        </div>
+      </div>`;
+  </script>
+</body>
+</html>

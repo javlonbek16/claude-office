@@ -3,7 +3,7 @@
 //
 //   node tools/qa/ws-probe.js --port 7781 [--hello 2] [--office cp-qa-sandbox] [--secs 10]
 //        [--send '<json>' --at <ms>]...   (har --send dan keyin ixtiyoriy --at: ochilgandan keyin necha ms da)
-//        [--cookie 'co_guest=…'] [--origin http://evil.test] [--log] [--quiet-after <ms>] [--json] [--sandbox]
+//        [--cookie 'co_guest=…'] [--origin http://evil.test] [--log] [--quiet-after <ms>] [--json] [--sandbox] [--no-token]
 //
 // Xavfsizlik (security Q2): hello/visibility/office/watch/convos dan boshqa xabarlar (input, task, model, fit, scroll,
 // open, answer…) faqat `--sandbox` bilan yuboriladi. Shunda ham server sandbox ekani tekshiriladi: birinchi `state`
@@ -15,6 +15,7 @@
 const path = require("path");
 const WebSocket = require(path.join(__dirname, "../../node_modules/ws"));
 const { decide, observe } = require("./ws-guard.js");
+const { authHeaders } = require("./owner.js");
 
 const a = process.argv.slice(2);
 const opt = { port: 7781, secs: 10, sends: [], log: false, json: false };
@@ -32,10 +33,12 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--log") opt.log = true;
   else if (k === "--json") opt.json = true;
   else if (k === "--sandbox") opt.sandbox = true;
+  else if (k === "--no-token") opt.noToken = true;
   else { console.error("noma'lum parametr:", k); process.exit(2); }
 }
 
-const headers = {};
+// Egasi tokeni (Reliz B): X-Office-Token avtomatik (--sandbox bo'lsa sandbox HOME'dagi fayl); --no-token — tokensiz sinov
+const headers = opt.noToken ? {} : authHeaders({ sandbox: !!opt.sandbox });
 if (opt.cookie) headers.Cookie = opt.cookie;
 if (opt.origin) headers.Origin = opt.origin;
 const ws = new WebSocket(`ws://127.0.0.1:${opt.port}/ws`, { headers });

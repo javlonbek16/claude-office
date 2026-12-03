@@ -16,11 +16,32 @@ const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
+const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
 
 const { PORT, HOST, GUEST } = config;
 
+// Ushlanmagan promise xatosi (taymer/watch callback'larida) server'ni o'chirmasin — faqat log.
+// Sinxron ushlanmagan xato — holat noaniq: log va chiqish (Node'ning odatiy xatti-harakati, aniq yozilgan)
+if (!process.listenerCount("unhandledRejection")) {
+  process.on("unhandledRejection", (err) => console.warn(`unhandledRejection: ${(err && err.stack) || err}`));
+}
+if (!process.listenerCount("uncaughtException")) {
+  process.on("uncaughtException", (err) => {
+    console.error(`uncaughtException: ${(err && err.stack) || err}`);
+    process.exit(1);
+  });
+}
+
 const auth = GUEST ? createAuth() : null;
+// Egasi tokeni (OFFICE_OWNER_TOKEN=on bo'lsa); fayl huquqlari noto'g'ri bo'lsa yoki on+mehmon — ishga tushmaydi
+let owner;
+try {
+  owner = setupOwner({ guest: GUEST, on: config.OWNER_TOKEN_ON, file: config.OWNER_TOKEN_FILE, port: PORT });
+} catch (e) {
+  console.error(`egasi tokeni: ${e.message}`);
+  process.exit(1);
+}
 const sessions = createSessions();
 const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
 // Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi
@@ -30,12 +51,12 @@ const paneOps = createPaneOps();
 
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
-  guest: GUEST, auth, port: PORT, csp: config.CSP_MODE,
+  guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
 }));
 
 let notifs = null;
 const ws = attachWs({
-  server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, home: config.HOME,
+  server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
   poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
   makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT,
 });

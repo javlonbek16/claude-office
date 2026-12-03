@@ -37,6 +37,8 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
   // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
   const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
   const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
+  // Logga klient satri: qisqartirilgan, boshqaruv belgilari escape qilingan (64 KiB'lik pane log'ni to'ldirmasin)
+  const clip = (x) => (x ? JSON.stringify(String(x).slice(0, 32)).slice(1, -1) + (String(x).length > 32 ? "…" : "") : "-");
 
   // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane).
   // agentsOnly — faqat agent pane'i (topshiriq, model, ruxsat javobi); servis pane'i rad etiladi
@@ -49,7 +51,7 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     }
     const st = poller.stateOf(client.office);
     if (isOfficePane(st, pane) && (!agentsOnly || (st.agents || []).some((a) => a && a.pane === pane))) return true;
-    warn(`pane rad etildi: ${pane} (ofis: ${client.office || "-"})`);
+    warn(`pane rad etildi: ${clip(pane)} (ofis: ${clip(client.office)})`);
     return false;
   }
 
@@ -171,10 +173,12 @@ const MAX_GUESTS = 20;
 // Mehmon IP'si — login bilan bir xil manba (security.clientIp, XFF faqat ishonchli proxy'dan)
 const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PROXIES });
 
+// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
 function attachWs({
-  server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port,
+  server, guest, guestAuthed, owner, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port,
   maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
 }) {
+  if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");
   const clients = new Set();
   const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
   const router = createRouter({ guest, home, poller, actions, answerPermission, warn });
@@ -183,7 +187,8 @@ function attachWs({
     maxPayload: MAX_PAYLOAD,
     // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas).
     // Rad etish kodi: 401 — mehmon kirmagan, 403 — begona Origin yoki lokal bo'lmagan/proxy so'rov, 503 — umumiy mehmon
-    // limiti, 429 — IP limiti. cb sinxron chaqiriladi: connection shu tick'da keladi (IP hisobi shunga tayanadi)
+    // limiti, 429 — IP limiti. cb sinxron chaqiriladi: connection shu tick'da keladi (IP hisobi shunga tayanadi).
+    // Egasi rejimida lokal tekshiruvdan keyin co_owner cookie yoki X-Office-Token ham shart (aks holda 403)
     verifyClient: ({ origin, req }, cb) => {
       if (guest) {
         if (!guestAuthed(req)) return cb(false, 401);
@@ -193,7 +198,9 @@ function attachWs({
         return cb(true);
       }
       const p = port || req.socket.localPort;
-      return isLocalRequest(req, p) && isLocalOrigin(origin, p) ? cb(true) : cb(false, 403);
+      if (!(isLocalRequest(req, p) && isLocalOrigin(origin, p))) return cb(false, 403);
+      if (owner && !owner.authed(req)) return cb(false, 403);
+      return cb(true);
     },
   });
 

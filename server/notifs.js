@@ -1,6 +1,7 @@
 // Bildirishnomalar tarixi (cpanel-hook yozadi, JSONL). Fayl to'liq o'qilmaydi: offset saqlanadi, faqat
 // qo'shilgan baytlar o'qiladi, yarim qator keyingi o'qishga qoladi. Fayl qisqarsa yoki almashsa (rotate) —
-// qayta to'liq o'qiladi. Kuzatish: papkaga fs.watch + 2 s'lik fs.stat poll (watch ba'zan uziladi).
+// qayta to'liq o'qiladi. O'sha inode'da bo'shatilib qayta yozilgani (hajmi eskisidan katta bo'lsa ham) fayl boshidagi
+// baytlar o'zgarganidan aniqlanadi. Kuzatish: papkaga fs.watch + 2 s'lik fs.stat poll (watch ba'zan uziladi).
 "use strict";
 
 const fs = require("fs");
@@ -9,13 +10,19 @@ const { NOTIF_FILE } = require("./config");
 
 const MAX = 200;
 const TAIL_BYTES = 512 * 1024; // birinchi o'qishda faqat oxiri (200 yozuvga yetarli)
+const MAX_READ = 4 << 20;       // birdan bundan ko'p qo'shilsa ham faqat oxirgi TAIL_BYTES o'qiladi
+const MAX_PARTIAL = 1 << 20;    // yangi qatorsiz bundan uzun "qator" tashlanadi (keyingi \n gacha)
+const HEAD_BYTES = 64;          // qayta yozishni aniqlash uchun eslab qolinadigan fayl boshi
 
 // onChange({ added, reset }) — added: yangi yozuvlar; reset: ro'yxat butunlay almashdi (rotate)
-function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {} } = {}) {
+function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {}, maxPartial = MAX_PARTIAL, warn = console.warn } = {}) {
   let items = [];
   let offset = 0;
   let ino = null;
+  let mtime = 0;
+  let head = Buffer.alloc(0);
   let partial = Buffer.alloc(0);
+  let skipping = false;          // uzun qator tashlangan — keyingi \n gacha o'tkazib yuboriladi
   let loaded = false;
   let reading = false;
   let again = false;
@@ -27,7 +34,11 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     const out = [];
     for (const line of buf.toString("utf8").split("\n")) {
       if (!line.trim()) continue;
-      try { out.push(JSON.parse(line)); } catch {}
+      // faqat obyekt yozuvlar (raqam, satr, null, massiv — tashlanadi)
+      try {
+        const x = JSON.parse(line);
+        if (x && typeof x === "object" && !Array.isArray(x)) out.push(x);
+      } catch {}
     }
     return out;
   };
@@ -57,27 +68,42 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     let st;
     try { st = await fs.promises.stat(file); } catch { return null; }
     let reset = false;
-    if (!first && (st.size < offset || (ino != null && st.ino !== ino))) {
-      reset = true;
+    if (!first) {
+      if (st.size < offset || (ino != null && st.ino !== ino)) reset = true;
+      // o'sha inode'da truncate + qayta yozish (hajmi eski offsetdan katta/teng): fayl boshi o'zgargan
+      else if (head.length && (st.size !== offset || st.mtimeMs !== mtime) && !(await readFrom(0, head.length)).equals(head)) reset = true;
+    }
+    if (reset) {
       offset = 0;
       partial = Buffer.alloc(0);
+      head = Buffer.alloc(0);
+      skipping = false;
     }
     ino = st.ino;
+    mtime = st.mtimeMs;
     if (st.size === offset && !reset) return null;
     let start = offset;
-    let skipFirst = false;
-    if (start === 0 && st.size > TAIL_BYTES) {
+    if (st.size - start > (start === 0 ? TAIL_BYTES : MAX_READ)) {
+      // birinchi o'qishda (yoki birdan juda ko'p qo'shilganda) faqat oxiri; birinchi qator yarim bo'lishi mumkin
       start = st.size - TAIL_BYTES;
-      skipFirst = true; // birinchi qator yarim bo'lishi mumkin
+      partial = Buffer.alloc(0);
+      skipping = true;
     }
     let chunk = Buffer.concat([partial, await readFrom(start, st.size)]);
     offset = start + chunk.length - partial.length;
-    if (skipFirst) {
+    if (skipping) {
       const nl = chunk.indexOf(10);
       chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1);
+      skipping = nl < 0;
     }
     const lastNl = chunk.lastIndexOf(10);
     partial = Buffer.from(lastNl < 0 ? chunk : chunk.subarray(lastNl + 1));
+    if (partial.length > maxPartial) {
+      warn(`notifs: ${partial.length} baytlik qator yangi qatorsiz — tashlandi`);
+      partial = Buffer.alloc(0);
+      skipping = true;
+    }
+    if (head.length < HEAD_BYTES && st.size > head.length) head = await readFrom(0, Math.min(HEAD_BYTES, st.size));
     const added = lastNl < 0 ? [] : parseLines(chunk.subarray(0, lastNl));
     if (first || reset) {
       items = added.slice(-max);
@@ -88,6 +114,16 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     return { added: added.slice(-max), reset: false };
   }
 
+  // onChange xatosi (sinxron yoki async) watch/setInterval callback'ida unhandled bo'lmasin
+  function notify(ch) {
+    try {
+      const r = onChange(ch);
+      if (r && typeof r.catch === "function") r.catch((err) => warn(`notifs: onChange: ${err && err.message}`));
+    } catch (err) {
+      warn(`notifs: onChange: ${err && err.message}`);
+    }
+  }
+
   // O'qishlar ketma-ket; o'qish davomida kelgan hodisa — yana bir o'qish
   async function check() {
     if (reading) { again = true; return; }
@@ -96,7 +132,7 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
       do {
         again = false;
         const ch = await readOnce().catch(() => null);
-        if (ch && !stopped) onChange(ch);
+        if (ch && !stopped) notify(ch);
       } while (again);
     } finally {
       reading = false;
@@ -107,7 +143,7 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     if (watcher) return;
     try {
       watcher = fs.watch(path.dirname(file), (ev, name) => {
-        if (!name || name === path.basename(file)) check();
+        if (!name || name === path.basename(file)) check().catch(() => {});
       });
       watcher.on("error", () => {
         try { watcher.close(); } catch {}
@@ -124,7 +160,7 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     startWatch();
     pollTimer = setInterval(() => {
       startWatch();
-      check();
+      check().catch(() => {});
     }, pollMs);
     if (pollTimer.unref) pollTimer.unref();
   }

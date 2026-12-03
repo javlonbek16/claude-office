@@ -47,7 +47,7 @@ async function serve(handler, fn) {
   try { await fn(req); } finally { server.close(); }
 }
 
-const handlerFor = ({ root, pub }, csp) => createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, csp });
+const handlerFor = ({ root, pub }, csp) => createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, csp, owner: false });
 
 test("inlineScriptHashes: src'siz script va importmap hashlanadi, src'li — yo'q", () => {
   assert.deepStrictEqual(inlineScriptHashes(HTML), [h(REDIRECT), h(IMPORTMAP)]);
@@ -73,7 +73,7 @@ test("rejimlar: report -> Report-Only, enforce -> majburiy, off -> yo'q", async 
     });
   }
   // standart (csp berilmagan) — report
-  await serve(createHttpHandler({ publicDir: t.pub, xtermDir: t.root, threeDir: t.root, threeFiles: {} }), async (req) => {
+  await serve(createHttpHandler({ publicDir: t.pub, xtermDir: t.root, threeDir: t.root, threeFiles: {}, owner: false }), async (req) => {
     assert.strictEqual((await req("/")).headers[RO], want);
   });
   fs.rmSync(t.root, { recursive: true, force: true });

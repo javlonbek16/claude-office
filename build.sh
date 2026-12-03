@@ -28,7 +28,7 @@ cp "$t/package.json" "$t/LICENSE" "$out/node_modules/three/"
 # Tekshiruv: server whitelist'idagi har bir fayl natijada bo'lsin
 missing=0
 for f in $three_files; do [ -f "$out/node_modules/three/$f" ] || { echo "yo'q: node_modules/three/$f" >&2; missing=1; }; done
-for f in node_modules/@xterm/xterm/lib/xterm.js node_modules/@xterm/xterm/css/xterm.css server.js server/index.js server/login.html public/index.html; do
+for f in node_modules/@xterm/xterm/lib/xterm.js node_modules/@xterm/xterm/css/xterm.css server.js server/index.js server/login.html server/owner.html public/index.html; do
   [ -f "$out/$f" ] || { echo "yo'q: $f" >&2; missing=1; }
 done
 [ "$missing" = 0 ] || { echo "Build to'liq emas" >&2; exit 1; }

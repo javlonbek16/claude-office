@@ -22,6 +22,9 @@ import { mount as mountTerminal } from "./ui/terminal.js";
 import { mount as mountLabels } from "./ui/labels.js";
 import { mount as mountRackMenu } from "./ui/hud.js";   // faqat servislar menyusi (ui3 muqobili kelguncha)
 
+// Egasi kodi (`#c=<kod>`, bir martalik, 60 s) cookie bor bo'lsa ham manzil satrida qolmasin (tarix/ekran)
+if (location.hash.startsWith("#c=")) history.replaceState(null, "", location.pathname + location.search);
+
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 
@@ -112,7 +115,10 @@ function syncBody() {
 }
 syncBody();
 store.subscribe((s) => [s.guest, s.conn, !!s.current, s.ui.sheetSnap, s.ui.sheetMax], syncBody);
-ws.facade.on("model-result", (m) => actions.toast(m.ok ? `✓ ${m.role}: endi ${m.model} modelida ishlaydi` : `✗ ${m.err}`, { warn: !m.ok }));
+ws.facade.on("model-result", (m) => actions.toast(
+  m.ok ? `${m.role}: endi ${m.model} modelida ishlaydi` : `${m.role}: model almashmadi — ${m.err || "xato"}`,
+  m.ok ? {} : { warn: true, state: "error" },
+));
 
 // --- klaviatura: 1..9 va Esc ui3 (roster, sheet) da; bu yerda 0 — 10-xodim ---
 document.addEventListener("keydown", (ev) => {

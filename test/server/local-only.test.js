@@ -14,13 +14,14 @@ const { attachWs } = require("../../server/ws");
 async function start({ guest = false, guestAuthed = () => false, maxGuests } = {}) {
   const pub = fs.mkdtempSync(path.join(os.tmpdir(), "co-local-"));
   fs.writeFileSync(path.join(pub, "index.html"), "<h1>ofis</h1>");
-  const handler = createHttpHandler({ publicDir: pub, xtermDir: pub, threeDir: pub, threeFiles: {}, guest });
+  // egasi tokeni bu yerda o'chiq (owner: false) — u test/server/owner.test.js da
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: pub, threeDir: pub, threeFiles: {}, guest, owner: false });
   const server = http.createServer(handler);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
   const poller = { subscribe() {}, unsubscribe() {} };
   const ws = attachWs({
-    server, guest, guestAuthed, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
+    server, guest, guestAuthed, owner: false, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
     makeMirror: () => ({ close: async () => {} }), warn: () => {}, port, maxGuests,
   });
   const close = () => {
@@ -183,6 +184,29 @@ test("WS: xabar hajmi 64 KiB bilan cheklangan (L2)", async () => {
     assert.strictEqual(res, "open");
     const code = await new Promise((resolve) => { sock.on("close", resolve); sock.send("x".repeat(MAX_PAYLOAD + 1)); });
     assert.strictEqual(code, 1009);
+    assert.strictEqual((await get(port, "/health")).body, "ok");
+  } finally { close(); }
+});
+
+test("WS: katta xabar faqat o'sha klientni yopadi; boshqa klientlar va yangi ulanishlar ishlayveradi", async () => {
+  const { MAX_PAYLOAD } = require("../../server/ws");
+  const { port, close, clients } = await start();
+  try {
+    const a = await wsOpen(port), b = await wsOpen(port);
+    assert.strictEqual(a.res, "open");
+    assert.strictEqual(b.res, "open");
+    assert.strictEqual(clients.size, 2);
+    const code = await new Promise((resolve) => { a.sock.on("close", resolve); a.sock.send(Buffer.alloc(MAX_PAYLOAD + 1, 0xff)); });
+    assert.strictEqual(code, 1009);
+    // B: buzilgan xabar, keyin oddiy xabar — ulanish ochiq, xabar ishlanadi
+    b.sock.send("{buzilgan");
+    b.sock.send(JSON.stringify({ t: "hello", v: 2, junk: "z".repeat(MAX_PAYLOAD - 100) }));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(b.sock.readyState, 1);
+    assert.strictEqual(clients.size, 1);
+    assert.strictEqual([...clients][0].v, 2, "B ning xabari ishlandi");
+    const c = await wsOpen(port);
+    assert.strictEqual(c.res, "open");
     assert.strictEqual((await get(port, "/health")).body, "ok");
   } finally { close(); }
 });

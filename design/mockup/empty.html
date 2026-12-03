@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Bo'sh ofis — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+  <style>.mk-scene img { filter: saturate(.7) brightness(.55); }</style>
+</head>
+<body>
+  <!-- Hech qanday ofis ochilmagan: sahna bo'sh (xodimlarsiz) va xira, markazda karta.
+       Rail ko'rsatilmaydi. ?conn=1 — server bilan aloqa uzilgan holat -->
+  <main class="mk-stage" id="stage"></main>
+  <div id="chrome"></div>
+  <script>
+    const I = CO.I, conn = new URLSearchParams(location.search).get("conn");
+    document.getElementById("stage").innerHTML = CO.scene({ labels: false });
+    const tb = CO.topbar({ bell: 0, conn: conn ? "Qayta ulanmoqda…" : null })
+      .replace(/<nav class="co-tabs"[\s\S]*?<\/nav>/, `<span class="co-muted" style="font:var(--co-text-small)">Ochiq ofis yo'q</span>`)
+      .replace(/<div class="co-topbar__meta">[\s\S]*?<\/div>/, conn ? `<div class="co-topbar__meta"><span class="co-conn">${I("wifi")} Qayta ulanmoqda… (3)</span></div>` : "");
+    document.getElementById("chrome").innerHTML = `
+      ${tb}
+      ${CO.hud({})}
+      <section class="co-empty co-glass" role="region" aria-label="Bo'sh ofis">
+        <span class="co-empty__art">${I("users")}</span>
+        <h2 class="co-empty__title">Ofis hali bo'sh</h2>
+        <p class="co-empty__text">Loyiha papkasini ochsangiz, team-lead va jamoa shu yerda ishga tushadi.</p>
+        <button class="co-btn co-btn--primary co-btn--lg co-btn--block">${I("plus")} Ofis ochish</button>
+        <div class="co-empty__or">yoki terminalda</div>
+        <div class="co-codecopy"><span class="t-dim">$</span><span>cpanel ~/loyiha</span><button class="co-iconbtn co-iconbtn--sm" title="Nusxa olish">${I("copy", "co-icon--sm")}</button></div>
+      </section>`;
+  </script>
+</body>
+</html>

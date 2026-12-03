@@ -28,3 +28,72 @@ test("open: resume faqat UUID yoki yo'q, aks holda spawn qilinmaydi (L1)", () =>
   a.open(fakeClient(), { dir, resume: "" });
   assert.deepStrictEqual(spawned, [[dir, "-r", "123E4567-e89b-12d3-a456-426614174000"], [dir], [dir]]);
 });
+
+// tmux yo'q / ishlamaydi: runFull ok:false, tmux/run bo'sh satr (exec.js xatoda shunday qaytaradi)
+function brokenTmux() {
+  const calls = [];
+  return {
+    calls,
+    runFull: async (cmd, args) => { calls.push([cmd, ...args]); return { ok: false, stdout: "", timedOut: false }; },
+    tmux: async (...a) => { calls.push(["tmux", ...a]); return ""; },
+    run: async (cmd, args) => { calls.push([cmd, ...args]); return ""; },
+  };
+}
+
+test("model/task: tmux yo'q — throw o'rniga klientga xato natijasi, tugma yuborilmaydi", async () => {
+  const b = brokenTmux();
+  let kicks = 0;
+  const poller = { stateOf: () => null, kick: () => { kicks++; } };
+  const sessions = { liveSessions: async () => ({}) };
+  const a = createActions({ ...b, sessions, poller, models: ["opus"], sleep: async () => {} });
+  const c = fakeClient();
+  await a.model(c, { pane: "%1", model: "opus" });
+  assert.deepStrictEqual(c.msgs("model-result"), [{ t: "model-result", ok: false, role: "", err: "tmux xatosi (pane yopilgan yoki tmux yo'q)" }]);
+  await a.task(c, { pane: "%1", text: "salom" });
+  assert.deepStrictEqual(c.msgs("toast"), [{ t: "toast", text: "✗ topshiriq yuborilmadi: tmux xatosi (pane yopilgan yoki tmux yo'q)" }]);
+  assert.ok(!b.calls.some((x) => x.includes("send-keys")), "send-keys chaqirilmadi");
+  assert.strictEqual(kicks, 0);
+  // timeout ham xato sifatida
+  const t = createActions({ ...b, runFull: async () => ({ ok: false, stdout: "", timedOut: true }), sessions, poller, models: ["opus"], sleep: async () => {} });
+  await t.task(c, { pane: "%1", text: "x" });
+  assert.match(c.msgs("toast").pop().text, /tmux javob bermadi/);
+});
+
+test("model/task: send-keys yarim yo'lda xato bersa yoki sessions throw qilsa — xato natijasi, throw yo'q", async () => {
+  const sent = [];
+  let failSend = false;
+  const runFull = async (cmd, args) => {
+    if (args[0] === "send-keys") { sent.push(args); return { ok: !failSend, stdout: "", timedOut: false }; }
+    return { ok: true, stdout: args[0] === "display" && args.at(-1) === "#{pane_current_command}" ? "claude\n" : "%1\n", timedOut: false };
+  };
+  const tmux = async (...a) => (a[0] === "show" && a.at(-1) === "@role" ? "dev\n" : a[0] === "show" && a.at(-1) === "@launch" ? "claude --model __MODEL__\n" : a[0] === "display" ? "zsh\n" : "");
+  const poller = { stateOf: () => null, kick: () => {} };
+  const c = fakeClient();
+  failSend = true;
+  const a = createActions({ runFull, tmux, run: async () => "", sessions: { liveSessions: async () => ({ "a-dev": { sessionId: "s" } }) }, poller, models: ["opus"], sleep: async () => {} });
+  c.office = "cp-a";
+  await a.model(c, { pane: "%1", model: "opus" });
+  assert.deepStrictEqual(c.msgs("model-result"), [{ t: "model-result", ok: false, role: "dev", err: "tmux xatosi (pane yopilgan yoki tmux yo'q)" }]);
+  await a.task(c, { pane: "%1", text: "salom" });
+  assert.match(c.msgs("toast").pop().text, /^✗ topshiriq yuborilmadi/);
+  const s = createActions({ runFull, tmux, sessions: { liveSessions: async () => { throw new Error("sessions o'qilmadi"); } }, poller, models: ["opus"], sleep: async () => {} });
+  await s.model(c, { pane: "%1", model: "opus" });
+  assert.deepStrictEqual(c.msgs("model-result").pop(), { t: "model-result", ok: false, role: "dev", err: "sessions o'qilmadi" });
+});
+
+test("open: cpanel topilmasa (spawn ENOENT) — opened ok:false, throw yo'q", async () => {
+  const subs = [];
+  const poller = { subscribe: (c, s) => subs.push(s), kick: () => {} };
+  const spawn = () => {
+    const p = new EventEmitter();
+    p.stdout = new EventEmitter();
+    p.stderr = new EventEmitter();
+    setImmediate(() => { p.emit("error", new Error("spawn cpanel ENOENT")); p.emit("close", -2); });
+    return p;
+  };
+  const a = createActions({ sessions: {}, poller, spawn });
+  const c = fakeClient();
+  a.open(c, { dir: os.tmpdir() });
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(c.msgs("opened"), [{ t: "opened", ok: false, err: "spawn cpanel ENOENT" }]);
+});

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Mehmon rejimi — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body class="is-guest">
+  <!-- Mehmon (faqat ko'rish): bell, "Ofis ochish", terminal, model, topshiriq yo'q.
+       Xodim bosilganda — sheet o'rniga ixcham karta. Server what'ni qisqartirib yuboradi (faqat buyruq nomi). -->
+  <main class="mk-stage" id="stage"></main>
+  <div id="chrome"></div>
+  <script>
+    const I = CO.I;
+    // mehmonga server faqat buyruq nomini yuboradi
+    const G = CO.AGENTS.map((a) => ({ ...a, what: a.state === "waiting" ? "ruxsat kutyapti" : a.what.split(/[\s:(]/)[0] }));
+    document.getElementById("stage").innerHTML = CO.scene({ lod: 2, selected: "backend-developer", agents: G });
+    const a = G.find((x) => x.role === "backend-developer");
+    document.getElementById("chrome").innerHTML = `
+      ${CO.topbar({ guest: true })}
+      ${CO.rail({ selected: "backend-developer", agents: G })}
+      ${CO.hud({ raised: "176px" })}
+
+      <section class="co-guestcard co-glass" role="dialog" aria-label="${a.role}" style="--person: var(--co-person-${a.person})" data-state="${a.state}">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="co-avatar co-avatar--lg">${a.ini}<span class="co-dot"></span></span>
+          <div style="flex:1;min-width:0">
+            <div class="co-sheet__name">${a.role} <span class="co-pill"><span class="co-dot"></span>${CO.STATE_LABEL[a.state]}<span class="co-pill__time">· ${a.when}</span></span></div>
+            <div class="co-sheet__what"><b>${a.what}</b> · yordamchilar: ${a.helpers.join(", ")}</div>
+          </div>
+          <span class="co-chip co-num">${I("token")} bugun <b>${a.tok}</b></span>
+          <span class="co-chip">${a.model}</span>
+          <button class="co-iconbtn" aria-label="Yopish (Esc)">${I("x")}</button>
+        </div>
+        <div class="co-guestcard__lock">${I("lock")} Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.</div>
+      </section>`;
+  </script>
+</body>
+</html>

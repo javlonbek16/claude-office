@@ -9,6 +9,7 @@ Taqiqlangan portlarga (7788 ishlab turgan nusxa; 7799 va Funnel'dagi boshqa port
 | `ws-probe.js` | WS zondi: xabar yuborish, turlar bo'yicha sanash, vaqt chizig'i, `--quiet-after`. hello/visibility/office/watch/convos'dan boshqa xabarlar faqat `--sandbox` bilan va server sandbox ekani tasdiqlansa yuboriladi (aks holda exit 3) | P, SEC, G, PF-S8 |
 | `srvcpu.js` | Server CPU (node + bola jarayonlar), `--offices`, `--hidden`, `--watch`, `--count-exec`; 1 vs N klient farqini chiqaradi | PF-S1…S7 |
 | `ws-guard.js` | Brauzer testlari uchun WS himoyasi (allowlist): hello/visibility/office/watch/convos o'tadi; qolganlari faqat `sandbox: true` + server `state`'ida faqat cp-qa-* ofislar + pane qa-co socket'ida bo'lsa. Jonli ofis ko'rinsa — `live` rejim, hammasi bloklanadi. `measure.js` uni avtomatik ishlatadi | barcha brauzer testlari |
+| `owner.js` | Egasi tokeni (Reliz B): tokenni fayldan o'qish (`--sandbox` → sandbox HOME), WS/HTTP uchun `X-Office-Token`, brauzer uchun `/owner/code` → `/#c=<kod>` (`ownerGoto`). Token logga yozilmaydi; eski serverda tokensiz ishlaydi | ws-probe, srvcpu, measure |
 | `measure.js` | Brauzer o'lchovi: fps, draw call va uchburchak WebGL'dan sanaladi (eski va yangi klientda bir xil), main thread, jarayon CPU, long task, tashqi so'rov/404/konsol xatolari. Chrome yoki Firefox | PF-C, PF-L, BR, D-03/04 |
 
 ## Tez boshlash
@@ -30,7 +31,8 @@ kill %1; tools/qa/sandbox.sh down
 - **Perf (PF-S) haqiqiy HOME bilan** o'lchanadi: shim (python) har `cpanel-state` chaqiruviga narx qo'shadi. Sandbox HOME — funksional va xavfsizlik testlari uchun.
 - Sandbox alohida tmux serverida: socket `TMUX_TMPDIR=/tmp/qa-co/tmux`, label `qa-co`. 7788 dagi ishlab turgan ofisda ko'rinmaydi, QA serveri esa jonli ofislarni ko'rmaydi — shim'lar yo'qolsa ham (TMUX_TMPDIR sandbox ichida). Sandbox pane'lari bilan qo'lda ishlash: `TMUX= TMUX_TMPDIR=/tmp/qa-co/tmux tmux -L qa-co …`.
 - `sandbox.sh env` sandbox ishlamayotganda PATH'ni ataylab buzadi: server jim holda haqiqiy muhitda ishga tushmaydi (`node: command not found`). Avval `up`.
-- Sandbox umumiy (bitta /tmp/qa-co). `down` sandbox HOME bilan ishlayotgan jarayon bo'lsa rad etadi (`who` — ro'yxat, `down --force` — majburan, faqat egasi bilan kelishib). Test tugashi bilan `down` (qa-co tmux serverini o'chiradi). Eski default-socket sessiyalari: `down --legacy` (faqat aniq nom bilan; boshqa birovniki bo'lishi mumkin — oldin so'rang).
+- Bir nechta jamoa bir vaqtda ishlasa — har biri o'z sandbox'ini olsin: `QA_SANDBOX_ROOT=/tmp/<nom> QA_TMUX_SOCK=<nom> tools/qa/sandbox.sh up N` (env, state, down va boshqa barcha buyruqlarda xuddi shu ikki o'zgaruvchi). Standart sandbox — /tmp/qa-co (QA'niki).
+- Sandbox (bitta ROOT) umumiy. `down` sandbox HOME bilan ishlayotgan jarayon bo'lsa rad etadi (`who` — ro'yxat, `down --force` — majburan, faqat egasi bilan kelishib). Test tugashi bilan `down` (qa-co tmux serverini o'chiradi). Eski default-socket sessiyalari: `down --legacy` (faqat aniq nom bilan; boshqa birovniki bo'lishi mumkin — oldin so'rang).
 - Jonli ofis ko'rinadigan serverda (haqiqiy HOME, masalan perf) skrinshot olinmaydi: `measure.js --shot` faqat `--sandbox` bilan.
 - `measure.js` `hidden` senariysi emulyatsiya: Playwright sahifani doim "visible" qilib turadi. Haqiqiy tab almashtirish BR testida qo'lda tekshiriladi.
 - Baseline (`af71e4d`) worktree: `../claude-office-qa-base` (node_modules — main'ga symlink), port 7784.
