@@ -1,0 +1,140 @@
+// Mebel: Kenney Furniture Pack (CC0) GLB (tools/assets furniture batch) → InstancedMesh (model × slot boshiga 1 draw call;
+// nechta stol bo'lishidan qat'i nazar). GLB'dagi material nomi — palitra sloti.
+// Pol uchun kontakt-AO shu yerda bake qilinadi (mebel izlari + devor tutashgan joylar, GTAO o'rniga).
+import * as THREE from "three";
+import { C } from "../world/palette.js";
+import { canvasTex } from "../world/textures.js";
+import { mat } from "../world/room.js";
+import { loadGLB } from "../assets.js";
+
+export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
+  "bookcaseOpen", "bookcaseClosedWide", "loungeSofa", "loungeChair", "tableCoffee", "kitchenCoffeeMachine", "kitchenFridge", "lampRoundFloor", "trashcan",
+  "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable"];
+
+// Material nomi = palitra sloti (tools/assets/furniture.json → catalog.json "palette"). Slot boshiga bitta material —
+// butun mebel ~23 ta material bilan chiziladi. catalog.json yuklanmasa shu standart qiymatlar ishlatiladi.
+const DEFAULT_PALETTE = {
+  deskTop: { color: C.deskTop, roughness: 0.55 }, woodDark: { color: "#8A6A4F", roughness: 0.6 }, walnut: { color: "#A07E5E", roughness: 0.6 },
+  aluminium: { color: "#B9BEC6", roughness: 0.35, metalness: 0.6 }, graphite: { color: C.graphite, roughness: 0.5, metalness: 0.2 },
+  metalDark: { color: "#1A1D23", roughness: 0.45, metalness: 0.2 }, metalLight: { color: "#E4E2DE", roughness: 0.4, metalness: 0.1 },
+  screen: { color: "#0E1116", roughness: 0.2, metalness: 0.1 }, fabric: { color: C.fabric, roughness: 0.95 }, fabricDark: { color: "#3B3F48", roughness: 0.9 },
+  sofa: { color: "#56706C", roughness: 0.95 }, white: { color: C.wall, roughness: 0.75 }, accent: { color: C.accent, roughness: 0.85 },
+  plant: { color: C.plant, roughness: 0.8 }, plantDark: { color: C.plantDark, roughness: 0.8 }, pot: { color: C.pot, roughness: 0.8 }, soil: { color: "#3C2F26", roughness: 0.95 },
+  bookTeal: { color: "#4E7F78", roughness: 0.8 }, bookLav: { color: "#6D5BA8", roughness: 0.8 },
+  cardboard: { color: "#C8A27A", roughness: 0.9 }, cardboardDark: { color: "#A8865F", roughness: 0.9 },
+  lamp: { color: "#FFF3E0", roughness: 0.6, emissive: C.lamp },
+};
+
+export function createFurnitureMaterials(glassMat) {
+  const mats = new Map();
+  let palette = DEFAULT_PALETTE;
+  const fallback = mat(C.graphite, 0.6);
+  const make = (slot) => {
+    const p = palette[slot];
+    if (!p) return fallback;
+    const m = mat(p.color, p.roughness ?? 0.7, p.metalness ?? 0, p.emissive ? { emissive: p.emissive, emissiveIntensity: 0 } : {});
+    m.name = slot;
+    return m;
+  };
+  const get = (model, slot) => {
+    if (slot === "glass") return glassMat;
+    if (!mats.has(slot)) mats.set(slot, make(slot));
+    return mats.get(slot);
+  };
+  get.setPalette = (p) => { if (p) palette = { ...DEFAULT_PALETTE, ...p }; for (const [slot, m] of mats) { const q = palette[slot]; if (q) { m.color.set(q.color); m.roughness = q.roughness ?? m.roughness; m.metalness = q.metalness ?? m.metalness; } } };
+  get.lamp = get(null, "lamp");
+  get.all = () => [...mats.values(), fallback];
+  return get;
+}
+
+/** Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi). */
+export async function loadFurniture(base, onError) {
+  const lib = {};
+  let catalog = null;
+  try { const r = await fetch(`${base}catalog.json`); if (r.ok) catalog = await r.json(); } catch (err) { onError && onError("catalog.json", err); }
+  lib.__catalog = catalog;
+  await Promise.all(MODELS.map(async (n) => {
+    try {
+      const g = await loadGLB(`${base}${n}.glb`);
+      g.scene.updateMatrixWorld(true);
+      const parts = [];
+      // quantization dekvantlash matritsasi node transformida — instance matritsasiga ko'paytiriladi
+      g.scene.traverse((o) => { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material.name, local: o.matrixWorld.clone() }); });
+      lib[n] = parts;
+    } catch (err) { onError && onError(n, err); }
+  }));
+  return lib;
+}
+
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+/** Joylashuvdagi barcha mebelni InstancedMesh'larga yig'adi. */
+export function buildFurniture(lib, placements, kmat) {
+  const group = new THREE.Group();
+  group.name = "furniture";
+  const by = new Map();
+  for (const [name, x, z, ry, y, s] of placements) {
+    if (!lib[name] || name.startsWith("__")) continue;
+    if (!by.has(name)) by.set(name, []);
+    by.get(name).push(new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s.set(s, s, s)));
+  }
+  const m4 = new THREE.Matrix4();
+  for (const [name, list] of by) {
+    for (const part of lib[name]) {
+      const im = new THREE.InstancedMesh(part.geo, kmat(name, part.mat), list.length);
+      im.name = `${name}:${part.mat}`;
+      list.forEach((m, i) => im.setMatrixAt(i, m4.multiplyMatrices(m, part.local)));
+      im.castShadow = im.receiveShadow = true;
+      im.computeBoundingSphere();
+      group.add(im);
+    }
+  }
+  // geometriyalar GLB keshiga tegishli — bu yerda faqat InstancedMesh bufferlari bo'shatiladi
+  return { group, dispose() { group.traverse((o) => o.isInstancedMesh && o.dispose()); group.removeFromParent(); } };
+}
+
+/**
+ * Pol uchun kontakt-AO (0 runtime narx): har mebel izining xiralashtirilgan soyasi + 4 devor bo'ylab gradient.
+ * Layout o'zgarganda qayta chiziladi (~2–5 ms). GTAO o'rniga — artefaktsiz va arzon.
+ */
+export function bakeFloorAO(L, lib, extra = []) {
+  const { x0, z0, W, D } = L.room;
+  const PPM = 48, cw = Math.round(W * PPM), ch = Math.round(D * PPM);
+  return canvasTex(cw, ch, (g) => {
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch);
+    const X = (x) => (x - x0) * PPM, Z = (z) => (z - z0) * PPM, e = 0.6 * PPM;
+    const edge = (x, y, w, h, x1, y1, x2, y2) => {
+      const gr = g.createLinearGradient(x1, y1, x2, y2);
+      gr.addColorStop(0, "rgba(0,0,0,0.55)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr; g.fillRect(x, y, w, h);
+    };
+    edge(0, 0, cw, e, 0, 0, 0, e);                 // N
+    edge(0, ch - e, cw, e, 0, ch, 0, ch - e);      // S
+    edge(0, 0, e, ch, 0, 0, e, 0);                 // W
+    edge(cw - e, 0, e, ch, cw, 0, cw - e, 0);      // E
+    const bb = new THREE.Box3(), tmp = new THREE.Box3(), boxes = {};
+    for (const [name, list] of Object.entries(lib)) {
+      if (name.startsWith("__")) continue;
+      bb.makeEmpty();
+      for (const part of list) { part.geo.computeBoundingBox(); bb.union(tmp.copy(part.geo.boundingBox).applyMatrix4(part.local)); }
+      boxes[name] = bb.clone();
+    }
+    const blob = (x, z, ry, minx, maxx, minz, maxz, h) => {
+      const k = Math.min(1, h / 1.2);
+      g.save();
+      g.translate(X(x), Z(z)); g.rotate(-ry);
+      g.filter = `blur(${(3 + 8 * k) | 0}px)`;
+      g.fillStyle = `rgba(0,0,0,${0.35 + 0.3 * k})`;
+      g.fillRect(minx * PPM - 3, minz * PPM - 3, (maxx - minx) * PPM + 6, (maxz - minz) * PPM + 6);
+      g.restore();
+    };
+    for (const [name, x, z, ry, y, s] of L.placements) {
+      const b = boxes[name];
+      if (!b || y > 0.3) continue;                 // stol ustidagi buyumlar AO bermaydi
+      const h = (b.max.y - b.min.y) * s;
+      if (h < 0.08) continue;
+      blob(x, z, ry, b.min.x * s, b.max.x * s, b.min.z * s, b.max.z * s, h);
+    }
+    for (const r of extra) blob(r.x, r.z, 0, -r.w / 2, r.w / 2, -r.d / 2, r.d / 2, r.h);   // rack va boshqa kod geometriyasi
+  }, false);
+}

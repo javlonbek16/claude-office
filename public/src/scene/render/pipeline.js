@@ -1,0 +1,140 @@
+// Renderer, post-processing, yorug'lik va kun/kech (art-direction §4–5, scene-plan §3–4).
+// Sifat darajalari:
+//   low  — PR 1, MSAA×2 render target, bloom yo'q, soya 1024²
+//   med  — PR ≤ 1.5, MSAA×4, bloom (HDR threshold 1.1 — faqat emissive porlaydi), soya 1024²   (standart)
+//   high — PR ≤ 2, MSAA×4, bloom, soya 2048², odamlar ham soya tashlaydi
+// AO — polga bake qilingan kontakt-AO (props/furniture.js), GTAO yo'q. Soya xaritasi faqat kerak bo'lganda yangilanadi.
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { radialBg } from "../world/textures.js";
+import { C } from "../world/palette.js";
+
+export const QUALITY = {
+  low: { pr: 1, samples: 2, bloom: false, shadow: 1024, humanShadow: false },
+  med: { pr: 1.5, samples: 4, bloom: true, shadow: 1024, humanShadow: false },
+  high: { pr: 2, samples: 4, bloom: true, shadow: 2048, humanShadow: true },
+};
+
+const DAY = { sun: new THREE.Color("#FFF1DC"), sunI: 3.0, hemi: new THREE.Color("#DDE8FF"), ground: new THREE.Color("#8A6E55"), hemiI: 0.75, env: 0.5, exp: 0.92, bloom: 0.45 };
+const EVE = { sun: new THREE.Color("#9DB2FF"), sunI: 0.35, hemi: new THREE.Color("#3A4766"), ground: new THREE.Color("#2A2420"), hemiI: 0.45, env: 0.22, exp: 1.0, bloom: 0.65 };
+const MAX_LAMPS = 4;
+
+export function createPipeline(canvas, quality = "med") {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;              // statik soya: faqat needsUpdate bo'lganda
+  renderer.shadowMap.needsUpdate = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.info.autoReset = false;                     // composer bir kadrda bir necha marta chizadi
+
+  const scene = new THREE.Scene();
+  const bg = radialBg();
+  scene.background = bg;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  scene.environment = envRT.texture;
+
+  const hemi = new THREE.HemisphereLight();
+  const sun = new THREE.DirectionalLight();
+  sun.castShadow = true;
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 3;
+  sun.shadow.intensity = 0.65;                         // soya hech qachon sof qora emas
+  scene.add(hemi, sun, sun.target);
+  const lamps = [];
+  for (let i = 0; i < MAX_LAMPS; i++) {
+    const pl = new THREE.PointLight(C.lamp, 0, 4, 2);
+    pl.userData.I = 0; pl.visible = true;            // har doim sahnada — shader dasturi almashmasin
+    scene.add(pl); lamps.push(pl);
+  }
+
+  let q = QUALITY[quality] ? quality : "med", Q = QUALITY[q];
+  let composer = null, bloom = null, width = 1, height = 1, pr = 1, evening = 0;
+
+  function buildComposer() {
+    if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
+    const rt = new THREE.WebGLRenderTarget(width * pr, height * pr, { type: THREE.HalfFloatType, samples: Q.samples });
+    composer = new EffectComposer(renderer, rt);
+    composer.setPixelRatio(pr);
+    composer.setSize(width, height);
+    composer.addPass(new RenderPass(scene, null));
+    bloom = Q.bloom ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.4, 1.1) : null;
+    if (bloom) composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    applyTime();
+  }
+  function applyQuality() {
+    pr = Math.min(window.devicePixelRatio || 1, Q.pr);
+    renderer.setPixelRatio(pr);
+    renderer.setSize(width, height, false);
+    if (sun.shadow.mapSize.x !== Q.shadow) {
+      sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    renderer.shadowMap.needsUpdate = true;
+    buildComposer();
+  }
+
+  /** Xona o'lchamiga qarab quyosh soyasi kamerasi va chiroqlar joyi. */
+  function fitLights(layout) {
+    const { W, D } = layout.room, r = Math.hypot(W, D) / 2 + 0.5;
+    sun.position.set(-0.62 * 12, 11, -0.46 * 12);      // chap-orqadan: derazalardan polga "light patch"
+    sun.target.position.set(0, 0, 0);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 40 });
+    sun.shadow.camera.updateProjectionMatrix();
+    lamps.forEach((pl, i) => {
+      const l = layout.lamps[i];
+      if (l) { pl.position.set(l[0], l[1], l[2]); pl.userData.I = l[3]; pl.distance = l[4]; }
+      else pl.userData.I = 0;
+    });
+    applyTime();
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** k: 0 — kunduz, 1 — kech (oraliq qiymat — silliq o'tish). */
+  function setEvening(k) { evening = THREE.MathUtils.clamp(k, 0, 1); applyTime(); }
+  function applyTime() {
+    const k = evening, lerp = THREE.MathUtils.lerp;
+    sun.color.copy(DAY.sun).lerp(EVE.sun, k); sun.intensity = lerp(DAY.sunI, EVE.sunI, k);
+    hemi.color.copy(DAY.hemi).lerp(EVE.hemi, k); hemi.groundColor.copy(DAY.ground).lerp(EVE.ground, k); hemi.intensity = lerp(DAY.hemiI, EVE.hemiI, k);
+    scene.environmentIntensity = lerp(DAY.env, EVE.env, k);
+    renderer.toneMappingExposure = lerp(DAY.exp, EVE.exp, k);
+    lamps.forEach((pl) => (pl.intensity = pl.userData.I * k));
+    if (bloom) bloom.strength = lerp(DAY.bloom, EVE.bloom, k);
+  }
+
+  function setSize(w, h) {
+    width = Math.max(1, w | 0); height = Math.max(1, h | 0);
+    renderer.setSize(width, height, false);
+    if (composer) composer.setSize(width, height);
+  }
+
+  function render(camera) {
+    composer.passes[0].camera = camera;
+    composer.render();
+  }
+
+  applyQuality();
+
+  return {
+    renderer, scene, sun, hemi, lamps,
+    get quality() { return q; },
+    get Q() { return Q; },
+    get evening() { return evening; },
+    setQuality(level) { if (!QUALITY[level] || level === q) return false; q = level; Q = QUALITY[q]; applyQuality(); return true; },
+    setSize, render, fitLights, setEvening,
+    compileAsync: (obj, camera) => renderer.compileAsync(obj, camera, scene),
+    dispose() {
+      if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
+      if (sun.shadow.map) sun.shadow.map.dispose();
+      envRT.dispose(); pmrem.dispose(); bg.dispose();
+      renderer.dispose();
+    },
+  };
+}

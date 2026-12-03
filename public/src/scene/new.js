@@ -1,0 +1,453 @@
+// Yangi 3D sahna — createScene kontrakti (docs/architecture.md §3.4). Fasad (scene/index.js) `?scene=new` bilan shuni tanlaydi.
+// Ichki tuzilma:
+//   render/pipeline.js — renderer, sifat (low/med/high), bloom, yorug'lik, kun/kech
+//   render/camera.js   — izometrik ortografik kamera, insets, focus/home/burish tween'lari
+//   world/*            — palitra, kod teksturalari, joylashuv (pod generatori), xona qobig'i
+//   props/furniture.js — Kenney mebeli (InstancedMesh), pol kontakt-AO bake
+//   characters/*       — bake qilingan odamlar (LOD0/LOD1), pozalar, xodim boshqaruvi
+//   fx/indicators.js   — halqa, romb, z, blob, ekranlar, rack LED, dronlar, konvertlar (hammasi instanced)
+// Render rejimlari: idle — 0 fps (kadr chizilmaydi), ambient — 30 fps, interactive — 60 fps; document.hidden → 0.
+import * as THREE from "three";
+import { createPipeline } from "./render/pipeline.js";
+import { createCameraRig, PX_PER_M_REF } from "./render/camera.js";
+import { readTokens, STATE } from "./world/palette.js";
+import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
+import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
+import { createFurnitureMaterials, loadFurniture, buildFurniture, bakeFloorAO } from "./props/furniture.js";
+import { loadHumanKit } from "./characters/humans.js";
+import { createAgents } from "./characters/agents.js";
+import { isLead } from "./characters/looks.js";
+import { createRings, createDiamonds, createSleepZ, createBlobs, createSelection, createScreens, createRackLeds, createHelpers, createEnvelopes } from "./fx/indicators.js";
+import { clearCache } from "./assets.js";
+
+const STATES = new Set(["busy", "waiting", "idle", "off"]);
+const HUMAN_LOD_PX = PX_PER_M_REF * 1.6;               // shundan kichik masshtabda odamlar LOD1 da (umumiy kadr)
+
+/**
+ * @param {HTMLElement} container
+ * @param {{assetsBase?: string, furnitureBase?: string, quality?: 'low'|'med'|'high', labelLayer?: HTMLElement,
+ *          reducedMotion?: boolean, timeOfDay?: 'day'|'night'|'evening'|'auto', autoQuality?: boolean}} [opts]
+ */
+export function createScene(container, opts = {}) {
+  readTokens();
+  const assetsBase = opts.assetsBase ?? "models/";
+  const furnitureBase = opts.furnitureBase ?? `${assetsBase}furniture/`;
+  const humansBase = opts.humansBase ?? `${assetsBase}humans/`;
+  const labelLayer = opts.labelLayer || null;
+  const motion = opts.reducedMotion ? 0 : 1;
+  const listeners = {};
+  const emit = (ev, data) => (listeners[ev] || []).slice().forEach((f) => { try { f(data); } catch (e) { console.error(e); } });
+
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
+  container.appendChild(canvas);
+
+  const pipe = createPipeline(canvas, opts.quality || "med");
+  const { scene } = pipe;
+  const rig = createCameraRig(canvas);
+  const camera = rig.camera;
+
+  // ---------------------------------------------------------------- materiallar, fx, guruhlar
+  const M = createRoomMaterials();
+  const kmat = createFurnitureMaterials(M.glass);
+  const fx = {
+    rings: createRings(), diamonds: createDiamonds(), zzz: createSleepZ(), blobs: createBlobs(), select: createSelection(),
+    screens: createScreens(), rack: createRackLeds(), helpers: createHelpers(), envelopes: createEnvelopes(),
+  };
+  fx.rings.uniforms.uMotion.value = motion;
+  fx.screens.uniforms.uMotion.value = motion;
+  const fxGroup = new THREE.Group();
+  fxGroup.name = "fx";
+  fxGroup.add(fx.rings.mesh, ...fx.diamonds.meshes, fx.zzz.mesh, fx.blobs.mesh, fx.select.mesh, fx.screens.group, fx.rack.mesh, ...fx.helpers.meshes, ...fx.envelopes.meshes);
+  const world = new THREE.Group(), people = new THREE.Group();
+  world.name = "world"; people.name = "people";
+  scene.add(world, people, fxGroup);
+  const agents = createAgents(people, fx, { onActivity: (a) => emit("activity", a) });
+  agents.setShadows(pipe.Q.humanShadow);
+
+  // ---------------------------------------------------------------- holat
+  let layout = null, room = null, furn = null, lib = null, nPods = 0, sess, lastKey = "", services = [], lastSnap = null;
+  const seats = new Map();                              // role → {lead:true} | {n}
+  let invalid = true, disposed = false, holdRender = 0, firstLayout = true, atHome = true;
+  let raf = 0, lastT = performance.now(), lastDraw = 0, interactiveUntil = 0, animating = true, t = 0, mode = "idle";
+
+  function stationIndex(seat) { return seat.lead ? layout.stations.length - 1 : seat.n; }
+
+  function rebuild(pods) {
+    nPods = pods;
+    layout = computeLayout(nPods);
+    if (room) room.dispose();
+    room = buildRoom(layout, M);
+    world.add(room.group);
+    rebuildFurniture();
+    pipe.fitLights(layout);
+    rig.setRoom(layout.room, firstLayout);
+    firstLayout = false;
+    fx.screens.setStations(layout.stations);
+    for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
+    agents.setStations(layout.stations);
+    fx.rack.set(layout.rack, services);
+    updateRackRing();
+    updateWallVisibility(room.sides, rig.azimuth());
+    pipe.renderer.shadowMap.needsUpdate = true;
+    invalid = true;
+  }
+  function rebuildFurniture() {
+    if (furn) { furn.dispose(); furn = null; }
+    if (lib) { furn = buildFurniture(lib, layout.placements, kmat); world.add(furn.group); }
+    const R = layout.rack;
+    if (M.floor.aoMap) M.floor.aoMap.dispose();
+    M.floor.aoMap = bakeFloorAO(layout, lib || {}, [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }]);
+    M.floor.aoMapIntensity = 1;
+    M.floor.needsUpdate = true;
+  }
+  function updateRackRing() {
+    const dead = services.some((s) => !s.running);
+    fx.rings.set("__rack", { x: layout.rack.x, z: layout.rack.z + 0.75, state: dead ? "error" : "none", phase: 0, scale: 0.9 });
+  }
+
+  // ---------------------------------------------------------------- asset'lar (fonda)
+  rebuild(1);
+  (async () => {
+    try {
+      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err));
+      if (disposed) return;
+      if (lib.__catalog) kmat.setPalette(lib.__catalog.palette);
+      rebuildFurniture();
+      pipe.renderer.shadowMap.needsUpdate = true;
+      holdRender++;
+      await pipe.compileAsync(world, camera).catch(() => {});
+      holdRender--;
+      invalid = true; wake();
+    } catch (err) { emit("error", { stage: "furniture", err }); }
+    try {
+      const kit = await loadHumanKit(humansBase);
+      if (disposed) return;
+      holdRender++;
+      agents.setKit(kit);
+      await pipe.compileAsync(people, camera).catch(() => {});
+      holdRender--;
+      invalid = true; wake();
+    } catch (err) { holdRender = 0; emit("error", { stage: "humans", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
+    if (!disposed) emit("ready");
+  })();
+
+  // ---------------------------------------------------------------- setOffice
+  function setOffice(snap) {
+    if (disposed || !snap) return;
+    const list = (snap.agents || []).map((a) => ({ ...a, state: STATES.has(a.state) ? a.state : "idle" }));
+    const key = JSON.stringify([snap.sess, list.map((a) => [a.role, a.state, a.color, a.what, (a.helpers || []).map((h) => h.type)]), (snap.services || []).map((s) => [s.name, !!s.running])]);
+    if (key === lastKey) return;                        // bir xil snapshot — 0 ish
+    lastKey = key;
+    lastSnap = snap;
+    if (snap.sess !== sess) {                           // boshqa ofis — to'liq qayta qurish
+      sess = snap.sess;
+      for (const role of [...agents.ents.keys()]) agents.remove(role);
+      seats.clear();
+      const pods = podsFor(list.filter((a) => !isLead(a.role)).length || 1);
+      if (pods !== nPods) rebuild(pods);
+      rig.home(0.01);
+    }
+    // o'rinlar: mavjud xodim o'z joyida qoladi; yangisi eng kichik bo'sh o'ringa; team-lead — o'z xonasida
+    const seen = new Set(list.map((a) => a.role));
+    for (const role of [...seats.keys()]) if (!seen.has(role)) { seats.delete(role); agents.remove(role); }
+    const usedN = new Set([...seats.values()].filter((s) => !s.lead).map((s) => s.n));
+    const leadTaken = [...seats.values()].some((s) => s.lead);
+    let maxN = Math.max(-1, ...usedN);
+    for (const a of list) {
+      if (seats.has(a.role)) continue;
+      if (isLead(a.role) && !leadTaken && ![...seats.values()].some((s) => s.lead)) { seats.set(a.role, { lead: true }); continue; }
+      let n = 0;
+      while (usedN.has(n)) n++;
+      usedN.add(n); maxN = Math.max(maxN, n);
+      seats.set(a.role, { n });
+    }
+    const need = podsFor(maxN + 1);
+    if (need > nPods) rebuild(need);
+    for (const a of list) agents.upsert(a, stationIndex(seats.get(a.role)), list, snap.repo);
+    services = (snap.services || []).map((s) => ({ name: s.name, running: !!s.running }));
+    fx.rack.set(layout.rack, services);
+    updateRackRing();
+    updateProxies();
+    invalid = true; wake();
+  }
+
+  // ---------------------------------------------------------------- tanlash (raycast proksilar orqali, sahnada emas)
+  const raycaster = new THREE.Raycaster();
+  const proxyGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.6, 10).translate(0, 0.8, 0);
+  const rackGeo = new THREE.BoxGeometry(1, 1, 1);
+  const proxyMat = new THREE.MeshBasicMaterial();
+  let proxies = [];
+  function updateProxies() {
+    proxies = [...agents.ents.values()].map((e) => {
+      const m = new THREE.Mesh(proxyGeo, proxyMat);
+      m.position.set(e.st.x, 0, e.st.z); m.updateMatrixWorld(true);
+      m.userData.target = { kind: "agent", role: e.role };
+      return m;
+    });
+    const R = layout.rack, r = new THREE.Mesh(rackGeo, proxyMat);
+    r.position.set(R.x, R.h / 2, R.z); r.scale.set(R.w, R.h, R.d); r.updateMatrixWorld(true);
+    r.userData.target = { kind: "rack" };
+    proxies.push(r);
+  }
+  function pick(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.intersectObjects(proxies, false)[0];
+    return hit ? hit.object.userData.target : null;
+  }
+  const sameTarget = (a, b) => (a && b ? a.kind === b.kind && a.role === b.role : a === b);
+  let down = null, hoverT = null, pendingMove = null, highlight = null;
+  function setHoverRing() {
+    const role = (hoverT && hoverT.kind === "agent" && hoverT.role) || (highlight && highlight.kind === "agent" && highlight.role) || null;
+    agents.setHover(role);
+    canvas.style.cursor = hoverT ? "pointer" : "";
+    invalid = true; wake();
+  }
+  const onDown = (e) => { atHome = false; down = { x: e.clientX, y: e.clientY, b: e.button }; interactiveUntil = performance.now() + 200; wake(); };
+  const onUp = (e) => {
+    if (down && down.b === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) emit("select", pick(e.clientX, e.clientY));
+    down = null;
+  };
+  const onMove = (e) => { if (e.buttons) return; pendingMove = [e.clientX, e.clientY]; wake(); };
+  const onLeave = () => { pendingMove = null; if (hoverT) { hoverT = null; emit("hover", null); setHoverRing(); } };
+  const onWheel = () => { atHome = false; interactiveUntil = performance.now() + 250; wake(); };
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("wheel", onWheel, { passive: true });
+  rig.controls.addEventListener("change", () => { interactiveUntil = performance.now() + 150; wake(); });
+
+  // ---------------------------------------------------------------- yorliqlar
+  const labels = new Map();                             // key → {el, anchor, offsetY, x, y, vis, depth}
+  let layerOff = { x: 0, y: 0 };
+  const _lp = new THREE.Vector3(), _vz = new THREE.Vector3();
+  function anchorWorld(key, anchor, offsetY, out) {
+    if (key === "rack") { const R = layout.rack; return out.set(R.x, R.h + 0.35 + offsetY, R.z); }
+    return agents.anchor(key, anchor, offsetY, out);
+  }
+  function toScreen(p) {
+    _lp.copy(p).project(camera);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    return { x: ((_lp.x + 1) / 2) * w, y: ((1 - _lp.y) / 2) * h, visible: Math.abs(_lp.x) <= 1.02 && Math.abs(_lp.y) <= 1.02 };
+  }
+  let depthRange = [0, 1];
+  function updateDepthRange() {
+    const r = layout.room;
+    let lo = Infinity, hi = -Infinity;
+    for (const x of [r.x0, r.x1]) for (const z of [r.z0, r.z1]) { const d = _vz.set(x, 1, z).applyMatrix4(camera.matrixWorldInverse).z; lo = Math.min(lo, -d); hi = Math.max(hi, -d); }
+    depthRange = [lo, hi];
+  }
+  function updateLabels() {
+    if (!labels.size) return;
+    updateDepthRange();
+    const p = new THREE.Vector3();
+    for (const [key, L] of labels) {
+      const w = anchorWorld(key, L.anchor, L.offsetY, p);
+      if (!w) { if (L.vis !== false) { L.el.style.visibility = "hidden"; L.vis = false; } continue; }
+      const depth = THREE.MathUtils.clamp((-_vz.copy(w).applyMatrix4(camera.matrixWorldInverse).z - depthRange[0]) / Math.max(1e-3, depthRange[1] - depthRange[0]), 0, 1);
+      const s = toScreen(w), x = Math.round((s.x + layerOff.x) * 2) / 2, y = Math.round((s.y + layerOff.y) * 2) / 2;
+      if (s.visible !== L.vis) { L.el.style.visibility = s.visible ? "" : "hidden"; L.vis = s.visible; }
+      if (x !== L.x || y !== L.y) { L.el.style.transform = `translate3d(${x}px, ${y}px, 0)`; L.x = x; L.y = y; }
+      const d = Math.round(depth * 100) / 100;
+      if (d !== L.depth) { L.el.style.setProperty("--depth", d); L.depth = d; }
+    }
+  }
+
+  // ---------------------------------------------------------------- kun / kech
+  let todMode = opts.timeOfDay || "auto", evening = 0, eveningTarget = 0, todTimer = 0;
+  function autoEvening(d = new Date()) {
+    const m = d.getHours() * 60 + d.getMinutes();
+    if (m >= 7 * 60 && m < 17 * 60 + 30) return 0;            // kunduz 07:00–17:30
+    if (m >= 17 * 60 + 30 && m < 18 * 60) return (m - 1050) / 30;   // 30 daqiqalik silliq o'tish
+    if (m >= 6 * 60 + 30 && m < 7 * 60) return 1 - (m - 390) / 30;
+    return 1;
+  }
+  function applyEvening(k) {
+    evening = k;
+    pipe.setEvening(k);
+    M.sky.map = k > 0.5 ? M.skyEve : M.skyDay;
+    kmat.lamp.emissiveIntensity = 2.4 * k;
+    fx.screens.uniforms.uBright.value = THREE.MathUtils.lerp(1.05, 1.5, k);
+    fx.rings.uniforms.uDay.value = 0.2 * (1 - k);       // kunduz yorug' polda halqa +0.2 opacity
+  }
+  function setTimeOfDay(mode) {
+    todMode = mode === "night" ? "evening" : ["day", "evening", "auto"].includes(mode) ? mode : "auto";
+    eveningTarget = todMode === "auto" ? autoEvening() : todMode === "evening" ? 1 : 0;
+    clearInterval(todTimer);
+    if (todMode === "auto") todTimer = setInterval(() => { const k = autoEvening(); if (Math.abs(k - eveningTarget) > 1e-3) { eveningTarget = k; wake(); } }, 60000);
+    wake();
+  }
+  eveningTarget = todMode === "auto" ? autoEvening() : todMode === "evening" || todMode === "night" ? 1 : 0;
+  applyEvening(eveningTarget);
+  setTimeOfDay(todMode);
+
+  // ---------------------------------------------------------------- o'lcham, sifat
+  let width = 1, height = 1;
+  function resize() {
+    const w = container.clientWidth || 1, h = container.clientHeight || 1;
+    if (labelLayer) {
+      const a = canvas.getBoundingClientRect(), b = labelLayer.getBoundingClientRect();
+      layerOff = { x: a.left - b.left, y: a.top - b.top };
+    }
+    if (w === width && h === height) { invalid = true; wake(); return; }
+    width = w; height = h;
+    pipe.setSize(w, h);
+    rig.setSize(w, h);
+    if (atHome) rig.setRoom(layout.room, true);       // foydalanuvchi kamerani qimirlatmagan — "uy" kadri yangi o'lchamga
+    invalid = true; wake();
+  }
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => resize()) : null;
+  if (ro) ro.observe(container);
+  resize();
+
+  // ---------------------------------------------------------------- kadr sikli (render-on-demand)
+  let lastView = null, lowSince = 0;
+  const stats = { fps: 0, calls: 0, tris: 0, frameMs: 0, mode: "idle", rendered: 0 };
+  let fpsN = 0, fpsT = 0;
+  function wake() { if (!raf && !disposed && !document.hidden) raf = requestAnimationFrame(frame); }
+  function frame(now) {
+    raf = 0;
+    if (disposed || document.hidden) return;
+    const dt = Math.min(0.1, (now - lastT) / 1000);
+    lastT = now;
+    if (rig.update(dt)) interactiveUntil = now + 150;
+    if (rig.tweening) interactiveUntil = now + 50;
+    if (pendingMove) {
+      const [x, y] = pendingMove; pendingMove = null;
+      const h = pick(x, y);
+      if (!sameTarget(h, hoverT)) { hoverT = h; emit("hover", h); setHoverRing(); }
+    }
+    const todMoving = Math.abs(eveningTarget - evening) > 1e-3;
+    mode = now < interactiveUntil ? "interactive" : animating || todMoving || fx.envelopes.active ? "ambient" : "idle";
+    const due = !holdRender && (invalid || mode === "interactive" || (mode === "ambient" && now - lastDraw >= 1000 / 30 - 3));
+    if (due) draw(now);
+    if (mode !== "idle" || invalid || holdRender) wake();
+  }
+  function draw(now) {
+    const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0.016;
+    lastDraw = now;
+    t += dt;
+    const t0 = performance.now();
+    if (Math.abs(eveningTarget - evening) > 1e-3) applyEvening(evening + Math.sign(eveningTarget - evening) * Math.min(Math.abs(eveningTarget - evening), dt / 0.8));
+    fx.rings.uniforms.uTime.value = t;
+    fx.screens.uniforms.uTime.value = t;
+    const lod = rig.pxPerMeter() < HUMAN_LOD_PX ? 1 : 0;
+    animating = agents.step(dt, t, camera, lod, motion);
+    animating = (fx.rings.animated() && motion > 0) || animating;
+    fx.envelopes.update(dt);
+    if (fx.select.update(dt)) animating = true;
+    if (updateWallVisibility(room.sides, rig.azimuth())) pipe.renderer.shadowMap.needsUpdate = true;
+    if (pipe.Q.humanShadow && animating) pipe.renderer.shadowMap.needsUpdate = true;
+    const ri = pipe.renderer.info;
+    ri.reset();
+    pipe.render(camera);
+    Object.assign(stats, { calls: ri.render.calls, tris: ri.render.triangles, frameMs: performance.now() - t0, mode });
+    stats.rendered++;
+    invalid = false;
+    updateLabels();
+    const zoom = Math.round((rig.pxPerMeter() / PX_PER_M_REF) * 100) / 100, az = Math.round(rig.azimuth() * 100) / 100;
+    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az }; emit("view", { ...lastView }); }
+    fpsN++; fpsT += dt;
+    if (fpsT >= 0.5) {
+      stats.fps = fpsN / fpsT; fpsN = 0; fpsT = 0;
+      emit("stats", { ...stats });
+      // eco: interaktiv rejimda 3 s davomida < 30 fps → low (art-direction §5)
+      if (opts.autoQuality !== false && mode === "interactive" && pipe.quality !== "low") {
+        if (stats.fps < 30) { lowSince = lowSince || now; if (now - lowSince > 3000) setQuality("low"); } else lowSince = 0;
+      }
+    }
+  }
+  const onVis = () => { if (!document.hidden) { lastT = performance.now(); lastDraw = 0; invalid = true; wake(); } };
+  document.addEventListener("visibilitychange", onVis);
+
+  function setQuality(level) {
+    if (!pipe.setQuality(level)) return;
+    agents.setShadows(pipe.Q.humanShadow);
+    pipe.setSize(width, height);
+    invalid = true; wake();
+  }
+
+  function focusPos(target) {
+    if (!target) return null;
+    if (target.kind === "rack") { const R = layout.rack; return new THREE.Vector3(R.x, 1.0, R.z + 0.6); }
+    const e = agents.ents.get(target.role);
+    return e ? new THREE.Vector3(e.st.x, 1.0, e.st.z) : null;
+  }
+
+  wake();
+
+  // ---------------------------------------------------------------- API
+  return {
+    setOffice,
+    focus(target) {
+      atHome = false;
+      const p = focusPos(target);
+      if (p) {
+        rig.focusOn(p, 2.2);
+        const e = target.kind === "agent" ? agents.ents.get(target.role) : null;
+        fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
+      } else { rig.restore(); fx.select.show(null); }
+      animating = true; wake();
+    },
+    setHighlight(target) { highlight = target || null; setHoverRing(); },
+    setViewportInsets(i) { rig.setInsets(i || {}); if (atHome) rig.setRoom(layout.room, true); invalid = true; wake(); },
+    resize,
+    setQuality,
+    invalidate() { invalid = true; wake(); },
+    setTimeOfDay,
+    cameraCommand(action) {
+      atHome = action === "home";
+      if (action === "rotate-left") rig.rotate(-1);
+      else if (action === "rotate-right") rig.rotate(1);
+      else if (action === "zoom-in") rig.zoomBy(1.35);
+      else if (action === "zoom-out") rig.zoomBy(1 / 1.35);
+      else if (action === "home") rig.home();
+      wake();
+    },
+    attachLabel(key, el, o = {}) {
+      labels.set(key, { el, anchor: o.anchor || "head", offsetY: o.offsetY || 0, x: NaN, y: NaN, vis: null, depth: NaN });
+      el.style.position = el.style.position || "absolute";
+      el.style.left = "0px"; el.style.top = "0px";
+      el.style.willChange = "transform";
+      invalid = true; wake();
+    },
+    detachLabel(key) { labels.delete(key); },
+    projectToScreen(key) {
+      const L = labels.get(key);
+      const w = anchorWorld(key, L ? L.anchor : "head", L ? L.offsetY : 0, new THREE.Vector3());
+      return w ? toScreen(w) : null;
+    },
+    on(name, cb) { (listeners[name] ||= []).push(cb); return () => { listeners[name] = (listeners[name] || []).filter((f) => f !== cb); }; },
+    stats: () => ({ ...stats, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
+    /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
+    get _debug() { return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx }; },
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      clearInterval(todTimer);
+      ro && ro.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("wheel", onWheel);
+      rig.dispose();
+      agents.dispose();
+      Object.values(fx).forEach((f) => f.dispose());
+      if (furn) furn.dispose();
+      if (room) room.dispose();
+      for (const m of kmat.all()) m.dispose();
+      for (const v of Object.values(M)) { if (v && v.isTexture) v.dispose(); else if (v && v.isMaterial) { for (const x of Object.values(v)) if (x && x.isTexture) x.dispose(); v.dispose(); } }
+      proxyGeo.dispose(); rackGeo.dispose(); proxyMat.dispose();
+      labels.clear();
+      pipe.dispose();
+      clearCache();
+      canvas.remove();
+      for (const k of Object.keys(listeners)) delete listeners[k];
+    },
+  };
+}

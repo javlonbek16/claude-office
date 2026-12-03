@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claude Office — yangi sahna (dev harness)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0B0D12; overflow: hidden; font: 12px/1.4 ui-monospace, "JetBrains Mono", monospace; color: #c9ced8; }
+    #stage { position: fixed; inset: 0; }
+    #labels { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+    .lbl { pointer-events: auto; white-space: nowrap; }
+    .lbl > span { position: absolute; transform: translate(-50%, -100%); padding: 2px 8px; border-radius: 12px; background: rgba(17,20,27,.86); border: 1px solid #262C39;
+      color: #E6E9EF; font: 600 11px/18px Inter, system-ui, sans-serif; opacity: calc(1 - var(--depth, 0) * .1); }
+    .lbl i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+    #hud { position: fixed; left: 12px; bottom: 12px; padding: 8px 10px; background: rgba(22, 26, 35, .78); border: 1px solid #262C39; border-radius: 8px; white-space: pre; pointer-events: none; z-index: 20; }
+    .hide { display: none; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="labels"></div>
+  <div id="hud"></div>
+  <script type="module" src="scene-dev.js"></script>
+</body>
+</html>
