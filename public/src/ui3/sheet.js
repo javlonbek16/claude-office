@@ -3,15 +3,18 @@
 // Terminal joyi: `.co-sheet__body[data-slot="terminal"]` — xterm'ni boshqa modul (ui/terminal.js) joylaydi.
 // el ga data-sheet="open|closed" va data-snap qo'yiladi (rail/HUD/kamera shunga qarab moslashadi).
 // Mehmonda sheet ochilmaydi — o'rniga guestcard.js (S5).
+// Ruxsat paneli (permit.js, variant 'sheet'): terminal va composer orasida, joriy xodim uchun; xodim almashsa qayta, yopilsa destroy.
 import { h, icon, setIcon, setText, setAttr, isEditable, plainKey } from "./dom.js";
 import { S, STATE_LABEL } from "./strings.js";
 import { fmtTok, fmtInt, agentInitials, personVar, ctxInfo, tokensOf, agentWhat, MODEL_LIST } from "./util.js";
 import { richTip } from "./tooltip.js";
+import { mountPermit } from "./permit.js";
 
 const SNAPS = [40, 64, 92];
 const nearestSnap = (vh) => SNAPS.reduce((b, s) => (Math.abs(s - vh) < Math.abs(b - vh) ? s : b), SNAPS[0]);
 
-export function mount(el, { store, actions }) {
+export function mount(el, ctx) {
+  const { store, actions } = ctx;
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
 
@@ -50,7 +53,8 @@ export function mount(el, { store, actions }) {
   const closeBtn = h("button", { type: "button", class: "co-iconbtn", title: S.close, "aria-label": S.close, onclick: () => actions.closeSheet() }, icon("x"));
 
   const helpers = h("div", { class: "co-sheet__helpers", hidden: true });
-  const body = h("div", { class: "co-sheet__body co-owner-only", "data-slot": "terminal" });
+  const body = h("div", { class: "co-sheet__body co-owner-only", "data-slot": "terminal", tabindex: "-1" });
+  const permitSlot = h("div", { class: "co-sheet__permit co-owner-only" });
 
   const ta = h("textarea", { rows: "1", "aria-label": S.task });
   const send = h("button", { type: "submit", class: "co-composer__send", title: S.send, "aria-label": S.send, disabled: true }, icon("send"));
@@ -64,7 +68,7 @@ export function mount(el, { store, actions }) {
     h("header", { class: "co-sheet__head" },
       h("div", { class: "co-sheet__id" }, avatar, h("div", { class: "co-sheet__idtext" }, h("div", { class: "co-sheet__name" }, nameT, pill), what)),
       h("div", { class: "co-sheet__tools" }, meter, tokWrap, modelSel, sep, expandBtn, closeBtn)),
-    helpers, body, composer,
+    helpers, body, permitSlot, composer,
   );
   el.append(root);
 
@@ -108,8 +112,28 @@ export function mount(el, { store, actions }) {
     el.dataset.sheet = open ? "open" : "closed";
     if (key !== lastKey) { ta.value = ""; renderSend(); }   // boshqa xodimga yozilgan matn ketib qolmasin
     lastKey = key;
+    renderPermit(open);
     renderHead();
     renderSnap();
+  }
+
+  // ruxsat paneli: faqat egasi, faqat xodim (servis emas); rol almashsa qayta mount
+  let permit = null;
+  let permitRole = null;
+  function renderPermit(open) {
+    const c = store.get().current;
+    const role = open && c.kind === "agent" && !store.get().guest ? c.role : null;
+    if (role === permitRole) return;
+    if (permit) { permit.destroy(); permit = null; }
+    permitRole = role;
+    if (role) permit = mountPermit(permitSlot, ctx, { variant: "sheet", role, scope: root, onShowTerminal: showTerminal });
+  }
+
+  /** "Terminalda ko'rish": terminal joyini ko'rinishga olib, fokusni xterm'ga (bo'lmasa konteynerga) beradi. */
+  function showTerminal() {
+    const t = body.querySelector(".xterm-helper-textarea, textarea, [tabindex]");
+    body.scrollIntoView({ block: "nearest" });
+    (t || body).focus({ preventScroll: true });
   }
 
   function renderHead() {
@@ -302,6 +326,7 @@ export function mount(el, { store, actions }) {
       for (const off of offs) off();
       document.removeEventListener("keydown", onKey);
       tip.destroy();
+      if (permit) permit.destroy();
       root.remove();
       delete el.dataset.sheet;
       delete el.dataset.snap;

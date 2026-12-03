@@ -508,6 +508,47 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-permit--column .co-permit__actions { grid-column: 2 / -1; grid-row: auto; flex-direction: column; align-items: stretch; }
 .co-permit--column .co-permit__btn { justify-content: flex-start; height: auto; min-height: var(--co-control-sm); padding-block: var(--co-space-2); text-align: left; white-space: normal; }
 .co-permit--column .co-permit__btn .co-kbd { order: -1; }
+/* "Ha, doim" tasdig'i (security M7): to'liq label, ellipsis yo'q; tasdiq tugmasi alohida qatorda, o'ngda */
+.co-permit__confirm { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--co-space-4); overflow-wrap: anywhere; }
+.co-permit__confirm > .co-btn { flex: none; margin-top: var(--co-space-2); }
+.co-permit__confirm > .co-btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+
+/* 3-qator: prompt (detail bo'lsa), caption, muted */
+.co-permit__ask { grid-column: 2; font: var(--co-text-caption); color: var(--co-text-muted); overflow-wrap: anywhere; }
+/* Batafsil / Terminalda ko'rish */
+.co-permit__tools { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--co-space-3); }
+.co-permit__tools:not(:has(> :not([hidden]))) { display: none; }
+.co-permit__more .co-icon { transition: transform var(--co-dur-fast) var(--co-ease-out); }
+.co-permit.is-expanded .co-permit__more .co-icon { transform: rotate(180deg); }
+/* qurollangan holatdagi to'liq label: ellipsis/line-clamp yo'q */
+.co-permit__full { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* tugma ichi: ikonka + matn + kbd */
+.co-permit__btn { gap: var(--co-space-2); }
+.co-permit__btn .co-permit__label { min-width: 0; }
+.co-permit--column .co-permit__btn .co-permit__label { flex: 1; }
+/* qurollangan: ⚠ kbd ichida, kbd o'lchami saqlanadi — tugma kengligi o'zgarmaydi */
+.co-permit__btn .co-kbd { position: relative; }
+.co-permit__btn .co-kbd > .co-icon { position: absolute; inset: 0; margin: auto; color: var(--co-error); }
+.co-permit__btn.is-armed .co-kbd { color: transparent; }
+.co-permit__btn.is-sending:disabled { opacity: 1; }
+
+/* yuborilmoqda: spinner */
+.co-permit__spin { width: 1em; height: 1em; flex: none; border-radius: 50%; border: 1px solid currentColor; border-right-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .co-permit__spin { animation: co-permit-spin calc(var(--co-dur-slow) * 3) linear infinite; }
+}
+@keyframes co-permit-spin { to { transform: rotate(1turn); } }
+
+/* banner varianti: matn + [Ha] [Yo'q] [Ochish] */
+.co-permit-mini { display: inline-flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
+.co-permit-mini__text { font: var(--co-text-mono-sm); color: var(--co-waiting); min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-permit-mini__actions { display: inline-flex; gap: var(--co-space-2); flex: none; }
+.co-permit-mini[aria-disabled="true"] .co-permit__btn { opacity: .6; pointer-events: none; }
+
+/* rail varianti: detail (amber, mono, ellipsis) + "Javob berish" */
+.co-permit-rail { display: flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
+.co-permit-rail__text { flex: 1; min-width: 0; font: var(--co-text-mono-sm); color: var(--co-waiting); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-permit-rail__answer { flex: none; color: var(--co-waiting); }
 
 /* ---- 3-bosqich UI komponentlari (public/src/ui3) uchun qo'shimchalar ---- */
 /* Topbar */
@@ -533,6 +574,8 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-agent__answer { position: absolute; right: calc(var(--co-space-4) + 1px); top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; background: var(--co-glass-bg-strong); color: var(--co-waiting); transition: opacity var(--co-dur-fast); }
 .co-agent-row:hover .co-agent__answer, .co-agent-row:focus-within .co-agent__answer { opacity: 1; pointer-events: auto; }
 .co-agent__answer:hover { background: var(--co-surface-hover); color: var(--co-waiting); }
+/* .co-btn:active transform'i markazlashni (-50%) bekor qilmasin — aks holda tugma bosilganda sakraydi va click yo'qoladi */
+.co-agent__answer:active { transform: translateY(calc(-50% + 1px)); }
 /* "Javob berish" faqat o'ng ustun joyida (QA M3): ustun tugma kengligini ko'rinmas nusxadan oladi, nom hover'da ham bir xil kesiladi */
 .co-agent__sizer { visibility: hidden; height: 0; margin-top: calc(-1 * var(--co-space-2)); padding-block: 0; border-block-width: 0; overflow: hidden; pointer-events: none; }
 .co-agent-row.has-answer:hover .co-agent__side, .co-agent-row.has-answer:focus-within .co-agent__side { visibility: hidden; }
@@ -633,6 +676,51 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
   body:has(.co-rail:not([hidden])[data-sheet]) .co-sheet { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
 }
 
+/* .co-btn:hover (0,2,0) .co-btn--warning fonini kulrangga almashtirmasin (banner "Ha", "Ko'rish", ruxsat paneli) */
+.co-btn--warning:hover { background: var(--co-waiting); filter: brightness(1.08); }
+
+/* Diqqat banneri (attention.js, DS §7.2): 1 ta — qator banner ichida; 2+ — "Ko'rish ▾" ro'yxati */
+.co-attention { max-width: calc(100vw - 2 * var(--co-inset)); }
+.co-attention__head { display: flex; align-items: center; min-width: 0; }
+.co-attention__row { display: flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
+.co-attention__who { white-space: nowrap; }
+.co-attention__detail { min-width: 0; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-attention__when { white-space: nowrap; }
+.co-attention__permit { display: inline-flex; flex: none; }
+.co-attention .co-permit-mini__text { display: none; }   /* detail qatorda bor */
+.co-attention__row:has(.co-attention__permit [data-permit]) .co-attention__open { display: none; }   /* permit o'z "Ochish"ini beradi */
+.co-attention__row > .co-attention__avatar { display: none; }
+.co-attention .co-btn { border-radius: var(--co-radius-pill); }
+.co-attention__more.is-open .co-icon { transform: rotate(180deg); }
+.co-attention__list {
+  position: absolute; top: calc(100% + var(--co-space-3)); left: 50%; transform: translateX(-50%);
+  width: min(640px, calc(100vw - 2 * var(--co-inset))); max-height: 60vh; overflow-y: auto;
+  padding: var(--co-space-3); border-radius: var(--co-radius-lg); display: flex; flex-direction: column; gap: var(--co-space-1);
+  color: var(--co-text); font: var(--co-text-small);
+}
+.co-attention__list .co-attention__row { padding: var(--co-space-3) var(--co-space-4); border-radius: var(--co-radius-md); }
+.co-attention__list .co-attention__row:hover { background: var(--co-surface-hover); }
+.co-attention__list .co-attention__row > .co-attention__avatar { display: grid; width: 28px; height: 28px; font-size: 11px; }
+.co-attention__list .co-attention__label, .co-attention__list .co-attention__when { display: none; }
+.co-attention__list .co-attention__detail { flex: 1; max-width: none; }
+.co-attention__list .co-attention__permit { margin-left: auto; }
+
+/* Servislar menyusi (rackmenu.js): kichik popover, topbar ostida o'ngda */
+.co-rackmenu { width: min(320px, calc(100vw - 2 * var(--co-inset))); }
+.co-rackmenu__list { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--co-space-3) var(--co-space-3); overflow-y: auto; }
+.co-rackmenu__item { display: flex; align-items: center; gap: var(--co-space-5); width: 100%; padding: var(--co-space-3) var(--co-space-4); border: 1px solid transparent; border-radius: var(--co-radius-md); background: transparent; color: var(--co-text); text-align: left; transition: background var(--co-dur-fast); }
+.co-rackmenu__item:hover, .co-rackmenu__item:focus-visible { background: var(--co-surface-hover); }
+.co-rackmenu__item[data-state="error"] { background: var(--co-error-soft); border-color: var(--co-error-line); }
+.co-rackmenu__body { display: flex; flex-direction: column; min-width: 0; }
+.co-rackmenu__name { font: var(--co-text-body-strong); color: var(--co-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-rackmenu__what { font: var(--co-text-mono-sm); color: var(--co-text-muted); }
+.co-rackmenu__item[data-state="error"] .co-rackmenu__what { color: var(--co-error); }
+.co-rackmenu .co-popover__head { padding-right: var(--co-space-6); }
+
+/* Sheet: ruxsat paneli joyi (terminal va composer orasida) */
+.co-sheet__permit { flex: none; position: relative; }
+.co-sheet__permit:empty { display: none; }
+
 /* Servis sheet: composer yo'q — log bloki pastdan joy qoldiradi (QA L2) */
 .co-sheet[data-kind="service"] .co-sheet__body { margin-bottom: var(--co-space-5); }
 .co-sheet__tools > .co-topbar__sep[hidden] { display: none; }
@@ -649,7 +737,9 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 .co-hud__help.is-open { z-index: var(--co-z-popover); }
 .co-hud[data-sheet="40"], .co-hud__help[data-sheet="40"] { bottom: calc(var(--co-sheet-snap-sm) + var(--co-inset)); }
 .co-hud[data-sheet="64"], .co-hud__help[data-sheet="64"] { bottom: calc(var(--co-sheet-snap-md) + var(--co-inset)); }
-.co-hud[data-sheet="92"], .co-hud__help[data-sheet="92"] { display: none; }
+.co-hud[data-sheet="92"], .co-hud__help[data-sheet="92"] > .co-btn { display: none; }
+/* 92vh: tugma yo'q, `?` bilan ochilgan popover sheet ustida (z-popover), pastki chapda */
+.co-hud__help[data-sheet="92"] { bottom: var(--co-inset); }
 body:has(.co-rail:not([hidden]).is-collapsed) .co-hud__help { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
 body:has(.co-rail[hidden]) .co-hud__help, body:not(:has(.co-rail)) .co-hud__help { left: var(--co-inset); }
 /* mehmon kartasi (pastda markazda) ochiq — "Boshqaruv" uning ostida qolmasin */

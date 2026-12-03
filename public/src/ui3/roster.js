@@ -8,7 +8,7 @@ import { officeName, initialsFor, personVar, groupOf, GROUP_ORDER, agentWhat } f
 
 const FILTER_MIN = 10;   // DS §7.3: 10+ xodimda qidiruv
 
-export function mount(el, { store, actions }) {
+export function mount(el, { store, actions, bus }) {
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
 
@@ -73,9 +73,10 @@ export function mount(el, { store, actions }) {
       h("span", { class: "co-agent__body" }, h("span", { class: "co-agent__role" }, num, name), what, helpers),
       h("span", { class: "co-agent__side" }, when, model, sizer),
     );
+    // "Javob berish": sheet ochiladi va fokus ruxsat panelining "Ha" tugmasiga o'tadi (permit.js permit-focus)
     const answer = h("button", {
       type: "button", class: "co-btn co-btn--ghost co-btn--sm co-agent__answer co-owner-only", hidden: true,
-      onclick: () => actions.openAgent(role),
+      onclick: () => { if (actions.openAgent(role) !== false && bus) bus.emit("permit-focus", { role }); },
     }, S.answer);
     const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, answer);
     return { wrap, btn, ini, num, name, what, helpers, when, model, answer, sizer, agent: null, n: 0, guest: null, iniTxt: "" };
@@ -282,7 +283,8 @@ export function mount(el, { store, actions }) {
 
   // ---------- klaviatura ----------
   function onKey(e) {
-    if (!plainKey(e) || root.hidden) return;
+    // ruxsat paneli ko'rinib turganda 1–3 uniki (P9): u preventDefault qiladi
+    if (e.defaultPrevented || !plainKey(e) || root.hidden) return;
     const st = store.get();
     if (st.ui.modal) return;
     if ((e.key === "/" || e.code === "Slash") && !e.shiftKey && !filterBox.hidden) {

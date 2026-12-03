@@ -41,13 +41,13 @@ export function mount(slot, { store, ws, actions }) {
     selecting = false;
     setTimeout(() => {
       const text = term.hasSelection() ? term.getSelection() : "";
-      if (text.trim()) copyText(text).then((ok) => actions.toast(ok ? "📋 Nusxalandi" : "Nusxalab bo'lmadi", { warn: !ok, ms: 1500 }));
+      if (text.trim()) copyText(text).then((ok) => actions.toast(ok ? "Nusxalandi" : "Nusxalab bo'lmadi", { warn: !ok, ms: 1500 }));
       fitTerm();   // tanlash paytida kelgan ekranni chizamiz
     }, 0);
   });
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type === "keydown" && ev.ctrlKey && ev.shiftKey && ev.code === "KeyC") {
-      if (term.hasSelection()) copyText(term.getSelection()).then((ok) => ok && actions.toast("📋 Nusxalandi", { ms: 1500 }));
+      if (term.hasSelection()) copyText(term.getSelection()).then((ok) => ok && actions.toast("Nusxalandi", { ms: 1500 }));
       return false;
     }
     return true;

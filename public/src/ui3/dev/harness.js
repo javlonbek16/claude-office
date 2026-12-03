@@ -2,7 +2,7 @@
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
 // URL: ?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
 //      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
-//      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)
+//      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)  &rack=1 (servislar menyusi)
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
@@ -19,6 +19,8 @@ import * as modalOpen from "../modal-open.js";
 import * as empty from "../empty.js";
 import * as guestcard from "../guestcard.js";
 import * as hud from "../hud.js";
+import * as attention from "../attention.js";
+import * as rackmenu from "../rackmenu.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -99,6 +101,8 @@ const mounted = {
   empty: empty.mount($("#co-empty"), ctx),
   guestcard: guestcard.mount($("#co-guestcard"), ctx),
   toast: toast.mount($("#co-toasts"), ctx),
+  attention: attention.mount($("#co-attention"), ctx),
+  rackmenu: rackmenu.mount($("#co-rackmenu"), ctx),
   // HUD sahnani ko'radi: kamera tugmalari faqat scene.cameraCommand bo'lsa (soxta sahnada bor; &camera=0 — yo'q)
   hud: hud.mount($("#co-hud"), { ...ctx, scene: q.get("camera") === "0" ? { ...scene, cameraCommand: undefined } : scene }),
 };
@@ -248,7 +252,8 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
       btn("Toast", () => actions.toast("Oddiy toast matni", { meta: "dev · hozir" }))),
     row("Modal", btn("Ofis ochish", () => actions.setUi({ modal: "open-office" })),
       sel(["ok", "error", "hang"], modalMode, (v) => { modalMode = v; })),
-    row("Sahna", btn("select: rack", () => bus.emit("select", { kind: "rack" })), btn("select: null", () => bus.emit("select", null))),
+    row("Sahna", btn("select: rack", () => bus.emit("select", { kind: "rack" })), btn("select: null", () => bus.emit("select", null)),
+      btn("rack-menu", () => { const o = store.get().office; bus.emit("rack-menu", o ? o.services : []); })),
     h("div", { class: "dev-row dev-row--log" }, h("span", { class: "dev-row__l" }, "Jurnal"),
       h("label", { class: "dev-row__q" }, quietBox, " highlight'ni yashirish"), btn("Tozalash", () => logList.replaceChildren())),
     logList,
@@ -264,5 +269,6 @@ if (openQ) {
 }
 if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
 if (q.get("modal") === "open-office") actions.setUi({ modal: "open-office" });
+if (q.get("rack") === "1") actions.openRack();
 if (q.get("keys") === "1") document.querySelector(".co-hud__help > .co-btn").click();
 log("dev", `harness tayyor · stsenariy=${scen}`);

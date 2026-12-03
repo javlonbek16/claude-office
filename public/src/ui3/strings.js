@@ -112,6 +112,17 @@ export const S = {
     login: "Parol bilan qayta kiring",
   },
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
+  // servislar menyusi (rackmenu.js)
+  rack: { title: "Servislar" },
+  // Diqqat banneri (DS §7.2)
+  attn: {
+    region: "Diqqat",
+    waits: "ruxsat kutyapti",
+    many: (n) => `${n} xodim ruxsat kutyapti`,
+    more: "Ko'rish",
+    listLabel: "Ruxsat kutayotgan xodimlar",
+    open: "Ochish",
+  },
   // HUD (DS §7.4): kun vaqti, kamera, "Boshqaruv ?"
   hud: {
     timeLabel: "Kun vaqti",
