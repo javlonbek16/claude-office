@@ -13,7 +13,7 @@ Kim uchun: ofisni ishga tushiradigan, yangilaydigan va tekshiradigan xodim. Manb
 
 - `cpanel-office` ishlab turgan nusxani `~/.local/share/claude-office/server.js` dan ishga tushiradi (`CLAUDE_OFFICE_HOME` bilan almashtiriladi), `setsid nohup` bilan fonda.
 - Tirikligini tekshirish: `curl -fs http://127.0.0.1:7788/health` → `ok`. Mehmonsiz rejimda `/health` ham faqat lokal so'rovga javob beradi.
-- Loglar: `~/.cache/claude-office.log` (asosiy), `~/.cache/claude-office-guest.log` (mehmon). PID: `~/.cache/claude-office-<port>.pid`, `~/.cache/claude-office-guest.pid`.
+- Loglar: `~/.cache/claude-office.log` (asosiy), `~/.cache/claude-office-guest.log` (mehmon) — format va aylantirish "Loglar" bo'limida. PID: `~/.cache/claude-office-<port>.pid`, `~/.cache/claude-office-guest.pid`.
 - Permission audit (har `answer_permission` urinishi, pane matnisiz): `~/.cache/cpanel/permission-audit.jsonl`, 1 MB dan oshsa `.1` ga aylanadi.
 - WS protokoli v2: server ulanganda `hello {guest, v: 2}` yuboradi; `state` faqat o'zgarganda; `visibility {hidden}` yashirin tabda ekran ko'zgusini to'xtatadi.
 
@@ -34,8 +34,11 @@ Manba: `server/health.js`, `server/http.js`. Poller holatini ko'rsatadi; eski sk
 
 ```json
 {"status":"ok","uptimeS":42,
- "poller":{"running":true,"subscribers":1,"lastOkAgoMs":812,"consecutiveFails":0,"intervalMs":2000},
- "serve":{"enabled":true,"alive":true,"unsupported":false,"restarts":0}}
+ "poller":{"running":true,"subscribers":1,"lastOkAgoMs":812,"consecutiveFails":0,"intervalMs":2000,"lastPollMs":38,"pollMsP95":95},
+ "serve":{"enabled":true,"alive":true,"unsupported":false,"restarts":0},
+ "ws":{"clients":2,"guests":0,"v2":2},
+ "mem":{"rssMB":71.4,"heapUsedMB":12.9},
+ "eventLoopLagMs":21}
 ```
 
 | Maydon | Ma'nosi |
@@ -46,10 +49,17 @@ Manba: `server/health.js`, `server/http.js`. Poller holatini ko'rsatadi; eski sk
 | `poller.lastOkAgoMs` | Oxirgi muvaffaqiyatli poll'dan beri, ms; hali bo'lmagan bo'lsa `null` |
 | `poller.consecutiveFails` | Ketma-ket muvaffaqiyatsiz poll'lar |
 | `poller.intervalMs` | Joriy tik oralig'i (1000 band / 2000 bo'sh) |
+| `poller.lastPollMs` | Oxirgi muvaffaqiyatli poll davomiyligi (ro'yxat + holat + enrich), ms; hali bo'lmagan bo'lsa `null` |
+| `poller.pollMsP95` | Oxirgi 60 ta muvaffaqiyatli poll davomiyligining p95'i, ms; `null` — hali yo'q. Doimiy 1000+ — manba (`cpanel-state`, tmux) sekin, tik oralig'idan oshib ketmoqda |
 | `serve.enabled` | `OFFICE_STATE_SERVE` yoqiq (`--serve` bolasi ishlatiladi) |
 | `serve.alive` | Bola hozir tirik (30 s so'rovsiz yopiladi — bu xato emas) |
 | `serve.unsupported` | `cpanel-state --serve` ishlamadi, 10 daqiqa bir martalik yo'l |
 | `serve.restarts` | Xato (timeout, chiqish, 8 MB qator) tufayli backoff bilan qayta ishga tushirishlar |
+| `ws.clients` / `ws.guests` / `ws.v2` | Ochiq WS ulanishlari / ulardan mehmonlar / `hello {v: 2}` yuborganlar |
+| `mem.rssMB` / `mem.heapUsedMB` | `process.memoryUsage()` — RSS va ishlatilgan heap, MB (0,1 aniqlikda) |
+| `eventLoopLagMs` | Event loop kechikishi p99, ms (`perf_hooks.monitorEventLoopDelay`, o'lchash oralig'i 20 ms ayirilgan — bo'sh server ~0). Oyna ~1 daqiqa: `/health` o'qilganda oyna 60 s dan eski bo'lsa (shu qiymat qaytgach) tozalanadi. Doimiy 100+ — server bloklanmoqda (katta capture, sinxron fayl ishi) |
+
+Yangi maydonlar faqat qo'shilgan: eski maydonlar, `status` qoidalari va HTTP kodlari o'zgarmagan.
 
 - `cpanel-office restart` serverni ko'targandan keyin tayyor bo'lishini kutishi mumkin (hozir faqat `curl -fs` bilan tirikligini tekshiradi):
 
@@ -59,9 +69,22 @@ for _ in $(seq 1 40); do [ "$(curl -s --max-time 1 "${url}health")" = ok ] && br
 
   Klient ulanmagan bo'lsa server darhol `ok` (poller to'xtagan). Haqiqiy poll'ni tekshirish uchun brauzer ulangandan keyin `curl -s "${url}health?full=1"` da `lastOkAgoMs` kichik bo'lishi kerak.
 
+### Loglar
+
+Manba: `server/log.js`. Har modul o'z logger'i bilan (`createLogger("state-poller")` va h.k.) yozadi; har yozuv — bitta qator.
+
+- **Format** (`OFFICE_LOG_FORMAT`): `json` (standart) — `{"ts":"2026-12-03T10:00:00.000Z","level":"warn","mod":"state-poller","msg":"cp-a holati ketma-ket 3 marta olinmadi ...","office":"cp-a"}`. `text` — avvalgi odam o'qiydigan ko'rinish `mod: msg` (+ maydonlar `k=v`), terminalda ishlayotgan dasturchi uchun.
+- **Maydonlar:** `ts` (ISO, UTC), `level`, `mod` (modul: `server`, `config`, `state-poller`, `state-serve`, `state-source`, `ws`, `auth`, `owner`, `notifs`, `actions`, `permission`, `permission-wire`, `guest-share`, `service-watch`, `log`), `msg` (avvalgi matn; boshidagi `mod: ` takrorlanmaydi), qo'shimcha maydonlar (masalan `office`, `host`, `port`, `guest`).
+- **Darajalar** (`OFFICE_LOG_LEVEL`): `debug` < `info` (standart) < `warn` < `error`. `debug`/`info` — stdout, `warn`/`error` — stderr. Noma'lum qiymat — standart va bitta ogohlantirish.
+- **Ishga tushish qatori:** `Claude Office: http://127.0.0.1:7788` stdout'ga har doim oddiy matn bo'lib chiqadi (odam va skriptlar o'qiydi), JSON rejimida undan keyin xuddi shu `msg` bilan log yozuvi ham bor (`mod: "server"`, `host`, `port`, `guest`).
+- **Aylantirish:** `cpanel-office` stdout/stderr'ni `nohup ... >> ~/.cache/claude-office.log` bilan yozadi — bu fayl server'niki emas, server uni aylantira olmaydi (hozircha cheksiz o'sadi). `OFFICE_LOG_FILE` berilsa server barcha yozuvlarni o'zi shu faylga qo'shadi (0600) va hajmi `OFFICE_LOG_MAX_BYTES` (standart 5 MB) dan oshganda aylantiradi: `fayl` → `fayl.1` → … → `fayl.<OFFICE_LOG_KEEP>` (standart 3; eng eskisi o'chadi). Hajm xotirada hisoblanadi (har yozuvda `stat` yo'q). Fayl ochilmasa/yozilmasa — bitta xato va stdout/stderr'ga qaytadi. Bir faylga ikki server (asosiy va mehmon) yozmasin — har biriga alohida fayl.
+- **`cpanel-office` uchun taklif** (skript system-architect'niki, bu repoda o'zgartirilmaydi): `OFFICE_LOG_FILE="$CACHE/claude-office.jsonl" OFFICE_PORT="$port" setsid nohup node ... >>"$log" 2>&1` — `$log` da faqat ishga tushish qatori va Node'ning o'zi chiqaradigan xatolar qoladi. Diqqat: `tools/deploy.sh` jonli tekshiruvi `$LOG` (`~/.cache/claude-office.log`) da `Error` qidiradi; `OFFICE_LOG_FILE` yoqilsa u tekshiruv `OFFICE_LOG_FILE` ni ham ko'rishi kerak.
+- **Maxfiylik:** token, cookie, parol, `X-Office-Token`, pane ekran matni, topshiriq matni va ruxsat prompt'i logga yozilmaydi. Qo'shimcha maydon kaliti `token`/`cookie`/`passw`/`authoriz`/`secret` ni o'z ichiga olsa yoki aynan `text`/`screen`/`prompt` bo'lsa (ichma-ich obyektlarda ham) qiymati `"[redacted]"` bo'ladi. `msg` matni tekshirilmaydi — unga bunday qiymat qo'yilmaydi (klient satrlari `ws.js` da 32 belgigacha qisqartiriladi).
+- Ko'rish: `tail -f ~/.cache/claude-office.log | jq -c 'select(.level != "info")'`; faqat bir modul — `jq -c 'select(.mod == "state-poller")'`.
+
 ## 2. Muhit o'zgaruvchilari
 
-Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
+Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`, `server/log.js`):
 
 | O'zgaruvchi | Standart | Ma'nosi |
 |---|---|---|
@@ -87,6 +110,11 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |
 | `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | Egasi tokeni fayli (4-bo'lim, "Egasi tokeni"); faqat `OFFICE_OWNER_TOKEN=on` da o'qiladi. `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
+| `OFFICE_LOG_LEVEL` | `info` | Log darajasi: `debug` \| `info` \| `warn` \| `error` ("Loglar") |
+| `OFFICE_LOG_FORMAT` | `json` | `json` — bitta JSON qator; `text` — avvalgi `mod: msg` ko'rinishi |
+| `OFFICE_LOG_FILE` | — | Berilsa loglar stdout/stderr o'rniga shu faylga, o'zi aylantiradi |
+| `OFFICE_LOG_MAX_BYTES` | 5242880 | `OFFICE_LOG_FILE` shundan oshsa aylantiriladi |
+| `OFFICE_LOG_KEEP` | 3 | Saqlanadigan eski fayllar (`.1` .. `.N`); `0` — eskisi saqlanmaydi |
 | `OFFICE_OWNER_TOKEN` | o'chiq | Feature flag: faqat aniq `on` egasi tokenini yoqadi (ishga tushishda bitta info qatori). Berilmasa yoki boshqa qiymat — token yo'q, avvalgi xatti-harakat. `on` + `OFFICE_GUEST=1` — server ishga tushmaydi |
 
 Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` shu yerda).

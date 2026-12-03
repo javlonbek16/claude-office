@@ -200,7 +200,8 @@ test("WS: katta xabar faqat o'sha klientni yopadi; boshqa klientlar va yangi ula
     assert.strictEqual(code, 1009);
     // B: buzilgan xabar, keyin oddiy xabar — ulanish ochiq, xabar ishlanadi
     b.sock.send("{buzilgan");
-    b.sock.send(JSON.stringify({ t: "hello", v: 2, junk: "z".repeat(MAX_PAYLOAD - 100) }));
+    // katta, lekin to'g'ri kadr: JSON bo'shliqlari bilan to'ldirilgan (noma'lum maydon ws-validate'da rad etiladi)
+    b.sock.send(JSON.stringify({ t: "hello", v: 2 }) + " ".repeat(MAX_PAYLOAD - 100));
     await new Promise((r) => setTimeout(r, 50));
     assert.strictEqual(b.sock.readyState, 1);
     assert.strictEqual(clients.size, 1);

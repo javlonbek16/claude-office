@@ -15,6 +15,8 @@
 #   tools/qa/sandbox.sh keys <rol>             permission'dan keyin pane'ga kelgan tugmalar (hex, har read uchun bir qator)
 #   tools/qa/sandbox.sh status                 cpanel-state natijasi (shim orqali)
 #   tools/qa/sandbox.sh env                    QA serverini ishga tushirish uchun env satri
+#   Nosozlik (tools/qa/chaos.cjs): $QA_SANDBOX_ROOT/fault faylida fail | slow:<ms> | empty | garbage | die —
+#   cpanel-state shim'i har chaqiruv/so'rovda o'qiydi (fayl yo'q — oddiy ish). Shim `up` paytida yoziladi.
 #
 # QA serveri: eval "$(tools/qa/sandbox.sh env)"; OFFICE_PORT=7781 node server.js
 #   HOME soxta bo'ladi → PATH boshiga $HOME/.local/bin (shim'lar) tushadi:
@@ -65,8 +67,22 @@ mk_home() {
   # Ikkala rejim: `cpanel-state <sess>` (qator) va `cpanel-state --all --json` (JSON).
   cat > "$QH/.local/bin/cpanel-state" <<EOF
 #!/usr/bin/env python3
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 SESS, D = "$SESS", "$ROOT/sandbox/state"
+# QA-FAULT: chaos testi uchun nosozlik ($ROOT/fault): fail | slow:<ms> | empty | garbage | die
+def fault():
+    try:
+        f = open("$ROOT/fault").read().strip()
+    except OSError:
+        return ""
+    if f.startswith("slow:"):
+        try:
+            time.sleep(min(int(f[5:]), 60000) / 1000)
+        except ValueError:
+            pass
+        return ""
+    return f
+GARBAGE = "qa-garbage {{{ not json |||\\n"
 env = dict(os.environ, HOME="$REAL_HOME")
 if env.get("XDG_CONFIG_HOME", "").startswith("$QH"):
     env.pop("XDG_CONFIG_HOME")
@@ -96,12 +112,26 @@ if "--serve" in sys.argv[1:]:
         line = child.stdout.readline()
         if not line:
             break
-        sys.stdout.write(fix_json(line) if line.strip() else line); sys.stdout.flush()
+        f = fault()
+        if f == "die":
+            child.kill()
+            sys.exit(1)
+        bad = {"fail": json.dumps({"error": "qa fault"}) + "\\n", "empty": "\\n", "garbage": GARBAGE}.get(f)
+        sys.stdout.write(bad if bad is not None else fix_json(line) if line.strip() else line); sys.stdout.flush()
     try:
         child.stdin.close()
     except OSError:
         pass
     sys.exit(child.wait())
+f = fault()
+if f in ("fail", "die"):
+    sys.stderr.write("qa fault: " + f + "\\n")
+    sys.exit(1)
+if f == "empty":
+    sys.exit(0)
+if f == "garbage":
+    sys.stdout.write(GARBAGE)
+    sys.exit(0)
 r = subprocess.run([REAL, *sys.argv[1:]], capture_output=True, text=True, env=env)
 sys.stderr.write(r.stderr)
 out = r.stdout

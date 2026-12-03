@@ -20,12 +20,14 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 | `sessions.js` | Tirik Claude sessiyalari (`sessions/*.json`) va subagentlar (`projects/.../subagents`), 1 s kesh | `createSessions` → `liveSessions`, `activeHelpers` | `config` |
 | `state-source.js` | Ofislar ro'yxati (`tmux list-sessions`, `cp-*`) va holat: `cpanel-state --all --json`, bo'lmasa har ofisga matn; tmux meta (tikda 2 exec), git branch exec'siz | `createSource` → `listOffices`, `fetchStates`; parserlar | `config`; `runFull`/`tmux`/`sessions` beriladi |
 | `state-poller.js` | Bitta global tik (1 s), faqat ko'rinadigan obunachisi bor ofislar; `enrich`, dedupe, `state` faqat o'zgarganda | `createPoller` → `subscribe`, `unsubscribe`, `setVisible`, `kick`, `stateOf`, `findOffice` | — (`source`, `enrich`, `guestView` beriladi) |
-| `health.js` | `/health` holati: poller va `state-serve` getter'laridan `ok`/`degraded`/`fail` (30 s / 120 s) | `createHealth` | — (`poller`, `serve` beriladi) |
+| `health.js` | `/health` holati: poller va `state-serve` getter'laridan `ok`/`degraded`/`fail` (30 s / 120 s); `?full=1` da poll davomiyligi, WS, xotira, event loop kechikishi | `createHealth`, `createLagMonitor` | — (`poller`, `serve`, `ws` beriladi) |
+| `log.js` | Tuzilgan log: `createLogger(mod)` → `debug/info/warn/error(msg, extra)`; JSON/text, maxfiy maydonlarni yashirish, `OFFICE_LOG_FILE` aylantirish; `announce` — ishga tushish qatori | `createLogger`, `announce`, `createLogSystem`, `redact` | — |
 | `pane-mirror.js` | Ekran ko'zgusi, har klientga bitta: capture 100/250/1000 ms, input (`send-keys -H`), scroll (SGR yoki tarix), fit (`resize-window` va qaytarish) | `createMirror`, `createPaneOps` | `exec` |
 | `actions.js` | `model` (`/exit` → yangi model bilan `-r`, `models.json`), `task` (`cpanel-wake` + `send-keys`), `convos` (`cpanel-sessions`), `open` (`cpanel`) | `createActions` | `exec`, `config`; `sessions`/`poller` beriladi |
 | `notifs.js` | Bildirishnomalar JSONL'i: offset bilan o'qish, `fs.watch` + 2 s poll, oxirgi 200 ta; yozuvga `office`/`kind`/`key`; server hodisalari (`add`, faylga yozilmaydi) | `createNotifs` → `start`, `stop`, `items`, `add`; `normalize` | `config` |
 | `service-watch.js` | Servis to'xtashi: `services[].running` true → false o'tishida `kind: "error"` hodisa (`notifs.add` ga); poller `enrich` larini birlashtirish | `createServiceWatcher` → `observe`; `composeEnrich` | — |
-| `ws.js` | WS: ulanish tekshiruvi (`verifyClient`), klient holati, marshrutlash, `authorizePane`, notif broadcast, mehmon limitlari | `attachWs`, `createRouter`, `broadcastNotifs`, `GUEST_OK`, `MAX_PAYLOAD`, `MAX_GUESTS` | `config`, `security`, `ws` paketi; `poller`/`actions`/`makeMirror`/`answerPermission` beriladi |
+| `ws-validate.js` | Sof modul: kiruvchi WS kadr tekshiruvi (JSON, chuqurlik/kalitlar, `t` va maydon turlari; `docs/protocol-v2.md` §1) | `validateClientFrame`, `LIMITS`, `MAX_DEPTH`, `MAX_KEYS` | — |
+| `ws.js` | WS: ulanish tekshiruvi (`verifyClient`), klient holati, marshrutlash, `authorizePane`, notif broadcast, mehmon limitlari | `attachWs`, `createRouter`, `broadcastNotifs`, `GUEST_OK`, `MAX_PAYLOAD`, `MAX_GUESTS` | `config`, `security`, `ws-validate`, `ws` paketi; `poller`/`actions`/`makeMirror`/`answerPermission` beriladi |
 | `permission.js` | Sof modul: Claude Code dialogini pane matnidan aniqlash (fail closed), `id`, javob yuborish (qayta capture bilan) | `parse`, `detect`, `detectWithId`, `permissionId`, `answer`, `stripAnsi` | — |
 | `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator, `permission.since`), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
 | `login.html` | Mehmon login shabloni (`__LOGIN_STATE__`, `<!--ERR-->`); CSP — `auth.js` `LOGIN_CSP` | — | `auth.js` o'qiydi |
@@ -33,7 +35,8 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 
 Qoidalar:
 - Tashqi bog'liqliklar (tmux, fs, vaqt, `send`) factory parametri orqali beriladi — testda soxtasi qo'yiladi. Modul ichidagi `exec` faqat standart qiymat sifatida.
-- `security.js`, `permission.js`, `state-poller.js` boshqa `server/*` modullarini `require` qilmaydi.
+- `security.js`, `permission.js`, `state-poller.js` boshqa `server/*` modullarini `require` qilmaydi (logger ularga `warn`/`log` parametri bilan beriladi).
+- Log faqat `require("./log").createLogger("<modul>")` orqali, `console.*` emas. Maxfiy qiymat va foydalanuvchi matni (pane ekrani, topshiriq, prompt) `msg` ga qo'yilmaydi.
 - Mehmonga ketadigan maydonlar faqat `auth.js` `guestView` allowlist'i orqali. Holatga yangi maydon qo'shilsa, u allowlist'ga aniq yozilmaguncha mehmonga bormaydi.
 
 ### Ma'lumot oqimi
@@ -75,6 +78,11 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_OWNER_TOKEN` | o'chiq | `config` → `owner` | Faqat `on` yoqadi; `on` + `OFFICE_GUEST=1` — `exit 1` |
 | `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | `config` → `owner` | Faqat `OFFICE_OWNER_TOKEN=on` da (`docs/ops.md` "Egasi tokeni") |
 | `XDG_CONFIG_HOME` | `~/.config` | `config` | `models.json` va token fayli standart yo'li |
+| `OFFICE_LOG_LEVEL` | `info` | `log` | `debug` \| `info` \| `warn` \| `error`; noma'lum — `info` + ogohlantirish |
+| `OFFICE_LOG_FORMAT` | `json` | `log` | `json` (bitta JSON qator) \| `text` (`mod: msg`) |
+| `OFFICE_LOG_FILE` | — | `log` | Berilsa loglar shu faylga (0600), stdout/stderr'ga emas; ishga tushish qatori baribir stdout'ga |
+| `OFFICE_LOG_MAX_BYTES` | `5242880` | `log` | `OFFICE_LOG_FILE` aylantirish chegarasi (hajm xotirada hisoblanadi) |
+| `OFFICE_LOG_KEEP` | `3` | `log` | Eski fayllar `.1` .. `.N` |
 | `OFFICE_POLL_BUSY_MS` | `1000` | relb-poll-adaptive, keyingi relizda | Ofisda `busy`/`waiting` agent bo'lsa tik oralig'i |
 | `OFFICE_POLL_IDLE_MS` | `2000` | relb-poll-adaptive, keyingi relizda | Hamma agent `idle`/`off` bo'lsa tik oralig'i |
 | `OFFICE_STATE_SERVE` | yoqiq | relb-poll-adaptive, keyingi relizda | `0` — `cpanel-state --serve` ishlatilmaydi |

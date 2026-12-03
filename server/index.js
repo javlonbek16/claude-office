@@ -22,17 +22,20 @@ const { attachWs } = require("./ws");
 const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
 const { createServiceWatcher, composeEnrich } = require("./service-watch");
+const { createLogger, announce } = require("./log");
+
+const log = createLogger("server");
 
 const { PORT, HOST, GUEST } = config;
 
 // Ushlanmagan promise xatosi (taymer/watch callback'larida) server'ni o'chirmasin — faqat log.
 // Sinxron ushlanmagan xato — holat noaniq: log va chiqish (Node'ning odatiy xatti-harakati, aniq yozilgan)
 if (!process.listenerCount("unhandledRejection")) {
-  process.on("unhandledRejection", (err) => console.warn(`unhandledRejection: ${(err && err.stack) || err}`));
+  process.on("unhandledRejection", (err) => log.warn(`unhandledRejection: ${(err && err.stack) || err}`));
 }
 if (!process.listenerCount("uncaughtException")) {
   process.on("uncaughtException", (err) => {
-    console.error(`uncaughtException: ${(err && err.stack) || err}`);
+    log.error(`uncaughtException: ${(err && err.stack) || err}`);
     process.exit(1);
   });
 }
@@ -43,7 +46,7 @@ let owner;
 try {
   owner = setupOwner({ guest: GUEST, on: config.OWNER_TOKEN_ON, file: config.OWNER_TOKEN_FILE, port: PORT });
 } catch (e) {
-  console.error(`egasi tokeni: ${e.message}`);
+  log.error(`egasi tokeni: ${e.message}`);
   process.exit(1);
 }
 const sessions = createSessions();
@@ -67,7 +70,7 @@ const serviceWatch = createServiceWatcher({ onEvents: (items) => { if (notifs) n
 const poller = createPoller({
   source, guestView, enrich: GUEST ? undefined : composeEnrich([createPermissionEnricher(), serviceWatch.observe]),
   guestOffices: GUEST ? config.GUEST_OFFICES : null,
-  interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS,
+  interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS, warn: createLogger("state-poller").warn,
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
   guestShare: GUEST ? null : createGuestShare().read,
 });
@@ -77,7 +80,7 @@ const paneOps = createPaneOps();
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
-  health: createHealth({ poller, serve: stateServe }),
+  health: createHealth({ poller, serve: stateServe, ws: () => ws.stats() }),
 }));
 
 const ws = attachWs({
@@ -92,4 +95,5 @@ if (!GUEST) {
   notifs.start();
 }
 
-server.listen(PORT, HOST, () => console.log(`Claude Office${GUEST ? " (mehmon rejimi, faqat ko'rish)" : ""}: http://${HOST}:${PORT}`));
+// Ishga tushish qatori stdout'ga oddiy matn sifatida ham chiqadi (odam va skriptlar o'qiydi) — server/log.js announce
+server.listen(PORT, HOST, () => announce("server", `Claude Office${GUEST ? " (mehmon rejimi, faqat ko'rish)" : ""}: http://${HOST}:${PORT}`, { host: HOST, port: PORT, guest: GUEST }));

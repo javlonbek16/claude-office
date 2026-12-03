@@ -7,6 +7,7 @@
 const fsp = require("fs").promises;
 const path = require("path");
 const { STATE_CMD } = require("./config");
+const log = require("./log").createLogger("state-source");
 
 // Matn qatori: role|pane|state|when|what|today|total|ctx|helpers|parts...
 function parseTextRows(out) {
@@ -146,7 +147,7 @@ function parseWindows(out) {
 }
 
 // serve — server/state-serve.js createStateServe() yoki null (OFFICE_STATE_SERVE=0)
-function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = console.warn, serve = null }) {
+function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = log.warn, serve = null }) {
   let tmuxMissingWarned = false;
   async function listOffices() {
     const r = await runFull("tmux", ["list-sessions", "-F", "#{session_name}"]);

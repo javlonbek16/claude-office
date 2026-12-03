@@ -9,6 +9,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const log = require("./log").createLogger("guest-share");
 
 const GUEST_SHARE_FILE = process.env.OFFICE_GUEST_SHARE_FILE || path.join(os.homedir(), ".cache", "claude-office-guest.json");
 const SESS_RE = /^cp-[A-Za-z0-9._-]+$/;
@@ -25,7 +26,7 @@ function normalize(raw) {
 }
 
 // read() -> {enabled, offices, showBranch} | null. Fayl o'zgarmasa (mtime+size) qayta o'qilmaydi.
-function createGuestShare({ file = GUEST_SHARE_FILE, warn = console.warn } = {}) {
+function createGuestShare({ file = GUEST_SHARE_FILE, warn = log.warn } = {}) {
   let key = null;
   let value = null;
   let warned = false;

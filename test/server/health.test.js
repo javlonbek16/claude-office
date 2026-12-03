@@ -44,7 +44,7 @@ test("health: obunachi yo'q — ok, poller ishlamaydi", async (t) => {
   const h = health();
   assert.strictEqual(h.status, "ok");
   assert.strictEqual(h.uptimeS, 5);
-  assert.deepStrictEqual(h.poller, { running: false, subscribers: 0, lastOkAgoMs: null, consecutiveFails: 0, intervalMs: 1000 });
+  assert.deepStrictEqual(h.poller, { running: false, subscribers: 0, lastOkAgoMs: null, consecutiveFails: 0, intervalMs: 1000, lastPollMs: null, pollMsP95: null });
   assert.deepStrictEqual(h.serve, { enabled: false, alive: false, unsupported: false, restarts: 0 });
 });
 
@@ -134,7 +134,7 @@ test("health: serve getter'i JSON'ga o'tadi", () => {
   const serve = { health: () => ({ enabled: true, alive: true, unsupported: false, restarts: 2 }) };
   const h = createHealth({ poller, serve })();
   assert.deepStrictEqual(h.serve, { enabled: true, alive: true, unsupported: false, restarts: 2 });
-  assert.deepStrictEqual(Object.keys(h), ["status", "uptimeS", "poller", "serve"]);
+  assert.deepStrictEqual(Object.keys(h), ["status", "uptimeS", "poller", "serve", "ws", "mem", "eventLoopLagMs"]);
 });
 
 async function serve(handler, fn) {
@@ -196,4 +196,123 @@ test("HTTP /health mehmon rejimida: oddiy — doim ok, JSON — 404", async () =
       assert.strictEqual(r.body, "", p);
     }
   });
+});
+
+// --- ?full=1 qo'shimchalari: poll davomiyligi, ws, mem, eventLoopLagMs ---
+
+test("health: lastPollMs — oxirgi muvaffaqiyatli poll davomiyligi, pollMsP95 — oxirgi 60 tasidan", async (t) => {
+  let clock = 0;
+  const durations = [];
+  let fail = false;
+  const source = {
+    listOffices: async () => ["cp-a"],
+    fetchStates: async (list) => {
+      clock += durations.shift() ?? 5;
+      return new Map(list.map((s) => [s, fail ? null : { sess: s, agents: [agent("%1")], services: [] }]));
+    },
+  };
+  const p = createPoller({ source, warn: () => {}, now: () => clock, send: () => {} });
+  t.after(() => p.stop());
+  const c = fakeClient();
+  c.visible = false; // sikl ishlamaydi — poll'lar faqat kick bilan
+  p.subscribe(c, "cp-a");
+  await p.kick("cp-a");
+  assert.strictEqual(p.health().lastPollMs, 5);
+  assert.strictEqual(p.health().pollMsP95, 5);
+  // 1..100 ms: oynada oxirgi 60 tasi (41..100) qoladi, p95 = 97
+  for (let i = 1; i <= 100; i++) {
+    durations.push(i);
+    await p.kick("cp-a");
+  }
+  assert.strictEqual(p.health().lastPollMs, 100);
+  assert.strictEqual(p.health().pollMsP95, 97);
+  // muvaffaqiyatsiz poll qiymatlarni o'zgartirmaydi
+  fail = true;
+  durations.push(1000);
+  await p.kick("cp-a");
+  assert.strictEqual(p.health().lastPollMs, 100);
+  assert.strictEqual(p.health().pollMsP95, 97);
+  const h = createHealth({ poller: p, ws: () => ({ clients: 3, guests: 1, v2: 2 }), mem: () => ({ rssMB: 50.5, heapUsedMB: 10.2 }), lag: () => 7 })();
+  assert.strictEqual(h.poller.lastPollMs, 100);
+  assert.strictEqual(h.poller.pollMsP95, 97);
+  assert.deepStrictEqual(h.ws, { clients: 3, guests: 1, v2: 2 });
+  assert.deepStrictEqual(h.mem, { rssMB: 50.5, heapUsedMB: 10.2 });
+  assert.strictEqual(h.eventLoopLagMs, 7);
+});
+
+test("health: standart mem va eventLoopLagMs — sonlar; ws berilmasa nollar", () => {
+  const poller = { health: () => ({ running: false, subscribers: 0, lastOkAgoMs: null, consecutiveFails: 0, intervalMs: 1000, staleMs: 0 }) };
+  const h = createHealth({ poller })();
+  assert.deepStrictEqual(h.ws, { clients: 0, guests: 0, v2: 0 });
+  assert.deepStrictEqual(Object.keys(h.mem), ["rssMB", "heapUsedMB"]);
+  assert.ok(h.mem.rssMB > 0 && h.mem.heapUsedMB > 0 && h.mem.rssMB >= h.mem.heapUsedMB, JSON.stringify(h.mem));
+  assert.ok(Number.isInteger(h.eventLoopLagMs) && h.eventLoopLagMs >= 0, String(h.eventLoopLagMs));
+  assert.strictEqual(h.poller.lastPollMs, null);
+  assert.strictEqual(h.poller.pollMsP95, null);
+});
+
+test("createLagMonitor: bloklangan event loop p99 da ko'rinadi; oyna o'tgach tozalanadi", async () => {
+  const { createLagMonitor } = require("../../server/health");
+  let t = 0;
+  const lag = createLagMonitor({ resolution: 10, now: () => t });
+  await new Promise((r) => setTimeout(r, 30));
+  const end = Date.now() + 80;
+  while (Date.now() < end) { /* event loop'ni bloklash */ }
+  await new Promise((r) => setTimeout(r, 30));
+  const v = lag();
+  assert.ok(v >= 40, String(v));
+  t = 60000; // oyna o'tdi: shu o'qishdan keyin tozalanadi
+  assert.ok(lag() >= 40);
+  assert.strictEqual(lag(), 0, "tozalangandan keyin namuna yo'q");
+});
+
+test("HTTP /health?full=1: ws klientlari (v2), mem, eventLoopLagMs, poll davomiyligi — egasi rejimida", async (t) => {
+  const { attachWs } = require("../../server/ws");
+  const WebSocket = require("ws");
+  const poller = {
+    subscribe() {}, unsubscribe() {},
+    health: () => ({ running: true, subscribers: 2, lastOkAgoMs: 100, consecutiveFails: 0, intervalMs: 1000, lastPollMs: 12, pollMsP95: 40, staleMs: 100 }),
+  };
+  let ws;
+  const server = http.createServer(createHttpHandler({ ...base, owner: false, health: createHealth({ poller, ws: () => ws.stats() }) }));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  ws = attachWs({
+    server, guest: false, guestAuthed: () => false, owner: false, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
+    makeMirror: () => ({ close: async () => {} }), warn: () => {}, port,
+  });
+  const socks = [];
+  t.after(() => {
+    for (const s of socks) s.terminate();
+    ws.wss.close();
+    server.close();
+  });
+  const open = async (hello) => {
+    const s = new WebSocket(`ws://127.0.0.1:${port}/`, { origin: `http://127.0.0.1:${port}` });
+    socks.push(s);
+    await new Promise((resolve, reject) => { s.once("open", resolve); s.once("error", reject); });
+    if (hello) s.send(JSON.stringify({ t: "hello", v: 2 }));
+  };
+  await open(true);
+  await open(false);
+  const get = (p) => new Promise((resolve, reject) => {
+    http.get({ host: "127.0.0.1", port, path: p }, (res) => {
+      let data = "";
+      res.on("data", (d) => (data += d));
+      res.on("end", () => resolve({ status: res.statusCode, body: data }));
+    }).on("error", reject);
+  });
+  let body;
+  for (let i = 0; i < 50; i++) { // hello xabari serverda ishlanguncha
+    body = JSON.parse((await get("/health?full=1")).body);
+    if (body.ws.v2 === 1) break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.deepStrictEqual(body.ws, { clients: 2, guests: 0, v2: 1 });
+  assert.strictEqual(body.poller.lastPollMs, 12);
+  assert.strictEqual(body.poller.pollMsP95, 40);
+  assert.deepStrictEqual(Object.keys(body.poller), ["running", "subscribers", "lastOkAgoMs", "consecutiveFails", "intervalMs", "lastPollMs", "pollMsP95"]);
+  assert.ok(body.mem.rssMB > 0 && body.mem.heapUsedMB > 0);
+  assert.ok(Number.isInteger(body.eventLoopLagMs));
+  assert.strictEqual((await get("/health")).body, "ok", "oddiy /health o'zgarmagan");
 });
