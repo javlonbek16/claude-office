@@ -14,7 +14,7 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 - Klient xabaridagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy papkasiga nisbatan yo'l.
 - Pane tekshiruvi (`authorizePane`): pane joriy ofisning `agents[].pane` yoki `services[].pane` ro'yxatida bo'lishi kerak. **agentsOnly** — faqat `agents[].pane`. Rad etilsa javob yuborilmaydi, faqat server logiga yoziladi. Istisno — `answer_permission`: unga `err: "pane"` qaytadi.
 - Holat yangilanish tezligi (adaptiv poll): kuzatilayotgan ofisda `busy`/`waiting` agent bo'lsa yoki klient amalidan keyin 5 s davomida `state` ~1 s da (`OFFICE_POLL_BUSY_MS`), hamma bo'sh bo'lsa ~2 s da (`OFFICE_POLL_IDLE_MS`) keladi. `task`, `model`, `open` va `answer_permission` dan keyin darhol poll bo'ladi, `input` dan keyin esa sekundiga ko'pi bilan bir marta. Shu tezlik `guestShare` va "servis to'xtadi" hodisasiga ham tegishli. Holat manbai (`cpanel-state --serve` yoki bir martalik chaqiruv) protokolga ta'sir qilmaydi.
-- Mehmon (`OFFICE_GUEST=1`) faqat `hello`, `visibility` va `office` xabarlarini yubora oladi (`ws.js GUEST_OK`). `answer_permission` ga `permission-result {err: "guest"}` qaytadi, qolgan xabarlar jim tashlanadi.
+- Mehmon (`OFFICE_GUEST=1`) faqat `hello`, `visibility` va `office` xabarlarini yubora oladi (`ws.js GUEST_OK`). `answer_permission` ga `permission-result {err: "guest"}`, `close_office` ga `close-result {err: "guest"}` qaytadi (urinish `guest-audit` ga `close_denied` bo'lib yoziladi), qolgan xabarlar jim tashlanadi.
 
 ### Kiruvchi kadr tekshiruvi
 
@@ -23,7 +23,7 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 1. Hajm — `MAX_PAYLOAD` (yuqorida, `1009`).
 2. `JSON.parse`, natija oddiy obyekt (massiv, `null`, son, satr emas).
 3. Tuzilma: ichma-ichlik ≤ 4 daraja (yuqori obyekt — 1), barcha darajalardagi kalit va massiv elementlari jami ≤ 64. Rekursiyasiz tekshiriladi, qiymatlarga undan keyin tegiladi.
-4. `t` — satr va §2 jadvalidagi 12 turdan biri.
+4. `t` — satr va §2 jadvalidagi 13 turdan biri.
 5. Maydonlar: faqat shu turning maydonlari, har biri ixtiyoriy, lekin bor bo'lsa turi va uzunligi quyidagicha. Boshqa maydon (`__proto__`, `constructor` ham) — rad.
 
 **Qoida:** protokolga yangi klient xabar turi yoki maydon qo'shilsa, bitta commit'da uchalasi yangilanadi: `server/ws-validate.js` (RULES), shu jadval va `test/protocol` (sxema + test). Aks holda server yangi kadrni jim tashlaydi.
@@ -39,6 +39,7 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 | `model.model` | satr ≤ 32 (noma'lum model — §2 dagi `model-result` xatosi) |
 | `open.resume` | satr ≤ 64 yoki `null` (UUID tekshiruvi — §2) |
 | `answer_permission` | `id`: 1–64, `choice`: 1–8 belgili satr, `confirm`: faqat `"always"` |
+| `close_office` | `office`: `^cp-[A-Za-z0-9._-]{1,64}$`, `confirm`: faqat `"close"`, `force`: boolean. `office` yoki `confirm` umuman bo'lmasa ham kadr tashlanadi (`ws.js`) |
 
 Rad etilgan kadr: javob yo'q, ulanish ochiq, yopish kodlari o'zgarmaydi. Server logiga faqat sabab yoziladi (`json`, `not_object`, `too_deep`, `too_many_keys`, `bad_t`, `unknown_t`, `bad_field:<nom>`, `unknown_field:<nom>`), qiymat hech qachon. Klient boshiga 10 s da ko'pi bilan bitta log, har sabab bir marta. Istisno — `answer_permission` (tuzilmasi to'g'ri, faqat maydoni buzilgan): javob kutiladi, shuning uchun `permission-result` qaytadi — pane noto'g'ri yoki begona bo'lsa `pane`, `id` — `stale`, `choice`, `confirm` yoki noma'lum maydon — `choice`, mehmonga doim `guest`.
 
@@ -60,6 +61,7 @@ Tekshiruv faqat tur va uzunlikni ko'radi. Pane egaligi (`authorizePane`), `fit` 
 | `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa yoki bo'sh bo'lsa `.` ishlatiladi; satr bo'lmasa so'rov e'tiborsiz |
 | `open` | `dir`: satr, `resume?`: suhbat UUID'si \| `null` | yo'q | — | `opened`, keyin shu ofisga obuna va `state` | `resume` UUID bo'lmasa — `opened {ok:false}`; papka topilmasa — `opened {ok:false}` |
 | `answer_permission` | `pane`, `id`: 1–64 belgi, `choice`: 1–8 belgi (`options[].key`), `confirm?`: `"always"` | yo'q → `err:"guest"` | agentsOnly | `permission-result` | `id` noto'g'ri bo'lsa `stale`, `choice` noto'g'ri bo'lsa `choice`; `confirm` faqat aynan `"always"`, boshqa qiymat — `choice` |
+| `close_office` | `office`: `cp-*` (≤ 64 belgi), `confirm`: `"close"`, `force?`: boolean | yo'q → `err:"guest"` | — | hammaga `office-closing` (closing, keyin closed/error), so'rovchiga `close-result` | `confirm` aynan `"close"` bo'lmasa — kadr tashlanadi. Ofis joriy `offices` da bo'lmasa — `unknown`, `cp-javlonbek` — `refused` (buyruq chaqirilmaydi). Klient boshiga va ofis boshiga bir vaqtda bitta yopish, ikkinchisi — `busy-request`. Server faqat `cpanel-office close <ofis> [--force]` ni chaqiradi (`OFFICE_CLOSE_CMD`, 20 s). Yopilish davomida shu ofis pane'lariga `watch`/`fit`/`scroll`/`input`/`task`/`model` jim rad etiladi, `answer_permission` — `err:"pane"`, ochiq ko'zgular (`screen`) to'xtaydi. Muvaffaqiyatdan keyin darhol poll — ofis `offices` dan chiqadi (`docs/tasks/close-office.md` §2) |
 
 ## 3. Server → klient
 
@@ -75,6 +77,8 @@ Tekshiruv faqat tur va uzunlikni ko'radi. Pane egaligi (`authorizePane`), `fit` 
 | `convos` | `dir`: satr, `list`: `[{id, when, title}]` (satrlar) | `convos` javobi | yo'q | bir xil |
 | `opened` | `ok`: boolean, `err`: satr (tekshiruv xatosi yoki `cpanel` stderr'i; `ok:true` da odatda `""`) | `open` javobi: tekshiruv xatosi yoki `cpanel` tugaganda | yo'q | bir xil |
 | `toast` | `text`: satr | `task`: uyg'otish boshlandi yoki yuborishda xato | yo'q | bir xil |
+| `close-result` | `ok`, `office`: so'ralgan ofis; `ok:false` — `err` (§5); `busy?`: rollar (satr 1–64, ≤ 32) — faqat `err:"busy"` da | `close_office` javobi, faqat so'rovchiga. Buyruq stdout/stderr'i hech qachon uzatilmaydi | faqat `err:"guest"` (o'zi yuborgan `office` bilan) | bir xil |
+| `office-closing` | `office`, `state`: `closing` \| `closed` \| `error`; `state:"error"` — `err` (`unknown`, `busy`, `refused`, `failed`, `timeout`) | barcha egasi klientlariga: `cpanel-office close` boshlanganda `closing`, tugaganda `closed` yoki `error` (so'rovchi bundan tashqari `close-result` oladi) | yo'q | bir xil (v1 klient noma'lum `t` ni e'tiborsiz qoldiradi) |
 
 Boshqa turlar yuborilmaydi.
 
@@ -107,7 +111,7 @@ Boshqa turlar yuborilmaydi.
   - `branch: ""`. Faqat `OFFICE_GUEST_SHOW_BRANCH=1` bo'lsa branch nomi ko'rinadi.
   - `what` qisqartiriladi: birinchi so'z; `waiting` bo'lsa "ruxsat kutyapti".
   - `tokens` ixtiyoriy. `permission` va allowlist'da (`auth.js`) yo'q boshqa maydonlar umuman bo'lmaydi.
-  - Mehmonga yuborilgan hech bir kadrda ulashilmagan ofis nomi, pane id yoki papka yo'li bo'lmaydi. Istisno: `permission-result` mehmonning o'zi yuborgan `pane` ni qaytaradi.
+  - Mehmonga yuborilgan hech bir kadrda ulashilmagan ofis nomi, pane id yoki papka yo'li bo'lmaydi. Istisno: `permission-result` mehmonning o'zi yuborgan `pane` ni, `close-result` — o'zi yuborgan `office` ni qaytaradi.
 - **guestShare** (`state.guestShare`): `{enabled: boolean, offices: cp-* satrlar (≤ 64), showBranch: boolean} | null` — `docs/architecture.md` §3.6.2, `server/guest-share.js`.
   - Faqat egasi klientiga ketadi, unga har `state` da bo'ladi. Mehmon `state` ida bu maydon umuman yo'q.
   - Manba — `cpanel-office guest start/stop` yozadigan fayl (`OFFICE_GUEST_SHARE_FILE`, standart `~/.cache/claude-office-guest.json`). Fayl yo'q yoki buzilgan bo'lsa `null`. Fayldagi boshqa maydonlar (`port`, `since`) uzatilmaydi.
@@ -124,6 +128,18 @@ Boshqa turlar yuborilmaydi.
 | `stale` | `id` eskirgan yoki noto'g'ri, dialog ekranda yo'q, javob allaqachon ketmoqda | "Dialog yopilgan" |
 | `choice` | `choice` variantlarda yo'q, faqat terminaldan beriladigan variant (trust, auto mode / accept edits) yoki `allow_always` uchun `confirm:"always"` yo'q | — |
 | `tmux` | tmux xatosi yoki server ichki xatosi | qayta urinish yoki terminal |
+
+`close-result.err` (`office-closing.err` — shulardan `unknown`, `busy`, `refused`, `failed`, `timeout`):
+
+| `err` | Ma'nosi |
+|---|---|
+| `guest` | mehmon ofisni yopa olmaydi |
+| `unknown` | ofis serverning `offices` ro'yxatida yo'q yoki `cpanel-office` topmadi (kod 2) — allaqachon yopilgan |
+| `busy` | `force` siz, ofisda `busy`/`waiting` xodim bor (kod 3); `busy` — rollar |
+| `refused` | shaxsiy ofis (`cp-javlonbek`) yoki boshqa rad (kod 3) |
+| `failed` | `cpanel-office` xatosi (kod 1), topilmadi yoki boshqa chiqish kodi |
+| `timeout` | 20 s ichida tugamadi |
+| `busy-request` | shu klient boshqa yopishni kutyapti yoki shu ofis boshqa klient tomonidan yopilmoqda |
 
 `model-result.err`, `opened.err`, `toast.text` — foydalanuvchiga ko'rsatiladigan o'zbekcha matn, kod emas.
 
@@ -150,4 +166,5 @@ Tuzatilganlar:
 - Notif yozuvlarida `office`/`kind`/`key`, "servis to'xtadi" hodisasi va `permission.since` qo'shildi (feat-notifs-kind).
 - Noma'lum model endi javobsiz qolmaydi: `model-result {ok:false, err:"noma'lum model"}` qaytadi.
 - `trust`: `docs/architecture.md` §3.6.1 (M7) endi kod bilan bir xil — `options: []`, javob faqat terminaldan.
+- Ofisni yopish (feat-close-office): `close_office`, `close-result`, `office-closing` qo'shildi.
 - Kiruvchi kadr tekshiruvi (§1, feat-ws-validate): noto'g'ri turdagi maydonli kadrlar endi tashlanadi. Masalan, `office.sess` son yoki obyekt bo'lsa standart ofisga o'tilmaydi, `visibility.hidden` satr bo'lsa truthy deb o'qilmaydi. `answer_permission` da `confirm` `"always"` bo'lmasa javob `err: "choice"`. Haqiqiy klientlar (ui3, core, eski `office.js`) bunday kadr yubormaydi.

@@ -10,6 +10,7 @@ const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
 const log = require("./log").createLogger("ws");
 const { validateClientFrame } = require("./ws-validate");
 const { sidFromReq, NOOP } = require("./guest-audit");
+const { PERSONAL_OFFICE } = require("./office-close");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -41,17 +42,36 @@ function sameHostOrigin(origin, host) {
   try { return new URL(origin).host === host; } catch { return false; }
 }
 
-function createRouter({ guest = false, home, poller, actions, answerPermission = null, warn = log.warn, now = Date.now }) {
+// closeOffice — server/office-close.js (egasi serverida; null — yopish "failed"), clients — broadcast va mirror'lar uchun,
+// audit — guest-audit (mehmonning close_office urinishi), info — close_office natijasi logi (ok)
+function createRouter({
+  guest = false, home, poller, actions, answerPermission = null, warn = log.warn, now = Date.now,
+  closeOffice = null, clients = new Set(), audit = NOOP, info = log.info,
+}) {
   // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
   const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
   const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
   // Logga klient satri: qisqartirilgan, boshqaruv belgilari escape qilingan (64 KiB'lik pane log'ni to'ldirmasin)
   const clip = (x) => (x ? JSON.stringify(String(x).slice(0, 32)).slice(1, -1) + (String(x).length > 32 ? "…" : "") : "-");
 
+  // Yopilayotgan ofislar (close_office bajarilmoqda): office -> { office, warned }. Shu ofis pane'lariga amallar rad etiladi
+  const closing = new Map();
+  const closingLock = (pane) => {
+    for (const lock of closing.values()) if (isOfficePane(poller.stateOf(lock.office), pane)) return lock;
+    return null;
+  };
+
   // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane).
-  // agentsOnly — faqat agent pane'i (topshiriq, model, ruxsat javobi); servis pane'i rad etiladi
+  // agentsOnly — faqat agent pane'i (topshiriq, model, ruxsat javobi); servis pane'i rad etiladi.
+  // Ofis yopilayotgan bo'lsa — rad (log yopilish boshiga bir marta)
   async function authorizePane(client, pane, { agentsOnly = false } = {}) {
     if (typeof pane !== "string" || !pane) return false;
+    const lock = closing.size ? closingLock(pane) : null;
+    if (lock) {
+      if (!lock.warned) warn(`pane rad etildi: ${clip(pane)} — ofis yopilmoqda (${lock.office})`);
+      lock.warned = true;
+      return false;
+    }
     // holat hali yo'q (yangi ulanish) — bir marta darhol poll, sekundiga ko'pi bilan bir marta
     if (client.office && !poller.stateOf(client.office) && Date.now() - (client.kickedAt || 0) > 1000) {
       client.kickedAt = Date.now();
@@ -88,9 +108,17 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     if (!r.ok) return rejected(client, r);
     const m = r.msg;
     if (typeof m.dir === "string" && m.dir.trim()) m.dir = normalizeDir(m.dir, home);
+    // close_office: ofis nomi yoki aynan "close" tasdig'i bo'lmasa — kadr tashlanadi (mehmonga ham javobsiz)
+    if (m.t === "close_office" && (typeof m.office !== "string" || m.confirm !== "close")) {
+      return rejected(client, { reason: typeof m.office !== "string" ? "bad_field:office" : "bad_field:confirm" });
+    }
     if ((guest || client.guest) && !GUEST_OK.has(m.t)) {
-      // Ruxsatga javob natija kutadi — mehmonga jim tashlash o'rniga rad javobi
+      // Ruxsatga javob va ofis yopish natija kutadi — mehmonga jim tashlash o'rniga rad javobi
       if (m.t === "answer_permission") permissionResult(client, m, { ok: false, err: "guest" });
+      if (m.t === "close_office") {
+        audit.record("close_denied", { ip: client.ip, sid: client.sid, req: m.office });
+        closeResult(client, m.office, m.force === true, { ok: false, err: "guest" });
+      }
       return;
     }
     const mirror = client.mirror;
@@ -159,7 +187,53 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
       case "answer_permission":
         permissionResult(client, m, await answer(client, m));
         break;
+      case "close_office":
+        await closeOfficeReq(client, m.office, m.force === true);
+        break;
     }
+  }
+
+  // Barcha egasi klientlariga (mehmonga hech qachon)
+  function broadcast(obj) {
+    const s = JSON.stringify(obj);
+    for (const c of clients) if (!c.guest && c.ws && c.ws.readyState === 1) c.ws.send(s);
+  }
+
+  // Natija va audit logi: `close_office <office> force=<bool> -> ok|<err>` (buyruq chiqishi yozilmaydi va uzatilmaydi)
+  function closeResult(client, office, force, r) {
+    (r.ok ? info : warn)(`close_office ${office} force=${force} -> ${r.ok ? "ok" : r.err}`);
+    const out = { t: "close-result", ok: !!r.ok, office };
+    if (!r.ok) out.err = r.err;
+    if (r.err === "busy" && Array.isArray(r.busy)) out.busy = r.busy;
+    client.send(out);
+  }
+
+  // Ofisni yopish (docs/tasks/close-office.md §2): klient boshiga bitta va ofis boshiga bitta so'rov (aks holda
+  // busy-request). Tekshiruv va qulf bir xil tick'da (await'dan oldin) — parallel so'rov orasiga kira olmaydi
+  async function closeOfficeReq(client, office, force) {
+    if (client.closing || closing.has(office)) return closeResult(client, office, force, { ok: false, err: "busy-request" });
+    if (!poller.offices().includes(office)) return closeResult(client, office, force, { ok: false, err: "unknown" });
+    if (office === PERSONAL_OFFICE) return closeResult(client, office, force, { ok: false, err: "refused" });
+    closing.set(office, { office, warned: false });
+    client.closing = office;
+    let r;
+    try {
+      broadcast({ t: "office-closing", office, state: "closing" });
+      // shu ofis pane'larini kuzatayotgan ko'zgular to'xtaydi (hamma klientda)
+      const st = poller.stateOf(office);
+      await Promise.all([...clients].map((c) => (c.mirror && isOfficePane(st, c.mirror.watched) ? c.mirror.watch(null) : null)));
+      r = closeOffice ? await closeOffice(office, force) : { ok: false, err: "failed" };
+    } catch (err) {
+      warn(`close_office ${office}: ${(err && err.message) || err}`);
+      r = { ok: false, err: "failed" };
+    } finally {
+      closing.delete(office);
+      client.closing = null;
+    }
+    closeResult(client, office, force, r);
+    broadcast(r.ok ? { t: "office-closing", office, state: "closed" } : { t: "office-closing", office, state: "error", err: r.err });
+    // ofis `offices` dan darhol chiqadi; undagi klientlar poller qoidasi bilan birinchi ofisga o'tadi
+    if (r.ok) await poller.kick();
   }
 
   async function answer(client, m) {
@@ -211,13 +285,14 @@ const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PRO
 // owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
 function attachWs({
   server, guest, guestAuthed, owner, home, poller, actions, answerPermission, notifs, makeMirror, warn = log.warn, port,
+  closeOffice = null, info = log.info, // server/office-close.js (faqat egasi serveri), close_office natijasi logi
   maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
-  audit = NOOP, // server/guest-audit.js (faqat mehmon rejimi): ws_reject, ws_close
+  audit = NOOP, // server/guest-audit.js (faqat mehmon rejimi): ws_reject, ws_close, close_denied
 }) {
   if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");
   const clients = new Set();
   const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
-  const router = createRouter({ guest, home, poller, actions, answerPermission, warn, now });
+  const router = createRouter({ guest, home, poller, actions, answerPermission, warn, now, closeOffice, clients, audit, info });
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_PAYLOAD,

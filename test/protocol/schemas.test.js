@@ -78,6 +78,23 @@ test("server sxemalari: to'g'ri namunalar o'tadi, buzilganlari ushlanadi", () =>
   ok("server", { t: "convos", dir: "/x", list: [{ id: "u", when: "2h", title: "t" }] });
   ok("server", { t: "opened", ok: true, err: "" });
   ok("server", { t: "toast", text: "x" });
+  ok("server", { t: "close-result", ok: true, office: "cp-a" });
+  ok("server", { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: ["coder", "qa"] });
+  ok("server", { t: "close-result", ok: false, office: "cp-a", err: "busy-request" });
+  bad("server", { t: "close-result", ok: false, office: "cp-a" }, /err shart/);
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "personal" }, /err/);
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "failed", busy: [] }, /busy faqat/);
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: ["x".repeat(65)] }, /busy/);
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: Array(33).fill("r") }, /33 > 32/);
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "failed", stdout: "x" }, /stdout/);
+  bad("server", { t: "close-result", ok: true, office: "main" }, /office/);
+  ok("server", { t: "office-closing", office: "cp-a", state: "closing" });
+  ok("server", { t: "office-closing", office: "cp-a", state: "closed" });
+  ok("server", { t: "office-closing", office: "cp-a", state: "error", err: "timeout" });
+  bad("server", { t: "office-closing", office: "cp-a", state: "error" }, /err shart/);
+  bad("server", { t: "office-closing", office: "cp-a", state: "closed", err: "failed" }, /faqat state:error/);
+  bad("server", { t: "office-closing", office: "cp-a", state: "error", err: "busy-request" }, /err/);
+  bad("server", { t: "office-closing", office: "cp-a", state: "done" }, /state/);
   bad("server", { t: "nomalum" }, /noma'lum xabar turi/);
   bad("server", null, /noma'lum xabar turi/);
 });
@@ -116,7 +133,9 @@ test("mehmon sxemasi: pane/dir/branch bo'sh, permission va egasi maydonlari yo'q
   bad("server", { t: "state", offices: ["cp-a"], office: { ...gOffice, agents: [{ ...gAgent, permission: PERM }] } }, /permission/, { guest: true });
   bad("server", { t: "state", offices: ["cp-a"], office: { ...gOffice, agents: [{ ...gAgent, helpers: [{ type: "t", desc: "x" }] }] } }, /desc/, { guest: true });
   bad("server", { t: "state", offices: [], office: null, guestShare: null }, /guestShare/, { guest: true });
-  for (const t of ["notifs", "notif-add", "screen", "model-result", "convos", "opened", "toast"]) bad("server", { t }, /noma'lum xabar turi/, { guest: true });
+  for (const t of ["notifs", "notif-add", "screen", "model-result", "convos", "opened", "toast", "office-closing"]) bad("server", { t }, /noma'lum xabar turi/, { guest: true });
+  ok("server", { t: "close-result", ok: false, office: "cp-a", err: "guest" }, { guest: true });
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "unknown" }, null, { guest: true });
   ok("server", { t: "permission-result", ok: false, pane: "%1", id: "x", choice: "1", err: "guest" }, { guest: true });
   bad("server", { t: "permission-result", ok: false, pane: "%1", id: "x", choice: "1", err: "pane" }, null, { guest: true });
 });
@@ -137,6 +156,11 @@ test("klient sxemalari: hujjatdagi chegaralar (fit 40–400×10–200, id ≤ 64
   bad("client", { t: "watch", pane: 1 });
   bad("client", { t: "input", pane: "%1", data: 5 });
   bad("client", { t: "task", pane: "%1", text: "" });
+  ok("client", { t: "close_office", office: "cp-a", confirm: "close" });
+  ok("client", { t: "close_office", office: "cp-a", confirm: "close", force: true });
+  bad("client", { t: "close_office", office: "cp-a" }, /confirm/);
+  bad("client", { t: "close_office", office: "cp-a", confirm: "yes" }, /confirm/);
+  bad("client", { t: "close_office", office: "cp-" + "x".repeat(65), confirm: "close" }, /office/);
   bad("client", { t: "answer" }, /noma'lum xabar turi/);
 });
 
@@ -167,5 +191,6 @@ test("hujjat (docs/protocol-v2.md) va protocol.js typedef'lari har xabar turini 
     assert.ok(new RegExp(`(^|[\\s,])${t} \\{`, "m").test(typedefs), `protocol.js: klient turi ${t}`);
   }
   for (const e of S.PERM_ERR) assert.ok(doc.includes("`" + e + "`"), `err ${e}`);
+  for (const e of S.CLOSE_ERR) assert.ok(doc.includes("`" + e + "`"), `close-result err ${e}`);
   for (const code of ["1008", "1009", "401", "403", "429", "503"]) assert.ok(doc.includes(code), `kod ${code}`);
 });

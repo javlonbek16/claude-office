@@ -42,6 +42,7 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
 - Yopilish davomida shu ofisga `task`/`input`/`answer_permission` rad etiladi, ochiq mirror'lar (watch) to'xtatiladi.
 - Server faqat `cpanel-office close` ni chaqiradi, tmux'ga o'zi tegmaydi (yopish mantig'i bitta joyda; server testlarida soxta CLOSE_CMD).
 - Server audit logi (obs-logging): `close_office` urinishi va natijasi. Mehmon urinishi `guest-audit` ga ham yoziladi.
+- `office-closing` broadcast — closing → closed/error, qo'shildi backend-developer-2, team-lead tasdiqlagan. Barcha egasi klientlariga: bajarish boshlanganda `{t:"office-closing", office, state:"closing"}`, tugaganda `state:"closed"` yoki `state:"error", err` (close-result kodlari, buyruq chiqishi emas). So'rovchi bundan tashqari `close-result` oladi.
 
 ## 3. UI (spec — ui-ux-designer, kod — frontend-developer-2)
 

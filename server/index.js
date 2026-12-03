@@ -24,6 +24,7 @@ const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = req
 const { createServiceWatcher, composeEnrich } = require("./service-watch");
 const { createLogger, announce } = require("./log");
 const { createGuestAudit } = require("./guest-audit");
+const { createOfficeCloser } = require("./office-close");
 
 const log = createLogger("server");
 
@@ -102,6 +103,8 @@ const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
   poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
   makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT, audit: guestAudit,
+  // ofisni yopish (close_office) — faqat egasi serverida; mehmonga baribir err:"guest"
+  closeOffice: GUEST ? null : createOfficeCloser(),
 });
 
 // Bildirishnomalar mehmonga yuborilmaydi — mehmon rejimida umuman kuzatilmaydi

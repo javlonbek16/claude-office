@@ -89,12 +89,15 @@ const OWNER_TOKEN_ON = process.env.OFFICE_OWNER_TOKEN === "on";
 // Bildirishnomalar tarixi (cpanel-hook yozadi)
 const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(HOME, ".cache", "cpanel", "notifications.jsonl");
 const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
+// Ofisni yopish (UI'dan close_office): `<CLOSE_CMD> close <sess> [--force]` — tmux'ga faqat shu buyruq tegadi
+// (docs/tasks/close-office.md §1–2; QA sandbox o'z nusxasini beradi)
+const CLOSE_CMD = process.env.OFFICE_CLOSE_CMD || "cpanel-office";
 
 module.exports = {
   HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
   GUEST_OFFICES, GUEST_SHOW_BRANCH, parseGuestOffices,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
-  MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_ON,
+  MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, CLOSE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_ON,
 };
 
 // Mehmon rejimi limitlari (Reliz B). Musbat butun son env'dan, aks holda standart qiymat
