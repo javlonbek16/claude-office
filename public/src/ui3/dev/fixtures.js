@@ -1,0 +1,166 @@
+// Harness uchun demo holatlar (mockup shell.js DEMO ma'lumotidan). Faqat ui-dev.html ishlatadi.
+// Har chaqiruv yangi obyektlar qaytaradi (store obyektlari mutatsiya qilinmaydi).
+
+const tok = (today, total, ctx, helpers = 0) => ({
+  today, total, ctx, helpers,
+  parts: [Math.round(today * 0.06), Math.round(today * 0.18), Math.round(today * 0.7), Math.round(today * 0.06)],
+});
+
+export const PERMISSION = () => ({
+  id: "perm-7f3a",
+  type: "tool",
+  prompt: "Do you want to proceed?",
+  detail: "Bash command · npm install --save three@0.170 && npm run build",
+  options: [
+    { key: "1", label: "Yes", kind: "allow" },
+    { key: "2", label: "Yes, and don't ask again for npm commands in /home/everlast/Desktop/auth-service", kind: "allow_always" },
+    { key: "3", label: "No, and tell Claude what to do differently (esc)", kind: "deny" },
+  ],
+});
+
+export const OFFICES = [
+  "cp-auth-service", "cp-chatbot-product", "cp-claude-office", "cp-javlonbek", "cp-mms", "cp-oos-service", "cp-warehouse-backend",
+];
+
+const BASE_AGENTS = () => [
+  { role: "team-lead", pane: "%1", state: "busy", when: "4m", what: "SendMessage backend-developer", model: "opus", color: "colour208",
+    tokens: tok(2_400_000, 18_200_000, 61_000, 310_000), helpers: [] },
+  { role: "backend-developer", pane: "%2", state: "busy", when: "3m", what: "Agent coder · login formasi validatsiyasi", model: "opus", color: "blue",
+    tokens: tok(920_000, 6_100_000, 94_000, 240_000), helpers: [{ type: "coder", desc: "login formasi validatsiyasi" }, { type: "runner", desc: "npm test -- --grep login" }] },
+  { role: "frontend-developer", pane: "%3", state: "waiting", when: "1m", what: "Bash npm install — ruxsat?", model: "opus", color: "yellow",
+    tokens: tok(410_000, 2_900_000, 152_000), helpers: [], permission: PERMISSION() },
+  { role: "qa-engineer", pane: "%4", state: "idle", when: "5m", what: "", model: "opus", color: "green",
+    tokens: tok(560_000, 3_300_000, 132_000), helpers: [] },
+  { role: "system-architect", pane: "%5", state: "talk", when: "2m", what: "frontend-developer bilan gaplashyapti", model: "opus[1m]", color: "cyan",
+    tokens: tok(1_350_000, 9_800_000, 410_000), helpers: [] },
+  { role: "database-engineer", pane: "%6", state: "off", when: "", what: "", model: "sonnet", color: "colour141",
+    tokens: tok(450_000, 1_200_000, 24_000), helpers: [] },
+];
+
+const SERVICES = () => [
+  { name: "api", pane: "%20", running: true, code: null },
+  { name: "web", pane: "%21", running: true, code: null },
+  { name: "worker", pane: "%22", running: false, code: 1 },
+];
+
+const BRANCH = {
+  "cp-auth-service": "main", "cp-chatbot-product": "feat/rag-search", "cp-claude-office": "stage3-ui", "cp-javlonbek": "main",
+  "cp-mms": "develop", "cp-oos-service": "fix/stock-sync", "cp-warehouse-backend": "release/2.4",
+};
+
+/** Ofis obyektini sess bo'yicha yasaydi; boshqa ofislar — asosiy jamoaning variantlari. */
+export function officeFor(sess) {
+  const repo = String(sess).replace(/^cp-/, "");
+  let agents = BASE_AGENTS();
+  let services = SERVICES();
+  if (sess === "cp-claude-office") {
+    agents = agents.map((a) => (a.state === "waiting" ? a : { ...a, state: a.state === "off" ? "off" : "idle", helpers: [] }));
+  } else if (sess === "cp-warehouse-backend") {
+    agents = agents.slice(0, 4).map((a) => ({ ...a, state: "busy", when: "6m", what: a.what || "Edit src/stock/sync.ts", permission: undefined }));
+    services = services.map((s) => ({ ...s, running: true, code: null }));
+  } else if (sess !== "cp-auth-service") {
+    agents = agents.slice(0, 3).map((a) => ({ ...a, state: "idle", when: "12m", helpers: [], permission: undefined }));
+    services = [];
+  }
+  agents = agents.map((a) => { const { permission, ...rest } = a; return permission ? a : rest; });
+  return { sess, repo, dir: `/home/everlast/Desktop/${repo}`, branch: BRANCH[sess] || "main", agents, services };
+}
+
+/** Server guestView'ga o'xshash: dir, pane, permission olib tashlanadi, joriy ish qisqartiriladi. */
+export function guestView(office) {
+  if (!office) return office;
+  return {
+    ...office,
+    dir: "",
+    agents: office.agents.map((a) => {
+      const { permission, ...rest } = a;
+      return { ...rest, pane: "", what: a.what ? a.what.split(" ")[0] : "" };
+    }),
+    services: office.services.map((s) => ({ ...s, pane: "" })),
+  };
+}
+
+const ROLES_MANY = [
+  ["team-lead", "colour208"], ["project-manager", "magenta"], ["business-analyst", "colour177"], ["system-architect", "cyan"],
+  ["backend-developer", "blue"], ["frontend-developer", "yellow"], ["mobile-developer", "colour45"], ["database-engineer", "colour141"],
+  ["qa-engineer", "green"], ["devops-engineer", "colour214"], ["security-engineer", "red"], ["database-architect", "colour99"],
+];
+const MANY_STATES = ["busy", "busy", "idle", "talk", "busy", "waiting", "error", "off", "idle", "busy", "waiting", "off"];
+
+function manyAgents() {
+  return ROLES_MANY.map(([role, color], i) => {
+    const state = MANY_STATES[i];
+    const a = {
+      role, pane: `%${i + 1}`, state, when: state === "off" ? "" : `${i + 1}m`,
+      what: { busy: "Edit src/api/handlers.ts", talk: "team-lead bilan gaplashyapti", waiting: "Edit public/office.js — ruxsat?", error: "jarayon to'xtadi (kod 137)" }[state] || "",
+      model: i % 3 === 2 ? "sonnet" : "opus", color,
+      tokens: tok(120_000 * (i + 1), 900_000 * (i + 1), 15_000 * (i + 1)), helpers: state === "busy" && i % 2 === 0 ? [{ type: "coder", desc: "handlers" }] : [],
+    };
+    if (state === "waiting") a.permission = { ...PERMISSION(), id: `perm-${i}`, detail: "Edit public/office.js", prompt: "Do you want to make this edit to office.js?" };
+    return a;
+  });
+}
+
+// ---------- bildirishnomalar: 3 kun, ~15 ta ----------
+function notifs(now = Date.now() / 1000) {
+  const day = 86400;
+  const today0 = new Date(); today0.setHours(9, 0, 0, 0);
+  const t0 = Math.min(now - 60, today0.getTime() / 1000 + 2 * 3600);
+  const n = (id, ts, sess, role, msg, warn = false, kind) => ({ id, ts: Math.round(ts), sess, pane: "%3", role, msg, warn, ...(kind ? { kind } : {}) });
+  return [
+    n("n01", t0 - 2 * day, "cp-mms", "qa-engineer", "qa-engineer ishini tugatdi", false, "done"),
+    n("n02", t0 - 2 * day + 1800, "cp-auth-service", "backend-developer", "backend-developer ruxsat kutyapti", true, "permission"),
+    n("n03", t0 - 2 * day + 5400, "cp-warehouse-backend", "team-lead", "team-lead ishini tugatdi", false, "done"),
+    n("n04", t0 - 2 * day + 9000, "cp-oos-service", "worker", "worker servisi to'xtadi (kod 1)", false, "error"),
+    n("n05", t0 - day, "cp-chatbot-product", "frontend-developer", "frontend-developer ishini tugatdi", false, "done"),
+    n("n06", t0 - day + 1200, "cp-chatbot-product", "backend-developer", "backend-developer ruxsat kutyapti", true, "permission"),
+    n("n07", t0 - day + 3600, "cp-mms", "team-lead", "team-lead ishini tugatdi", false, "done"),
+    n("n08", t0 - day + 7200, "cp-javlonbek", "qa-engineer", "qa-engineer ishini tugatdi", false, "done"),
+    n("n09", t0 - day + 9600, "cp-warehouse-backend", "database-engineer", "database-engineer ruxsat kutyapti", true, "permission"),
+    n("n10", t0 - 3600, "cp-auth-service", "team-lead", "team-lead ishini tugatdi", false, "done"),
+    n("n11", t0 - 2400, "cp-auth-service", "worker", "worker servisi to'xtadi (kod 1)", false, "error"),
+    n("n12", t0 - 1500, "cp-mms", "qa-engineer", "qa-engineer ishini tugatdi", false, "done"),
+    n("n13", t0 - 900, "cp-claude-office", "frontend-developer", "frontend-developer ruxsat kutyapti", true, "permission"),
+    n("n14", t0 - 300, "cp-auth-service", "frontend-developer", "frontend-developer ruxsat kutyapti", true, "permission"),
+    n("n15", t0 - 120, "cp-oos-service", "backend-developer", "backend-developer ishini tugatdi", false, "done"),
+  ];
+}
+const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];
+
+// ---------- stsenariylar ----------
+export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "all-busy", "many"];
+
+/** Stsenariy → store patch (ui saqlanadi, current yopiladi). */
+export function scenario(name) {
+  const base = {
+    conn: "open", proto: 2, guest: false, offices: OFFICES.slice(), office: officeFor("cp-auth-service"),
+    current: null, notifs: notifs(), readIds: new Set(READ), permPending: {},
+  };
+  switch (name) {
+    case "guest":
+      return { ...base, guest: true, office: guestView(base.office) };
+    case "empty":
+      return { ...base, offices: [], office: null, notifs: [], readIds: new Set() };
+    case "no-agents":
+      return { ...base, office: { ...base.office, agents: [], services: [] } };
+    case "disconnected":
+      return { ...base, conn: "closed" };
+    case "all-busy":
+      return {
+        ...base,
+        office: {
+          ...base.office,
+          agents: base.office.agents.map((a, i) => {
+            const { permission, ...rest } = a;
+            return { ...rest, state: "busy", when: `${i + 2}m`, what: a.what && !permission ? a.what : "Read public/src/ui3/sheet.js",
+              helpers: i % 2 ? [] : [{ type: "coder", desc: "refactor" }, { type: "tester", desc: "unit" }] };
+          }),
+          services: base.office.services.map((s) => ({ ...s, running: true, code: null })),
+        },
+      };
+    case "many":
+      return { ...base, office: { ...base.office, agents: manyAgents() } };
+    default:
+      return base;
+  }
+}
