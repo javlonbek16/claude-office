@@ -59,6 +59,7 @@ Node server jarayonining CPU sarfi va uning bola jarayonlari (`cpanel-state`, `t
 **Nima o'zgardi (Reliz B):**
 - **Bitta tikdagi exec:** tmux meta barcha ofislar uchun bitta `list-panes -a` va `list-windows -a` bilan olinadi. git branch exec'siz, `.git/HEAD`dan mtime keshi bilan o'qiladi (perf-source-batch). Natijada tikdagi exec soni ofislar soniga bog'liq emas.
 - **`cpanel-state --all --json --serve`:** bitta uzoq yashaydigan bola jarayon, so'rovga ~0.02 s CPU. Python start narxi har tikda to'lanmaydi. Javob bo'lmasa — bir martalik `--all --json`. Klientsiz 30 s'dan keyin yopiladi.
+  Soak (system-architect, 900 so'rov): 0.016 s CPU/so'rov, o'rtacha 27 ms, RSS 15→17 MB, fd barqaror, EOF'da toza chiqadi — leak yo'q.
 - **Moslashuvchan interval:** band yoki kutayotgan agent bo'lsa 1 s, hammasi bo'sh bo'lsa 2 s. Klient amalidan (task, model, open, ruxsat javobi, wake) keyin darhol poll va 5 s tezkor rejim. Klaviatura poll'ni soniyasiga 1 tadan ko'p chaqirmaydi.
 
 ### Qolgan narx va keyingi qadamlar
