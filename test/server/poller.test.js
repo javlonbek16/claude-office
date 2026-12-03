@@ -231,3 +231,188 @@ test("o'zi tanlagan ofis holati olinmasa: ro'yxat office:null bilan, boshqa ofis
   assert.strictEqual(c.office, "cp-b");
   p.stop();
 });
+
+// ---- manba xatolari: poller yiqilmaydi, buzilgan/bo'sh holat yuborilmaydi, tiklanadi ----
+
+// Test davomida unhandledRejection'larni yig'adi
+function trapRejections(t) {
+  const got = [];
+  const on = (err) => got.push(err);
+  process.on("unhandledRejection", on);
+  t.after(() => process.off("unhandledRejection", on));
+  return got;
+}
+
+test("fetchStates throw qilsa: oxirgi holat saqlanadi, 3 xatodan keyin bitta warn, manba tuzalsa tiklanadi", async (t) => {
+  const rej = trapRejections(t);
+  const src = fakeSource();
+  const warns = [];
+  const p = mk(src, { warn: (w) => warns.push(w) });
+  const c = fakeClient();
+  p.subscribe(c, "cp-a");
+  await sleep(40);
+  assert.strictEqual(c.msgs("state").length, 1);
+  const ok = src.fetchStates;
+  src.fetchStates = async () => { throw new Error("cpanel-state yiqildi"); };
+  await sleep(150);
+  assert.strictEqual(c.msgs("state").length, 1, "xato paytida hech narsa yuborilmadi");
+  assert.strictEqual(p.stateOf("cp-a").agents.length, 1);
+  assert.strictEqual(warns.length, 1, warns.join("\n"));
+  assert.match(warns[0], /cp-a.*3 marta.*cpanel-state yiqildi/);
+  assert.ok(p.isRunning(), "sikl to'xtamadi");
+  src.fetchStates = ok;
+  src.states["cp-a"].agents.push(agent("%2"));
+  await sleep(60);
+  assert.strictEqual(c.msgs("state").length, 2, "tiklangach yangi holat");
+  assert.strictEqual(c.msgs("state")[1].office.agents.length, 2);
+  // hisob nolga tushgan: yana 3 xato — yana bitta warn
+  src.fetchStates = async () => { throw new Error("x"); };
+  await sleep(150);
+  assert.strictEqual(warns.length, 2);
+  p.stop();
+  assert.deepStrictEqual(rej, []);
+});
+
+test("fetchStates timeout (javob kelmaydi): oxirgi holat qoladi, kechikkan natija tashlanadi, keyin tiklanadi", async (t) => {
+  const rej = trapRejections(t);
+  const src = fakeSource();
+  const warns = [];
+  const p = mk(src, { warn: (w) => warns.push(w), sourceTimeout: 15 });
+  const c = fakeClient();
+  p.subscribe(c, "cp-a");
+  await sleep(40);
+  const ok = src.fetchStates;
+  const late = [];
+  src.fetchStates = (list) => new Promise((resolve) => late.push(() => resolve(new Map(list.map((s) => [s, mkState(s, { branch: "kech" })])))));
+  await sleep(200);
+  assert.ok(late.length >= 3, `poll'lar navbatda qotib qolmadi (${late.length})`);
+  assert.strictEqual(warns.filter((w) => /cp-a.*timeout/.test(w)).length, 1);
+  late.forEach((f) => f());
+  await sleep(10);
+  assert.strictEqual(p.stateOf("cp-a").branch, "main", "timeout'dan keyin kelgan natija qabul qilinmaydi");
+  src.fetchStates = ok;
+  src.states["cp-a"].branch = "dev";
+  await sleep(60);
+  assert.strictEqual(c.msgs("state").pop().office.branch, "dev");
+  p.stop();
+  assert.deepStrictEqual(rej, []);
+});
+
+test("buzilgan natijalar: Map emas, agents massiv emas/null element, holat null — yuborilmaydi; services yo'q bo'lsa []", async (t) => {
+  const rej = trapRejections(t);
+  const { guestView } = require("../../server/auth");
+  const src = fakeSource();
+  const warns = [];
+  const p = mk(src, { warn: (w) => warns.push(w), interval: 10000, guestView });
+  const c = fakeClient(), g = fakeClient({ guest: true });
+  p.subscribe(c, "cp-a");
+  p.subscribe(g, "cp-a");
+  await sleep(30);
+  assert.strictEqual(c.msgs("state").length, 1);
+  const ok = src.fetchStates;
+  const bad = [
+    async () => ({}),
+    async () => null,
+    async () => "garbage",
+    async (l) => new Map(l.map((s) => [s, { agents: "x" }])),
+    async (l) => new Map(l.map((s) => [s, { agents: [null] }])),
+    async (l) => new Map(l.map((s) => [s, { agents: [agent("%1"), "satr"] }])),
+    async (l) => new Map(l.map((s) => [s, { agents: {} }])),
+    async (l) => new Map(l.map((s) => [s, 42])),
+  ];
+  for (const f of bad) {
+    src.fetchStates = f;
+    await p.kick("cp-a");
+  }
+  assert.strictEqual(c.msgs("state").length, 1, "buzilgan holat yuborilmadi");
+  assert.strictEqual(g.msgs("state").length, 1);
+  assert.strictEqual(p.stateOf("cp-a").sess, "cp-a");
+  assert.strictEqual(warns.length, 1, "8 ketma-ket xato — bitta warn");
+  // yarim (services'siz) holat qabul qilinadi, mehmon ham oladi
+  src.fetchStates = async (l) => new Map(l.map((s) => [s, { sess: s, agents: [agent("%3")] }]));
+  await p.kick("cp-a");
+  assert.deepStrictEqual(c.msgs("state").pop().office.services, []);
+  assert.strictEqual(g.msgs("state").pop().office.agents.length, 1);
+  src.fetchStates = ok;
+  p.stop();
+  assert.deepStrictEqual(rej, []);
+});
+
+test("listOffices throw/timeout/yaroqsiz: oxirgi ro'yxat saqlanadi, bo'sh ro'yxat yuborilmaydi, bitta warn", async (t) => {
+  const rej = trapRejections(t);
+  const src = fakeSource();
+  const warns = [];
+  const p = mk(src, { warn: (w) => warns.push(w), sourceTimeout: 15 });
+  const c = fakeClient();
+  p.subscribe(c, "cp-a");
+  await sleep(40);
+  const n = c.msgs("state").length;
+  const ok = src.listOffices;
+  let i = 0;
+  src.listOffices = () => [
+    () => Promise.reject(new Error("tmux yo'q")),
+    () => new Promise(() => {}),
+    async () => null,
+    async () => "cp-a",
+  ][i++ % 4]();
+  await sleep(200);
+  assert.ok(i >= 4);
+  assert.strictEqual(c.msgs("state").length, n, "ofislar ro'yxati o'zgarmadi — yuborilmadi");
+  assert.deepStrictEqual(p.offices(), ["cp-a", "cp-b"]);
+  assert.strictEqual(warns.filter((w) => /ofislar ro'yxati/.test(w)).length, 1);
+  src.listOffices = ok;
+  src.offices = ["cp-a"];
+  await sleep(60);
+  assert.deepStrictEqual(c.msgs("state").pop().offices, ["cp-a"], "tiklangach yangi ro'yxat");
+  p.stop();
+  assert.deepStrictEqual(rej, []);
+});
+
+test("enrich throw qilsa tik buzilmaydi; bitta klientga send xatosi boshqalarni to'xtatmaydi; guestView xatosi", async (t) => {
+  const rej = trapRejections(t);
+  const src = fakeSource();
+  const warns = [];
+  let gvFail = true;
+  const p = mk(src, {
+    warn: (w) => warns.push(w),
+    enrich: async () => { throw new Error("capture yo'q"); },
+    guestView: (s) => { if (gvFail) throw new Error("gv"); return s; },
+    send: (client, str) => { if (client.boom) throw new Error("socket"); client.ws.send(str); },
+  });
+  const bad = fakeClient(), c = fakeClient(), g = fakeClient({ guest: true });
+  bad.boom = true;
+  p.subscribe(bad, "cp-a");
+  p.subscribe(c, "cp-a");
+  p.subscribe(g, "cp-a");
+  await sleep(80);
+  assert.strictEqual(c.msgs("state").length, 1, "enrich xatosiga qaramay holat yuborildi");
+  assert.strictEqual(g.msgs("state").length, 0, "guestView xatosida mehmonga hech narsa");
+  const polls = p.stats().polls;
+  await sleep(60);
+  assert.ok(p.stats().polls > polls, "tik davom etyapti");
+  gvFail = false;
+  src.states["cp-a"].agents.push(agent("%2"));
+  await sleep(60);
+  assert.strictEqual(c.msgs("state").length, 2);
+  assert.strictEqual(g.msgs("state").length, 1, "guestView tuzalgach mehmon oldi");
+  assert.ok(warns.some((w) => /enrich cp-a: capture yo'q/.test(w)));
+  assert.ok(warns.some((w) => /send: socket/.test(w)));
+  p.stop();
+  assert.deepStrictEqual(rej, []);
+});
+
+test("tik ichidagi kutilmagan xato (now throw) — unhandled rejection yo'q, sikl davom etadi", async (t) => {
+  const rej = trapRejections(t);
+  const src = fakeSource();
+  const warns = [];
+  let n = 0;
+  const p = mk(src, { warn: (w) => warns.push(w), now: () => { if (++n % 3 === 0) throw new Error("soat"); return Date.now(); } });
+  p.subscribe(fakeClient(), "cp-a");
+  await sleep(150);
+  const polls = p.stats().polls;
+  await sleep(80);
+  assert.ok(p.stats().polls > polls, "sikl to'xtamadi");
+  assert.ok(warns.some((w) => /soat/.test(w)));
+  p.stop();
+  assert.deepStrictEqual(rej, []);
+});
