@@ -22,7 +22,8 @@ const isSandboxOffice = (s) => typeof s === "string" && /^cp-qa-(sandbox|opened)
 function sandboxPanes() {
   const tmux = process.env.QA_REAL_TMUX || "/usr/bin/tmux";
   try {
-    return new Set(execFileSync(tmux, ["-L", SOCK, "list-panes", "-a", "-F", "#{pane_id}"], { stdio: ["ignore", "pipe", "ignore"] }).toString().split("\n").filter(Boolean));
+    const env = { ...process.env, TMUX: "", TMUX_TMPDIR: process.env.QA_TMUXDIR || "/tmp/qa-co/tmux" };
+    return new Set(execFileSync(tmux, ["-L", SOCK, "list-panes", "-a", "-F", "#{pane_id}"], { env, stdio: ["ignore", "pipe", "ignore"] }).toString().split("\n").filter(Boolean));
   } catch { return new Set(); }
 }
 
