@@ -12,6 +12,8 @@
 //    (preventDefault + stopImmediatePropagation) — roster 1–9 shu sababli 1–3 ni olmaydi. Roster'ning document
 //    listener'i bubble bosqichida bo'lgani uchun unga yetib bormaydi; boshqa joyda ishlatilsa `event.defaultPrevented` ni tekshirsin.
 import { h, icon, setText, setAttr, isEditable } from "./dom.js";
+import { S } from "./strings.js";
+import { closingTracker } from "./closing.js";
 
 // Matnlar (keyin strings.js ga ko'chadi)
 export const STR = {
@@ -143,7 +145,9 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   if (live) el.append(live);
 
   const st = () => store.get();
-  const blocked = () => st().guest || st().conn !== "open";
+  const closing = closingTracker(ws, store);
+  const officeClosing = () => !!st().office && closing.isClosing(st().office.sess);   // close-office.md §3
+  const blocked = () => st().guest || st().conn !== "open" || officeClosing();
   // permPending (boshqa nusxa — banner/sheet — yuborgan): RESULT_TIMEOUT dan oshsa yoki o'zimiz xato ko'rsatgan id bo'lsa e'tiborsiz
   let pendSince = now();
   let pendIgnore = null;
@@ -355,7 +359,8 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   /** Tugmalarning umumiy holati (sheet va banner). */
   function renderButtons() {
     const off = blocked();
-    const offText = st().conn === "denied" ? STR.denied : STR.connOff;   // denied: qayta ulanish yo'q — sessiya eskirgan
+    const offText = officeClosing() ? S.closeOffice.closingTab
+      : st().conn === "denied" ? STR.denied : STR.connOff;   // denied: qayta ulanish yo'q — sessiya eskirgan
     const guard = now() < guardUntil;
     const busy = !!sending || pendingElsewhere();
     setAttr(built.actionsEl, "aria-disabled", guard ? "true" : null);
@@ -505,6 +510,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   offs.push(store.subscribe((s) => { const a = agentOf(s); return a && a.permission; }, sync));
   offs.push(store.subscribe((s) => s.guest, sync));
   offs.push(store.subscribe((s) => s.conn, render));
+  offs.push(closing.subscribe(render));
   offs.push(store.subscribe((s) => { const a = agentOf(s); return a ? a.pane : null; }, sync));
   offs.push(store.subscribe((s) => (pane && s.permPending ? s.permPending[pane] : null), (id) => {
     if (id) { pendSince = now(); later(render, RESULT_TIMEOUT + TICK); }
