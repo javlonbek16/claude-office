@@ -19,14 +19,15 @@ function memUsage() {
   return { rssMB: mb(m.rss), heapUsedMB: mb(m.heapUsed) };
 }
 
-// Event loop kechikishi: p99, ms (butun). Gistogramma o'qilganda windowMs dan eski bo'lsa (o'qilgandan keyin)
-// tozalanadi — qiymat taxminan oxirgi daqiqa uchun. Namuna hali yo'q — 0. Gistogramma event loop'ni ushlab turmaydi
+// Event loop kechikishi: p99, ms (butun), o'lchash oralig'i (resolution) ayirilgan — bo'sh server ~0.
+// Gistogramma o'qilganda windowMs dan eski bo'lsa (o'qilgandan keyin) tozalanadi — qiymat taxminan oxirgi daqiqa
+// uchun. Namuna hali yo'q — 0. Gistogramma event loop'ni ushlab turmaydi
 function createLagMonitor({ windowMs = LAG_WINDOW_MS, now = Date.now, resolution = 20 } = {}) {
   const h = monitorEventLoopDelay({ resolution });
   h.enable();
   let since = now();
   return () => {
-    const ms = h.count ? Math.round(h.percentile(99) / 1e6) : 0;
+    const ms = h.count ? Math.max(0, Math.round(h.percentile(99) / 1e6 - resolution)) : 0;
     if (now() - since >= windowMs) {
       h.reset();
       since = now();
@@ -34,12 +35,13 @@ function createLagMonitor({ windowMs = LAG_WINDOW_MS, now = Date.now, resolution
     return ms;
   };
 }
+// Jarayonga bitta; createHealth chaqirilganda (server ishga tushishida) yaratiladi — birinchi /health'dan emas
 let defaultLag = null;
-const processLag = () => (defaultLag ||= createLagMonitor())();
+const processLag = () => (defaultLag ||= createLagMonitor());
 
 // poller — createPoller(); serve — createStateServe() yoki null (OFFICE_STATE_SERVE=0); ws — () => attachWs().stats()
 function createHealth({
-  poller, serve = null, ws = null, mem = memUsage, lag = processLag,
+  poller, serve = null, ws = null, mem = memUsage, lag = processLag(),
   now = Date.now, startedAt = now(), degradedMs = DEGRADED_MS, failMs = FAIL_MS,
 }) {
   return () => {
