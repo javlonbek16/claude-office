@@ -100,7 +100,7 @@ export function createScene(container, opts = {}) {
     world.add(room.group);
     rebuildFurniture();
     pipe.fitLights(layout);
-    rig.setRoom(layout.room, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
+    rig.setRoom(layout, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
     firstLayout = false;
     fx.screens.setStations(layout.stations);
     for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
@@ -224,7 +224,7 @@ export function createScene(container, opts = {}) {
     fx.rack.set(layout.rack, services);
     updateRackRing();
     updateProxies();
-    if (selectedRole) { const e = agents.ents.get(selectedRole); fx.select.show(e ? { x: e.st.x, z: e.st.z } : null); if (!e) selectedRole = null; }
+    if (selectedRole) { const e = agents.ents.get(selectedRole); fx.select.show(e ? { x: e.st.x, z: e.st.z } : null); if (!e) selectedRole = null; agents.setSelected(selectedRole); }
     invalid = true; wake();
   }
 
@@ -396,7 +396,7 @@ export function createScene(container, opts = {}) {
     width = w; height = h;
     pipe.setSize(w, h);
     rig.setSize(w, h);
-    if (atHome) rig.setRoom(layout.room, true);       // foydalanuvchi kamerani qimirlatmagan — "uy" kadri yangi o'lchamga
+    if (atHome) rig.setRoom(layout, true);       // foydalanuvchi kamerani qimirlatmagan — "uy" kadri yangi o'lchamga
     invalid = true; wake();
   }
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => resize()) : null;
@@ -456,7 +456,9 @@ export function createScene(container, opts = {}) {
     invalid = false;
     updateLabels();
     const zoom = Math.round((rig.pxPerMeter() / PX_PER_M_REF) * 100) / 100, az = Math.round(rig.azimuth() * 100) / 100;
-    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az, pxPerUnit: Math.round(rig.pxPerMeter() * 10) / 10 }; emit("view", { ...lastView }); }
+    // homeZoom — "uy" kadri shu birlikda (yorliq LOD'i nisbiy: r = zoom / homeZoom, labels-compact §4)
+    const homeZoom = Math.round((rig.homePxPerMeter() / PX_PER_M_REF) * 100) / 100;
+    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az || lastView.homeZoom !== homeZoom) { lastView = { zoom, azimuth: az, homeZoom, pxPerUnit: Math.round(rig.pxPerMeter() * 10) / 10 }; emit("view", { ...lastView }); }
     fpsN++; fpsT += dt;
     if (fpsT >= 0.5) {
       stats.fps = fpsN / fpsT; fpsN = 0; fpsT = 0;
@@ -498,10 +500,11 @@ export function createScene(container, opts = {}) {
         selectedRole = e ? e.role : null;
         fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
       } else { rig.restore(); fx.select.show(null); selectedRole = null; }
+      agents.setSelected(selectedRole);
       animating = true; wake();
     },
     setHighlight(target) { highlight = target || null; setHoverRing(); },
-    setViewportInsets(i) { rig.setInsets(i || {}); if (atHome) rig.setRoom(layout.room, true); invalid = true; wake(); },
+    setViewportInsets(i) { rig.setInsets(i || {}); if (atHome) rig.setRoom(layout, true); invalid = true; wake(); },
     resize,
     setQuality,
     invalidate() { invalid = true; wake(); },

@@ -11,6 +11,47 @@ const DIST = 60;
 export const PX_PER_M_REF = 900 / VIEW;                  // 72.6 px/m — "zoom 1" (prototip umumiy kadri, 900 px balandlik)
 const ease = (t) => 1 - Math.pow(1 - t, 3);
 
+// "Uy" kadrida odamlar o'qiladigan bo'lsin: butun xona sig'adigan kadrda px/m shundan past bo'lsa (katta xona,
+// kichik ekran), kadr pod'lar zonasiga yaqinlashadi. Xona chetlari kadrdan chiqishi mumkin — surish chegarasi xona bo'lib qoladi.
+export const HOME_MIN_PPM = 44;
+
+/**
+ * Qutini (x0..x1, z0..z1, y −0.5…3) izometrik ko'rinishda bo'sh maydonga sig'diradi. Sof funksiya.
+ * @returns {{zoom: number, target: THREE.Vector3}}
+ */
+export function fitBox(box, az, W, H, insets = {}, pad = 0.4) {
+  const fw = Math.max(80, W - (insets.left || 0) - (insets.right || 0)), fh = Math.max(80, H - (insets.top || 0) - (insets.bottom || 0));
+  const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+  const up = new THREE.Vector3(-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL));
+  const base = new THREE.Vector3(0, 0.6, 0), p = new THREE.Vector3();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const x of [box.x0 - pad, box.x1 + pad]) for (const z of [box.z0 - pad, box.z1 + pad]) for (const y of [-0.5, 3]) {
+    p.set(x, y, z).sub(base);
+    const px = p.dot(right), py = p.dot(up);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  // nishon — proyeksiyaning markazi (quti kadrda simmetrik turadi, bo'sh joy isrof bo'lmaydi)
+  const target = base.clone().addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
+  const ppm = H / VIEW;                                // zoom=1 da px/m
+  return { zoom: Math.min((fw * 0.96) / ((x1 - x0) * ppm), (fh * 0.94) / ((y1 - y0) * ppm)), target };
+}
+
+/**
+ * "Uy" kadri: butun xona; u juda mayda bo'lsa (px/m < HOME_MIN_PPM) — pod'lar zonasi, lekin HOME_MIN_PPM dan
+ * yaqinroq emas va butun xonadan uzoqroq emas. Sof funksiya.
+ * @returns {{zoom: number, target: THREE.Vector3, fullZoom: number}}
+ */
+export function homeFrame({ room, podZone }, az, W, H, insets = {}) {
+  const full = fitBox(room, az, W, H, insets);
+  const ppm1 = H / VIEW;
+  if (!podZone || full.zoom * ppm1 >= HOME_MIN_PPM) return { ...full, fullZoom: full.zoom };
+  const pods = fitBox(podZone, az, W, H, insets, 0.8);
+  const zoom = Math.max(full.zoom, Math.min(pods.zoom, HOME_MIN_PPM / ppm1));
+  // nishon: zoom butun xonaga qanchalik yaqin bo'lsa, xona markaziga shuncha yaqin (silliq o'tish)
+  const k = pods.zoom > full.zoom ? (zoom - full.zoom) / (pods.zoom - full.zoom) : 1;
+  return { zoom, target: full.target.clone().lerp(pods.target, k), fullZoom: full.zoom };
+}
+
 export function createCameraRig(canvas) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 20, 110);
   const controls = new OrbitControls(camera, canvas);
@@ -19,7 +60,7 @@ export function createCameraRig(canvas) {
   controls.minZoom = 0.5; controls.maxZoom = 4;
 
   let W = 1, H = 1, insets = { top: 0, left: 0, right: 0, bottom: 0 };
-  let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, homeZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
+  let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, podZone = null, homeZoom = 1, fullZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
   let tween = null, saved = null;
 
   function place(target, az, zoom) {
@@ -40,22 +81,12 @@ export function createCameraRig(canvas) {
     camera.updateProjectionMatrix();
   }
 
-  /** Xona burchaklarini ko'rinishga proyeksiya qilib, bo'sh maydonga (~95%) sig'adigan zoom'ni topadi. */
+  /** Xona burchaklarini ko'rinishga proyeksiya qilib, bo'sh maydonga (~95%) sig'adigan zoom'ni topadi; homeTarget'ni ham qo'yadi. */
   function fitZoom(az) {
-    const fw = Math.max(80, W - insets.left - insets.right), fh = Math.max(80, H - insets.top - insets.bottom);
-    const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
-    const up = new THREE.Vector3(-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL));
-    const base = new THREE.Vector3(0, 0.6, 0);
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const x of [bounds.x0 - 0.4, bounds.x1 + 0.4]) for (const z of [bounds.z0 - 0.4, bounds.z1 + 0.4]) for (const y of [-0.5, 3]) {
-      const p = new THREE.Vector3(x, y, z).sub(base);
-      const px = p.dot(right), py = p.dot(up);
-      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-    }
-    // nishon — proyeksiyaning markazi (xona kadrda simmetrik turadi, bo'sh joy isrof bo'lmaydi)
-    homeTarget.copy(base).addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
-    const ppm = H / VIEW;                              // zoom=1 da px/m
-    return Math.min((fw * 0.96) / ((x1 - x0) * ppm), (fh * 0.94) / ((y1 - y0) * ppm));
+    const h = homeFrame({ room: bounds, podZone }, az, W, H, insets);
+    homeTarget.copy(h.target);
+    fullZoom = h.fullZoom;
+    return h.zoom;
   }
 
   function clamp() {
@@ -98,11 +129,18 @@ export function createCameraRig(canvas) {
     setSize(w, h) { W = Math.max(1, w); H = Math.max(1, h); applyFrustum(); },
     /** Qisman berilishi mumkin ({left} yoki {bottom}) — berilmagan tomonlar o'zgarmaydi */
     setInsets(i) { for (const k of ["top", "left", "right", "bottom"]) if (i[k] != null) insets[k] = +i[k] || 0; applyFrustum(); },
-    /** Yangi xona: chegaralar va "uy" kadri. first=true bo'lsa kamera darhol shu kadrga o'tadi. */
-    setRoom(room, first) {
+    /** "uy" kadrida px/m (yorliq LOD'i uchun: r = joriy / uy) */
+    homePxPerMeter: () => (H / VIEW) * homeZoom,
+    /**
+     * Yangi xona: chegaralar va "uy" kadri. first=true bo'lsa kamera darhol shu kadrga o'tadi.
+     * layout — computeLayout() natijasi ({room, podZone?}) yoki eski chaqiruvlar uchun xonaning o'zi ({x0,x1,z0,z1}).
+     */
+    setRoom(layout, first) {
+      const room = layout.room || layout;
       bounds = { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1 };
+      podZone = layout.podZone || null;
       homeZoom = fitZoom(Math.PI / 4);
-      controls.minZoom = Math.min(0.5, homeZoom * 0.8);
+      controls.minZoom = Math.min(0.5, fullZoom * 0.8);     // butun xona har doim sig'adigan darajada uzoqlashadi
       if (first) place(homeTarget, Math.PI / 4, homeZoom);
     },
     home(dur = 0.6) { homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); },
