@@ -9,7 +9,7 @@ import { agentInitials, personVar, permText } from "./util.js";
 import { mountPermit } from "./permit.js";
 
 export function mount(el, ctx) {
-  const { store, actions } = ctx;
+  const { store, actions, bus } = ctx;
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
 
@@ -122,6 +122,20 @@ export function mount(el, ctx) {
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onDown, true);
+
+  // bus "attention-open" (bildirishnoma eslatmasi toast'i): 2+ — ro'yxat ochiladi, 1 — bannerning birinchi amali fokuslanadi
+  const firstAction = (box) => [...box.querySelectorAll("button")].find((b) => b.getClientRects().length && !b.disabled);
+  if (bus) offs.push(bus.on("attention-open", () => {
+    if (root.hidden) return;
+    if (root.classList.contains("is-many")) {
+      setList(true);
+      const b = firstAction(list);
+      if (b) b.focus();
+    } else {
+      const b = firstAction(head);
+      if (b) b.focus();
+    }
+  }));
 
   // ---------- obunalar ----------
   render();

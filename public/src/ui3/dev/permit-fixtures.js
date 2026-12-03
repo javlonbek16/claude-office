@@ -33,8 +33,15 @@ export const PERMS = {
       { key: "3", label: "No, keep planning", kind: "deny" },
     ],
   }),
+  // server papka ishonchini faqat terminalda javob berishga qoldiradi: options bo'sh
   trust: () => ({
     id: "tr1", type: "trust", prompt: "Is this a project you created or one you trust?",
+    detail: "/home/everlast/Desktop/new-repo",
+    options: [],
+  }),
+  // variantli trust (ikki bosqichli "Yo'q, chiqish") — kod yo'lini sinash uchun
+  trustExit: () => ({
+    id: "tr2", type: "trust", prompt: "Is this a project you created or one you trust?",
     detail: "/home/everlast/Desktop/new-repo",
     options: [{ key: "1", label: "No, exit", kind: "deny" }],
   }),
