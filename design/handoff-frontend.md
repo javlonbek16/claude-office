@@ -252,3 +252,10 @@ Faqat sheet ochiq, panel ko'rinib turgan va guard o'tgan paytda ishlaydi. **Foku
 - P17. `detail`/`prompt`/`label` dagi `<b>x</b>` yoki `<img onerror>` matn sifatida chiqadi (XSS yo'q). 2 qatordan uzun `detail` `Batafsil` bilan ochiladi. `kind: other` asl `label` bilan chiqadi.
 - P19. `type: question` da variantlar ustun bo'lib chiqadi, `Y/N` ishlamaydi. `key: y/n` li dialogda kbd'da `Y`/`N` ko'rinadi va shu tugmalar ishlaydi.
 - P18. Hex, px va ms literal yo'q (tokenlar ishlatilgan). `prefers-reduced-motion` da animatsiya yo'q. Panel kontrasti AA: amber fon ustidagi matn ≥ 4.5:1.
+
+## 8. Ofisni yopish (reliz C)
+To'liq spec: `design/close-office.md`, kontrakt: `docs/tasks/close-office.md`. Ijrochi: frontend-developer-2.
+- Kirish: faol tabdagi `⋯` va har qanday tabda `contextmenu`. <720 da ofis select yonidagi `⋯`. Mehmonda yo'q.
+- Modal `role="alertdialog"`: ofis nomini yozish shart. busy bo'lsa qo'shimcha checkbox kerak va `force:true` yuboriladi. `cp-claude-office` uchun alohida ogohlantirish bor.
+- Pending: tugmada va tabda spinner, Esc ishlamaydi, klient timeout 25 s. Muvaffaqiyat toast'da ko'rsatiladi, xatolar modal ichida (§4 jadvali).
+- Yangi klasslar va matnlar ro'yxati — spec §7–§8. Qabul mezonlari — §9.
