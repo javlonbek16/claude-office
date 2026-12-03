@@ -264,7 +264,7 @@ kill %1; tools/qa/sandbox.sh down
 ## 7. Yangilash
 
 - Ishlab turgan nusxa `~/.local/share/claude-office` (port 7788) faqat QA'dan o'tgach va **team-lead ruxsati** bilan yangilanadi; main'dagi vaqtinchalik bug unga yetib bormasligi kerak.
-- Tartib: `docs/deploy-checklist.md` (staging build → smoke → zaxira → almashtirish → restart → tekshiruv → rollback). `build.sh` chiqish papkasini **o'chirib** yaratadi, shuning uchun uni hech qachon to'g'ridan-to'g'ri jonli papkaga yo'naltirmang.
+- Tartib: `docs/deploy-checklist.md` (staging build → smoke → nusxa (stop'dan oldin) → stop → zaxira va almashtirish (ikkita rename) → start → tekshiruv → rollback). `build.sh` chiqish papkasini **o'chirib** yaratadi, shuning uchun uni hech qachon to'g'ridan-to'g'ri jonli papkaga yo'naltirmang.
 - Skript bilan: avval `tools/deploy.sh --ref reliz-a --dry-run --with-smoke` (reliz tag'i `git archive` bilan /tmp ga eksport qilinadi, main HEAD emas; staging build + buildcheck + smoke), keyin faqat foydalanuvchining "ha" javobidan so'ng `tools/deploy.sh --ref reliz-a --apply`.
 - Mehmon serveri ishlayotgan bo'lsa: `cpanel-office guest start` (eski jarayonni to'xtatib yangisini ko'taradi), keyin `cpanel-office guest status`.
 - `tools/deploy.sh ... --with-guest`: ishlayotgan mehmonni ulashish fayli (`~/.cache/claude-office-guest.json`: ofislar, `--show-branch`) bo'yicha jonli tekshiruvdan va rollback'dan keyin o'zi qayta ishga tushirib tekshiradi; ishlamayotganini ishga tushirmaydi.
