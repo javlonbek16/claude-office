@@ -676,6 +676,35 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
   body:has(.co-rail:not([hidden])[data-sheet]) .co-sheet { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
 }
 
+/* .co-btn:hover (0,2,0) .co-btn--warning fonini kulrangga almashtirmasin (banner "Ha", "Ko'rish", ruxsat paneli) */
+.co-btn--warning:hover { background: var(--co-waiting); filter: brightness(1.08); }
+
+/* Diqqat banneri (attention.js, DS §7.2): 1 ta — qator banner ichida; 2+ — "Ko'rish ▾" ro'yxati */
+.co-attention { max-width: calc(100vw - 2 * var(--co-inset)); }
+.co-attention__head { display: flex; align-items: center; min-width: 0; }
+.co-attention__row { display: flex; align-items: center; gap: var(--co-space-3); min-width: 0; }
+.co-attention__who { white-space: nowrap; }
+.co-attention__detail { min-width: 0; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-attention__when { white-space: nowrap; }
+.co-attention__permit { display: inline-flex; flex: none; }
+.co-attention .co-permit-mini__text { display: none; }   /* detail qatorda bor */
+.co-attention__row:has(.co-attention__permit [data-permit]) .co-attention__open { display: none; }   /* permit o'z "Ochish"ini beradi */
+.co-attention__row > .co-attention__avatar { display: none; }
+.co-attention .co-btn { border-radius: var(--co-radius-pill); }
+.co-attention__more.is-open .co-icon { transform: rotate(180deg); }
+.co-attention__list {
+  position: absolute; top: calc(100% + var(--co-space-3)); left: 50%; transform: translateX(-50%);
+  width: min(640px, calc(100vw - 2 * var(--co-inset))); max-height: 60vh; overflow-y: auto;
+  padding: var(--co-space-3); border-radius: var(--co-radius-lg); display: flex; flex-direction: column; gap: var(--co-space-1);
+  color: var(--co-text); font: var(--co-text-small);
+}
+.co-attention__list .co-attention__row { padding: var(--co-space-3) var(--co-space-4); border-radius: var(--co-radius-md); }
+.co-attention__list .co-attention__row:hover { background: var(--co-surface-hover); }
+.co-attention__list .co-attention__row > .co-attention__avatar { display: grid; width: 28px; height: 28px; font-size: 11px; }
+.co-attention__list .co-attention__label, .co-attention__list .co-attention__when { display: none; }
+.co-attention__list .co-attention__detail { flex: 1; max-width: none; }
+.co-attention__list .co-attention__permit { margin-left: auto; }
+
 /* Sheet: ruxsat paneli joyi (terminal va composer orasida) */
 .co-sheet__permit { flex: none; position: relative; }
 .co-sheet__permit:empty { display: none; }

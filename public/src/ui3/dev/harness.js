@@ -19,6 +19,7 @@ import * as modalOpen from "../modal-open.js";
 import * as empty from "../empty.js";
 import * as guestcard from "../guestcard.js";
 import * as hud from "../hud.js";
+import * as attention from "../attention.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -99,6 +100,7 @@ const mounted = {
   empty: empty.mount($("#co-empty"), ctx),
   guestcard: guestcard.mount($("#co-guestcard"), ctx),
   toast: toast.mount($("#co-toasts"), ctx),
+  attention: attention.mount($("#co-attention"), ctx),
   // HUD sahnani ko'radi: kamera tugmalari faqat scene.cameraCommand bo'lsa (soxta sahnada bor; &camera=0 — yo'q)
   hud: hud.mount($("#co-hud"), { ...ctx, scene: q.get("camera") === "0" ? { ...scene, cameraCommand: undefined } : scene }),
 };
