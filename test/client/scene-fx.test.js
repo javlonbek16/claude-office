@@ -67,3 +67,31 @@ test("uy kadri: podZone yo'q (eski layout) — butun xona", () => {
   const h = homeFrame({ room }, AZ, W, H, insets);
   assert.ok(near(h.zoom, fitBox(room, AZ, W, H, insets).zoom));
 });
+
+import { labelPrio, pinned } from "../../public/src/scene/render/label-prio.js";
+
+test("yorliq ustuvorligi: waiting > tanlangan > hover > busy > talk > rack > idle > off (labels-compact §4)", () => {
+  const ctx = { hover: "h", selected: "s" };
+  const order = [
+    labelPrio("w", { state: "waiting" }, { hover: "w", selected: "w" }),
+    labelPrio("s", { state: "busy" }, ctx),
+    labelPrio("h", { state: "busy" }, ctx),
+    labelPrio("b", { state: "busy" }, ctx),
+    labelPrio("t", { state: "idle", talkTo: "x" }, ctx),
+    labelPrio("rack", undefined, ctx),
+    labelPrio("i", { state: "idle" }, ctx),
+    labelPrio("o", { state: "off" }, ctx),
+  ];
+  for (let i = 1; i < order.length; i++) assert.ok(order[i - 1] > order[i], `${i}: ${order}`);
+  // tanlangan waiting xodimdan past, hover tanlangandan past
+  assert.ok(labelPrio("a", { state: "waiting" }, {}) > labelPrio("b", { state: "idle" }, { selected: "b" }));
+  assert.ok(labelPrio("b", { state: "idle" }, { selected: "b" }) > labelPrio("c", { state: "idle" }, { hover: "c" }));
+});
+
+test("waiting, tanlangan va hover siqilmaydi; busy siqiladi", () => {
+  assert.ok(pinned(labelPrio("a", { state: "waiting" }, {})));
+  assert.ok(pinned(labelPrio("a", { state: "off" }, { selected: "a" })));
+  assert.ok(pinned(labelPrio("a", { state: "off" }, { hover: "a" })));
+  assert.ok(!pinned(labelPrio("a", { state: "busy" }, {})));
+  assert.ok(!pinned(labelPrio("rack", undefined, {})));
+});

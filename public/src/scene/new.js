@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { createPipeline } from "./render/pipeline.js";
 import { createCameraRig, PX_PER_M_REF } from "./render/camera.js";
 import { isClick, isTouchpadPan, PAD_STREAM_MS } from "./render/controls-map.js";
+import { labelPrio, pinned } from "./render/label-prio.js";
 import { readTokens, STATE } from "./world/palette.js";
 import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
 import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
@@ -312,10 +313,9 @@ export function createScene(container, opts = {}) {
     depthRange = [lo, hi];
   }
   // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
-  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: hover > waiting (hech qachon siqilmaydi) > tanlangan >
-  // busy > idle > off; teng
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik (labels-compact §4): waiting > tanlangan > hover >
+  // busy > talk > idle > off. waiting, tanlangan va hover hech qachon siqilmaydi (hover'da nuqta ochiladi); teng
   // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
-  const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
   function labelBox(L) {
     const t = L.el.querySelector("[data-collide], .l3-tag, .co-label__chip") || L.el.firstElementChild || L.el;
     const r = t.getBoundingClientRect(), o = L.el.getBoundingClientRect();
@@ -334,8 +334,7 @@ export function createScene(container, opts = {}) {
       const s = toScreen(w);
       const e = agents.ents.get(key);
       L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
-      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5
-        : e && e.state === "busy" ? 3 : e && (e.talkTo || e.listenTo) && e.state !== "off" ? 2.8 : e ? PRIO[e.state] || 1 : 1;   // talk: busy va idle orasida
+      L.prio = labelPrio(key, e, { hover: hoverRole, selected: selRole });
       if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
       list.push(L);
     }
@@ -345,7 +344,7 @@ export function createScene(container, opts = {}) {
       let hit = false;
       if (L.box && L.nvis) {
         const x0 = L.nx + L.box.dx + 3, y0 = L.ny + L.box.dy + 2, x1 = x0 + L.box.w - 6, y1 = y0 + L.box.h - 4;
-        hit = L.prio < 9 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
+        hit = !pinned(L.prio) && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
         if (!hit) placed.push([x0, y0, x1, y1]);
       }
       if (hit !== !!L.collapsed) { L.collapsed = hit; if (hit) L.el.setAttribute("data-collapsed", ""); else L.el.removeAttribute("data-collapsed"); }
