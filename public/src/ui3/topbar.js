@@ -22,7 +22,11 @@ export function mount(el, { store, actions }) {
   const tokB = h("b");
   const tokChip = h("span", { class: "co-chip co-chip--accent co-num", tabindex: "0" }, icon("token"), ` ${S.tokToday} `, tokB);
   const tokWrap = h("span", { class: "co-tipwrap" }, tokChip);
-  const meta = h("div", { class: "co-topbar__meta" }, connPill, branch, tokWrap);
+  // egasi: mehmonga ulashilgan ofislar (store.guestShare, faqat o'qish) — pill + boy tooltip
+  const shareT = h("span");
+  const sharePill = h("span", { class: "co-pill co-share", "data-state": "idle", tabindex: "0" }, icon("eye", "co-icon--sm"), shareT);
+  const shareWrap = h("span", { class: "co-tipwrap", hidden: true }, sharePill);
+  const meta = h("div", { class: "co-topbar__meta" }, connPill, shareWrap, branch, tokWrap);
 
   const guestChip = h("span", { class: "co-guest-chip", title: S.guestTitle, hidden: true }, icon("eye", "co-icon--sm"), S.guestChip);
   let countEl = null;
@@ -62,6 +66,24 @@ export function mount(el, { store, actions }) {
     ];
   });
 
+  const shareTip = richTip(shareWrap, sharePill, () => {
+    const g = shareOf();
+    if (!g) return [];
+    return [S.share.title, ...g.offices.map((s) => ({ text: officeName(s) })), { text: g.showBranch ? S.share.branchOn : S.share.branchOff },
+      { text: S.share.hint, mono: true }];
+  });
+  /** Egasi ko'rinishida faol ulashish (mehmonda yoki o'chiq bo'lsa null). */
+  function shareOf() {
+    const { guestShare: g, guest } = store.get();
+    return !guest && g && g.enabled && Array.isArray(g.offices) ? g : null;
+  }
+  function renderShare() {
+    const g = shareOf();
+    shareWrap.hidden = !g;
+    setText(shareT, g ? S.share.pill(g.offices.length) : "");
+    shareTip.refresh();
+  }
+
   // ---------- render qismlari ----------
   const tabMap = new Map();   // sess -> { btn, dot }
 
@@ -69,14 +91,17 @@ export function mount(el, { store, actions }) {
     const { offices, office } = store.get();
     const active = office ? office.sess : null;
     tabMap.clear();
+    const g = shareOf();
     const list = (offices || []).map((sess) => {
       const dot = h("span", { class: "co-dot", "data-state": "waiting", title: S.tabWarn, hidden: true });
       const isActive = sess === active;
+      const shared = !!g && g.offices.includes(sess);
       const btn = h("button", {
         type: "button", class: `co-tab${isActive ? " is-active" : ""}`, "aria-current": isActive ? "page" : null,
-        title: sess,
+        title: shared ? S.share.tab(officeName(sess)) : sess,
         onclick: () => { if (store.get().office?.sess !== sess) actions.switchOffice(sess); },
-      }, dot, h("span", { class: "co-tab__name" }, officeName(sess)));   // uzun nom ellipsis, to'liq — title (E3)
+      }, dot, h("span", { class: "co-tab__name" }, officeName(sess)),   // uzun nom ellipsis, to'liq — title (E3)
+      shared ? icon("eye", "co-icon--sm co-tab__shared") : null);
       tabMap.set(sess, { btn, dot });
       return btn;
     });
@@ -176,7 +201,7 @@ export function mount(el, { store, actions }) {
   }
 
   // ---------- boshlang'ich chizish va obunalar ----------
-  renderTabs(); renderBell(); renderOffice(); renderTokens(); renderConn(); renderGuest(); renderNotifOpen();
+  renderShare(); renderTabs(); renderBell(); renderOffice(); renderTokens(); renderConn(); renderGuest(); renderNotifOpen();
 
   sub((s) => s.offices, renderTabs);
   sub((s) => (s.office ? s.office.sess : null), renderTabs);
@@ -185,7 +210,8 @@ export function mount(el, { store, actions }) {
   sub((s) => s.office, renderOffice);
   sub((s) => (s.office ? s.office.agents : null), renderTokens);
   sub((s) => s.conn, renderConn);
-  sub((s) => s.guest, () => { renderGuest(); renderTabs(); });
+  sub((s) => s.guest, () => { renderGuest(); renderTabs(); renderShare(); });
+  sub((s) => s.guestShare, () => { renderTabs(); renderShare(); });
   sub((s) => s.ui.notifOpen, renderNotifOpen);
 
   return {
@@ -193,6 +219,7 @@ export function mount(el, { store, actions }) {
       for (const off of offs) off();
       if (ro) ro.disconnect();
       tip.destroy();
+      shareTip.destroy();
       root.remove();
     },
   };

@@ -39,6 +39,15 @@ export const S = {
   guestTitle: "Terminal va boshqaruv faqat ofis egasiga ochiq",
   reconnecting: "Qayta ulanmoqda…",
   connecting: "Ulanmoqda…",
+  // mehmonga ulashish belgisi (egasi, faqat o'qish; guest-mode.md §4)
+  share: {
+    pill: (n) => `Mehmon · ${n} ofis`,
+    tab: (office) => `${office} — mehmonlarga ko'rinadi (faqat ko'rish)`,
+    title: "Mehmonlarga ko'rinadi (faqat ko'rish)",
+    branchOn: "Branch: ko'rinadi",
+    branchOff: "Branch: yashirin",
+    hint: "o'zgartirish: cpanel-office guest start …",
+  },
   // token tooltip
   tip: {
     title: "Tokenlar",

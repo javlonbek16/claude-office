@@ -553,6 +553,14 @@ body.is-guest .co-owner-only { display: none !important; }
 /* ---- 3-bosqich UI komponentlari (public/src/ui3) uchun qo'shimchalar ---- */
 /* Topbar */
 .co-topbar__empty { font: var(--co-text-small); color: var(--co-text-muted); white-space: nowrap; }
+/* Egasi: mehmonga ulashilgan ofislar (topbar.js, guest-mode.md §4) — faqat o'qish */
+.co-tab__shared { color: var(--co-idle); flex: none; }
+.co-share { cursor: default; }
+/* topbar tooltip'i diqqat banneri (z-banner) ostida qolmasin */
+.co-topbar:has(.co-tip:not([hidden])) { z-index: var(--co-z-tooltip); }
+.co-share:focus-visible { border-radius: var(--co-radius-pill); }
+.co-tip__line { font: var(--co-text-caption); color: var(--co-text); padding: 2px 0; overflow-wrap: anywhere; }
+.co-tip__line--mono { font: var(--co-text-mono-sm); color: var(--co-text-muted); margin-top: var(--co-space-3); padding-top: var(--co-space-3); border-top: 1px solid var(--co-divider); }
 .co-topbar__office { font: var(--co-text-small); color: var(--co-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .co-topbar__meta .co-chip[tabindex]:focus-visible { border-radius: var(--co-radius-xs); }
 /* Tablar sig'masa: scroll, fade mask faqat davomi bor tomonda (topbar.js is-scroll-start/end) */

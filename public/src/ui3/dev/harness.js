@@ -1,6 +1,6 @@
 // ui-dev.html "main.js" roli: soxta store/bus/ws/actions yaratadi, komponentlarni mount qiladi,
 // sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
-// URL: ?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many|edge  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
+// URL: ?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many|edge|guest-one-office|guest-no-office|owner-sharing  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
 //      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
 //      &hints=reset (ko'rilgan maslahatlarni tozalash) | &hints=0 (maslahatlarsiz)
 //      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)  &rack=1 (servislar menyusi)
