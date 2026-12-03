@@ -66,7 +66,7 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
     delete p[pane];
     store.set({ permPending: p });
   };
-  ws.on("permission-result", (m) => { if (store.get().permPending[m.pane]) clearPending(m.pane); });
+  ws.on("permission-result", (m) => { if (store.get().permPending[m.pane] === m.id) clearPending(m.pane); });
   // state'da shu pane'dagi dialog id'si o'zgarsa yoki yo'qolsa — pending tugaydi
   store.subscribe((s) => s.office, (o) => {
     const pend = store.get().permPending;

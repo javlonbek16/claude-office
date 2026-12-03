@@ -2061,7 +2061,8 @@ export function createOffice3D(container, opts = {}) {
     openRole(h.role);
   });
   renderer.domElement.addEventListener("pointerdown", () => bump(300));
-  renderer.domElement.addEventListener("pointermove", (ev) => { mouse.cx = ev.clientX; mouse.cy = ev.clientY; mouseIn = true; bump(250); });
+  // kursor harakati: 1 s davomida 60 fps (hodisalar orasida rejim uzilib qolmasin)
+  renderer.domElement.addEventListener("pointermove", (ev) => { mouse.cx = ev.clientX; mouse.cy = ev.clientY; mouseIn = true; bump(1000); });
   renderer.domElement.addEventListener("pointerleave", () => { mouseIn = false; setHover(null, false); renderer.domElement.style.cursor = ""; wake(300); });
   function setHover(role, rack) {
     if (role === hoverRole && rack === hoverRack) return;
