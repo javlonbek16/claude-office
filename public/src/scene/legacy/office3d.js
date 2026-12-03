@@ -1,22 +1,18 @@
-// Claude Office — izometrik 3D ofis (three.js).
-// office.js'dagi holat, drawer, WebSocket va bildirishnomalar o'zgarmaydi: bu modul faqat sahnani chizadi
-// va xodim bosilganda office.js'ning openAgent/openRack funksiyalarini chaqiradi.
-// Hamma narsa kodda yasalgan (tashqi model/tekstura yo'q), shuning uchun internetsiz ishlaydi.
+// Claude Office — izometrik 3D ofis (three.js), eski sahna. scene/legacy/adapter.js uni createScene kontraktiga o'raydi.
+// Sahna DOM'ga faqat o'z canvas'i va UI bergan yorliq qatlami (labelLayer) orqali tegadi; window/WS/store'ni bilmaydi.
+// Hodisalar opts.emit orqali chiqadi: select, hover, view, activity, ready, error.
+// Mebel kodda yasalgan, odamlar models/*.glb dan (internetsiz ishlaydi).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { loadHumanKit, makeHuman, updateAnim, play as playClip, armIK as humanArmIK, orientHand, curlFingers, lookAt as humanLook, leanForward, SIT_BACK, SIT_LIFT, WALK_SPEED, walkSway as humanWalkSway } from "./humans.js";
 
-const api = window.officeApi;
-const VIEW_KEY = "claude-office-view";
+// Rollar jadvali (core/roles.js dan createOffice3D opts.roles orqali beriladi)
+let ROLES = { SHORT: {}, ALIAS: {}, HELPER_COLORS: {} };
 
-function webglOk() {
+export function webglOk() {
   try {
     const c = document.createElement("canvas");
     return !!(c.getContext("webgl2") || c.getContext("webgl"));
@@ -529,16 +525,34 @@ function drawScreen(g, w, h, st, t, lines, accent, game) {
 
 function shortOf(role) {
   const { base, n } = splitRole(role);
-  const s = (window.officeApi && window.officeApi.SHORT[base]) || base.split("-")[0].slice(0, 8);
+  const s = ROLES.SHORT[base] || base.split("-")[0].slice(0, 8);
   return n > 1 ? `${s}-${n}` : s;
 }
 
 // ---------- asosiy obyekt ----------
 
-function createOffice3D() {
-  const wrap = document.getElementById("scene-wrap");
+const QUALITY = {
+  low: { pixelRatio: 1, shadowMap: 1024, shadowType: THREE.PCFShadowMap },
+  med: { pixelRatio: 1.5, shadowMap: 2048, shadowType: THREE.PCFSoftShadowMap },
+  high: { pixelRatio: 2, shadowMap: 2048, shadowType: THREE.PCFSoftShadowMap },
+};
+
+/**
+ * @param {HTMLElement} container — sahna canvas'i shu yerga qo'shiladi
+ * @param {{labelLayer?:HTMLElement, quality?:'low'|'med'|'high', assetsBase?:string, roles?:object, emit?:(name:string, payload:any)=>void}} opts
+ */
+export function createOffice3D(container, opts = {}) {
+  const emit = opts.emit || (() => {});
+  const labelLayer = opts.labelLayer || null;
+  ROLES = { ...ROLES, ...(opts.roles || {}) };
+  const wrap = container;
+  // holat (funksiyalar konstruktor davomida chaqirilishi mumkin — shuning uchun boshida e'lon qilinadi)
+  let timeOfDay = "auto", selectedRole = null, highlightRole = null;
+  let rafId = 0, lastFrame = 0, mode = "idle", interactiveUntil = 0, settleUntil = 0, animating = false, disposed = false;
+  let frameMs = 0, lastCalls = 0, lastTris = 0;
+  const frameTimes = [];
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.info.autoReset = false;   // kadr statistikasi (stats()) — kadr boshida qo'lda tozalanadi
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -547,9 +561,11 @@ function createOffice3D() {
   renderer.domElement.id = "scene3d";
   wrap.appendChild(renderer.domElement);
 
-  const labelRenderer = new CSS2DRenderer();
-  labelRenderer.domElement.className = "labels3d";
-  wrap.appendChild(labelRenderer.domElement);
+  const labelRenderer = new CSS2DRenderer(labelLayer ? { element: labelLayer } : {});
+  if (!labelLayer) {
+    labelRenderer.domElement.className = "labels3d";
+    wrap.appendChild(labelRenderer.domElement);
+  }
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -957,11 +973,7 @@ function createOffice3D() {
       rackLeds[ci * 8 + u] = { ledStatus, ledAct, phase: Math.random() * 6 };
     }
   }
-  const rackLabel = labelEl("l3-rack", "🗄 servislar");
-  rackLabel.addEventListener("click", () => api.openRack());
-  const rackLabelObj = new CSS2DObject(rackLabel);
-  rackLabelObj.position.set(13.3, 2.55, -7.4);
-  scene.add(rackLabelObj);
+  const RACK_LABEL_POS = new THREE.Vector3(13.3, 2.55, -7.4);
   let services = [];
 
   // --- stollar ---
@@ -1159,7 +1171,7 @@ function createOffice3D() {
   function assignSeats(agents) {
     const map = {}, taken = new Set();
     for (const a of agents) {
-      const k = api.ALIAS[a.role] || a.role;
+      const k = ROLES.ALIAS[a.role] || a.role;
       if (SEATS[k] && !taken.has(k)) { map[a.role] = k; taken.add(k); }
     }
     const freeKeys = (keys) => keys.filter((k) => !taken.has(k));
@@ -1168,7 +1180,7 @@ function createOffice3D() {
     const order = [...agents].sort((p, q) => (splitRole(q.role).n > 1) - (splitRole(p.role).n > 1));
     for (const a of order) {
       if (map[a.role]) continue;
-      const { base, n } = splitRole(api.ALIAS[a.role] || a.role);
+      const { base, n } = splitRole(ROLES.ALIAS[a.role] || a.role);
       const near = n > 1 ? SEATS[base] : null;
       const pool = near ? freeKeys(extras).concat(freeKeys(Object.keys(SEATS))) : freeKeys(Object.keys(SEATS)).concat(freeKeys(extras));
       if (near) pool.sort((p, q) => Math.hypot(ALL_SEATS[p].x - near.x, ALL_SEATS[p].z - near.z) - Math.hypot(ALL_SEATS[q].x - near.x, ALL_SEATS[q].z - near.z));
@@ -1179,8 +1191,9 @@ function createOffice3D() {
     return map;
   }
 
+  // rang UI'dan tayyor hex ko'rinishida keladi (core/roles.js colorOf)
   function colorOf(a) {
-    return api.TMUX_COLORS[a.color] || "#8899aa";
+    return a.color || "#8899aa";
   }
 
   // Haqiqiy odam (humans.js) — eski geometrik odam bilan bir xil interfeys (root, shirtM, paddle, mug, ...)
@@ -1243,7 +1256,7 @@ function createOffice3D() {
 
   function createEntity(a, deskKey) {
     const desk = desks.get(deskKey);
-    const look = lookFor(a.role, api.ALIAS);
+    const look = lookFor(a.role, ROLES.ALIAS);
     const color = colorOf(a);
     const person = kit ? makeHumanPerson(look, color, a.role) : makePerson(look, color);
     scene.add(person.root);
@@ -1255,18 +1268,8 @@ function createOffice3D() {
     person.root.position.copy(e.seatPos);
     person.root.rotation.y = Math.PI;
     e.blob = contactShadow(scene, 0.9, 0.9, 0.3, e.seatPos.x, e.seatPos.z);
-    e.tag = labelEl("l3-tag");
-    e.tag.addEventListener("click", () => openRole(e.role));
-    e.tagObj = new CSS2DObject(e.tag);
-    e.tagObj.position.set(0, 1.5, 0);
-    person.root.add(e.tagObj);
-    e.bubble = labelEl("l3-bubble");
-    e.bubbleIn = labelEl("l3-bubble-in");
-    e.bubble.appendChild(e.bubbleIn);
-    e.bubbleObj = new CSS2DObject(e.bubble);
-    e.bubbleObj.center.set(0.5, 1);
-    e.bubbleObj.position.set(0, 1.78, 0);
-    person.root.add(e.bubbleObj);
+    e.labelY = 1.5;   // yorliq (UI bergan el) shu balandlikda; odam o'tirgan/turganiga qarab stepHuman o'zgartiradi
+    placeLabel(a.role);
     const pick = (o) => { if (o.isMesh && (!person.human || o.userData.pickProxy)) { o.userData.role = a.role; pickables.push(o); } };
     person.root.traverse(pick);
     desk.parts.forEach(pick);
@@ -1276,6 +1279,9 @@ function createOffice3D() {
   }
 
   function removeEntity(e) {
+    const lab = labels.get(e.role);
+    if (lab && lab.obj.parent === e.person.root) e.person.root.remove(lab.obj);
+    if (lab) lab.obj.visible = false;
     const drop = new Set();
     e.person.root.traverse((o) => drop.add(o));
     e.desk.parts.forEach((o) => drop.add(o));
@@ -1291,8 +1297,41 @@ function createOffice3D() {
   }
 
   function openRole(role) {
-    const a = office && office.agents.find((x) => x.role === role);
-    if (a) api.openAgent(a);
+    emit("select", { kind: "agent", role });
+  }
+
+  // --- yorliqlar: DOM elementni UI yaratadi, sahna faqat joylashtiradi (attachLabel/detachLabel) ---
+  const labels = new Map();   // key (role | 'rack') -> { el, obj, anchor, offsetY }
+  function placeLabel(key) {
+    const lab = labels.get(key);
+    if (!lab) return;
+    if (key === "rack") {
+      lab.obj.position.copy(RACK_LABEL_POS);
+      if (lab.offsetY) lab.obj.position.y += lab.offsetY;
+      if (lab.obj.parent !== scene) scene.add(lab.obj);
+      lab.obj.visible = true;
+      return;
+    }
+    const e = ents.get(key);
+    if (!e) { lab.obj.removeFromParent(); lab.obj.visible = false; return; }
+    lab.obj.position.set(0, (e.labelY || 1.5) + (lab.offsetY || 0), 0);
+    if (lab.obj.parent !== e.person.root) e.person.root.add(lab.obj);
+    lab.obj.visible = true;
+  }
+  function attachLabel(key, el, { anchor = "head", offsetY = 0 } = {}) {
+    detachLabel(key);
+    const obj = new CSS2DObject(el);
+    labels.set(key, { el, obj, anchor, offsetY });
+    placeLabel(key);
+    invalidate();
+  }
+  function detachLabel(key) {
+    const lab = labels.get(key);
+    if (!lab) return;
+    labels.delete(key);
+    lab.obj.removeFromParent();
+    lab.el.remove();
+    invalidate();
   }
 
   // --- yurish: stol → yo'lak → oshxona/divan va qaytish ---
@@ -1413,7 +1452,7 @@ function createOffice3D() {
         h = null;
       }
       if (!h) {
-        const color = api.HELPER_COLORS[hp.type] || "#aab3c4";
+        const color = ROLES.HELPER_COLORS[hp.type] || "#aab3c4";
         const r = makeRobot(color);
         const [lx, lz] = [[-1.5, 0.75], [1.5, 0.75], [-1.5, -0.15], [1.5, -0.15]][i];
         r.g.position.set(e.desk.seat.x + lx, 0, e.desk.seat.z + lz);
@@ -1449,9 +1488,12 @@ function createOffice3D() {
     envelopes.push({ g, a, b, t: 0, dur: 1.2 + a.distanceTo(b) * 0.06 });
   }
 
-  // --- holat yangilanishi (office.js har soniyada chaqiradi) ---
+  // --- holat yangilanishi (adapter setOffice orqali, faqat snapshot o'zgarganda) ---
+  let lastRepo = null;
   function update(o) {
+    if (o === office) return;
     office = o;
+    wake(1500);   // holat o'zgardi: pozalar silliq o'tishi uchun bir oz kadr
     const sess = o ? o.sess : null;
     if (sess !== curSess) {
       for (const e of [...ents.values()]) removeEntity(e);
@@ -1472,13 +1514,27 @@ function createOffice3D() {
     for (const e of [...ents.values()]) if (!seen.has(e.role)) removeEntity(e);
     for (const d of desks.values()) if (!d.occupant) setScreen(d, "off");
 
-    signTex.redraw(o ? o.repo : "");
+    const repo = o ? o.repo : "";
+    if (repo !== lastRepo) { lastRepo = repo; signTex.redraw(repo); }
     const kk = agents.map((a) => `${a.role}:${a.state}`).join(",");
     if (kk !== kanbanKey) { kanbanKey = kk; kanbanTex.redraw(agents); }
     services = o ? o.services : [];
-    const dead = services.filter((s) => !s.running).length;
-    rackLabel.textContent = services.length ? `🗄 servislar ${services.length - dead}/${services.length}` : "🗄 servislar";
-    rackLabel.classList.toggle("bad", dead > 0);
+    for (const e of ents.values()) emitActivity(e);
+  }
+
+  // Yorliqdagi faoliyat matni uchun (UI chizadi): faqat o'zgarganda chiqadi
+  function emitActivity(e) {
+    const spot = e.spot;
+    const doing = e.gaming ? "game" : spot && spot.kind === "pong" ? "pong" : spot && spot.kind === "console" ? "console" : null;
+    const title = doing === "game" ? GAME_TITLES[e.desk.play.game] || "o'yin" : doing === "console" ? GAME_TITLES[tvPlay.game] || "" : null;
+    const game = title == null ? null : title.replace(/^\S+ /, "");
+    const talkTo = spot && spot.kind === "talk" ? spot.target.role : null;
+    const v = visitorOf(e);
+    const act = { role: e.role, doing, game, talkTo, listenTo: v ? v.role : null, walking: e.mode === "walk" };
+    const key = `${doing}|${game}|${act.talkTo}|${act.listenTo}|${act.walking}`;
+    if (key === e.actKey) return;
+    e.actKey = key;
+    emit("activity", act);
   }
 
   function updateEntity(e, a, i, agents) {
@@ -1488,37 +1544,6 @@ function createOffice3D() {
     const color = colorOf(a);
     if (color !== e.color) { e.color = color; e.person.shirtM.color.set(color); }
     e.desk.accent = color;
-    const num = i + 1;
-    const tok = a.tokens && a.tokens.today ? ` · ${api.fmtTok(a.tokens.today)}` : "";
-    e.tag.style.setProperty("--c", color);
-    e.tag.innerHTML = "";
-    const b = document.createElement("b");
-    b.textContent = num;
-    const small = document.createElement("small");
-    small.textContent = `${a.model || ""}${tok}`;
-    e.tag.append(b, ` ${a.role} `, small);
-    let text, cls = "l3-bubble";
-    if (a.state === "busy") text = `${a.when ? a.when + " · " : ""}${a.what || "ishlayapti…"}`;
-    else if (a.state === "waiting") { text = `⚠ ${a.what || "sizni kutyapti"}`; cls += " warn"; }
-    else if (a.state === "off") { text = "💤"; cls += " off"; }
-    else {
-      const doing = e.gaming ? `🎮 ${(GAME_TITLES[e.desk.play.game] || "o'yin").replace(/^\S+ /, "")}`
-        : e.spot && e.spot.kind === "pong" ? "🏓 ping-pong"
-        : e.spot && e.spot.kind === "console" ? `🎮 ${(GAME_TITLES[tvPlay.game] || "").replace(/^\S+ /, "")}`
-        : "☕ tayyor";
-      text = `${doing}${a.when ? " · " + a.when : ""}`;
-      cls += " idle";
-    }
-    const talk = e.spot && e.spot.kind === "talk" ? e.spot.target : null;
-    if (talk && a.state !== "off") {
-      text = e.mode === "walk" ? `🚶 ${talk.role} yoniga…` : `💬 ${talk.role} bilan gaplashyapti`;
-      cls = "l3-bubble talk";
-    } else if (visitorOf(e) && a.state !== "off") {
-      text = `👂 ${visitorOf(e).role}ni tinglayapti`;
-      cls = "l3-bubble talk";
-    }
-    e.bubble.className = cls;
-    e.bubbleIn.textContent = text;
     setScreen(e.desk, a.state === "idle" && e.gaming ? "game" : a.state);
     if (prev !== a.state) {
       if (a.state !== "idle") goSeat(e);
@@ -1670,8 +1695,12 @@ function createOffice3D() {
       const fl = root.worldToLocal(H.bones.foot_l.getWorldPosition(_hv)).z, fr = root.worldToLocal(H.bones.foot_r.getWorldPosition(_hv)).z;
       humanWalkSway(H, THREE.MathUtils.clamp((fl - fr) / 0.45, -1, 1));
     }
-    e.tagObj.position.y = seatedPose ? 1.6 : 2.05;
-    e.bubbleObj.position.y = e.tagObj.position.y + 0.3;
+    const ly = seatedPose ? 1.6 : 2.05;
+    if (ly !== e.labelY) {
+      e.labelY = ly;
+      const lab = labels.get(e.role);
+      if (lab && lab.obj.parent === root) lab.obj.position.y = ly + (lab.offsetY || 0);
+    }
     const L = (x, y, z) => root.localToWorld(_hv.set(x, y, z)).clone();
     const dirW = (x, y, z) => _hd.set(x, y, z).applyQuaternion(root.quaternion).clone();
     const headPos = () => H.bones.Head.getWorldPosition(_hp).clone();
@@ -1874,12 +1903,13 @@ function createOffice3D() {
     }
     // halqa: ochiq — oq, hover — oltin, kutyapti — sariq miltillaydi
     const ring = e.desk.ring;
-    const selected = api.getCurrent() && api.getCurrent().kind === "agent" && api.getCurrent().role === e.role;
+    const selected = selectedRole === e.role;
     let op = 0, col = "#e5c07b";
     if (selected) { op = 0.85; col = "#ffffff"; }
-    else if (hoverRole === e.role) op = 0.6;
+    else if (hoverRole === e.role || highlightRole === e.role) op = 0.6;
     else if (e.state === "waiting") { op = 0.35 + Math.sin(t * 6) * 0.3; col = "#f2c94c"; }
     ring.material.opacity += (op - ring.material.opacity) * Math.min(1, dt * 10);
+    e.ringBusy = Math.abs(op - ring.material.opacity) > 0.01;
     ring.material.color.set(col);
   }
 
@@ -1919,6 +1949,7 @@ function createOffice3D() {
   function animateView(target, zoom, az, dur = 0.7) {
     camAnim = { t: 0, dur, fromT: controls.target.clone(), toT: target.clone(), fromZ: camera.zoom, toZ: zoom, fromAz: azimuth(), toAz: az };
     controls.enabled = false;
+    invalidate();
   }
   function stepCam(dt) {
     if (!camAnim) return;
@@ -1933,6 +1964,8 @@ function createOffice3D() {
     if (p >= 1) { camAnim = null; controls.enabled = true; controls.update(); }
   }
   function focus(role) {
+    selectedRole = role && role !== "rack" ? role : null;
+    wake(400);
     if (!role) {
       if (savedView) animateView(savedView.target, savedView.zoom, azimuth());
       savedView = null;
@@ -1955,20 +1988,18 @@ function createOffice3D() {
     t.y = 0.8;
   }
 
-  // --- boshqaruv tugmalari ---
-  const ctl = document.createElement("div");
-  ctl.className = "view-ctl";
-  const btn = (txt, title, fn) => { const b = document.createElement("button"); b.textContent = txt; b.title = title; b.onclick = fn; ctl.appendChild(b); };
-  btn("⟲", "Chapga 90° burish", () => animateView(controls.target, camera.zoom, azimuth() - Math.PI / 2, 0.6));
-  btn("⟳", "O'ngga 90° burish", () => animateView(controls.target, camera.zoom, azimuth() + Math.PI / 2, 0.6));
-  btn("＋", "Yaqinlashtirish", () => animateView(controls.target, Math.min(4, camera.zoom * 1.35), azimuth(), 0.3));
-  btn("－", "Uzoqlashtirish", () => animateView(controls.target, Math.max(0.6, camera.zoom / 1.35), azimuth(), 0.3));
-  btn("⌂", "Boshlang'ich ko'rinish", () => { savedView = null; animateView(new THREE.Vector3(XC, 0.8, ZC), 0.82, Math.PI / 4); });
-  wrap.appendChild(ctl);
-  const help = document.createElement("div");
-  help.className = "view-help";
-  help.textContent = "Sudrash yoki touchpad'da 2 barmoq — surish · g'ildirak / chimdish (Ctrl) — zoom · o'ng tugma, Shift+sudrash yoki Q/E — aylantirish · strelkalar/WASD — surish · Home — boshiga";
-  wrap.appendChild(help);
+  // --- kamera buyruqlari (HUD tugmalari va klaviatura UI'da; bu yerda faqat amal) ---
+  const HOME = () => { savedView = null; animateView(new THREE.Vector3(XC, 0.8, ZC), 0.82, Math.PI / 4); };
+  function cameraCommand(action, arg = {}) {
+    switch (action) {
+      case "rotate-left": return animateView(controls.target, camera.zoom, azimuth() - Math.PI / 2, arg.dur || 0.6);
+      case "rotate-right": return animateView(controls.target, camera.zoom, azimuth() + Math.PI / 2, arg.dur || 0.6);
+      case "zoom-in": return animateView(controls.target, Math.min(4, camera.zoom * (arg.k || 1.35)), azimuth(), arg.dur || 0.3);
+      case "zoom-out": return animateView(controls.target, Math.max(0.6, camera.zoom / (arg.k || 1.35)), azimuth(), arg.dur || 0.3);
+      case "home": return HOME();
+      case "pan": panPixels(arg.dx || 0, arg.dy || 0); return bump(200);
+    }
+  }
 
   // --- surish: touchpad, klaviatura ---
   // Ekranda dx, dy piksel surish (kontent qo'l bilan sudralgandek siljiydi)
@@ -1988,8 +2019,9 @@ function createOffice3D() {
   // Touchpad'da 2 barmoq bilan surish — surish; sichqoncha g'ildiragi va chimdish (Ctrl+g'ildirak) — zoom
   // Ajratish: touchpad kichik qadamlar oqimini (ko'pincha deltaX bilan) yuboradi, g'ildirak — katta alohida qadamlar
   let padStreamUntil = 0;
-  wrap.addEventListener("wheel", (ev) => {
-    if (ev.target.closest && ev.target.closest(".view-ctl, #drawer")) return;
+  function onWheel(ev) {
+    if (ev.target !== renderer.domElement && !(labelLayer && labelLayer.contains(ev.target))) return;
+    bump(300);
     const now = performance.now();
     const pad = !ev.ctrlKey && ev.deltaMode === 0 && (ev.deltaX !== 0 || Math.abs(ev.deltaY) < 50 || now < padStreamUntil);
     if (!pad) return;                                // g'ildirak yoki chimdish — OrbitControls zoom qiladi
@@ -1997,25 +2029,8 @@ function createOffice3D() {
     ev.preventDefault();
     ev.stopPropagation();
     panPixels(-ev.deltaX, -ev.deltaY);
-  }, { capture: true, passive: false });
-  // Klaviatura: strelkalar/WASD — surish, Q/E — 90° burish, +/- — zoom, Home — boshlang'ich ko'rinish
-  addEventListener("keydown", (ev) => {
-    const el = document.activeElement;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (el && (el.closest("#drawer") || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
-    if (document.getElementById("modal") && !document.getElementById("modal").hidden) return;
-    const step = 60, k = ev.key;
-    const pans = { ArrowLeft: [step, 0], a: [step, 0], ArrowRight: [-step, 0], d: [-step, 0], ArrowUp: [0, step], w: [0, step], ArrowDown: [0, -step], s: [0, -step] };
-    if (pans[k] || pans[k.toLowerCase && k.toLowerCase()]) { const [x, y] = pans[k] || pans[k.toLowerCase()]; panPixels(x, y); ev.preventDefault(); return; }
-    if (k === "q" || k === "Q") animateView(controls.target, camera.zoom, azimuth() - Math.PI / 2, 0.5);
-    else if (k === "e" || k === "E") animateView(controls.target, camera.zoom, azimuth() + Math.PI / 2, 0.5);
-    else if (k === "+" || k === "=") animateView(controls.target, Math.min(4, camera.zoom * 1.25), azimuth(), 0.25);
-    else if (k === "-" || k === "_") animateView(controls.target, Math.max(0.6, camera.zoom / 1.25), azimuth(), 0.25);
-    else if (k === "Home") { savedView = null; animateView(new THREE.Vector3(XC, 0.8, ZC), 0.82, Math.PI / 4); }
-    else return;
-    ev.preventDefault();
-  });
-
+  }
+  wrap.addEventListener("wheel", onWheel, { capture: true, passive: false });
   // --- sichqoncha: bosish va hover ---
   const ray = new THREE.Raycaster();
   const mouse = new THREE.Vector2();
@@ -2041,23 +2056,31 @@ function createOffice3D() {
     down = null;
     if (moved > 6 || ev.button !== 0) return;
     const h = pickAt(ev.clientX, ev.clientY);
-    if (!h) return api.closeDrawer();
-    if (h.rack) return api.openRack();
+    if (!h) return emit("select", null);
+    if (h.rack) return emit("select", { kind: "rack" });
     openRole(h.role);
   });
-  renderer.domElement.addEventListener("pointermove", (ev) => { mouse.cx = ev.clientX; mouse.cy = ev.clientY; mouseIn = true; });
-  renderer.domElement.addEventListener("pointerleave", () => { mouseIn = false; hoverRole = null; hoverRack = false; renderer.domElement.style.cursor = ""; });
+  renderer.domElement.addEventListener("pointerdown", () => bump(300));
+  renderer.domElement.addEventListener("pointermove", (ev) => { mouse.cx = ev.clientX; mouse.cy = ev.clientY; mouseIn = true; bump(250); });
+  renderer.domElement.addEventListener("pointerleave", () => { mouseIn = false; setHover(null, false); renderer.domElement.style.cursor = ""; wake(300); });
+  function setHover(role, rack) {
+    if (role === hoverRole && rack === hoverRack) return;
+    hoverRole = role;
+    hoverRack = rack;
+    emit("hover", role ? { kind: "agent", role } : rack ? { kind: "rack" } : null);
+  }
   function stepHover() {
     if (!mouseIn || performance.now() - lastHover < 90) return;
     lastHover = performance.now();
     const h = pickAt(mouse.cx, mouse.cy);
-    hoverRole = h && h.role ? h.role : null;
-    hoverRack = !!(h && h.rack);
+    setHover(h && h.role ? h.role : null, !!(h && h.rack));
     renderer.domElement.style.cursor = h ? "pointer" : "grab";
   }
 
   // --- kun/tun ---
   function dayFactor() {
+    if (timeOfDay === "day") return 1;
+    if (timeOfDay === "night") return 0;
     const d = new Date(), x = d.getHours() + d.getMinutes() / 60;
     return smooth(6, 8, x) * (1 - smooth(17.5, 19.5, x));
   }
@@ -2069,7 +2092,7 @@ function createOffice3D() {
     sun.intensity = 0.35 + 2.7 * d;
     sun.color.set(d > 0.3 ? "#fff1d6" : "#9fb4ff");
     hemi.intensity = 0.45 + 0.5 * d;
-    for (const l of lamps) l.intensity = (1 - d) * 16;
+    for (const l of lamps) { l.intensity = (1 - d) * 16; l.visible = l.intensity > 0.01; }   // kunduzi chiroqlar o'chiq (shader bir marta qayta kompilyatsiya)
     if (lampShade) lampShade.material.emissiveIntensity = (1 - d) * 1.5;
     const night = d < 0.4;
     if (night !== skyNight) { skyNight = night; skyTex.redraw(night); for (const v of skyViews) v.needsUpdate = true; }
@@ -2088,21 +2111,64 @@ function createOffice3D() {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
     labelRenderer.setSize(w, h);
-    if (composer) composer.setSize(w, h);
+    wake(200);
   }
   const clockT = new THREE.Clock();
-  let lastScreens = 0, lastClock = 0, lastU = 0, lastFrame = 0, lastInput = performance.now();
-  // Kadr tezligi moslashuvchan: kuler va batareya uchun — hech kim qaramasa sekin chizadi
-  for (const ev of ["pointermove", "pointerdown", "wheel", "keydown", "focus"]) addEventListener(ev, () => (lastInput = performance.now()), { passive: true });
-  function frame(now = performance.now()) {
-    requestAnimationFrame(frame);
-    const quiet = now - lastInput;
-    const fps = camAnim || quiet < 4000 ? 60 : !document.hasFocus() ? 8 : quiet < 60000 ? 24 : 12;
-    if (now - lastFrame < 1000 / fps - 2) return;
-    lastFrame = now;
+  let lastScreens = 0, lastClock = 0, lastU = 0, lastAz = 0;
+
+  // ---------- render-on-demand ----------
+  // interactive (kamera tween/damping, kursor) — 60 fps; ambient (yurish, busy, konvert, pong/TV) — 30 fps;
+  // idle — 0: rAF so'ralmaydi, faqat invalidate() bitta kadr chizadi. document.hidden — kadr yo'q.
+  function invalidate() {
+    if (!rafId && !disposed && !document.hidden) rafId = requestAnimationFrame(tick);
+  }
+  function bump(ms) { interactiveUntil = Math.max(interactiveUntil, performance.now() + ms); invalidate(); }
+  function wake(ms) { settleUntil = Math.max(settleUntil, performance.now() + ms); invalidate(); }
+  function modeAt(t) {
+    if (camAnim || t < interactiveUntil) return "interactive";
+    if (animating || t < settleUntil) return "ambient";
+    return "idle";
+  }
+  function tick(ts) {
+    rafId = 0;
+    if (disposed || document.hidden) return;
+    const m = modeAt(ts);
+    if (m !== "idle" && ts - lastFrame < 1000 / (m === "interactive" ? 60 : 30) - 2) { rafId = requestAnimationFrame(tick); return; }
+    lastFrame = ts;
+    const t0 = performance.now();
+    renderFrame();
+    frameMs = performance.now() - t0;
+    frameTimes.push(ts);
+    while (frameTimes.length && frameTimes[0] < ts - 1000) frameTimes.shift();
+    mode = modeAt(performance.now());
+    if (mode !== "idle" && !rafId) rafId = requestAnimationFrame(tick);
+  }
+  controls.addEventListener("change", () => bump(120));
+  const onVisibility = () => { if (!document.hidden) wake(300); };
+  document.addEventListener("visibilitychange", onVisibility);
+  // Jim paytda (kadr yo'q) ham vaqtga bog'liq ishlar uyg'otadi: tanaffus/o'yin vaqti, soat daqiqasi
+  let lastMinute = new Date().getMinutes();
+  const idleTimer = setInterval(() => {
+    if (rafId || document.hidden || disposed) return;
+    const m = new Date().getMinutes();
+    if (m !== lastMinute) { lastMinute = m; return invalidate(); }
+    const tn = now();
+    for (const e of ents.values()) {
+      if (e.mode === "seat" && e.state === "idle" && (tn > e.nextBreak || tn > (e.nextGame || 0))) return invalidate();
+      if (e.mode === "spot" && tn > e.dwellUntil) return invalidate();
+    }
+  }, 1000);
+
+  function entityAnimating(e, tn) {
+    return e.mode !== "seat" || e.state === "busy" || e.state === "waiting" || e.gaming || e.helpers.length > 0 || e.ringBusy
+      || tn < (e.sitUntil || 0) || tn < (e.holdUntil || 0);
+  }
+
+  function renderFrame() {
+    renderer.info.reset();
     const dt = Math.min(0.2, clockT.getDelta()), t = clockT.elapsedTime;
     stepCam(dt);
-    if (!camAnim) controls.update();
+    if (!camAnim && controls.update()) bump(120);
     clampTarget();
     updateWalls();
     stepHover();
@@ -2119,6 +2185,7 @@ function createOffice3D() {
       v.g.rotation.y += dt * 5;
       if (p >= 1) { v.g.removeFromParent(); envelopes.splice(i, 1); }
     }
+    // ekran teksturalari ~4 Hz (faqat chizilayotgan kadrlarda)
     if (t - lastScreens > 0.25) {
       lastScreens = t;
       for (const d of desks.values()) if (d.screenState === "busy" || d.screenState === "waiting" || d.screenState === "game") d.screenTex.redraw(d.screenState, t, d.accent);
@@ -2135,55 +2202,120 @@ function createOffice3D() {
     });
     for (let i = services.length; i < rackLeds.length; i++) { rackLeds[i].ledStatus.material.emissive.set("#000000"); rackLeds[i].ledAct.material.emissive.set("#000000"); }
     if (coffeeLed) coffeeLed.visible = Math.sin(t * 2) > -0.3;
-    // yozuvlar o'lchami zoom'ga qarab (1 dunyo birligi necha piksel)
-    const u = (wrap.clientHeight * camera.zoom) / VIEW_H;
-    if (Math.abs(u - lastU) > 0.3) {
+    for (const e of ents.values()) emitActivity(e);
+    // yozuvlar o'lchami zoom'ga qarab (1 dunyo birligi necha piksel) — UI 'view' hodisasi bilan yorliqlarni moslaydi
+    const u = (wrap.clientHeight * camera.zoom) / VIEW_H, az = azimuth();
+    if (Math.abs(u - lastU) > 0.3 || Math.abs(az - lastAz) > 0.05) {
       lastU = u;
-      labelRenderer.domElement.style.setProperty("--u", u.toFixed(1));
-      labelRenderer.domElement.classList.toggle("small", u < 22);
-      labelRenderer.domElement.classList.toggle("near", u >= 34);   // yordamchi nomlari faqat yaqindan
+      lastAz = az;
+      emit("view", { zoom: camera.zoom, azimuth: az, pxPerUnit: u });
     }
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    renderer.render(scene, camera);
+    lastCalls = renderer.info.render.calls;
+    lastTris = renderer.info.render.triangles;
     labelRenderer.render(scene, camera);
+    const tn = now();
+    animating = envelopes.length > 0 || pongBall.visible || tvPlay.on || [...ents.values()].some((e) => entityAnimating(e, tn));
   }
-  // Ambient occlusion (GTAO): burchak, stol osti va tutashgan joylarda tabiiy yumshoq soya.
-  // O'chirish: localStorage "claude-office-ao" = "0" (kuchsiz kompyuterlar uchun)
-  let composer = null;
-  if (localStorage.getItem("claude-office-ao") !== "0") {
-    try {
-      scene.background = new THREE.Color("#14161c");   // post-processing shaffof fonni saqlamaydi
-      composer = new EffectComposer(renderer);
-      composer.addPass(new RenderPass(scene, camera));
-      const ao = new GTAOPass(scene, camera, wrap.clientWidth || 800, wrap.clientHeight || 600);
-      ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.25, samples: 12 });
-      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-      ao.blendIntensity = 0.9;
-      composer.addPass(ao);
-      composer.addPass(new OutputPass());
-    } catch (err) {
-      console.warn("AO o'chirildi", err);
-      composer = null;
+
+  // ---------- sifat: GTAO yo'q (foydalanuvchi qarori 2026-12-03); farq — pixelRatio va soya ----------
+  let quality = "med";
+  function setQuality(level) {
+    quality = QUALITY[level] ? level : "med";
+    const Q = QUALITY[quality];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixelRatio));
+    if (renderer.shadowMap.type !== Q.shadowType) {
+      renderer.shadowMap.type = Q.shadowType;
+      scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
     }
+    if (sun.shadow.mapSize.x !== Q.shadowMap) {
+      sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    resize();
   }
-  resize();
+  function setTimeOfDay(m) {
+    timeOfDay = ["day", "night"].includes(m) ? m : "auto";
+    lastDay = -1;
+    stepDay();
+    wake(200);
+  }
+  function setHighlight(role) {
+    if (role === highlightRole) return;
+    highlightRole = role || null;
+    wake(400);
+  }
+
+  const _proj = new THREE.Vector3();
+  function projectToScreen(key) {
+    let obj = null;
+    const lab = labels.get(key);
+    if (lab && lab.obj.parent) obj = lab.obj;
+    else if (key === "rack") _proj.copy(RACK_LABEL_POS);
+    else if (ents.get(key)) obj = ents.get(key).person.root;
+    else return null;
+    if (obj) obj.getWorldPosition(_proj);
+    _proj.project(camera);
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    return { x: (_proj.x * 0.5 + 0.5) * w, y: (-_proj.y * 0.5 + 0.5) * h, visible: Math.abs(_proj.x) <= 1 && Math.abs(_proj.y) <= 1 && _proj.z <= 1 };
+  }
+
+  function stats() {
+    const tn = performance.now();
+    while (frameTimes.length && frameTimes[0] < tn - 1000) frameTimes.shift();
+    return { fps: frameTimes.length, calls: lastCalls, tris: lastTris, frameMs: Math.round(frameMs * 100) / 100, mode: rafId || frameTimes.length ? mode : "idle" };
+  }
+
+  function dispose() {
+    disposed = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    clearInterval(idleTimer);
+    document.removeEventListener("visibilitychange", onVisibility);
+    wrap.removeEventListener("wheel", onWheel, { capture: true });
+    controls.dispose();
+    for (const key of [...labels.keys()]) detachLabel(key);
+    const seen = new Set();
+    scene.traverse((o) => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      for (const m of o.material ? [].concat(o.material) : []) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        for (const v of Object.values(m)) if (v && v.isTexture && !seen.has(v)) { seen.add(v); v.dispose(); }
+        m.dispose();
+      }
+    });
+    if (scene.environment) scene.environment.dispose();
+    pmrem.dispose();
+    if (sun.shadow.map) sun.shadow.map.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+    if (!labelLayer) labelRenderer.domElement.remove();
+  }
+
+  setQuality(opts.quality || "med");
   stepDay();
-  frame();
+  invalidate();
   // haqiqiy odam modellari (fon rejimida yuklanadi; tayyor bo'lgach xodimlar almashtiriladi)
-  loadHumanKit("models/").then((k) => {
+  loadHumanKit(opts.assetsBase || "models/").then((k) => {
+    if (disposed) return;
     kit = k;
     for (const e of [...ents.values()]) removeEntity(e);
-    if (office) update(office);
-  }).catch((err) => console.warn("odam modellari yuklanmadi — oddiy odamlar qoladi", err));
-  window.__office3d = { camera, controls, scene, renderer, ents, spots: SPOTS, visit: (a, b) => goVisit(ents.get(a), ents.get(b)), goTo: (role, i) => { const e = ents.get(role); const sp = SPOTS[i]; if (e && sp && !sp.taken && e.mode === "seat") { const keep = SPOTS.filter((x) => x !== sp && !x.taken); keep.forEach((x) => (x.taken = {})); goBreak(e); keep.forEach((x) => (x.taken = null)); } } }; // brauzer konsolida tekshirish uchun // brauzer konsolida tekshirish uchun
+    const o = office;
+    office = null;
+    if (o) update(o);
+    for (const key of labels.keys()) placeLabel(key);
+    wake(1500);
+    emit("ready", {});
+  }).catch((err) => {
+    console.warn("odam modellari yuklanmadi — oddiy odamlar qoladi", err);
+    emit("error", { stage: "assets", err });
+    emit("ready", {});
+  });
 
-  return { update, resize, focus };
-}
-
-// Ishga tushirish (barcha konstantalar e'lon qilingandan keyin)
-if (api && localStorage.getItem(VIEW_KEY) !== "2d" && webglOk()) {
-  try {
-    window.setView3d(createOffice3D());
-  } catch (err) {
-    console.error("3D ofis ishga tushmadi, 2D ko'rinish ishlatiladi:", err);
-  }
+  return {
+    update, resize, focus, setHighlight, cameraCommand, setQuality, setTimeOfDay, invalidate,
+    attachLabel, detachLabel, projectToScreen, stats, dispose,
+    debug: { camera, controls, scene, renderer, ents, spots: SPOTS, goVisit: (a, b) => goVisit(ents.get(a), ents.get(b)) },
+  };
 }
