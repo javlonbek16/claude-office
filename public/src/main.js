@@ -115,7 +115,10 @@ function syncBody() {
 }
 syncBody();
 store.subscribe((s) => [s.guest, s.conn, !!s.current, s.ui.sheetSnap, s.ui.sheetMax], syncBody);
-ws.facade.on("model-result", (m) => actions.toast(m.ok ? `✓ ${m.role}: endi ${m.model} modelida ishlaydi` : `✗ ${m.err}`, { warn: !m.ok }));
+ws.facade.on("model-result", (m) => actions.toast(
+  m.ok ? `${m.role}: endi ${m.model} modelida ishlaydi` : `${m.role}: model almashmadi — ${m.err || "xato"}`,
+  m.ok ? {} : { warn: true, state: "error" },
+));
 
 // --- klaviatura: 1..9 va Esc ui3 (roster, sheet) da; bu yerda 0 — 10-xodim ---
 document.addEventListener("keydown", (ev) => {
