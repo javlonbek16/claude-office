@@ -107,25 +107,30 @@ export function createScene(container, opts = {}) {
   }
 
   // ---------------------------------------------------------------- asset'lar (fonda)
+  // Shader'lar oldindan (parallel) kompilyatsiya qilinadi; 4 s dan oshsa kutmasdan davom etamiz
+  const precompile = (obj) => Promise.race([pipe.compileAsync(obj, camera).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
   rebuild(1);
   (async () => {
     try {
+      if (opts.debug) console.log("[scene] furniture…");
       lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err));
       if (disposed) return;
       if (lib.__catalog) kmat.setPalette(lib.__catalog.palette);
       rebuildFurniture();
       pipe.renderer.shadowMap.needsUpdate = true;
       holdRender++;
-      await pipe.compileAsync(world, camera).catch(() => {});
+      await precompile(world);
       holdRender--;
       invalid = true; wake();
     } catch (err) { emit("error", { stage: "furniture", err }); }
     try {
+      if (opts.debug) console.log("[scene] humans…");
       const kit = await loadHumanKit(humansBase);
+      if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
       holdRender++;
       agents.setKit(kit);
-      await pipe.compileAsync(people, camera).catch(() => {});
+      await precompile(people);
       holdRender--;
       invalid = true; wake();
     } catch (err) { holdRender = 0; emit("error", { stage: "humans", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
