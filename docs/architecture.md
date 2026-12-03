@@ -374,6 +374,12 @@ Klient → server: `answer_permission {pane, id, choice}`.
 - Bajarish: `tmux send-keys -t <pane> -l <key>` (faqat server tasdiqlagan belgi, klient matni hech qachon to'g'ridan-to'g'ri yuborilmaydi), keyin `poller.kick(ofis)`. Raqam Enter'siz darhol tanlaydi (backend-developer tekshirdi: Claude Code v2.1.312, alohida test pane). Dialogda 4 variant bo'lishi mumkin (Yes / don't ask again / auto mode / No); auto mode varianti `kind: other`.
 - Rad etilganda `console.warn` (sabab bilan), pane matni logga yozilmaydi.
 
+Security-review qo'shimchalari (2026-12-03, Reliz A; M6/M7, backend-developer-2 va security-engineer):
+- M7: trust dialogidagi allow varianti hamda auto mode / accept edits / auto-accept variantlari public `options[]` ga kirmaydi. Qolgan variantlar asl `key` raqamini saqlaydi (masalan tool dialogida 1, 2, 4). Bu variantlarni yuborgan `answer_permission` `err: 'choice'` bilan rad etiladi. Trust dialogida faqat "No, exit" qoladi.
+- `answer_permission {pane, id, choice, confirm?}`: `kind: allow_always` bo'lsa `confirm: "always"` majburiy, bo'lmasa `err: 'choice'`. Klient bu qiymatni faqat to'liq label ko'rsatilgan tasdiq modalidan keyin yuboradi.
+- `permission.truncated?: true` qo'yiladigan holatlar: matn kesilgan, dialog boshi ekranga sig'magan, yoki dialog Edit/Write (diff `detail`ga kirmaydi). UI bu holatda "terminalda ko'rish"ni taklif qiladi.
+- M6: `id` kesilmagan to'liq dialog blokidan, kursor belgisisiz hisoblanadi. Capture 80 qator.
+
 Server → klient: `permission-result {ok, pane, id, choice, err?}`. `err`: `guest` | `pane` | `stale` | `choice` | `tmux`. Nomlash `model-result` bilan bir xil.
 
 Klient (3-bosqich):
