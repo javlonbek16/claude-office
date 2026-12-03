@@ -85,3 +85,34 @@ test("--apply broken build: automatic rollback restores the backup, old server r
   assert.match(r.stdout, new RegExp(`yangi mehmon pid: ${g} \\(eski: ${oldGuest}\\)`));
   assert.deepEqual(h.leftoverTmp(sb), []);
 });
+
+test("--apply with the live server stopped: warns, restart just starts the new build", async (t) => {
+  const sb = await h.makeSandbox(t);
+  const r = await h.runDeploy(sb, ["--apply", "--yes"]);
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.stderr, new RegExp(`jonli server ${sb.port} da ishlamayapti — restart uni shunchaki ishga tushiradi`));
+  assert.deepEqual(h.calls(sb), ["restart", "status"]);
+  assert.equal(h.backups(sb).length, 1);
+  await assertLiveServes(sb, h.listenPids(sb.port)[0]);
+});
+
+test("--apply when the old server ignores SIGTERM: 'restart' leaves it running → detected, automatic rollback", async (t) => {
+  const sb = await h.makeSandbox(t);
+  const sj = path.join(sb.live, "server.js");
+  // server/index.js SIGTERM'da chiqadi (require paytida o'rnatiladi) — undan keyin olib tashlanadi
+  fs.appendFileSync(sj, 'process.removeAllListeners("SIGTERM"); process.on("SIGTERM", () => {});\n');
+  h.stub(sb, "start");
+  const oldPid = h.readPid(h.livePidFile(sb));
+  h.resetCalls(sb);
+
+  const r = await h.runDeploy(sb, ["--apply", "--yes"]);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.stderr, new RegExp(`restart eski jarayonni \\(${oldPid}\\) to'xtatmadi`));
+  assert.match(r.stdout, /== Avtomatik rollback/);
+  assert.match(r.stderr, /server to'xtamadi/);
+  assert.match(r.stderr, /yangilash muvaffaqiyatsiz, eski nusxa qaytarildi/);
+  assert.ok(fs.existsSync(path.join(sb.live, h.OLD_MARKER)));
+  assert.equal(h.failed(sb).length, 1);
+  assert.deepEqual(h.calls(sb), ["restart", "status", "stop", "start"]);
+  assert.deepEqual(h.listenPids(sb.port), [oldPid], "the stubborn old process is still the one serving");
+});
