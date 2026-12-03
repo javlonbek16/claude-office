@@ -51,7 +51,7 @@ O'lchov sanasi 2026-12-03, vosita `tools/perf/measure.js`, ofisda 12 xodim.
 
 ## Ish joyi va port
 - Alohida git worktree va branch: `git worktree add ../claude-office-stage2 -b stage2-client`.
-- Portlar: **7795 — 2-bosqich**. Band portlar: 7799 (1-bosqich), 7796 (mockup), 7790 (prototip), 7788 (ishlab turgan nusxa).
+- Portlar: **7795 — 2-bosqich**. Band portlar: 7802 (1-bosqich), **7799 va 7788 taqiqlangan** (§6.1), 7796 (mockup), 7790 (prototip), 7788 (ishlab turgan nusxa).
 
 ## Keyingi bosqichga tayyorlik (3-bosqich, `design/handoff-frontend.md`)
 - Modul nomlari handoff'ning §2 bo'limiga mos.
@@ -175,8 +175,10 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
 
 **Quality:**
 
-- `med` (standart) — GTAO o'chiq.
-- `high` — GTAO yoqiq.
+- GTAO hech qaysi sifatda yo'q (2026-12-03 qarori): eski sahnadan GTAO pass'i olib tashlanadi. EffectComposer faqat GTAO uchun ishlatilgan bo'lsa, u ham olib tashlanadi (rang va tone mapping o'zgarmasligi kerak).
+- `low` — pixelRatio 1, shadowMap 1024, PCFShadowMap.
+- `med` (standart) — pixelRatio min(dpr, 1.5), shadowMap 2048, PCFSoftShadowMap.
+- `high` — pixelRatio min(dpr, 2), shadowMap 2048, PCFSoftShadowMap (hozirgi ko'rinish). 1x ekranda med va high bir xil.
 
 **Arzon tuzatishlar:**
 
@@ -198,7 +200,7 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
    - `?demo` rejimi;
    - qayta ulanish (serverni to'xtatib, qayta yoqish).
 3. **Mehmon rejimi:** sahna va yorliqlar ko'rinadi, terminal va boshqaruv yopiq.
-4. **O'lchovlar** (`tools/perf/measure.js`, ofisda 12 xodim, `quality=med`):
+4. **O'lchovlar** (`tools/qa/measure.js` — WebGL'dan draw call sanaydi, `__office3d`/`setView3d`'ga bog'liq emas; ofisda 12 xodim, `quality=med`):
 
 | Holat | Talab |
 |---|---|
@@ -217,7 +219,7 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
 
 - **Ishga tushirish:** `OFFICE_PORT=7795 node server.js`. Server 1-bosqich tugaguncha eski, keyin yangi bo'ladi.
 - **Brauzer:** Chrome'da `http://127.0.0.1:7795/`, `?demo` va `?debug` (`stats()` konsolda).
-- **O'lchovlar:** `tools/perf/README.md` bo'yicha. Bir vaqtda bitta o'lchov, oldin `uptime` bilan yuk tekshiriladi (load ≤ 16).
+- **O'lchovlar:** `tools/qa/` (qa-engineer, `qa-tools` branch'i main'ga merge qilingach). `tools/perf/measure.js` stage2'dan keyin ishlamaydi, chunki `__office3d`'ga bog'langan. Bir vaqtda bitta o'lchov, oldin `uptime` bilan yuk tekshiriladi (load ≤ 16).
 - **QA'ga topshirish:** oldin/keyin jadvali, qisqa video yoki screenshot (ko'rinish o'zgarmaganini tasdiqlash uchun) va diff tavsifi.
 
 ## Scope'dan tashqari

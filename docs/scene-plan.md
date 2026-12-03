@@ -38,7 +38,7 @@ Nega shu paketlar:
 - Kenney 1.0 ning hamma modeli bitta masshtab tizimida (1 birlik = 0.196 m). Desk 0.75 m, stul 1.19 m, eshik 2 m — **bitta umumiy scale** bilan metrga o'tadi.
 - Tekstura yo'q, faqat nomlangan rangli materiallar (`wood`, `metal`, `carpet`, `plant` …). Sahna ularni nom bo'yicha markaziy palitraga almashtiradi (§5). Natijada art-direction'dagi "flat PBR" talabi o'z-o'zidan bajariladi, barcha paketlar bir xil rang tizimiga tushadi.
 - Juda low-poly: stol 66 tri, stul ~200 tri, monitor 24 tri. Butun mebel bilan to'la xona ~10 k tri.
-- Quaternius odamlari Kenney mebeli yonida yaxshi ko'rinadi (skrinshotlarga qarang): proporsiyasi real, rangi kiyim shader'i orqali boshqariladi. **Almashtirish shart emas.** Faqat bake + siqish kerak (§7).
+- Quaternius odamlari Kenney mebeli yonida yaxshi ko'rinadi (skrinshotlarga qarang): proporsiyasi real, rangi kiyim shader'i orqali boshqariladi. **Almashtirish shart emas.** Faqat bake + siqish kerak (§9).
 
 Ko'rib chiqilgan, lekin hozircha olinmagan:
 - **Kenney Furniture Kit 2.0** (GLB, colormap) kenney.nl'da. Sayt avtomatik yuklashni Cloudflare 403 bilan bloklaydi, brauzer orqali yuklash uchun ruxsat kerak. 1.0 yetarli.
@@ -67,17 +67,16 @@ Qarorlar:
 
 ## 4. Post-processing
 
-Zanjir: `RenderPass (HalfFloat) → GTAOPass (high) → UnrealBloomPass → OutputPass (ACES + sRGB) → SMAAPass`
+Zanjir: `RenderPass (HalfFloat) → UnrealBloomPass → OutputPass (ACES + sRGB) → SMAAPass` (low: composer yo'q, MSAA)
 
 | Sifat | AO | Bloom | AA | Soya | Pixel ratio |
 |---|---|---|---|---|---|
-| `high` | GTAO r 0.45, 12 sample, blend 0.85 | strength 0.45 (kech 0.65), radius 0.4, **threshold 1.0 (HDR)** | SMAA | 2048² | ≤ 2 |
-| `med` (standart) | yo'q (keyin: bake qilingan AO — §8) | ha | SMAA | 1024² | ≤ 1.5 |
-| `low` | yo'q | yo'q (composer o'chiq) | MSAA (antialias) | 1024² | 1 |
+| `high` | bake qilingan pol AO (GTAO faqat `?gtao` bilan) | strength 0.45 (kech 0.65), radius 0.4, **threshold 1.1 (HDR)** | SMAA | 2048² | ≤ 2 |
+| `med` (standart) | bake qilingan pol AO | ha | SMAA | 1024² | ≤ 1.5 |
+| `low` | bake qilingan pol AO | yo'q (composer o'chiq) | MSAA (antialias) | 1024² | 1 |
 
-- Bloom threshold'i 1.0 (HDR, tone mapping'dan oldin). Shunda faqat emissive narsalar porlaydi: holat halqasi (rang × 1.25–1.6), waiting rombi (emissive 1.8), kechki lampalar (2.4). Oq stol usti, devor kabi yorug' yuzalar bloom'ga tushmaydi. 0.88 da stollar "yonib" ketardi — `shots/02-day.png`.
-- Shaffof va additive narsalar (shisha, halqalar, "z z") **1-qatlam**da turadi. GTAO alohida kamera bilan faqat 0-qatlamni ko'radi, shuning uchun shisha AO'da "devor" bo'lib chiqmaydi.
-- Ma'lum muammo: **GTAO + InstancedMesh'da stol yonida "arvoh" panel artefakti** — §9 ga qarang. Shu sabab med'da GTAO yo'q, high'da tuzatilgunча ehtiyot bo'lish kerak.
+- Bloom threshold'i 1.1 (HDR, tone mapping'dan oldin). Shunda faqat emissive narsalar porlaydi: holat halqasi (rang × 1.25–1.6), waiting rombi (emissive 2.6), kechki lampalar (2.4). Oq stol usti, devor kabi yorug' yuzalar bloom'ga tushmaydi. 0.88 da stollar "yonib" ketardi — `shots/02-day.png`.
+- **GTAO o'rniga bake qilingan kontakt-AO**: polga bitta canvas `aoMap` chiziladi. Unda mebel izlari (balandlikka qarab xiralik) va devor tutashgan joylar bor, layout o'zgarganda ~2 ms da qayta chiziladi. GTAO'da "arvoh" panel artefakti chiqdi (§10), narxi esa 2× call (423 vs 222) va ~35% FPS edi.
 - Vignette, grain, chromatic aberration ishlatilmaydi (art-direction taqiqlari).
 
 ## 5. Material qoidalari
@@ -104,12 +103,16 @@ Zanjir: `RenderPass (HalfFloat) → GTAOPass (high) → UnrealBloomPass → Outp
 | Holat | Poldagi halqa (1.5 m plane, 1 call) | Monitor | Poza | Qo'shimcha |
 |---|---|---|---|---|
 | busy `#3FD08A` | opacity 0.75, nafas 2.4 s | kod qatorlari (xodim rangi + sintaksis ranglari), 4 Hz | yozadi (IK qo'llar klaviaturada, barmoqlar) | — |
-| waiting `#FFB84D` | opacity 1, puls 1 s, ±6% kattalashadi | amber dialog "?" | qo'l ko'taradi | boshi ustida suzuvchi emissive romb (0.8 s tebranish, aylanadi) |
+| waiting `#FFB84D` | opacity 1, puls 1 s, ±6% kattalashadi | amber dialog "?" | qo'l ko'taradi | boshdan +0.85 m yuqorida suzuvchi emissive romb (r 0.22, to'q kontur — inverted hull, 0.8 s tebranish) |
 | idle `#6CB6FF` | opacity 0.4, statik | sekin gradient screensaver (1 Hz) | o'tiradi, atrofga qaraydi | — |
 | off `#868EA1` | yo'q | o'chiq (qora) | stolga engashgan | "z z" sprite'lar (40% opacity) |
 | error `#FF6B6B` | puls (rack uchun) | qizil tint | — | rack LED |
 
-Skrinshotlar: `prototype/shots/04-day.png` (umumiy), `prototype/shots/06-closeup.png` (yaqin).
+Yorliq anchor'i (`attachLabel` / `projectToScreen`): boshdan +0.45 m, **waiting holatida +1.3 m** — yorliq rombdan yuqorida turishi uchun (art-direction §11).
+
+Halqa: qalin chiziq + ostida qorong'i halo (texture rgb 0, rang tinti ta'sir qilmaydi), kunduzda opacity +0.2 (designer §11). Kunduzgi exposure 0.92 + pol tinti → pol ~#DEC09A (maqsad #D6BC98).
+
+Skrinshotlar: `prototype/shots/04-day.png` (kunduz), `05-evening.png` (kech), `06-closeup.png` (yaqin, zoom 2.2), `07-day-hud.png` (HUD bilan). Hozirgi sahna: `00-current-3d.png`.
 
 ## 8. Performance byudjeti
 
@@ -117,7 +120,17 @@ Maqsad: integratsiyalashgan GPU (Intel Arrow Lake iGPU — shu laptop), 1440×90
 
 Prototip o'lchovi (5 xodim, 1440×900):
 
-{{PERF_TABLE}}
+| | Hozirgi sahna (10 xodim) | Prototip high | Prototip med | Prototip low | Prototip high + GTAO |
+|---|---|---|---|---|---|
+| Draw call / kadr (barcha pass'lar) | ~5 200 | **222** | 222 | 205 | 423 |
+| Uchburchak / kadr | ~1.39 M | **237 k** | 237 k | 237 k | 474 k |
+| FPS, haqiqiy iGPU (Intel ARL, Mesa), vsync o'chiq, pr 1 | **≤ 59** | **~320** (min 284) | ~300 | ~355 | ~200 |
+| CPU vaqti / kadr | — | ~2 ms | ~1.9 ms | ~0.7 ms | ~3.4 ms |
+| Shader dasturlari | — | 36 | 36 | 24 | 41 |
+
+Izohlar: med va high hozircha bir xil — GTAO standartdan olingani uchun. Farqi pixel ratio (1.5 / 2) va soya o'lchamida (1024 / 2048), 1× ekranda bu farq ko'rinmaydi. FPS `prototype/tools/fps.cjs` bilan o'lchangan: haqiqiy GPU, Chrome `--disable-gpu-vsync --disable-frame-rate-limit`. Draw call va uchburchak `stats()` (renderer.info) bilan olingan.
+
+**12 xodimga ekstrapolyatsiya**: +7 odam × (~6 sub-mesh × 2 pass) + ekran/halqa ≈ +100 call → **~320 call, ~480 k tri**. Bu med chegarasida. Shuning uchun quyidagi 1-qadam (odam LOD) va 3-qadam (soya `autoUpdate=false`) majburiy: ular bilan ~200 call va ~250 k tri chiqadi.
 
 Qaerga ketadi (high, kunduz):
 - **Mebel** ~45 call: 26 model × 1–4 material = InstancedMesh. Stol, stul, monitor nechta bo'lishidan qat'i nazar 1 call. 12 xodim, 30 xodim ham deyarli bir xil.
@@ -129,7 +142,7 @@ Rejalar:
 1. **Odam LOD**: gltfpack `-si 0.4` bilan ~7 k tri variant. Umumiy ko'rinishda (zoom < 1.6) shu ishlatiladi. Soya pass'ida ham shu.
 2. **Render-on-demand** (kontraktda): idle — 0 fps, ambient — 30 fps, kamera harakatida — 60 fps, `document.hidden` bo'lsa — 0. Prototipda: `invalid` bayrog'i va o'zgarish bo'lsagina kadr.
 3. **Soya xaritasi** `autoUpdate=false`: statik muhit soyasi faqat xodim harakatlanganda yangilanadi.
-4. **AO (med)**: bake qilingan kontakt-soyalar. Mebel ostiga blob decal yoki pol uchun bitta oldindan hisoblangan AO teksturasi (layout o'zgarganda canvas'da qayta chiziladi). GTAO faqat high'da.
+4. **AO**: bake qilingan pol aoMap (prototipda tayyor). Keyingi qadam — odamlar ostiga blob kontakt-soya.
 5. **Pixel ratio**: med'da ≤ 1.5. Drawer ochiq bo'lsa sahna kichik — o'z-o'zidan arzonlashadi.
 6. **Eco rejim**: 3 s davomida FPS < 30 bo'lsa → `low` (art-direction §5).
 
@@ -162,7 +175,39 @@ Quaternius GLB ──bake-humans.mjs (TODO)──▶ aCloth + silliqlash + shell
 
 ## 10. Ochiq savollar / keyingi qadamlar
 
-- GTAO artefakti (§4) — {{GHOST}}
+- GTAO artefakti (§4) — GTAOPass (r171) prototipda stol yonida "arvoh" panel chiqardi. Radius, kamera near/far va qatlamni sinab ko'rdim, sahnadagi har bir obyektni alohida yashirib ham tekshirdim — bitta obyektga bog'liq emas. Shu sabab GTAO standartdan olib tashlandi, o'rniga canvas'da bake qilingan pol aoMap ishlatildi (`bakeFloorAO`, 0 runtime narx). GTAO `?gtao` bilan tajriba sifatida qoldi. **Tavsiya: yangi sahnada GTAO'ni butunlay olib tashlash.**
 - Odam bake skripti (`tools/bake-humans.mjs`) — prepBody long task'ni yo'qotadi va `-cc` siqishga yo'l ochadi.
 - Kamera 90° burilganda old devorlarni yashirish, 12+ xodim uchun pod generatori, team-lead stoli joyi.
-- Real GPU FPS: {{FPS}}
+- Real GPU FPS: o'lchandi (§8): iGPU'da high ~320 fps, eski sahna ≤ 59 fps.
+
+---
+
+## 11. Phase 1 — yangi sahna moduli (`public/src/scene/`, 4-bosqich)
+
+> Holat: 2026-12-03, WIP. Dev harness: `prototype/scene-dev.html` (`python3 -m http.server 7790 --bind 127.0.0.1` repo ildizidan → `/prototype/scene-dev.html?n=12`). Parametrlar `prototype/scene-dev.js` boshida.
+
+### 11.1 Fayllar va egalari
+
+| Fayl | Vazifa | Egasi |
+|---|---|---|
+| `scene/new.js` | `createScene(container, opts)` — §3.4 kontrakti: setOffice (diff, barqaror o'rinlar), focus/setHighlight/setViewportInsets/resize/setQuality/invalidate/setTimeOfDay/cameraCommand, attachLabel/detachLabel/projectToScreen, hodisalar (select, hover, view, ready, error, activity, stats), render-on-demand sikli, dispose | technical-artist |
+| `scene/assets.js` | GLTFLoader + MeshoptDecoder, URL kesh | technical-artist |
+| `scene/render/pipeline.js` | renderer, sifat darajalari, composer (MSAA RT + bloom + OutputPass), yorug'lik, kun/kech | technical-artist |
+| `scene/render/camera.js` | izometrik ortografik kamera, insets (`setViewOffset`), focus/home/90° burish/zoom tween'lari, chegarada ushlash | technical-artist |
+| `scene/characters/humans.js` | bake qilingan odamlar runtime'i (LOD0/LOD1, kiyim shader'i, IK) | technical-artist |
+| `scene/characters/agents.js`, `looks.js` | xodim → o'rin, poza, indikatorlar, SendMessage konverti, activity | technical-artist |
+| `scene/fx/indicators.js` | halqa, waiting rombi, "z z", blob, tanlash halqasi, monitor ekranlari (atlas + UV-scroll), rack LED, dronlar, konvertlar — hammasi instanced | technical-artist |
+| `scene/world/palette.js` | palitra, holat ranglari (`--co-*` tokenlardan o'qiladi) | technical-artist |
+| `scene/world/{layout,room,textures}.js`, `scene/props/*` | joylashuv (pod generatori), xona qobig'i, mebel, dekor, pol AO bake | technical-artist-2 |
+
+### 11.2 Kontrakt bo'yicha aniqliklar (UI uchun)
+
+- **Yorliqlar:** sahna `el.style.transform = translate3d(x, y, 0)` va `--depth` (0 — yaqin, 1 — uzoq) yozadi; `left/top = 0`, `position: absolute` qo'yiladi. (x, y) — anchor nuqtasi labelLayer koordinatalarida. Chip'ni anchor ustiga ko'tarish (`translate(-50%, -100%)`) UI CSS'ida. Anchor: bosh +0.45 m, waiting'da +1.3 m (silliq o'tadi). `anchor: 'desk'` — stol ustidan. Kalit `'rack'` — server rack tepasi.
+- **`view.zoom`** — ekrandagi masshtab: px/m ÷ 72.6 (1 = prototipning umumiy kadri 900 px balandlikda). LOD chegaralari (0.9 / 1.6) shu birlikda. `azimuth` — radian.
+- **Odam LOD:** `view.zoom` < 1.6 da odamlar LOD1 (≈6 k tri, 2 call), yaqinda LOD0.
+- **`activity`:** `{role, doing: 'typing'|'waiting'|'sleeping'|'idle', talkTo, listenTo, game: null, walking: false}` — faqat o'zgarganda. talkTo/listenTo SendMessage konverti uchgan ~3 s davomida.
+- **`cameraCommand`:** `rotate-left|rotate-right` (90°, 0.5 s), `zoom-in|zoom-out` (×1.35), `home`.
+- **O'rinlar:** team-lead (`team-lead`, `team-lead-N` emas) — shisha xonada; qolganlar 6 kishilik pod'larda, birinchi bo'sh o'ringa. Xodim o'z o'rnida qoladi; xona faqat sig'im oshganda kattalashadi (bo'sh stollar mebel bilan turadi).
+- **Rejimlar:** `stats().mode` — `idle` (0 kadr), `ambient` (30 fps: busy/waiting animatsiyasi, konvert, o'tishlar), `interactive` (60 fps: kamera). `document.hidden` → 0.
+- **Sifat:** low (PR 1, MSAA×2, bloom yo'q) · med (PR ≤ 1.5, MSAA×4, bloom) · high (PR ≤ 2, soya 2048², odamlar soya tashlaydi). `opts.autoQuality` (standart yoqiq): interaktiv rejimda 3 s < 30 fps → `low`.
+- **Build:** SMAA ishlatilmaydi (MSAA render target). Kerakli qo'shimcha three fayllari: `libs/meshopt_decoder.module.js`, `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js`.

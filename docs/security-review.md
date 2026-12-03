@@ -1,0 +1,156 @@
+# Xavfsizlik ko'rigi: claude-office server (P9)
+
+Kim uchun: backend-developer (stage1), backend-developer-2 (stage1b), team-lead, QA · Muallif: security-engineer · Sana: 2026-12-03
+
+Ko'rilgan kod: `main` dagi `server.js` (1e5379b), `stage1-server` (374266c, `server/*`), `stage1b-permission` (7d94c87, `server/security.js`, `server/permission.js`, `docs/tasks/permission-protocol.md`). Ko'rik faqat o'qish va tahlildan iborat, kodga o'zgartirish kiritilmagan. Isbotlar faqat o'zim ishga tushirgan nusxalarda olindi: 127.0.0.1:7783 (mehmon) va 127.0.0.1:7784 (egasi). Begona pane sifatida o'zim ochgan `secprobe` tmux sessiyasi ishlatildi, keyin yopildi. Ishlab turgan 7788 ga va ofis agentlariga hech narsa yuborilmadi. Tashqi URL'ga so'rov yuborilmadi.
+
+Jiddiylik bo'yicha: **Critical 1 · High 2 · Medium 9 · Low 6**. Ko'pi stage1/stage1b da qisman yoki to'liq yopilgan. Har topilmada holat ko'rsatilgan.
+
+## Hodisa: egasi rejimidagi dev server internetga ochiq bo'lgan (2026-12-03)
+
+- **Nima bo'ldi:** Tailscale Funnel `https://<host>.ts.net/office` yo'lini `http://127.0.0.1:7799` ga yo'naltirib turgan. Bu yo'lni `cpanel-office guest start` yaratadi va o'zi yopmaydi. Architecture §6.1 esa 7799 ni stage1 dev serveriga bergan edi. Natijada mehmon rejimisiz (login yo'q, terminal ochiq) server internetga chiqib qolgan. Batafsil: C1.
+- **Ochiq vaqt:** backend-developer ma'lumoti bo'yicha taxminan 13:19–13:21 va 13:37–13:52 (+05). Server ~13:55 da to'xtatildi.
+- **Qilingan choralar:** server to'xtatildi. Dev endi faqat 127.0.0.1 va 7801+ portlarda ishlaydi. 7788, 7799 va Funnel'dagi portlar taqiqlangan ro'yxatda (architecture §6.1, ee26903). stage1'ga Host/proxy-guard qo'shildi (431adc8, quyida).
+- **Kirish bo'lgan-bo'lmaganini tekshirish (security-engineer 2026-12-03 da bajardi, faqat o'qish):**
+  - Server logi: `/tmp/co-*.log` da faqat start qatori bor. Ulanishlar logga yozilmagan, bu manba bo'yicha aniqlab bo'lmaydi.
+  - `journalctl -u tailscaled` (13:10–14:00): HTTP/Funnel access log yo'q, faqat tarmoq marshrutlari. Funnel kiruvchi so'rovlarni lokal logga yozmaydi.
+  - Claude transkriptlari (`~/.claude/projects/**/*.jsonl`, ichiga yozilgan user xabarlari, 13:15–13:55): 18 ta yozuv topildi. Ularning hammasi foydalanuvchining o'z xabarlari (claude-office va oos-service team-lead'lari) yoki backend-developer-2 ning `/tmp/permtest`, `/tmp/co-permfx` fixture sessiyalari (hujjatlashtirilgan). Begona topshiriq topilmadi.
+  - `~/.zsh_history` (shu oyna): faqat cpanel'ning o'zi ishga tushirgan `claude -n …` va `cpanel-zzz`. Begona buyruq yo'q.
+  - **Xulosa:** agentlarga yoki shell'ga begona input berilgani haqida iz topilmadi. Lekin holatni faqat **o'qish** (papka yo'llari, agent buyruqlari, bildirishnomalar) iz qoldirmaydi va uni inkor qilib bo'lmaydi. Ehtimoli past: URL'ni bilish va 17 daqiqa ichida skript bilan ulanish kerak edi.
+- **Foydalanuvchi qo'shimcha tekshirishi mumkin:**
+  1. Tailscale admin konsolida (login.tailscale.com → Logs) shu oyna uchun Funnel/tarmoq loglari bor-yo'qligi. Funnel kiruvchi ulanishlari tarifga qarab ko'rinmasligi mumkin.
+  2. Ofis agentlari ekranlarida (cp-* pane'lar) shu vaqtdagi kutilmagan topshiriq yoki ruxsat javoblari. Har agentning transkriptidagi 13:19–13:52 oralig'ini ko'zdan kechirish kifoya.
+  3. Bildirishnomalarda maxfiy narsa bo'lgan bo'lsa (token, parol, ichki URL), ularni ehtiyot uchun yangilash. Bildirishnomalar faqat matn va holatdan iborat, lekin ichida buyruq matnlari bo'lishi mumkin.
+- **Mehmon rejimi qanday ulanishi kerak (tavsiya):** `OFFICE_HOST` standarti `127.0.0.1` bo'lsin. Funnel uchun shu yetarli: Funnel/serve 127.0.0.1 ga proxy qiladi. `cpanel-office guest start` `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` ni bersin (M5). Funnel faqat mehmon server ko'tarilganda yoqilsin va `guest stop` da o'chirilsin. LAN'ga ochish (`0.0.0.0`) faqat aniq flag bilan va "parol ochiq HTTP'da ketadi" ogohlantirishi bilan bo'lsin (M8).
+
+## Critical
+
+### C1. Mehmon rejimisiz server Tailscale Funnel orqali internetga ochiq edi
+- **Joy:** `tailscale funnel status` (`/office` → `http://127.0.0.1:7799`, Funnel yoqiq). `docs/architecture.md:461` stage1 dev serveriga 7799 ni bergan. `cpanel-office guest start` ham 7799 ni Funnel'ga ulaydi va funnel yo'lini o'zi yopmaydi. Egasi rejimidagi WS tekshiruvi: `server.js:330`, `server/ws.js:108` (`!origin` → qabul).
+- **Isbot:** 7799 da stage1 dev serveri ishlagan (`OFFICE_PORT=7799`, `OFFICE_GUEST` yo'q). `curl 127.0.0.1:7799/` login emas, `index.html` qaytargan. Origin'siz WS klient tekshiruvdan o'tadi. Shuning uchun internetdagi istalgan odam `https://<host>.ts.net/office/` orqali ofis holatini o'qiy olgan (papka yo'llari, buyruqlar, bildirishnomalar) va agent pane'lariga `input`/`task` yubora olgan. Bu foydalanuvchi nomidan shell degani. backend-developer ma'lumotiga ko'ra ochiq vaqt taxminan 13:19–13:21 va 13:37–13:52 bo'lgan. Server loglari saqlanmagan, ulanish bo'lgan-bo'lmagani noma'lum.
+- **Holat:** 7799 dagi server to'xtatildi, stage1 dev endi 7801+ portlarda (architecture §6.1: 7802). Funnel'dagi `/office` yo'li hali yoqiq. Uni yopish team-lead yoki foydalanuvchi qarori. Kod tomoni stage1 431adc8 da yopildi: `http.js` `isLocalRequest` proxy sarlavhalari (`X-Forwarded-For/Host/Proto`, `Forwarded`, `X-Real-IP`, `Via`, `Tailscale-*`) bo'lsa yoki Host lokal `:<PORT>` bo'lmasa 403 qaytaradi. Egasi rejimida WS Origin faqat aniq `http://(127.0.0.1|localhost|[::1]):<PORT>`. Ko'rib chiqildi, to'g'ri. Qo'shimcha: `x-forwarded-` bilan boshlanadigan **hamma** sarlavhalarni prefiks bo'yicha rad eting (`X-Forwarded-Port`, `X-Forwarded-Server` va h.k.). Team-lead qarori bo'yicha Origin'siz WS uchun ham auth cookie talab qilinishi hali qo'shilmagan.
+- **Fix:**
+  1. Funnel faqat mehmon server ishlaganda yoqilsin. `guest stop` va server o'chganda yo'l olib tashlansin. `guest start` Funnel'ni yoqishdan oldin portda aynan mehmon rejimidagi server turganini tekshirsin (masalan `/health` rejimni qaytaradi).
+  2. 7799 port taqsimotidan chiqarilsin. Bu port mehmon/Funnel uchun band.
+  3. Egasi rejimida (kodda) proxy orqali kelgan har qanday so'rov rad etilsin: `X-Forwarded-*`, `Forwarded` yoki `Tailscale-*` sarlavhasi bo'lsa HTTP va WS upgrade 403 olsin. Host aniq `127.0.0.1:<PORT>` yoki `localhost:<PORT>` bo'lishi shart. Faqat Host'ga tayanib bo'lmaydi: Funnel Host'ni almashtiradimi, tasdiqlanmagan. backend-developer stage1'ga kiritishni taklif qildi, ko'rikdan o'tdi.
+  4. Origin'siz WS faqat yuqoridagi shartlar bajarilganda qabul qilinsin (H1 ga qarang).
+
+## High
+
+### H1. Egasi rejimida WS'da auth yo'q, Origin localhost'ning istalgan portiga ruxsat beradi
+- **Joy:** `server.js:328-330`, `server/ws.js:106-108` (regex `^https?://(127.0.0.1|localhost)(:\d+)?$`).
+- **Isbot:** `Origin: http://localhost:5173` bilan ulanish main'da ham, stage1 374266c da ham qabul qilindi. Main'da u orqali begona pane'ga input yetib bordi (H2). Stage1'da klient avtomatik ravishda birinchi ofisga (cp-auth-service) obuna bo'ldi.
+- **Holat:** Origin qismi stage1 431adc8 da yopildi (aniq port). Egasi tokeni/cookie hali yo'q.
+- **Xavf:** localhost'dagi istalgan boshqa sayt (dev serverlar, Funnel orqali ochilgan 3200/3500/3410/3600 xizmatlari, sandbox'lar) brauzer orqali ofisga ulanib agentlarga topshiriq yubora oladi. Ulardan birida XSS yoki zararli npm paketi bo'lsa, natija shell bo'ladi.
+- **Fix:** Origin aniq mos kelsin: `http://127.0.0.1:<PORT>` va `http://localhost:<PORT>`. Origin'siz ulanish faqat lokal Host bilan va proxy sarlavhalarisiz qabul qilinsin. Mustahkamroq variant: server har ishga tushganda tasodifiy egasi tokenini yaratadi, `cpanel-office` uni URL fragment yoki cookie orqali beradi, WS esa tokensiz ulanishni rad etadi.
+
+### H2. P9-a: `input`/`task`/`model`/`watch`/`fit`/`scroll` istalgan tmux pane'ni qabul qiladi
+- **Joy:** `server.js:412-484`.
+- **Isbot:** `secprobe` sessiyasidagi `%126` pane'iga (cp-* emas) `input` yetib bordi, `watch` esa uning ekranini qaytardi. QA SEC-01 bilan bir xil natija.
+- **Holat: stage1'da yopilgan.** `ws.js:31-41` dagi `authorizePane` pane'ni faqat joriy ofis (cp-* ro'yxatida) `lastState` agents/services ro'yxatidan qabul qiladi. Xuddi shu probe stage1'da rad etildi (`pane rad etildi: %126`). stage1b'dagi `security.isOfficePane` bundan ham qattiqroq (`%<raqam>` shakli). Integratsiyada shu funksiyani ishlating.
+- **Mehmon:** main'da mehmonga faqat `office` ruxsat etilgan (`server.js:406`), stage1'da `GUEST_OK` (`ws.js:10`). Mehmon pane'ga yozolmaydi. Bu to'g'ri.
+
+## Medium
+
+### M1. Mehmon WS orqali serverni yiqitadi: `"null"` xabari
+- **Joy:** `server.js:402` (`m.dir` null ustida o'qiladi, async handler'da unhandled rejection bo'ladi va process tushadi).
+- **Isbot:** mehmon cookie bilan WS'ga `null` yuborildi. Server `TypeError: Cannot read properties of null (reading 'dir')` bilan tushdi, `/health` javob bermadi.
+- **Holat: stage1'da yopilgan** (`ws.js:50`, `.catch` 121). Xuddi shu probe stage1'da server tirik qoldi.
+
+### M2. Mehmon WS orqali serverni yiqitadi: `Origin: null` (yoki URL bo'lmagan Origin)
+- **Joy:** `server.js:329`, `server/ws.js:107`. `new URL(origin)` `verifyClient` ichida throw qiladi, natijada `upgrade` handler'da uncaught exception chiqadi.
+- **Isbot:** mehmon cookie va `Origin: null` bilan server main'da ham, stage1'da ham `TypeError: Invalid URL` bilan tushdi. Cookie'siz bo'lsa 401, tushmaydi (`guestAuthed` birinchi tekshiriladi).
+- **Holat: stage1'da ochiq** (431adc8 da ham mehmon tarmog'ida `new URL(origin)` qolgan).
+- **Fix:** Origin'ni `try` ichida parse qiling, xato bo'lsa rad eting. `verifyClient` hech qachon throw qilmasin. Test: `Origin: null`, `Origin: x`, Origin'siz ulanishlarda server tirik qoladi.
+
+### M3. Egasi/mehmon HTTP: `/vendor/three/constructor` serverni yiqitadi
+- **Joy:** `server.js:310`. `THREE_FILES[key]` prototip kalitlarini (`constructor`, `__proto__`) qaytaradi, `path.join` esa throw qiladi.
+- **Isbot:** `GET /vendor/three/constructor` dan keyin process tushdi (`ERR_INVALID_ARG_TYPE`). Mehmon rejimida bu so'rov gate ortida, ya'ni faqat kirgan mehmonga ochiq.
+- **Holat: stage1'da yopilgan** (`http.js:71`, `hasOwnProperty`, 404).
+
+### M4. Login rate-limit chetlab o'tiladi (P9-b)
+- **Joy:** `server.js:237-239` (`X-Forwarded-For` ning chap qiymati), `server.js:258-269`, `server/auth.js:89-100`.
+- **Isbot (main):** har urinishda `X-Forwarded-For` ni almashtirib 8 ta noto'g'ri parol yuborildi, hammasi 401, 429 kelmadi. LAN'da (0.0.0.0) XFF to'liq hujumchi qo'lida. Funnel ortida esa chap qiymat ham hujumchi qo'lida (proxy qo'shib yozsa).
+- **Isbot (main va stage1):** bitta IP'dan **parallel** 15 ta noto'g'ri urinish yuborildi, hammasi 401, 429 kelmadi. Sabab: `f` so'rov boshida olinadi, hisob esa 400 ms kutishdan keyin oshiriladi. Yangi IP uchun har parallel so'rov alohida `{n:0}` obyekt oladi.
+- **Holat:** XFF qismi stage1'da yopilgan (`auth.js:71-77`: XFF faqat ishonchli proxy'dan, o'ngdan birinchi ishonchsiz qiymat olinadi). Parallel qismi ochiq.
+- **Xavf darajasi:** parol 12 belgi, 56 belgili alifbodan (~69 bit, `cpanel-office` yaratadi), shuning uchun amalda tanlab bo'lmaydi. Bu himoya qatlami. `OFFICE_PASSWORD` qo'lda qisqa qo'yilsa (minimum 10) xavf oshadi.
+- **Fix:** hisobni so'rov boshida oshiring, lock tekshiruvi ham boshida bo'lsin. IP bo'yicha bir vaqtdagi `/login` so'rovlarini 1 taga cheklang. Umumiy (global) sekinlatish qo'shing.
+
+### M5. Funnel ortida stage1: barcha mehmonlar bitta 127.0.0.1 hisobida, lockout DoS
+- **Joy:** `server/config.js:24` (`OFFICE_TRUSTED_PROXY` standart bo'sh), `cpanel-office` (mehmon start'da bu o'zgaruvchi berilmaydi).
+- **Isbot:** stage1 mehmon nusxasiga 127.0.0.1 dan 5 ta noto'g'ri urinish yuborildi. Shundan keyin har qanday XFF bilan va hatto **to'g'ri parol** bilan ham 429 qaytdi. Funnel ulanishlari 127.0.0.1 dan keladi. Demak internetdagi bitta odam har 10 daqiqada hamma mehmonni bloklab qo'yishi mumkin.
+- **Fix:** `cpanel-office guest start` Funnel bilan ishlaganda `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` ni bersin. Tekshirildi: shu sozlamada urinishlar mijoz bo'yicha alohida sanaladi. Muqobil yo'l: mehmon serveri faqat 127.0.0.1 da tinglasin va faqat Funnel orqali ochilsin (M8).
+
+### M6. Ruxsat (stage1b): foydalanuvchi ko'rmagan narsa bir bosishda tasdiqlanadi va `id` buni ajratmaydi
+- **Joy:** `server/permission.js:157-176` (`detail` 200 belgigacha kesiladi, Edit/Write diff'i umuman kirmaydi), `permission.js:323-329` (`id` kesilgan `prompt`/`detail`/label'dan hisoblanadi).
+- **Xavf:** (a) Bash buyrug'i 200 belgidan uzun bo'lsa, xavfli qism (`…; curl … | sh`) UI'da ko'rinmaydi. (b) "Do you want to make this edit to X?" dialogida diff ko'rinmaydi, bir faylga ikki xil o'zgartirish bir xil `id` oladi. (c) Shuning uchun stale-guard almashtirishni sezmaydi. Masalan agent A dialogini bekor qilib, boshi bir xil B dialogini ochsa, foydalanuvchining A uchun bosgani B ni tasdiqlaydi. Agent prompt-injection ostida bo'lsa, bu real ssenariy.
+- **Fix:** `id` ni kesilmagan to'liq dialog blokidan hisoblang (buyruq va diff ham kirsin, faqat kursor holati chiqarilsin). `detail` kesilgan bo'lsa `truncated: true` belgisini yuboring. UI bunday holda va Edit/Write'da tasdiq tugmasi o'rniga "terminalda ko'rish" ni ko'rsatsin yoki to'liq matnni ochib bersin.
+
+### M7. Ruxsat (stage1b): huquqni kengaytiradigan variantlar bir bosishda yuboriladi
+- **Joy:** `server/permission.js:58-66` (`kindOf`), `docs/tasks/permission-protocol.md` §8.
+- **Xavf:**
+  - `trust` ("Yes, I trust this folder") papkadagi `.claude/settings*.json` hook'lari va MCP'larini yoqadi. `open` amali istalgan papkani ofis qilib ocha oladi. Begona repo uchun bitta bosish = repo'dagi kodni bajarish.
+  - "Yes, and switch to auto mode" / "accept edits" va plan'dagi "Yes, and use auto mode" sessiyaning keyingi barcha ruxsatlarini o'chiradi.
+  - `allow_always` doimiy qoida yozadi. Qoida doirasi (masalan `rm:*`) label'da, label esa 120 belgigacha kesiladi.
+- **Qaror (tavsiya):**
+  1. `trust` va auto-mode/accept-edits variantlari **faqat terminal orqali**. Server `answer_permission` da ularni `err:"choice"` bilan rad etadi (fail closed), UI tugmani ko'rsatmaydi, "terminalda javob bering" deydi.
+  2. `allow_always` faqat egasi uchun va **ikkinchi tasdiq** bilan: klient `confirm:"always"` maydonini faqat to'liq (kesilmagan) label ko'rsatilgan modaldan keyin yuboradi, server bu maydonsiz rad etadi. Har javob uchun sabab va kind'ni logga yozing (pane matnisiz).
+  3. Mehmon rad etiladi. Hozir to'g'ri: `deps.guest !== false` fail-closed.
+- **Integratsiya talabi:** `answer` ga beriladigan `state` klientning `client.office` holatidan olinsin, xabar ichidagi qiymatdan emas. `isOfficePane` deps'da albatta berilsin.
+
+### M8. Mehmon rejimi standart holatda 0.0.0.0 da ochiq HTTP orqali ishlaydi
+- **Joy:** `server.js:20`, `server/config.js:17`, `cpanel-office` (`OFFICE_HOST=0.0.0.0`).
+- **Xavf:** lokal tarmoqda (Wi-Fi) parol va `co_guest` cookie ochiq matnda ketadi. Cookie `Secure` emas.
+- **Fix:** standart `127.0.0.1` bo'lsin va faqat Funnel (HTTPS) orqali ochilsin. LAN'ga ochish ixtiyoriy flag orqali va ogohlantirish bilan bo'lsin.
+
+### M9. `guestView` agent obyektini to'liq nusxalaydi: kelajakdagi `permission` maydoni mehmonga sizadi
+- **Joy:** `server.js:298`, `server/auth.js:44` (`{ ...a, pane: "", … }`).
+- **Xavf:** stage1b ulanganda agentga `permission` (Bash buyrug'i, fayl yo'li, plan qatori) qo'shiladi. `architecture.md` §3.6 uni mehmondan olib tashlashni talab qiladi, lekin kod spread qiladi, ya'ni mehmon buyruq matnlarini ko'radi.
+- **Fix:** `guestView` allowlist bo'yicha qursin (role, state, when, what (qisqartirilgan), tokens, model, color, helpers.type). Test kerak: `permission` va kelajakdagi yangi maydonlar mehmonga bormasligi.
+
+## Low
+
+### L1. `open` dagi `resume` tekshirilmaydi
+- **Joy:** `server.js:504`, `server/actions.js:95`. Qiymat `cpanel … -r <resume>` ga, u yerdan `claude` argv'iga o'tadi. Shell injection yo'q: `cpanel-lib` `printf %q` ishlatadi. Lekin `-` bilan boshlangan qiymat claude'ning boshqa flag'i sifatida o'qilishi mumkin (tasdiqlanmagan).
+- **Fix:** `resume` faqat UUID regex'iga mos bo'lsa qabul qilinsin.
+
+### L2. WS: xabar hajmi va ulanishlar soni cheklanmagan
+- **Joy:** `server.js:325`, `server/ws.js:103` (`ws` standarti `maxPayload` 100 MiB). Main'da har ulanish har sekund o'zining tmux/cpanel-state chaqiruvlarini bajaradi, ya'ni ko'p mehmon tab'i CPU'ni yeydi. Stage1'da umumiy poller bu qismini yumshatadi.
+- **Fix:** `maxPayload` ~64 KiB. Mehmon ulanishlari IP bo'yicha va umumiy cheklansin. Mehmondan keladigan xabar tezligi cheklansin.
+
+### L3. `loginFails`/`guestTokens` xaritalari tozalanmaydi
+- **Joy:** `server.js:233-234`, `server/auth.js:63-64`. Main'da XFF almashtirilsa xotira cheksiz o'sadi.
+- **Fix:** davriy tozalash va maksimal hajm.
+
+### L4. Xavfsizlik sarlavhalari yo'q
+- CSP, `X-Frame-Options`/`frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` va `Referrer-Policy` qo'yilmagan. Mehmon sahifasi Funnel orqali internetga ochiq.
+- **Fix:** hamma javoblarga shu sarlavhalarni qo'shing. Login va ofis sahifalariga qat'iy CSP qo'ying (inline script/style login'da bor, uni hash yoki fayl orqali hal qiling).
+
+### L5. Ikkita `clientIp` va buzilgan XFF ishlovi
+- **Joy:** `server/auth.js:71-77` (stage1) va `server/security.js:47-64` (stage1b), mantiq har xil. stage1b'da XFF'da bitta noto'g'ri yozuv bo'lsa butun natija proxy manziliga tushadi (`security.js:57-59`). Shu yo'l bilan hujumchi o'zini umumiy 127.0.0.1 hisobiga o'tkaza oladi.
+- **Fix:** integratsiyada bitta funksiya (`security.clientIp`) qolsin. O'ngdan yurilsin, birinchi ishonchsiz yoki noto'g'ri yozuvda to'xtab, oxirgi to'g'ri ishonchsiz IP qaytarilsin.
+
+### L6. Host sarlavhasi tekshirilmaydi (DNS rebinding)
+- HTTP'da faqat statik fayllar beriladi, maxfiy narsa yo'q. WS Origin bilan himoyalangan. C1 va H1 fix'lari (Host allowlist) buni ham yopadi.
+
+## Tekshirildi — muammo topilmadi
+
+- **Path traversal:** main va stage1'da `/../server.js`, `/%2e%2e/…`, `/..%2f…`, `/..\…` va `/vendor/three/../../package.json` sinab ko'rildi, hammasi 404. Stage1 `resolvePublic` `root + sep` bilan tekshiradi. `public/` ichida symlink yo'q.
+- **Pre-auth allowlist (stage1 `auth.js:14-33`):** aniq fayllar va bitta woff2 regex. `decodeURIComponent`, `..`/`//`/`\`/`\0` rad etiladi, faqat GET/HEAD. To'g'ri.
+- **tmux/pty injection:** hamma joyda `execFile`, shell ishlatilmaydi. Matn `send-keys -l --` bilan, input `-H` hex bilan yuboriladi. stage1b `sendKeys` nomli tugmalar allowlist'ini ishlatadi, ruxsat javobida klient matni yuborilmaydi. `model` dagi `@launch` buyrug'i tmux pane opsiyasidan olinadi, klientdan emas. `cpanel` argumentlarni `%q` bilan qo'yadi.
+- **Auth:** token 32 bayt tasodifiy. Parol `sha256` + `timingSafeEqual` bilan solishtiriladi. Cookie `HttpOnly; SameSite=Strict; Path=/`, TTL 12 soat. Login xato matni konstanta (main) yoki HTML-escape qilingan (stage1). Parol fayli `0600`.
+- **Maxfiy ma'lumot:** bildirishnomalar mehmonga yuborilmaydi. `guestView` `dir`, `pane`, buyruq matni va helper tavsifini olib tashlaydi. `branch`, `repo`, rol nomlari, token sonlari va `what` ning birinchi so'zi (`SendMessage <rol>`) qoladi. Bu ruxsat etilgan daraja.
+- **Klient XSS:** `public/*.js` da holat ma'lumotlari `innerHTML` ga yozilmaydi. Stage2/3 UI'da ham shu qoida saqlansin: agent matni (`what`, bildirishnoma, ruxsat label'i) faqat `textContent` bilan chiqarilsin. Egasi sahifasidagi XSS = shell.
+- **answer_permission (stage1b):** tartib to'g'ri: guest → pane → kesh `id` → `choice` → in-flight → qayta capture → qayta aniqlash. Raqamsiz `trust` uchun Enter'dan oldin kursor tekshiriladi. Qolgan muammolar M6/M7 da.
+
+## QA uchun (test-plan.md SEC qatorlariga qo'shimcha)
+
+| ID | Tekshiruv | Kutilgan |
+|---|---|---|
+| SEC-09 | Kirgan mehmon WS'ga `null`, `Origin: null`, `Origin: x` bilan ulanish/xabar | Server tirik qoladi (`/health` = ok) |
+| SEC-10 | `GET /vendor/three/constructor`, `/vendor/three/__proto__` | 404, server tirik |
+| SEC-11 | Bir IP'dan parallel 15 ta noto'g'ri login | Kamida 10 tasi 429 |
+| SEC-12 | Egasi serveriga `X-Forwarded-For`, `Tailscale-Funnel-Request` sarlavhasi yoki `Host: evil:PORT` bilan HTTP va WS | 403 |
+| SEC-13 | Egasi WS `Origin: http://localhost:5173` | Rad etiladi |
+| SEC-14 | Ruxsat: `trust`/auto-mode varianti `answer_permission` bilan | `err: "choice"`, tugma yuborilmaydi |
+| SEC-15 | Mehmon holatida `permission` maydoni | Yo'q |

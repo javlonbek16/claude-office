@@ -163,6 +163,7 @@ server/
   exec.js           — execFile o'rami: timeout, parallellik chegarasi (masalan 4), tmux yordamchilari
   http.js           — statik fayllar: ETag/Last-Modified + 304, vendor/three whitelist, gzip (ixtiyoriy)
   auth.js           — mehmon rejimi: login, token, rate-limit, guestView()
+                      login sahifasi: server/login.html; pre-auth ochiq fayllar — faqat aniq allowlist (§6.1 izohi)
   ws.js             — ulanishlar, protokol (xabarlarni marshrutlash), broadcast, klient holati (office, watched, visible)
   state-poller.js   — **har ofis uchun bitta** poll (obunachi bo'lsa). JSON hash orqali diff, o'zgarganda broadcast
   sessions.js       — liveSessions/activeHelpers: async fs, mtime kesh
@@ -193,10 +194,13 @@ public/
   styles/tokens.css  styles/components.css   (ui-ux-designer, --co-* tokenlar)
   vendor/fonts/ (Inter, JetBrains Mono woff2)   icons.svg (Lucide sprite)
   models/ (GLB, meshopt)
-tools/perf/          — measure.js, srvcpu.js, wsstat.js (budjet tekshiruvi)
+tools/qa/            — sandbox.sh (soxta ofis), ws-probe.js, srvcpu.js, measure.js (WebGL draw call) — yagona o'lchov vositasi (qa-engineer)
+(tools/perf — Phase 0 baseline skriptlari, stage2 merge'ida o'chirildi; tarixda: git show 3c22921:tools/perf/)
 ```
 
 ### 3.3 Holat boshqaruvi
+
+> **Manba (2026-12-03 dan):** klient store/actions/bus/ws API'sining yagona manbasi — `docs/tasks/store-api.md` (frontend-developer + frontend-developer-2, SA tasdiqlagan). Shu bo'lim va §3.5 dagi farqli joylarda store-api.md ustun.
 
 - **Store** (~60 qator, kutubxonasiz). Tarkibi: `{ conn, guest, offices, office, current, notifs, readIds, ui: { sheet, roster } }`.
   - `set()` sayoz birlashtiradi (merge).
@@ -258,6 +262,9 @@ Sahna yorliqlar pozitsiyasini faqat chizilgan kadrlarda `transform` orqali yangi
 - `ready` — asset'lar yuklandi;
 - `error` — `{stage, err}`;
 - `view` — `{zoom, azimuth}`, faqat o'zgarganda (UI yorliqlarning LOD'i uchun: kichik zoom'da qisqa yorliq).
+- `activity` (ixtiyoriy, 2026-12-03 qo'shildi) — `{role, doing, game, talkTo, listenTo, walking}`, faqat o'zgarganda. Yorliqdagi faoliyat matni uchun. Eski sahna adapteri chiqaradi; yangi sahna chiqarmasa, UI "☕ tayyor" ko'rsatadi.
+
+**Ixtiyoriy metod:** `cameraCommand(action)` — `'rotate-left' | 'rotate-right' | 'zoom-in' | 'zoom-out' | 'home'` (HUD tugmalari). Bo'lmasa, HUD tugmalari yashiriladi.
 
 Sahna har yorliqqa `--depth` CSS o'zgaruvchisini (0..1) beradi, UI uni masalan uzoqdagi yorliqni xira qilishda ishlatadi.
 
@@ -292,7 +299,7 @@ Qo'shimcha qoidalar:
 - Joylashuv: 4 kishilik pod'lar (2×2) va team-lead'ning alohida stoli. Mebel InstancedMesh bilan chiziladi.
 - Statik geometriya material bo'yicha birlashtiriladi (merge).
 - Soya: statik soya bir marta hisoblanadi (`shadowMap.autoUpdate = false`, faqat xodim harakatlanganda yangilanadi), yoki odamlarga blob soya beriladi.
-- AO: `high` sifatda yoki bake qilingan (vertex color yoki lightmap). GTAO `med` sifatda o'chiq.
+- AO: faqat bake qilingan kontakt-AO (vertex color yoki lightmap). GTAO hech qaysi sifatda ishlatilmaydi (2026-12-03 qarori).
 - Tungi chiroqlar: emissive va 1–2 ta haqiqiy yorug'lik, 12 ta PointLight emas.
 - Odamlar mesh'i offline tayyorlanadi: `aCloth` atributi, silliqlash va kiyim shell'larini node skript oldindan hisoblab GLB'ga yozadi, meshopt siqish ham shu bosqichda. Runtime faqat clone qiladi (`docs/scene-plan.md` §Pipeline).
 - Shader'lar `renderer.compileAsync` bilan oldindan tayyorlanadi.
@@ -323,8 +330,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 - Z-qatlam tartibi (`design/tokens.css`): scene 0 < labels 10 < hud 20 < rail 30 < topbar 40 < sheet 50 < banner 55 < popover 60 < modal 70 < toast 80 < tooltip 90.
 - Spec fayllari: `design/design-system.md` (§12 — eski id/klass → yangi klass xaritasi, 2- va 3-bosqichlar uchun), `design/tokens.css`, `design/components.css`, `design/screens.md` (QA qabul mezonlari bilan).
 - Ixtiyoriy P2 — waiting holatida "Ha / Ha, doim / Yo'q" ruxsat paneli (terminalga tugma yuboradi). Arxitektura sharti:
-  - server Claude ruxsat prompt'ini `capture-pane` matnidan aniqlab, `state` ichida `prompt: {kind, options}` beradi; aniqlanmasa panel ko'rinmaydi;
-  - tugma bosilganda klient matn emas, `{t:"answer", pane, option}` yuboradi va server tanlovni o'zi tugma ketma-ketligiga aylantiradi;
+  - xabar formati endi §3.6.1 da (bu yerdagi dastlabki `prompt`/`answer` shakli eskirgan);
   - mehmon rejimida bu amal yopiq.
   - Bu ruxsat berish amali, shuning uchun amalga oshirishdan oldin security-engineer ko'rib chiqishi shart. Scope: 3-bosqichdan keyin, alohida qaror.
 - Terminal (`ui/terminal.js`) hozirgi mantiqni saqlaydi: fit, selection-copy, wheel→scroll. U faqat `screen` xabarlarini oladi.
@@ -344,6 +350,43 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 - Amallar uchun pane tekshiruvi: pane joriy ofisning agentlari/servislari ro'yxatida bo'lishi shart.
 - Eski klient yangi server bilan ishlayveradi. Faqat `notif-add` uchun eski klientga to'liq `notifs` yuboriladi — buni `hello`'dagi `v` farqlaydi.
 
+#### 3.6.1 Ruxsat so'rovlari (permission) — 2026-12-03 kelishilgan (system-architect + backend-developer)
+
+Server qismi 1-bosqichda, UI tugmalari ("Ha / Ha, doim / Yo'q") 3-bosqichda.
+
+Aniqlash (server, state-poller):
+- Faqat `cpanel-state` holati `waiting` bo'lgan agentlar uchun, poller tikida: pane'ning oxirgi ~40 qatori capture qilinadi va Claude Code dialogi qidiriladi.
+- Tanilgan turlar (`type`): `tool` ("Do you want …?" + `1. Yes / 2. Yes, and don't ask again … / 3. No …`, shuningdek y/n), `trust` (papkaga ishonch), `question` (AskUserQuestion, faqat bitta tanlovli; multiSelect va erkin matn varianti tanlanmaydi), `plan` (plan tasdig'i). Kod: `server/permission.js` (backend-developer-2), batafsil naqshlar `docs/tasks/permission-protocol.md`.
+- Naqsh aniq mos kelmasa — `permission` maydoni qo'yilmaydi (fail closed). Foydalanuvchi baribir terminal drawer orqali javob bera oladi.
+
+`state` ichida agent obyektiga ixtiyoriy maydon (yo'q bo'lsa maydon umuman yuborilmaydi, v1 klient e'tibor bermaydi):
+- `agents[i].permission = {id, type, prompt, detail, options: [{key, label, kind}]}`
+- `type`: `tool` | `trust` | `question` | `plan`. Klient noma'lum `type`'ni ko'rsatmaydi.
+- `kind` (server label'dan aniqlaydi): `allow` | `allow_always` | `deny` | `other`. Klient tarjimani `kind` bo'yicha qiladi, label'ni parse qilmaydi.
+- `id` — `pane + prompt + detail + options` dan qisqa hash (masalan sha1 ning 12 belgisi). Bir dialog uchun barqaror, yangi dialogda boshqacha.
+- `prompt` ≤ 200 belgi; `detail` — dialog ustidagi asbob/buyruq sarlavhasi, ≤ 200 belgi yoki `""`; `options` ≤ 9 ta, `key` — bitta belgi, faqat `1`–`9`, `y` yoki `n`; `label` ≤ 120 belgi.
+- Mehmon rejimida (`guestView`) `permission` olib tashlanadi.
+- `permission` paydo bo'lishi/yo'qolishi `state` hash'ini o'zgartiradi, ya'ni darhol broadcast bo'ladi.
+
+Klient → server: `answer_permission {pane, id, choice}`.
+- Tekshiruv: mehmon emas; `pane` joriy ofis allowlist'ida (`agents[].pane`); poller keshida shu pane'da `permission.id === id`; `choice` shu dialogning `options[].key` ichida.
+- Yuborishdan oldin pane **qayta capture qilinadi** (kesh emas) va dialog hali ekranda, `id` o'sha ekanligi tekshiriladi. Sabab: poll 1 s kechikadi. Foydalanuvchi terminalda allaqachon javob bergan yoki dialog almashgan bo'lsa, raqam oddiy kiritish maydoniga yozilib ketardi. Ikki marta bosish ham shu tekshiruvda to'xtaydi.
+- Bajarish: `tmux send-keys -t <pane> -l <key>` (faqat server tasdiqlagan belgi, klient matni hech qachon to'g'ridan-to'g'ri yuborilmaydi), keyin `poller.kick(ofis)`. Raqam Enter'siz darhol tanlaydi (backend-developer tekshirdi: Claude Code v2.1.312, alohida test pane). Dialogda 4 variant bo'lishi mumkin (Yes / don't ask again / auto mode / No); auto mode varianti `kind: other`.
+- Rad etilganda `console.warn` (sabab bilan), pane matni logga yozilmaydi.
+
+Security-review qo'shimchalari (2026-12-03, Reliz A; M6/M7, backend-developer-2 va security-engineer):
+- M7: trust dialogidagi allow varianti hamda auto mode / accept edits / auto-accept variantlari public `options[]` ga kirmaydi. Qolgan variantlar asl `key` raqamini saqlaydi (masalan tool dialogida 1, 2, 4). Bu variantlarni yuborgan `answer_permission` `err: 'choice'` bilan rad etiladi. Trust dialogida faqat "No, exit" qoladi.
+- `answer_permission {pane, id, choice, confirm?}`: `kind: allow_always` bo'lsa `confirm: "always"` majburiy, bo'lmasa `err: 'choice'`. Klient bu qiymatni faqat to'liq label ko'rsatilgan tasdiq modalidan keyin yuboradi.
+- `permission.truncated?: true` qo'yiladigan holatlar: matn kesilgan, dialog boshi ekranga sig'magan, yoki dialog Edit/Write (diff `detail`ga kirmaydi). UI bu holatda "terminalda ko'rish"ni taklif qiladi.
+- M6: `id` kesilmagan to'liq dialog blokidan, kursor belgisisiz hisoblanadi. Capture 80 qator.
+
+Server → klient: `permission-result {ok, pane, id, choice, err?}`. `err`: `guest` | `pane` | `stale` | `choice` | `tmux`. Nomlash `model-result` bilan bir xil.
+
+Klient (3-bosqich):
+- `prompt`, `detail`, `label` — pane'dan olingan ishonchsiz matn. Faqat `textContent` bilan chiziladi, `innerHTML` taqiqlanadi.
+- Tugma nomlari `kind` bo'yicha: `allow` → "Ha", `allow_always` → "Ha, doim", `deny` → "Yo'q", `other` → asl `label`. Asl `label` tooltip'da ko'rsatiladi.
+- Javob kelguncha tugmalar o'chiriladi. `stale` kelsa — "Dialog yopilgan" toast'i.
+
 ### 3.7 Server bo'linishi — qisqa qaror
 
 | Variant | Plyus | Minus |
@@ -352,7 +395,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 | B. **Modullarga bo'lish (`server/`) + umumiy poller** | kichik, dependency qo'shilmaydi, test qilish oson | ~1 kun ish |
 | C. Express/Fastify'ga o'tish | marshrutlar qulay | dependency qo'shiladi, internetsiz o'rnatish qiyinlashadi, 5 ta marshrut uchun ortiqcha |
 
-Tavsiya — **B**. Bundan tashqari `cpanel-state` narxi (0.13 s Python) cpanel tomonida — bu tashqi bog'liqlik. Uzoq muddatda `cpanel-state --all` (bitta chaqiruvda hamma ofislar) yoki JSON chiqishi taklif qilinadi. Bu claude-office scope'idan tashqarida, alohida eslatma sifatida qoldirildi.
+Tavsiya — **B**. Bundan tashqari `cpanel-state` narxi (0.13 s Python) cpanel tomonida — bu tashqi bog'liqlik. **Yangilanish 2026-12-03:** `cpanel-state --all --json` tayyor (javlonbek-team-lead). Chiqish: `{ts, offices: {"cp-<repo>": {agents: [{role, pane, state, since, what, tokens: {today, convo, ctx, helpers_today, split}}], error?}}, error?}`, har doim exit 0. 7 ofis uchun bitta chaqiruv ~0.10 s CPU (SA tekshirdi). Eskicha esa ofis boshiga 0.11–0.13 s ketardi. Token skani ≤ 1 marta / 5 s. Server poller'i bir tikda bitta `--all --json` chaqiradi (kamida 1 obunachi bo'lsa) va ofis bo'yicha diff qiladi. JSON xato bo'lsa eski `cpanel-state <sess>` formatiga qaytadi. Ofislar ro'yxati manbasi o'zgarmaydi: `--all` cp-javlonbek'ni ham qaytaradi, u ro'yxatga, ayniqsa mehmon rejimida, qo'shilmaydi.
 
 ---
 
@@ -392,7 +435,7 @@ Tavsiya — **B**. Bundan tashqari `cpanel-state` narxi (0.13 s Python) cpanel t
 - three addon'lari: `meshopt_decoder.module.js`.
 
 Olib tashlanadiganlar:
-- GTAO/postprocessing fayllari faqat yangi sahna `high` sifatda ham AO'siz yetarli bo'lsa olib tashlanadi (team-lead qarori, 2026-12-03; technical-artist baholaydi);
+- GTAO butunlay olib tashlanadi, `high` sifatda ham (foydalanuvchi tasdiqladi, 2026-12-03; technical-artist dalili: artefakt beradi va 2× qimmat). O'rniga bake qilingan kontakt-AO;
 - `RoundedBoxGeometry`, `SimplexNoise` (yangi sahnada kerak bo'lmasa).
 
 ---
@@ -403,7 +446,7 @@ Har bosqich alohida git commit/branch, ishlaydigan holatda yakunlanadi va mustaq
 
 | # | Bosqich | Kim | Hajm | Tekshirish (qabul) |
 |---|---|---|---|---|
-| 1 | **Server: bo'lish va samaradorlik.** `server/` modullari, umumiy state-poller, faqat o'zgarganda yuborish, `visibility`, bitta tmux exec, moslashuvchan ekran intervali, notifs delta (v2 da), ETag/304, async fs, pane ofisga tegishliligini tekshirish. Protokol orqaga mos | backend-developer (+ security-engineer pane va auth ko'rigi) | ~1–1.5 kun | `tools/perf/srvcpu.js`: 5 klient ≈ 1 klient narxi (≤ 20 % yadro; 1 klient narxi `cpanel-state` tufayli ~17 % qoladi), yashirin tab ≈ 0, drawer ≤ +4 % yadro. Eski `office.js` o'zgarishsiz ishlaydi |
+| 1 | **Server: bo'lish va samaradorlik.** `server/` modullari, umumiy state-poller, faqat o'zgarganda yuborish, `visibility`, bitta tmux exec, moslashuvchan ekran intervali, notifs delta (v2 da), ETag/304, async fs, pane ofisga tegishliligini tekshirish. Protokol orqaga mos | backend-developer (+ security-engineer pane va auth ko'rigi) | ~1–1.5 kun | `tools/perf/srvcpu.js`: jami ≤ 12 % yadro, klientlar soniga bog'liq emas (`cpanel-state --all --json` bilan; team-lead, 2026-12-03), yashirin tab ≈ 0, drawer ≤ +4 % yadro. Eski `office.js` o'zgarishsiz ishlaydi |
 | 2 | **Klient skeleti.** `public/src/` (core/store, bus, net/ws, ui/*) — hozirgi UI ko'chiriladi, ko'rinish o'zgarmaydi. 2D piksel rejim o'chiriladi. `office3d.js` `scene/legacy/` ga o'tadi va kontrakt adapteri orqali ulanadi. Arzon tezlashtirishlar: render-on-demand loop, vivеска guard, AO standart bo'yicha o'chiq, yorliqlar diff | frontend-developer | ~2–3 kun | `window.officeApi`/`setView3d` yo'q. QA regress ro'yxati (ofis almashtirish, drawer, terminal, task, model, bildirishnoma, mehmon rejimi). Jim holatda 0 fps |
 | 3 | **Yangi UI dizayni.** `tokens.css`/`components.css`, topbar, roster rail, diqqat banneri, sheet drawer, bildirishnomalar filtri, HUD, z-qatlamlar | frontend-developer (spec: ui-ux-designer) | ~3–4 kun | Dizayn spec bo'yicha QA. Yorliqlar modal ostida qoladi. Sahna kontraktiga tegilmaydi |
 | 4 | **Yangi 3D sahna.** Prototip `prototype/` da, keyin `scene/` ga kontrakt bo'yicha. Asset'lar GLB+meshopt, pod joylashuvi, instancing, baked yorug'lik. Avval `?scene=new` flag ostida, keyin standart. Oxirida `scene/legacy`, `humans.js` (yoki uning yangi versiyasi) va GTAO o'chiriladi | technical-artist (integratsiya: frontend-developer) | ~4–6 kun | §3.4 budjeti `stats()` va `tools/perf/measure.js` orqali: ≤300 call, ≤500 k tri, jim holatda 0 fps, birinchi kadr <1 s |
@@ -415,6 +458,53 @@ Parallellik:
 
 Jami taxminan 11–15 ish kuni.
 
+### 6.1 Parallel ish chegaralari (2026-12-03, Phase 1 kengaytirildi; hakam — system-architect)
+
+Har ishchi faqat o'z ustunidagi fayllarga yozadi. Boshqa fayl kerak bo'lsa — egasiga yoki SA'ga yoziladi. Merge tartibi: stage1 → stage1b → stage2 → stage3 → stage4-assets → stage4-scene. Merge'larni SA qiladi: qa-engineer tekshiruvidan keyin, lokal, har merge'dan keyin tezkor smoke bilan.
+
+| Ishchi | Branch / worktree | Port | Yozadi | Tegmaydi |
+|---|---|---|---|---|
+| backend-developer | `stage1-server` / `../claude-office-stage1` | **7802** (mehmon sinovi 7797, build sinovi 7798) | `server.js`, `server/*` (permission.js, security.js dan tashqari), `server/login.html`, `test/server/*`. Pane oladigan hamma amallar (`input`, `task`, `model`, `scroll`, `fit`, `watch`, `answer_permission`) `ws.js`'da bitta tekshiruv nuqtasidan o'tadi: `authorizePane(client, pane)`. Stage1'da u haqiqiy tekshiruv qiladi — pane poller `lastState`'ning agents/services ro'yxatida bo'lishi shart. Stage1b funksiya ichini `security.isOfficePane` bilan almashtiradi. Poller'da `enrich(state, sess)` hook'i bo'ladi, exec.js'da `capture`/`sendKeysLiteral` yordamchilari | `public/*`, `server/permission.js`, `server/security.js` |
+| backend-developer-2 | `stage1b-permission` / `../claude-office-stage1b` | **7792** (7797 band — stage1 mehmon sinovi) | `server/permission.js` (aniqlash + `answer_permission`), `server/security.js` (pane allowlist, XFF/ishonchli IP, `docs/security-review.md` fix'lari), ularning testlari, `docs/tasks/permission-protocol.md`. Modullar sof: tmux/state funksiyalari parametr sifatida beriladi (DI), stage1 modullari import qilinmaydi | `server.js` va boshqa `server/*`. Stage1 merge bo'lgach main ustiga rebase qilib, poller va `ws.js`'ga ulaydi |
+| frontend-developer | `stage2-client` / `../claude-office-stage2` | 7795 | `public/index.html`, `public/office.js` (o'chiradi), `public/office.css` (2D qoidalari), `public/src/{main.js, core/*, net/*}`, `public/src/ui/*` (hozirgi UI ko'chirmasi), `public/src/scene/index.js` (fasad) va `scene/legacy/*` (`git mv`), `test/client/*`, `docs/tasks/store-api.md` (frontend-developer-2 bilan) | `public/src/ui3/*`, `public/styles/*`, `public/models/*`, `tools/assets/*` |
+| frontend-developer-2 | `stage3-ui` / `../claude-office-stage3` | **7793** | `public/src/ui3/*` (yangi komponentlar), `public/styles/*`, `public/icons.svg`, `public/ui-dev.html` (mock harness), `public/src/core/strings.js`, `server/login.html` (faqat dizayn, stage1 merge bo'lgach; login sahifasi faqat shu yerda bo'ladi, `public/login.html` yaratilmaydi) | `index.html`, `office.js`, `office.css`, `src/main.js`, `src/core/*` (strings.js'dan tashqari), `src/net/*`, `src/ui/*.js`. Store/bus'dan faqat `store-api.md` orqali foydalanadi. Stage2 main'ga tushgach rebase qiladi va `ui3/*` ni `ui/*` o'rniga `git mv` qiladi, `main.js`'ni ulaydi |
+| technical-artist-2 | `stage4-assets` / `../claude-office-stage4-assets` | **7794** (statik server kerak bo'lsa) | `tools/assets/*`, `public/models/*` dagi **yangi** fayllar, `docs/build-additions.md` | Mavjud `public/models/*` fayllari (legacy sahna ishlatadi), `public/src/*`, `build.sh` (o'zgarishi `build-additions.md` orqali, 5-bosqichda) |
+| technical-artist | `stage4-scene` / `../claude-office-stage4` | 7790 (prototip), **7791** (repo serveri) | `prototype/*`, `docs/scene-plan.md`, yangi sahna `public/src/scene/{render,world,props,characters,fx}/*`, `public/src/scene/assets.js`, `public/src/scene/new.js` (kontrakt bo'yicha `createScene`) | `public/humans.js` va `public/office3d.js` (stage2 ularni `scene/legacy/` ga ko'chiradi; yangi odamlar `scene/characters/` da yoziladi), `scene/index.js` (fasad — stage2; `?scene=new` tanlovi fasadda) |
+
+Ma'lum merge xavfi: main ish daraxtida `prototype/` va `design/` commit qilinmagan, `docs/scene-plan.md` o'zgartirilgan. stage4-scene'da `prototype/` va `scene-plan.md` commit qilingan. stage4-scene merge'idan oldin bu holat technical-artist bilan tozalanadi.
+
+**Uzluksiz merge (2026-12-03, team-lead, foydalanuvchi "tezroq" degach):**
+- Developer o'z qabul mezonlarini tekshiradi va SA'ga "tayyor" deydi.
+- SA branch'ni main ustiga rebase qiladi va smoke o'tkazadi: server ko'tariladi, sahifa ochiladi, `tools/qa/ws-probe.js` va `tools/qa/srvcpu.js` 1 daqiqa ishlaydi. O'tsa — darhol `--no-ff` merge. QA kutilmaydi.
+- Merge smoke ro'yxati (SA, 127.0.0.1:7801, sandbox env, load < 14 bo'lganda):
+  1. server ko'tariladi, `/` → 200 (mehmonsiz rejim);
+  2. Host-guard: `Host: evil.example` yoki `X-Forwarded-For` bilan so'rov → 403;
+  3. mehmon rejimi (`OFFICE_GUEST=1`, 127.0.0.1): `Origin: null` bilan WS ulanishi server'ni yiqitmaydi (rad etiladi yoki login so'raydi, jarayon tirik qoladi);
+  4. `tools/qa/ws-probe.js` — hello v2, state keladi;
+  5. `tools/qa/srvcpu.js` 1 daqiqa — raqam team-lead'ga yuboriladi;
+  6. klient bosqichlaridan keyin `tools/qa/measure.js` (ws-guard bilan) — draw call va fps.
+- QA main'ni parallel tekshiradi. Bug egasiga to'g'ridan-to'g'ri beriladi, egasi main'da yoki qisqa fix branch'da tuzatadi.
+- Ishlab turgan nusxa (7788) faqat `build.sh` bilan yangilanadi, shuning uchun main'dagi vaqtinchalik bug unga yetib bormaydi.
+- Qisman merge mumkin, agar main ishlaydigan holatda qolsa (masalan stage2'da avval store/net qismi, sahna adapteri keyin).
+- Bitta manba qoidasi: stage1b ulanganda `auth.clientIp`, `ws.authorizePane` va `http.isLocalRequest` ichi `security.js` ga topshiriladi. Ikki xil implementatsiya qolmaydi.
+- Host-guard (security-engineer tasdiqlagan, 2026-12-03): mehmonsiz rejimda so'rov faqat proxy sarlavhalarisiz, aniq `Host: 127.0.0.1|localhost:<PORT>` va (WS uchun) aniq `Origin` bilan qabul qilinadi, aks holda 403. Sabab: Funnel/proxy orqali tasodifan ochilib qolgan port login'siz terminal bermasligi kerak. Mehmon rejimi (Funnel orqasida) bu guard'dan o'tmaydi — u login bilan himoyalangan.
+- Sahna fayllari: technical-artist-2 — `scene/world/*`, `scene/props/*` (mebel batch'idan keyin). technical-artist — `scene/render/*` (yorug'lik shu yerda), `scene/fx/*`, `scene/characters/*`, `scene/new.js`, `scene/assets.js`.
+
+**Login va pre-auth allowlist (2026-12-03).** Pre-auth statik allowlist (team-lead, 2026-12-03): autentifikatsiyadan oldin faqat aniq fayllar ochiq — `styles/fonts.css`, `styles/tokens.css`, `styles/components.css`, `styles/login.css`, `icons.svg` va `vendor/fonts/<nom>.woff2` (nom `^[A-Za-z0-9._-]+\.woff2$`). Butun papka ochilmaydi. Yo'l avval decode va normalize qilinadi, `..` yoki qo'shimcha `/` bo'lsa rad etiladi. Faqat GET/HEAD ishlaydi, Content-Type qat'iy belgilanadi. Ro'yxatdan tashqari hamma narsa auth'dan oldin yopiq: rasm, JS, WS va tashqi domen. Fayl yo'q bo'lsa 404 qaytadi. Ro'yxat bitta konstanta bo'lib turadi (`auth.js`), gate uni ishlatadi. `<!--ERR-->` matni serverda HTML-escape qilinadi. Ro'yxatni security-engineer security-review doirasida tasdiqlaydi.
+
+**TAQIQLANGAN portlar (2026-12-03, security-engineer topilmasidan keyin):** 7788 — ishlab turgan nusxa. 7799 — cpanel-office mehmon porti, Tailscale Funnel `/office` orqali internetga ochiq. Shuningdek Funnel'dagi boshqa portlar ham taqiqlangan: 3200, 3410, 3500, 3600, 7890, 10000 (`tailscale serve status` bilan tekshirilgan). Bu portlarda dev/test server ishga tushirilmaydi. Phase 0'da 7799 noto'g'ri tanlangan edi (SA xatosi).
+
+**Haqiqiy ofislarga tegmaslik (2026-12-03, QA hodisasidan keyin):** brauzer va WS testlari, perf o'lchovlari haqiqiy cp-* sessiyalarga kiritish yubormasligi shart. Bunga uch qoida bilan erishiladi:
+- test serveri `eval "$(tools/qa/sandbox.sh env)"` muhitida ishga tushiriladi va faqat `cp-qa-sandbox` ni ko'radi;
+- Playwright skriptlari `tools/qa/ws-guard.js` ni ulaydi: sandbox'dan tashqari pane'larga `input/task/model/fit/scroll/open/answer_permission` bloklanadi;
+- haqiqiy ofis nomi bilan (masalan `measure.js auth-service`) faqat kiritishsiz, faqat ko'rish senariysi ishlatiladi.
+
+Hodisa: drawer'ni raqam tugmasi bilan ochishda raqam terminalga ham ketgan (BUG-1). Natijada QA testida `1` auth-service team-lead pane'iga tushgan.
+
+Dev server qoidalari: faqat `127.0.0.1` ga bind qilinadi. Mehmon rejimi sinovi (`OFFICE_GUEST=1`, HOST 0.0.0.0) qisqa bo'ladi va darhol to'xtatiladi. Yangi port olishdan oldin `ss -ltn` va `tailscale serve status` tekshiriladi.
+
+Portlar: 7796 — dizayn mockup, 7781–7784 — QA sandbox. Bo'sh portlar (2026-12-03 tekshirildi): 7789.
+
 **Xavflar:**
 - `cpanel-state` narxi tashqi bog'liqlik (§3.7).
 - Yangi sahna kechiksa, 2-bosqichdagi legacy adapter va arzon tezlashtirishlar baribir foyda beradi.
@@ -424,7 +514,7 @@ Jami taxminan 11–15 ish kuni.
 
 ## 7. Ochiq savollar (foydalanuvchi yoki team-lead uchun)
 1. 1-bosqichda protokol v2 (`notif-add`, `visibility`) ma'qulmi, yoki faqat server ichki optimizatsiyalari bilan cheklanamizmi?
-2. ~~GTAO~~ — **hal qilindi** (team-lead, 2026-12-03): `med` (standart) sifatda o'chiq, `high` sifatda ixtiyoriy. Yangi sahnada AO'siz ham sifat yetarli bo'lsa (technical-artist bahosi), butunlay olib tashlanadi.
+2. ~~GTAO~~ — **hal qilindi** (foydalanuvchi, 2026-12-03): butunlay olib tashlanadi, `high` sifatda ham. O'rniga bake qilingan kontakt-AO.
    Protokol v2 va "bundler yo'q" qarorlari ham team-lead tomonidan tasdiqlandi. P9 (xavfsizlik) bo'yicha security-engineer auditi buyurildi: natija `docs/security-review.md` da bo'ladi, fix'lar 1-bosqichga kiradi.
 3. cpanel tomonida `cpanel-state --all/JSON` so'rovini kim ochadi? (cpanel bu repo'dan tashqarida)
 4. Mehmon rejimi xavfsizligi (P9) — security-engineer'ga alohida topshiriq beriladimi?

@@ -1,0 +1,856 @@
+{
+ "_doc": "Mebel katalogi (tools/assets/build.mjs furniture). size — [x, y, z] metr, pivot pastki markazda, old tomon −Z. slots — material nomlari (palette kalitlari).",
+ "palette": {
+  "deskTop": {
+   "color": "#D8B98F",
+   "roughness": 0.55
+  },
+  "woodDark": {
+   "color": "#8A6A4F",
+   "roughness": 0.6
+  },
+  "walnut": {
+   "color": "#A07E5E",
+   "roughness": 0.6
+  },
+  "aluminium": {
+   "color": "#B9BEC6",
+   "roughness": 0.35,
+   "metalness": 0.6
+  },
+  "graphite": {
+   "color": "#22262E",
+   "roughness": 0.5,
+   "metalness": 0.2
+  },
+  "metalDark": {
+   "color": "#1A1D23",
+   "roughness": 0.45,
+   "metalness": 0.2
+  },
+  "metalLight": {
+   "color": "#E4E2DE",
+   "roughness": 0.4,
+   "metalness": 0.1
+  },
+  "screen": {
+   "color": "#0E1116",
+   "roughness": 0.2,
+   "metalness": 0.1
+  },
+  "fabric": {
+   "color": "#2E333D",
+   "roughness": 0.95
+  },
+  "fabricDark": {
+   "color": "#3B3F48",
+   "roughness": 0.9
+  },
+  "sofa": {
+   "color": "#56706C",
+   "roughness": 0.95
+  },
+  "white": {
+   "color": "#ECE7E0",
+   "roughness": 0.75
+  },
+  "accent": {
+   "color": "#F0916B",
+   "roughness": 0.85
+  },
+  "plant": {
+   "color": "#5F8F5E",
+   "roughness": 0.8
+  },
+  "plantDark": {
+   "color": "#3F6B45",
+   "roughness": 0.8
+  },
+  "pot": {
+   "color": "#C2694A",
+   "roughness": 0.8
+  },
+  "soil": {
+   "color": "#3C2F26",
+   "roughness": 0.95
+  },
+  "bookTeal": {
+   "color": "#4E7F78",
+   "roughness": 0.8
+  },
+  "bookLav": {
+   "color": "#6D5BA8",
+   "roughness": 0.8
+  },
+  "cardboard": {
+   "color": "#C8A27A",
+   "roughness": 0.9
+  },
+  "cardboardDark": {
+   "color": "#A8865F",
+   "roughness": 0.9
+  },
+  "glass": {
+   "color": "#CFE6F5",
+   "roughness": 0.05,
+   "opacity": 0.16
+  },
+  "lamp": {
+   "color": "#FFF3E0",
+   "roughness": 0.6,
+   "emissive": "#FFC98A"
+  }
+ },
+ "models": {
+  "desk": {
+   "size": [
+    1.44,
+    0.753,
+    0.769
+   ],
+   "slots": [
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 198
+  },
+  "chairDesk": {
+   "size": [
+    0.657,
+    1.191,
+    0.616
+   ],
+   "slots": [
+    "fabric",
+    "graphite"
+   ],
+   "tris": 588
+  },
+  "computerScreen": {
+   "size": [
+    0.77,
+    0.577,
+    0.204
+   ],
+   "slots": [
+    "graphite",
+    "screen"
+   ],
+   "tris": 72
+  },
+  "computerKeyboard": {
+   "size": [
+    0.553,
+    0.054,
+    0.232
+   ],
+   "slots": [
+    "graphite",
+    "metalDark"
+   ],
+   "tris": 32
+  },
+  "computerMouse": {
+   "size": [
+    0.097,
+    0.046,
+    0.167
+   ],
+   "slots": [
+    "metalDark"
+   ],
+   "tris": 71
+  },
+  "laptop": {
+   "size": [
+    0.517,
+    0.317,
+    0.471
+   ],
+   "slots": [
+    "aluminium",
+    "graphite",
+    "metalDark"
+   ],
+   "tris": 68
+  },
+  "pottedPlant": {
+   "size": [
+    0.416,
+    1.282,
+    0.473
+   ],
+   "slots": [
+    "plantDark",
+    "pot",
+    "soil"
+   ],
+   "tris": 60
+  },
+  "plantSmall1": {
+   "size": [
+    0.186,
+    0.274,
+    0.186
+   ],
+   "slots": [
+    "plant",
+    "white"
+   ],
+   "tris": 102
+  },
+  "plantSmall2": {
+   "size": [
+    0.186,
+    0.274,
+    0.186
+   ],
+   "slots": [
+    "plant",
+    "white"
+   ],
+   "tris": 158
+  },
+  "plantSmall3": {
+   "size": [
+    0.192,
+    0.284,
+    0.166
+   ],
+   "slots": [
+    "plant",
+    "pot"
+   ],
+   "tris": 98
+  },
+  "bookcaseOpen": {
+   "size": [
+    0.784,
+    1.725,
+    0.49
+   ],
+   "slots": [
+    "walnut"
+   ],
+   "tris": 320
+  },
+  "bookcaseClosedWide": {
+   "size": [
+    1.568,
+    1.548,
+    0.49
+   ],
+   "slots": [
+    "walnut"
+   ],
+   "tris": 372
+  },
+  "loungeSofa": {
+   "size": [
+    1.921,
+    0.902,
+    0.804
+   ],
+   "slots": [
+    "graphite",
+    "sofa"
+   ],
+   "tris": 128
+  },
+  "loungeChair": {
+   "size": [
+    0.96,
+    0.902,
+    0.804
+   ],
+   "slots": [
+    "graphite",
+    "sofa"
+   ],
+   "tris": 128
+  },
+  "tableCoffee": {
+   "size": [
+    1.296,
+    0.451,
+    0.784
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 124
+  },
+  "kitchenCoffeeMachine": {
+   "size": [
+    0.371,
+    0.348,
+    0.471
+   ],
+   "slots": [
+    "aluminium",
+    "graphite",
+    "white"
+   ],
+   "tris": 166
+  },
+  "kitchenFridge": {
+   "size": [
+    0.843,
+    1.803,
+    0.572
+   ],
+   "slots": [
+    "aluminium",
+    "glass",
+    "metalDark",
+    "metalLight"
+   ],
+   "tris": 250
+  },
+  "lampRoundFloor": {
+   "size": [
+    0.298,
+    1.686,
+    0.344
+   ],
+   "slots": [
+    "aluminium",
+    "lamp"
+   ],
+   "tris": 76
+  },
+  "lampRoundTable": {
+   "size": [
+    0.298,
+    0.616,
+    0.344
+   ],
+   "slots": [
+    "aluminium",
+    "lamp"
+   ],
+   "tris": 76
+  },
+  "trashcan": {
+   "size": [
+    0.407,
+    0.839,
+    0.459
+   ],
+   "slots": [
+    "aluminium",
+    "metalDark"
+   ],
+   "tris": 68
+  },
+  "cardboardBoxClosed": {
+   "size": [
+    0.417,
+    0.551,
+    0.417
+   ],
+   "slots": [
+    "cardboard",
+    "cardboardDark"
+   ],
+   "tris": 60
+  },
+  "speaker": {
+   "size": [
+    0.29,
+    1.247,
+    0.29
+   ],
+   "slots": [
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 228
+  },
+  "coatRackStanding": {
+   "size": [
+    0.535,
+    1.509,
+    0.535
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 190
+  },
+  "books": {
+   "size": [
+    0.295,
+    0.204,
+    0.185
+   ],
+   "slots": [
+    "accent",
+    "bookLav",
+    "bookTeal",
+    "white"
+   ],
+   "tris": 62
+  },
+  "sideTableDrawers": {
+   "size": [
+    1.048,
+    0.753,
+    0.436
+   ],
+   "slots": [
+    "aluminium",
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 238
+  },
+  "stoolBar": {
+   "size": [
+    0.52,
+    0.853,
+    0.451
+   ],
+   "slots": [
+    "accent",
+    "graphite"
+   ],
+   "tris": 176
+  },
+  "tableRound": {
+   "size": [
+    1.358,
+    0.719,
+    1.568
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 80
+  },
+  "kitchenBar": {
+   "size": [
+    0.843,
+    0.823,
+    0.412
+   ],
+   "slots": [
+    "deskTop",
+    "graphite",
+    "white"
+   ],
+   "tris": 76
+  },
+  "kitchenCabinet": {
+   "size": [
+    0.843,
+    0.882,
+    0.882
+   ],
+   "slots": [
+    "deskTop",
+    "graphite",
+    "white"
+   ],
+   "tris": 114
+  },
+  "deskCorner": {
+   "size": [
+    1.91,
+    0.753,
+    1.91
+   ],
+   "slots": [
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 250
+  },
+  "table": {
+   "size": [
+    1.649,
+    0.64,
+    0.877
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 120
+  },
+  "tableCross": {
+   "size": [
+    1.67,
+    0.681,
+    0.877
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 178
+  },
+  "tableCoffeeGlass": {
+   "size": [
+    1.296,
+    0.451,
+    0.784
+   ],
+   "slots": [
+    "aluminium",
+    "glass"
+   ],
+   "tris": 140
+  },
+  "sideTable": {
+   "size": [
+    1.048,
+    0.753,
+    0.431
+   ],
+   "slots": [
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 118
+  },
+  "chair": {
+   "size": [
+    0.392,
+    0.921,
+    0.392
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 168
+  },
+  "chairCushion": {
+   "size": [
+    0.392,
+    0.902,
+    0.392
+   ],
+   "slots": [
+    "deskTop",
+    "sofa"
+   ],
+   "tris": 196
+  },
+  "chairRounded": {
+   "size": [
+    0.392,
+    0.892,
+    0.392
+   ],
+   "slots": [
+    "deskTop"
+   ],
+   "tris": 260
+  },
+  "loungeSofaLong": {
+   "size": [
+    1.921,
+    0.902,
+    1.607
+   ],
+   "slots": [
+    "graphite",
+    "sofa"
+   ],
+   "tris": 186
+  },
+  "loungeSofaCorner": {
+   "size": [
+    1.921,
+    0.902,
+    1.921
+   ],
+   "slots": [
+    "graphite",
+    "sofa"
+   ],
+   "tris": 190
+  },
+  "loungeSofaOttoman": {
+   "size": [
+    0.862,
+    0.451,
+    0.882
+   ],
+   "slots": [
+    "graphite",
+    "sofa"
+   ],
+   "tris": 84
+  },
+  "loungeChairRelax": {
+   "size": [
+    0.96,
+    1.235,
+    1.322
+   ],
+   "slots": [
+    "aluminium",
+    "graphite",
+    "sofa"
+   ],
+   "tris": 188
+  },
+  "benchCushion": {
+   "size": [
+    0.784,
+    0.902,
+    0.392
+   ],
+   "slots": [
+    "deskTop",
+    "sofa"
+   ],
+   "tris": 196
+  },
+  "pillow": {
+   "size": [
+    0.451,
+    0.435,
+    0.173
+   ],
+   "slots": [
+    "accent"
+   ],
+   "tris": 50
+  },
+  "pillowLong": {
+   "size": [
+    0.758,
+    0.435,
+    0.173
+   ],
+   "slots": [
+    "bookTeal"
+   ],
+   "tris": 50
+  },
+  "bookcaseClosed": {
+   "size": [
+    0.784,
+    1.666,
+    0.49
+   ],
+   "slots": [
+    "walnut"
+   ],
+   "tris": 372
+  },
+  "bookcaseClosedDoors": {
+   "size": [
+    0.784,
+    1.666,
+    0.49
+   ],
+   "slots": [
+    "aluminium",
+    "walnut"
+   ],
+   "tris": 296
+  },
+  "bookcaseOpenLow": {
+   "size": [
+    0.784,
+    0.784,
+    0.49
+   ],
+   "slots": [
+    "walnut"
+   ],
+   "tris": 184
+  },
+  "cardboardBoxOpen": {
+   "size": [
+    0.729,
+    0.551,
+    0.417
+   ],
+   "slots": [
+    "cardboard",
+    "cardboardDark"
+   ],
+   "tris": 60
+  },
+  "kitchenBarEnd": {
+   "size": [
+    0.199,
+    0.823,
+    0.412
+   ],
+   "slots": [
+    "deskTop",
+    "white"
+   ],
+   "tris": 152
+  },
+  "kitchenCabinetUpper": {
+   "size": [
+    0.843,
+    0.764,
+    0.431
+   ],
+   "slots": [
+    "deskTop",
+    "graphite",
+    "white"
+   ],
+   "tris": 80
+  },
+  "kitchenCabinetDrawer": {
+   "size": [
+    0.843,
+    0.925,
+    0.627
+   ],
+   "slots": [
+    "metalDark",
+    "metalLight",
+    "white"
+   ],
+   "tris": 508
+  },
+  "kitchenSink": {
+   "size": [
+    0.843,
+    0.96,
+    0.882
+   ],
+   "slots": [
+    "deskTop",
+    "graphite",
+    "metalDark",
+    "metalLight",
+    "white"
+   ],
+   "tris": 318
+  },
+  "kitchenMicrowave": {
+   "size": [
+    0.568,
+    0.353,
+    0.451
+   ],
+   "slots": [
+    "glass",
+    "graphite",
+    "metalDark",
+    "white"
+   ],
+   "tris": 152
+  },
+  "kitchenFridgeSmall": {
+   "size": [
+    0.843,
+    1.176,
+    0.572
+   ],
+   "slots": [
+    "aluminium",
+    "glass",
+    "metalDark",
+    "metalLight"
+   ],
+   "tris": 152
+  },
+  "stoolBarSquare": {
+   "size": [
+    0.301,
+    0.794,
+    0.289
+   ],
+   "slots": [
+    "accent",
+    "graphite"
+   ],
+   "tris": 142
+  },
+  "lampSquareFloor": {
+   "size": [
+    0.235,
+    1.686,
+    0.235
+   ],
+   "slots": [
+    "aluminium",
+    "lamp"
+   ],
+   "tris": 60
+  },
+  "lampSquareTable": {
+   "size": [
+    0.235,
+    0.568,
+    0.235
+   ],
+   "slots": [
+    "aluminium",
+    "lamp"
+   ],
+   "tris": 60
+  },
+  "speakerSmall": {
+   "size": [
+    0.29,
+    0.584,
+    0.261
+   ],
+   "slots": [
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 220
+  },
+  "radio": {
+   "size": [
+    0.617,
+    0.447,
+    0.191
+   ],
+   "slots": [
+    "aluminium",
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 432
+  },
+  "televisionModern": {
+   "size": [
+    1.342,
+    0.891,
+    0.252
+   ],
+   "slots": [
+    "graphite",
+    "screen"
+   ],
+   "tris": 72
+  },
+  "cabinetTelevision": {
+   "size": [
+    1.568,
+    0.608,
+    0.49
+   ],
+   "slots": [
+    "walnut"
+   ],
+   "tris": 154
+  },
+  "coatRack": {
+   "size": [
+    0.878,
+    0.549,
+    0.263
+   ],
+   "slots": [
+    "deskTop",
+    "graphite"
+   ],
+   "tris": 132
+  }
+ }
+}

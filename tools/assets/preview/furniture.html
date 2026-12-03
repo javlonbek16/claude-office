@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- public/models/furniture/ katalogi: barcha modellar to'rda, GLB ichidagi palitra materiallari bilan, 1 m katak.
+     window.__ready = { models, calls, tris } tayyor bo'lganda. -->
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <title>mebel katalogi</title>
+  <style>html, body { margin: 0; background: #161A23; overflow: hidden; } canvas { display: block; }
+    .l { position: absolute; font: 10px ui-monospace, monospace; color: #c9ced8; transform: translate(-50%, 0); white-space: nowrap; }</style>
+  <script type="importmap">
+    { "imports": {
+        "three": "/tools/assets/node_modules/three/build/three.module.js",
+        "three/addons/": "/tools/assets/node_modules/three/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const base = "/public/models/furniture/";
+const cat = await (await fetch(base + "catalog.json")).json();
+const names = Object.keys(cat.models);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#161A23");
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+scene.add(new THREE.HemisphereLight("#DDE8FF", "#8A6E55", 0.75));
+const sun = new THREE.DirectionalLight("#FFF1DC", 2.6);
+sun.position.set(-8, 14, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10 });
+scene.add(sun);
+const COLS = 11, CELL = 2.3, rows = Math.ceil(names.length / COLS);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(COLS * CELL + 2, rows * CELL + 2), new THREE.MeshStandardMaterial({ color: "#C9A47E", roughness: 0.8 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
+const items = await Promise.all(names.map(async (n, i) => {
+  const g = await loader.loadAsync(base + n + ".glb");
+  const x = (i % COLS - (COLS - 1) / 2) * CELL, z = (Math.floor(i / COLS) - (rows - 1) / 2) * CELL;
+  g.scene.position.set(x, 0, z);
+  g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.name === "lamp") o.material.emissiveIntensity = 0.3; } });
+  scene.add(g.scene);
+  // 1 m o'lchov tayoqchasi (masshtab tekshiruvi)
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1, 0.03), new THREE.MeshBasicMaterial({ color: "#FFB84D" }));
+  bar.position.set(x - CELL / 2 + 0.15, 0.5, z + CELL / 2 - 0.15);
+  scene.add(bar);
+  return { n, p: new THREE.Vector3(x, 0, z + CELL / 2 - 0.25) };
+}));
+const d = 60, el = Math.atan(1 / Math.SQRT2), az = Math.PI / 4;
+cam.position.set(d * Math.cos(el) * Math.sin(az), d * Math.sin(el), d * Math.cos(el) * Math.cos(az));
+cam.lookAt(0, 0, 0);
+const aspect = innerWidth / innerHeight, h = rows * CELL * 0.62 + 2;
+Object.assign(cam, { left: -h * aspect, right: h * aspect, top: h, bottom: -h });
+cam.updateProjectionMatrix();
+renderer.render(scene, cam);
+for (const it of items) {
+  const v = it.p.clone().project(cam), el = document.createElement("div");
+  el.className = "l"; el.textContent = it.n;
+  el.style.left = ((v.x + 1) / 2 * innerWidth) + "px"; el.style.top = ((1 - v.y) / 2 * innerHeight) + "px";
+  document.body.appendChild(el);
+}
+window.__ready = { models: names.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+</script>
+</body>
+</html>

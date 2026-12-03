@@ -1,0 +1,128 @@
+// Ortografik izometrik kamera (art-direction §6): elevation 35.26°, azimuth 45°, faqat gorizontal aylanadi.
+// UI panellari (insets) setViewOffset bilan hisobga olinadi: kamera nishoni bo'sh maydon markazida turadi.
+// Tween'lar (focus, home, 90° burish, zoom) easeOutCubic. Nishon xona chegarasida ushlanadi.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+export const EL = Math.atan(1 / Math.SQRT2);           // haqiqiy izometrik balandlik 35.26°
+const VIEW = 12.4;                                       // zoom=1 da kanvas balandligiga sig'adigan dunyo birligi
+const DIST = 60;
+export const PX_PER_M_REF = 900 / VIEW;                  // 72.6 px/m — "zoom 1" (prototip umumiy kadri, 900 px balandlik)
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+
+export function createCameraRig(canvas) {
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 20, 110);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.minPolarAngle = controls.maxPolarAngle = Math.PI / 2 - EL;
+  controls.screenSpacePanning = true;
+  controls.zoomToCursor = true;
+  controls.minZoom = 0.5; controls.maxZoom = 4;
+
+  let W = 1, H = 1, insets = { top: 0, left: 0, right: 0, bottom: 0 };
+  let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, homeZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
+  let tween = null, saved = null;
+
+  function place(target, az, zoom) {
+    const r = DIST * Math.cos(EL);
+    camera.position.set(target.x + Math.sin(az) * r, target.y + Math.sin(EL) * DIST, target.z + Math.cos(az) * r);
+    controls.target.copy(target);
+    camera.zoom = zoom;
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+  }
+  const azimuth = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+
+  function applyFrustum() {
+    const asp = W / H;
+    Object.assign(camera, { left: (-VIEW * asp) / 2, right: (VIEW * asp) / 2, top: VIEW / 2, bottom: -VIEW / 2 });
+    const dx = (insets.left - insets.right) / 2, dy = (insets.top - insets.bottom) / 2;
+    if (dx || dy) camera.setViewOffset(W, H, -dx, -dy, W, H); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+
+  /** Xona burchaklarini ko'rinishga proyeksiya qilib, bo'sh maydonning ~82% iga sig'adigan zoom'ni topadi. */
+  function fitZoom(az) {
+    const fw = Math.max(80, W - insets.left - insets.right), fh = Math.max(80, H - insets.top - insets.bottom);
+    const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+    const up = new THREE.Vector3(-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL));
+    let ex = 0, ey = 0;
+    for (const x of [bounds.x0 - 0.4, bounds.x1 + 0.4]) for (const z of [bounds.z0 - 0.4, bounds.z1 + 0.4]) for (const y of [-0.5, 3]) {
+      const p = new THREE.Vector3(x - homeTarget.x, y - homeTarget.y, z - homeTarget.z);
+      ex = Math.max(ex, Math.abs(p.dot(right))); ey = Math.max(ey, Math.abs(p.dot(up)));
+    }
+    const ppm = H / VIEW;                              // zoom=1 da px/m
+    return Math.min((fw * 0.82) / (2 * ex * ppm), (fh * 0.82) / (2 * ey * ppm));
+  }
+
+  function clamp() {
+    const t = controls.target;
+    const cx = THREE.MathUtils.clamp(t.x, bounds.x0, bounds.x1), cz = THREE.MathUtils.clamp(t.z, bounds.z0, bounds.z1), cy = THREE.MathUtils.clamp(t.y, 0, 2.5);
+    if (cx !== t.x || cy !== t.y || cz !== t.z) {
+      const d = new THREE.Vector3(cx - t.x, cy - t.y, cz - t.z);
+      t.add(d); camera.position.add(d);
+    }
+  }
+
+  function startTween(to, dur = 0.6) {
+    tween = { t: 0, dur, from: { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom }, to };
+    // eng qisqa yo'l bilan aylanish
+    let d = to.az - tween.from.az;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    tween.to = { ...to, az: tween.from.az + d };
+  }
+
+  /** @returns {boolean} kamera shu kadrda qimirladimi */
+  function update(dt) {
+    if (tween) {
+      tween.t = Math.min(1, tween.t + dt / tween.dur);
+      const k = ease(tween.t), f = tween.from, to = tween.to;
+      place(f.target.clone().lerp(to.target, k), THREE.MathUtils.lerp(f.az, to.az, k), THREE.MathUtils.lerp(f.zoom, to.zoom, k));
+      if (tween.t >= 1) tween = null;
+      return true;
+    }
+    const moved = controls.update(dt);
+    if (moved) clamp();
+    return moved;
+  }
+
+  return {
+    camera, controls,
+    get tweening() { return !!tween; },
+    azimuth, update,
+    /** px/m hozirgi kadrda (yorliq LOD va odam LOD uchun) */
+    pxPerMeter: () => (H / VIEW) * camera.zoom,
+    setSize(w, h) { W = Math.max(1, w); H = Math.max(1, h); applyFrustum(); },
+    setInsets(i) { insets = { top: +i.top || 0, left: +i.left || 0, right: +i.right || 0, bottom: +i.bottom || 0 }; applyFrustum(); },
+    /** Yangi xona: chegaralar va "uy" kadri. first=true bo'lsa kamera darhol shu kadrga o'tadi. */
+    setRoom(room, first) {
+      bounds = { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1 };
+      homeTarget.set(0, 0.6, 0);
+      homeZoom = fitZoom(Math.PI / 4);
+      controls.minZoom = Math.min(0.5, homeZoom * 0.8);
+      if (first) place(homeTarget, Math.PI / 4, homeZoom);
+    },
+    home(dur = 0.6) { homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); },
+    focusOn(pos, zoom = 2.2) {
+      if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom };
+      startTween({ target: pos.clone(), az: azimuth(), zoom: Math.max(zoom, camera.zoom) });
+    },
+    restore() {
+      if (!saved) return;
+      startTween(saved);
+      saved = null;
+    },
+    rotate(dir) {
+      const cur = tween ? tween.to.az : azimuth();
+      const snapped = Math.round((cur - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4;
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, 0.5);
+    },
+    zoomBy(f) {
+      const z = THREE.MathUtils.clamp((tween ? tween.to.zoom : camera.zoom) * f, controls.minZoom, controls.maxZoom);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, 0.3);
+    },
+    cancelTween() { tween = null; },
+    dispose() { controls.dispose(); },
+  };
+}

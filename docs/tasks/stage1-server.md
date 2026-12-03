@@ -30,7 +30,7 @@ Sababi:
 ## Ish joyi va port
 - Alohida git worktree va branch: `git worktree add ../claude-office-stage1 -b stage1-server`. Shunda 2-bosqich bilan bitta ishchi papkada to'qnashuv bo'lmaydi.
 - Merge qilishni team-lead/QA'dan keyin system-architect ko'rib chiqadi.
-- Portlar: **7799 — 1-bosqich** (backend). Band portlar:
+- Portlar: **7802 — 1-bosqich** (backend). **7799 va 7788 TAQIQLANGAN** (7799 — Tailscale Funnel orqali internetga ochiq mehmon porti, architecture.md §6.1). Band portlar:
   - 7795 — 2-bosqich (frontend);
   - 7796 — dizayn mockup;
   - 7790 — sahna prototipi;
@@ -51,7 +51,7 @@ Sababi:
 | `config.js` | PORT, GUEST, HOST, parol tekshiruvi, yo'llar, MODELS, THREE_FILES whitelist |
 | `exec.js` | `run(cmd, args, opts)` o'rami: timeout, **parallellik chegarasi** (bir vaqtda ≤ 4 exec, qolganlari navbatda). Shu yerda `tmux(...)` yordamchisi |
 | `http.js` | Statik fayllar. `TYPES` ga `.woff2: font/woff2`, `.jpg: image/jpeg`, `.webp: image/webp`, `.json: application/json` qo'shiladi (yangi UI shriftlari va ikonalari uchun). **ETag** (`W/"<size>-<mtimeMs>"`) va `Last-Modified`; `If-None-Match`/`If-Modified-Since` → **304**. `Cache-Control: no-cache` qoladi (qayta tekshirish arzon). Path traversal himoyasi saqlanadi. `/health` saqlanadi |
-| `auth.js` | Mehmon rejimi: login, token, rate-limit, `guestAuthed`, `guestView`. Mantiqni o'zgartirmang, faqat ko'chiring. security-review fix'lari shu yerga tushadi. **Login sahifasi alohida faylga chiqariladi** — `server/login.html` shablon. Ichiga faqat xato matni qo'yiladi, oldin HTML-escape qilinadi. 3-bosqichda frontend-developer login dizaynini shu faylning o'zida yangilaydi, `auth.js` ga tegmaydi. Shablon tashqi fayl so'ramasligi kerak, chunki gate autentifikatsiyadan oldin hamma yo'lni yopadi: CSS va rasmlar inline bo'ladi |
+| `auth.js` | Mehmon rejimi: login, token, rate-limit, `guestAuthed`, `guestView`. Mantiqni o'zgartirmang, faqat ko'chiring. security-review fix'lari shu yerga tushadi. **Login sahifasi alohida faylga chiqariladi** — `server/login.html` shablon. Ichiga faqat xato matni qo'yiladi, oldin HTML-escape qilinadi. 3-bosqichda frontend-developer login dizaynini shu faylning o'zida yangilaydi, `auth.js` ga tegmaydi. Pre-auth statik allowlist (team-lead, 2026-12-03): autentifikatsiyadan oldin faqat aniq fayllar ochiq — `styles/fonts.css`, `styles/tokens.css`, `styles/components.css`, `styles/login.css`, `icons.svg` va `vendor/fonts/<nom>.woff2` (nom `^[A-Za-z0-9._-]+\.woff2$`). Butun papka ochilmaydi. Yo'l avval decode va normalize qilinadi, `..` yoki qo'shimcha `/` bo'lsa rad etiladi. Faqat GET/HEAD ishlaydi, Content-Type qat'iy belgilanadi. Ro'yxatdan tashqari hamma narsa auth'dan oldin yopiq: rasm, JS, WS va tashqi domen. Fayl yo'q bo'lsa 404 qaytadi. Ro'yxat bitta konstanta bo'lib turadi (`auth.js`), gate uni ishlatadi. `<!--ERR-->` matni serverda HTML-escape qilinadi. Ro'yxatni security-engineer security-review doirasida tasdiqlaydi. |
 | `sessions.js` | `liveSessions()` va `activeHelpers()` — **async fs** (`fs.promises`). Natija 1 s TTL bilan keshlanadi va barcha ofislar uchun umumiy |
 | `state-poller.js` | Quyida, 2-band |
 | `pane-mirror.js` | `capture`, `scroll`, `fitWindow`, `restoreWindow`, `sendHex`. 4-band |
@@ -137,7 +137,7 @@ Sababi:
    - "Ofis ochish": suhbatlar ro'yxati, ochish;
    - bildirishnoma kelishi, toast va beep;
    - mehmon rejimi: login, noto'g'ri parol limiti, `guestView`, amallar yopiqligi.
-2. O'lchov maqsadlari (`tools/perf/srvcpu.js`, 7799-port, 20 s oyna):
+2. O'lchov maqsadlari (`tools/qa/srvcpu.js`, soxta ofis — `tools/qa/sandbox.sh`, 7802-port, 20 s oyna):
 
 | Holat | Maqsad (1 yadroga nisbatan) |
 |---|---|
@@ -161,9 +161,9 @@ Sababi:
 7. `./build.sh /tmp/co-out && OFFICE_PORT=7798 node /tmp/co-out/server.js` ishlaydi (server/ papkasi nusxalangan).
 
 ## Tekshirish usuli
-- Ishga tushirish: `OFFICE_PORT=7799 node server.js` (ishlab turgan 7788'ga tegilmaydi).
-- O'lchovlar: `tools/perf/README.md`.
-- Brauzer regressi: Chrome'da `http://127.0.0.1:7799/` va `?demo`.
+- Ishga tushirish: `OFFICE_PORT=7802 node server.js` (ishlab turgan 7788'ga tegilmaydi).
+- O'lchovlar: `tools/qa/` (qa-engineer). Hamma shu skriptlar bilan o'lchaydi.
+- Brauzer regressi: Chrome'da `http://127.0.0.1:7802/` va `?demo`.
 - Mehmon rejimi: `OFFICE_GUEST=1 OFFICE_PASSWORD=<10+ belgi> OFFICE_PORT=7797 node server.js`. HOST `0.0.0.0` bo'ladi — sinovdan keyin darhol to'xtating.
 - Og'ir ish qoidasi: bir vaqtda bitta o'lchov, oldin `uptime` (load ≤ 16).
 - Natijani QA'ga bering: o'lchov jadvali (oldin/keyin) va qisqa diff tavsifi.
