@@ -27,6 +27,7 @@ export const STR = {
   sending: "Yuborilmoqda…",
   error: "Javob yetib bormadi. Terminalni tekshirib, qayta urinib ko'ring.",
   connOff: "Aloqa tiklanganda javob berish mumkin",
+  denied: "Sessiya eskirgan — qayta kirgandan keyin javob berish mumkin",
   answer: "Javob berish",
   open: "Ochish",
   more: "Batafsil",
@@ -346,15 +347,16 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   /** Tugmalarning umumiy holati (sheet va banner). */
   function renderButtons() {
     const off = blocked();
+    const offText = st().conn === "denied" ? STR.denied : STR.connOff;   // denied: qayta ulanish yo'q — sessiya eskirgan
     const guard = now() < guardUntil;
     const busy = !!sending || pendingElsewhere();
     setAttr(built.actionsEl, "aria-disabled", guard ? "true" : null);
     setAttr(built.actionsEl, "aria-busy", busy ? "true" : null);
-    setAttr(built.actionsEl, "title", off ? STR.connOff : null);
+    setAttr(built.actionsEl, "title", off ? offText : null);
     for (const x of built.btns) {
       const isSending = sending && sending.opt.key === x.opt.key;
       x.b.disabled = off || busy;
-      if (off) x.b.title = STR.connOff; else x.b.title = x.opt.label;
+      if (off) x.b.title = offText; else x.b.title = x.opt.label;
       const isArmed = !!(armed && !armed.trunc && armed.opt.key === x.opt.key);   // truncated — qurollanmaydi (P4b)
       x.b.classList.toggle("is-armed", isArmed);
       setAttr(x.b, "aria-pressed", needsConfirm(perm, x.opt) && variant === "sheet" ? String(isArmed) : null);
@@ -484,7 +486,8 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     document.addEventListener("focusin", onFocus);
     document.addEventListener("focusout", onFocus);
     window.addEventListener("resize", onResize);
-    if (bus) offs.push(bus.on("permit-focus", (m) => { if (m && m.role === role) render(); }));
+    // roster "Javob berish" (yoki boshqa joy) → bus permit-focus: shu panelning Ha tugmasiga fokus (FOCUS_TTL ichida)
+    if (bus) offs.push(bus.on("permit-focus", (m) => { if (m && m.role === role) { focusReq = { role, t: now() }; render(); } }));
   }
 
   // ---------- obunalar ----------
