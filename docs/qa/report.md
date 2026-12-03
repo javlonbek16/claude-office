@@ -109,6 +109,59 @@ main: bola jarayonlar 11.3 % (`cpanel-state --all --json` har 1 s), node 2.5 %.
 
 ---
 
-## Reliz B
+## Reliz B (2026-12-03)
 
-Rejalashtirilgan: yangi sahna budjeti (PF-C/PF-L, SC-*), ruxsat paneli (SEC-14, SEC-16), kun/kech, owner token (`tools/qa` moslanadi), BUG-P1/P2 qayta o'lchovi.
+**Xulosa: QA O'TDI** (kod `7e89c8d`, main `61544b6`). Critical/High ochiq bug yo'q.
+- Ochiq Medium: UI1 (ruxsat paneli qurollanganda tugmalar kengayib siljiydi, DA-1.5), UI2 (panel ko'rinib turganda `3` xodimni almashtiradi, DA-1.9) — team-lead qarori bilan Reliz B'dan keyin.
+- Ochiq Low: `cpanel-state --serve` javob bermasa birinchi state 5 s kechikadi (backend health-poller'da tuzatmoqda).
+
+### Funksional regress (brauzer, sandbox 12 rol, ws-guard) — 26/26
+Reliz A to'plami to'liq (F-01…F-25, PF-C1/C6 yangi va legacy sahna, D-03/04, konsol). Egasi tokeni yoqilgan serverlar uchun `tools/qa/owner.js` (`ownerGoto`).
+
+### Server CPU (`tools/qa/srvcpu.js`, 20 s, haqiqiy HOME, tirik `cpanel-state --serve` bola CPU'si ham hisoblangan)
+
+| Holat | baseline `af71e4d` | Reliz A `6ddfea9` | Reliz B `61544b6` | Chegara |
+|---|---|---|---|---|
+| 0 klient | — | 0.4 % | 0.1 % | ≈0 ✅ |
+| 1 klient | 19.7 % | 13.8 % | **2.5 %** | ≤12 % ✅ |
+| 3 klient, bir ofis | 49.5 % | 13.9 % | **2.7 %** | farq ≤2 p.p. ✅ |
+| 5 klient, bir ofis | 86.8 % | 14.0 % | **2.4 %** | farq ≤2 p.p. ✅ |
+| 5 klient, 3 xil ofis | — | 21.8 % | **5.4 %** | ≤12 % ✅ (BUG-P2 yopildi) |
+| 1 klient, yashirin | — | 0.1 % | 0.1 % | ≤1 % ✅ |
+
+Metodika eslatmasi: Reliz B'da `cpanel-state` uzoq yashovchi bola jarayon; uning CPU'si u tugamaguncha `cutime` ga tushmaydi. srvcpu.js tirik avlodlarni alohida qo'shadi (`0a03f97`).
+
+### Sahna
+| Test | Natija |
+|---|---|
+| PF-C1 jim 0 fps (WebGL draw'lar to'xtaydi; `stats()` = idle/0, fix 19dad26) | PASS |
+| Bitta canvas (yangi va `?scene=legacy`) | PASS |
+| idle → busy 0.5 s ichida uyg'onadi, busy → off yana 0 fps | PASS |
+
+### Ruxsat paneli (sandbox fixture: `sandbox.sh permission`, `keys`)
+| Test | Natija |
+|---|---|
+| Detektor fixture'dan `permission` beradi (id, type, variantlar) | PASS |
+| SEC-14 auto-mode varianti → `err:"choice"`, pane'ga hech narsa | PASS |
+| M7 "Ha, doim" tasdiqsiz → `err:"choice"`; tasdiq bilan → `confirm:"always"`, pane'ga aynan "2" | PASS |
+| DA-1.1/1.2/1.3/1.4/1.7, SEC-16 (500 ms himoya, Enter/Space/`2` tasdiqlamaydi, Esc va 6 s bekor qiladi) | PASS |
+| DA-1.5 qurollanganda tugmalar siljimaydi | FAIL — UI1 (Medium) |
+| DA-1.9 panel ko'rinib turganda `1–3` xodim almashtirmaydi | FAIL — UI2 (Medium) |
+| Audit log (sandbox HOME) | PASS |
+
+### Mehmon
+| Test | Natija |
+|---|---|
+| `OFFICE_GUEST_OFFICES` = bitta ofis: faqat u ko'rinadi, branch/dir bo'sh, boshqa ofisga o'tish rad, WS kadrlarida boshqa nom yo'q | PASS |
+| Berilmagan: offices=[], office=null | PASS |
+| Noto'g'ri nomlar bitta ogohlantirish bilan tashlanadi | PASS |
+| guestShare faqat egasiga (0.6 s da yangilanadi, ortiqcha maydonlar o'tmaydi, buzilgan fayl → null); mehmonda yo'q | PASS |
+
+### Deploy (reliz-a.1, 7788)
+- Build: 154/154 resurs lokal, tashqi so'rov yo'q.
+- Jonli 7788 faqat ko'rish smoke'i (ws-guard live): 1 canvas, tablar, drawer ochildi/yopildi, idle 0 draw/s, konsol/4xx yo'q; faqat hello+watch yuborildi — PASS.
+
+### QA vositalari bo'yicha o'zgarishlar (Reliz B davomida)
+- Har jamoa uchun alohida sandbox (`QA_SANDBOX_ROOT`, `QA_TMUX_SOCK`), `down` ishlab turgan serverni himoya qiladi, `env` sandbox'siz serverni ishga tushirmaydi.
+- `sandbox.sh permission/keys` — Claude'siz ruxsat dialoglari.
+- `owner.js` — egasi tokeni; shim `--serve` ni qo'llaydi; srvcpu tirik bolalarni sanaydi.
