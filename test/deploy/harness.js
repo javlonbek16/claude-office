@@ -154,7 +154,7 @@ function makeFixture() {
 }
 
 function removeFixture() {
-  if (fixtureDir) fs.rmSync(fixtureDir, { recursive: true, force: true });
+  if (fixtureDir && fixtureDir.startsWith("/tmp/co-deploy-fixture-")) fs.rmSync(fixtureDir, { recursive: true, force: true });
   fixtureDir = null;
   fixtureP = null;
 }
@@ -286,6 +286,7 @@ async function makeSandbox(t, { repo = null } = {}) {
     port: await freePort(),
     gport: await freePort(),
     tmpSeen: new Set(),
+    createdMs: Date.now(),
   };
   t.after(() => destroySandbox(sb));
   fs.mkdirSync(path.join(sb.home, ".local/bin"), { recursive: true });
@@ -336,10 +337,21 @@ async function destroySandbox(sb) {
     for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch { /* allaqachon yo'q */ } }
     await sleep(200);
   }
-  for (const d of sb.tmpSeen) fs.rmSync(d, { recursive: true, force: true });
-  fs.rmSync(sb.root, { recursive: true, force: true });
+  // Faqat o'zimiz yaratganlar: sandbox (mktemp) va shu sandbox'dagi deploy.sh chiqishida ko'ringan staging/eksport
+  // papkalari (deploy.sh o'zi o'chiradi; bu — u o'ldirilgan holat uchun). Begona /tmp, ~/.cache, ~/.local — hech qachon.
+  for (const d of sb.tmpSeen) if (ownTmp(sb, d)) fs.rmSync(d, { recursive: true, force: true });
+  if (sb.root.startsWith("/tmp/co-deploy-test-")) fs.rmSync(sb.root, { recursive: true, force: true });
   usedPorts.delete(sb.port);
   usedPorts.delete(sb.gport);
+}
+
+// deploy.sh mktemp papkasi: aniq naqsh, joriy foydalanuvchiniki, shu sandbox yaratilgandan keyin paydo bo'lgan
+function ownTmp(sb, d) {
+  if (!/^\/tmp\/co-(?:build|ref)-\d{8}-\d{6}\.[A-Za-z0-9]{6}$/.test(d)) return false;
+  try {
+    const st = fs.lstatSync(d);
+    return st.isDirectory() && st.uid === process.getuid() && st.birthtimeMs >= sb.createdMs - 1000;
+  } catch { return false; }
 }
 
 // --- deploy.sh ishga tushirish ---------------------------------------------------------------------------------------
@@ -372,7 +384,7 @@ function runDeploy(sb, args, { script = deployPath(sb), env = {}, timeoutMs = 15
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       // deploy.sh o'zi o'chiradi; yiqilsa — sandbox tozalashda
-      for (const m of all.matchAll(/\/tmp\/co-(?:build|ref)-[0-9-]+\.[A-Za-z0-9]+/g)) sb.tmpSeen.add(m[0]);
+      for (const m of all.matchAll(/\/tmp\/co-(?:build|ref)-\d{8}-\d{6}\.[A-Za-z0-9]{6}/g)) sb.tmpSeen.add(m[0]);
       const res = { code, signal, stdout, stderr, all, timedOut };
       if (process.env.DEPLOY_TEST_VERBOSE) console.log(`--- deploy.sh ${args.join(" ")} → ${code}\n${all}`);
       resolve(res);
