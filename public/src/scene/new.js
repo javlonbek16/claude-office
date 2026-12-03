@@ -100,7 +100,7 @@ export function createScene(container, opts = {}) {
     world.add(room.group);
     rebuildFurniture();
     pipe.fitLights(layout);
-    rig.setRoom(layout.room, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
+    rig.setRoom(layout, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
     firstLayout = false;
     fx.screens.setStations(layout.stations);
     for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
@@ -260,7 +260,7 @@ export function createScene(container, opts = {}) {
     fx.rack.set(layout.rack, services);
     updateRackRing();
     updateProxies();
-    if (selectedRole) { const e = agents.ents.get(selectedRole); fx.select.show(e ? { x: e.st.x, z: e.st.z } : null); if (!e) selectedRole = null; }
+    if (selectedRole) { const e = agents.ents.get(selectedRole); fx.select.show(e ? { x: e.st.x, z: e.st.z } : null); if (!e) selectedRole = null; agents.setSelected(selectedRole); }
     invalid = true; wake();
   }
 
@@ -347,8 +347,8 @@ export function createScene(container, opts = {}) {
     depthRange = [lo, hi];
   }
   // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
-  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: hover > waiting (hech qachon siqilmaydi) > tanlangan >
-  // busy > idle > off; teng
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik (labels-compact §4): waiting > tanlangan > hover >
+  // busy > talk > idle > off. waiting, tanlangan va hover hech qachon siqilmaydi (hover'da nuqta ochiladi); teng
   // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
   const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
   function labelBox(L) {
@@ -369,7 +369,7 @@ export function createScene(container, opts = {}) {
       const s = toScreen(w);
       const e = agents.ents.get(key);
       L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
-      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5
+      L.prio = e && e.state === "waiting" ? 10 : key === selRole ? 9 : hoverRole === key ? 8 : key === "rack" ? 2.5
         : e && e.state === "busy" ? 3 : e && (e.talkTo || e.listenTo) && e.state !== "off" ? 2.8 : e ? PRIO[e.state] || 1 : 1;   // talk: busy va idle orasida
       if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
       list.push(L);
@@ -380,7 +380,7 @@ export function createScene(container, opts = {}) {
       let hit = false;
       if (L.box && L.nvis) {
         const x0 = L.nx + L.box.dx + 3, y0 = L.ny + L.box.dy + 2, x1 = x0 + L.box.w - 6, y1 = y0 + L.box.h - 4;
-        hit = L.prio < 9 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
+        hit = L.prio < 8 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
         if (!hit) placed.push([x0, y0, x1, y1]);
       }
       if (hit !== !!L.collapsed) { L.collapsed = hit; if (hit) L.el.setAttribute("data-collapsed", ""); else L.el.removeAttribute("data-collapsed"); }
@@ -431,7 +431,7 @@ export function createScene(container, opts = {}) {
     width = w; height = h;
     pipe.setSize(w, h);
     rig.setSize(w, h);
-    if (atHome) rig.setRoom(layout.room, true);       // foydalanuvchi kamerani qimirlatmagan — "uy" kadri yangi o'lchamga
+    if (atHome) rig.setRoom(layout, true);       // foydalanuvchi kamerani qimirlatmagan — "uy" kadri yangi o'lchamga
     invalid = true; wake();
   }
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => resize()) : null;
@@ -538,10 +538,11 @@ export function createScene(container, opts = {}) {
         selectedRole = e ? e.role : null;
         fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
       } else { rig.restore(); fx.select.show(null); selectedRole = null; }
+      agents.setSelected(selectedRole);
       animating = true; wake();
     },
     setHighlight(target) { highlight = target || null; setHoverRing(); },
-    setViewportInsets(i) { rig.setInsets(i || {}); if (atHome) rig.setRoom(layout.room, true); invalid = true; wake(); },
+    setViewportInsets(i) { rig.setInsets(i || {}); if (atHome) rig.setRoom(layout, true); invalid = true; wake(); },
     resize,
     setQuality,
     invalidate() { invalid = true; wake(); },
