@@ -83,7 +83,7 @@ test("model/task: send-keys yarim yo'lda xato bersa yoki sessions throw qilsa �
 
 test("open: cpanel topilmasa (spawn ENOENT) — opened ok:false, throw yo'q", async () => {
   const subs = [];
-  const poller = { subscribe: (c, s) => subs.push(s), kick: () => {} };
+  const poller = { subscribe: (c, s) => subs.push(s), kick: () => {}, activity: () => {} };
   const spawn = () => {
     const p = new EventEmitter();
     p.stdout = new EventEmitter();
@@ -112,4 +112,31 @@ test("model: noma'lum model nomi — model-result ok:false, tmux chaqirilmaydi",
     { t: "model-result", ok: false, role: "dev", err: "noma'lum model" },
   ]);
   assert.strictEqual(tmuxCalls, 0);
+});
+
+test("task: yuborilgach (va uyg'onish tugagach) ofis poller.activity bilan darhol yangilanadi; model ham", async () => {
+  const log = [];
+  let cmd = "zsh";
+  const runFull = async (c, args) => {
+    log.push(args[0] === "send-keys" ? "send-keys" : args[0]);
+    return { ok: true, stdout: args[0] === "display" ? (args.at(-1) === "#{pane_current_command}" ? `${cmd}\n` : "%1\n") : "", timedOut: false };
+  };
+  const tmux = async (...a) => (a[0] === "show" && a.at(-1) === "@launch" ? "claude --model __MODEL__\n" : a[0] === "show" && a.at(-1) === "@role" ? "dev\n" : a[0] === "display" ? "zsh\n" : "");
+  const run = async (c) => { log.push(c); return ""; };
+  const poller = { stateOf: () => null, kick: () => log.push("kick"), activity: (s) => log.push(`activity ${s}`) };
+  const a = createActions({ runFull, tmux, run, sessions: { liveSessions: async () => ({ "a-dev": { sessionId: "s" } }) }, poller, models: ["opus"], sleep: async () => {}, modelsFile: require("path").join(os.tmpdir(), `co-models-${process.pid}.json`) });
+  const c = fakeClient();
+  c.office = "cp-a";
+  await a.task(c, { pane: "%1", text: "salom" });
+  assert.deepStrictEqual(log, ["display", "cpanel-wake", "activity cp-a", "send-keys", "send-keys", "activity cp-a"]);
+  log.length = 0;
+  cmd = "claude";
+  await a.task(c, { pane: "%1", text: "salom" });
+  assert.deepStrictEqual(log, ["display", "send-keys", "send-keys", "activity cp-a"]);
+  log.length = 0;
+  await a.model(c, { pane: "%1", model: "opus" });
+  assert.strictEqual(c.msgs("model-result").pop().ok, true);
+  assert.strictEqual(log.at(-1), "activity cp-a");
+  assert.ok(!log.includes("kick"));
+  require("fs").rmSync(require("path").join(os.tmpdir(), `co-models-${process.pid}.json`), { force: true });
 });

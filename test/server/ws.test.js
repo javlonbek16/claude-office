@@ -12,10 +12,13 @@ function setup({ guest = false, answerPermission } = {}) {
   const calls = [];
   const warns = [];
   const kicks = [];
+  const inputs = [];
   const poller = {
     stateOf: (s) => (s === "cp-a" ? STATE : s === "cp-b" ? STATE_B : null),
     findOffice: (pane) => (isOfficePane(STATE, pane) ? "cp-a" : isOfficePane(STATE_B, pane) ? "cp-b" : null),
     kick: async (s) => { kicks.push(s); },
+    activity: async (s) => { kicks.push(s); },
+    input: async (s) => { inputs.push(s); },
     subscribe: async (c, s) => { calls.push(["subscribe", s]); c.office = s; },
     setVisible: async (c, v) => { calls.push(["visible", v]); c.visible = v; },
   };
@@ -38,7 +41,7 @@ function setup({ guest = false, answerPermission } = {}) {
   client.office = "cp-a";
   client.mirror = guest ? null : mirror;
   const send = (m) => router.handle(client, JSON.stringify(m));
-  return { calls, warns, kicks, client, send, router };
+  return { calls, warns, kicks, inputs, client, send, router };
 }
 
 test("isOfficePane: faqat ofis agentlari va servislari", () => {
@@ -64,13 +67,16 @@ test("ofisga tegishli bo'lmagan pane'ga input/watch/fit/scroll/task/model rad et
 });
 
 test("o'z ofisidagi pane'ga amallar o'tadi; watch null tekshiruvsiz", async () => {
-  const { calls, warns, send } = setup();
+  const { calls, warns, inputs, send } = setup();
   await send({ t: "input", pane: "%1", data: "ls\r" });
   await send({ t: "watch", pane: "%9" });
   await send({ t: "watch", pane: null });
   await send({ t: "task", pane: "%1", text: "salom" });
   assert.deepStrictEqual(calls, [["input", "%1", "ls\r"], ["watch", "%9"], ["watch", null], ["task", "%1"]]);
-  assert.strictEqual(warns.length, 0);
+  assert.deepStrictEqual(inputs, ["cp-a"], "kiritish poller'ga ofis bilan uzatiladi (tez rejim)");
+  await send({ t: "input", pane: "%77", data: "x" });
+  assert.deepStrictEqual(inputs, ["cp-a"], "rad etilgan kiritish poller'ga yetmaydi");
+  assert.strictEqual(warns.length, 1);
 });
 
 test("hello v2, visibility, office; papka yo'li normallashadi", async () => {
