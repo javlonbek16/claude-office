@@ -7,8 +7,8 @@ let seq = 0;
 /**
  * @param {HTMLElement} wrap   `.co-tipwrap` (position: relative)
  * @param {HTMLElement} anchor hover/fokus oladigan element (wrap ichida)
- * @param {() => Array<[string, string, boolean?] | string>} build  qatorlar: [label, qiymat, ichki?] yoki sarlavha satri;
- *        ichki (true) — oldingi qatorning tarkibiy qismi, chapdan siljiydi
+ * @param {() => Array<[string, string, boolean?] | string | { text: string, mono?: boolean }>} build  qatorlar: [label, qiymat, ichki?],
+ *        sarlavha satri yoki { text } (oddiy qator; mono — buyruq/izoh). ichki (true) — oldingi qatorning tarkibiy qismi, chapdan siljiydi
  * @returns {{ refresh(): void, destroy(): void }}  refresh — ochiq bo'lsa mazmunni qayta oladi (store yangilanganda)
  */
 export function richTip(wrap, anchor, build) {
@@ -21,7 +21,8 @@ export function richTip(wrap, anchor, build) {
     const rows = build() || [];
     tip.replaceChildren(...rows.map((r) => (typeof r === "string"
       ? h("div", { class: "co-tip__title" }, r)
-      : h("div", { class: `co-tip__row${r[2] ? " co-tip__row--sub" : ""}` }, h("span", null, r[0]), h("b", { class: "co-num" }, r[1])))));
+      : !Array.isArray(r) ? h("div", { class: r.mono ? "co-tip__line co-tip__line--mono" : "co-tip__line" }, r.text)
+        : h("div", { class: `co-tip__row${r[2] ? " co-tip__row--sub" : ""}` }, h("span", null, r[0]), h("b", { class: "co-num" }, r[1])))));
   };
   const show = () => { render(); tip.hidden = false; };
   const hide = () => { tip.hidden = true; };

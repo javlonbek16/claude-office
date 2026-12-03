@@ -72,6 +72,7 @@ export function guestView(office) {
   return {
     ...office,
     dir: "",
+    branch: "",   // standart: branch mehmonga yashirin (guest-mode.md §1, server B9)
     agents: office.agents.map((a) => {
       const { permission, ...rest } = a;
       return { ...rest, pane: "", what: a.what ? a.what.split(" ")[0] : "" };
@@ -128,17 +129,35 @@ function notifs(now = Date.now() / 1000) {
 const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];
 
 // ---------- stsenariylar ----------
-export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "denied-owner", "denied-guest", "all-busy", "many"];
+export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "denied-owner", "denied-guest", "all-busy", "many", "edge", "guest-one-office", "guest-no-office", "owner-sharing"];
+
+// chekka holatlar (qa-fe2-harness.md "Chekka holatlar auditi"): 60 belgili ofis nomi, 9 tab, 20 xodim, aloqa uzilgan
+const LONG_SESS = "cp-ishonch-savdo-warehouse-backend-integration-service-v2-pilot";
+const EXTRA_ROLES = ["ui-ux-designer", "technical-artist", "data-engineer", "ml-engineer", "sre-engineer", "tech-writer", "product-owner", "support-engineer"];
+function edgeOffice() {
+  const agents = [...manyAgents(), ...EXTRA_ROLES.map((role, i) => ({ role, pane: `%${40 + i}`, state: i % 2 ? "idle" : "busy", when: `${i + 2}m`,
+    what: i % 2 ? "" : "Read docs/architecture.md", model: "opus", color: "green", tokens: tok(50_000, 400_000, 20_000), helpers: [] }))]
+    .map((a) => (a.role === "qa-engineer" ? { ...a, state: "waiting", when: "2m", permission: { ...PERMISSION(), id: "perm-edge" } } : a));
+  return { ...officeFor(LONG_SESS), agents };
+}
 
 /** Stsenariy → store patch (ui saqlanadi, current yopiladi). */
 export function scenario(name) {
   const base = {
-    conn: "open", authMode: null, proto: 2, guest: false, offices: OFFICES.slice(), office: officeFor("cp-auth-service"),
+    conn: "open", authMode: null, guestShare: null, proto: 2, guest: false, offices: OFFICES.slice(), office: officeFor("cp-auth-service"),
     current: null, notifs: notifs(), readIds: new Set(READ), permPending: {},
   };
   switch (name) {
     case "guest":
       return { ...base, guest: true, office: guestView(base.office) };
+    // mehmonga faqat ulashilgan ofislar keladi (guest-mode.md §1)
+    case "guest-one-office":
+      return { ...base, guest: true, offices: ["cp-auth-service"], office: guestView(base.office), notifs: [], readIds: new Set() };
+    // egasi: 2 ofis mehmonga ulashilgan (guest-mode.md §4)
+    case "owner-sharing":
+      return { ...base, guestShare: { enabled: true, offices: ["cp-auth-service", "cp-mms"], showBranch: false } };
+    case "guest-no-office":
+      return { ...base, guest: true, offices: [], office: null, notifs: [], readIds: new Set() };
     case "empty":
       return { ...base, offices: [], office: null, notifs: [], readIds: new Set() };
     case "no-agents":
@@ -165,6 +184,11 @@ export function scenario(name) {
       };
     case "many":
       return { ...base, office: { ...base.office, agents: manyAgents() } };
+    case "edge":
+      return {
+        ...base, conn: "closed", offices: [...OFFICES, LONG_SESS, "cp-mobile-app"], office: edgeOffice(),
+        notifs: [...base.notifs, { id: "n-edge", ts: Math.round(Date.now() / 1000) - 60, sess: LONG_SESS, pane: "%9", role: "qa-engineer", msg: "qa-engineer ruxsat kutyapti", warn: true, kind: "permission" }],
+      };
     default:
       return base;
   }

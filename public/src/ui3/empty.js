@@ -66,8 +66,10 @@ export function mount(el, { store, actions }) {
     root.hidden = k === "none" || store.get().conn === "denied";
     if (root.hidden) return;
     root.dataset.kind = k;
-    setText(title, k === "office" ? S.empty.title : S.empty.noAgentsTitle);
-    setText(text, k === "agents" ? S.empty.noAgentsText : guest ? S.empty.guestText : S.empty.text);
+    // mehmon: ulashilgan ofis yo'q (offices bo'sh) — "Egasi hali ofis ulashmagan" (guest-mode.md §1)
+    const noShare = k === "office" && guest && !(store.get().offices || []).length;
+    setText(title, noShare ? S.empty.guestNoOfficeTitle : k === "office" ? S.empty.title : S.empty.noAgentsTitle);
+    setText(text, noShare ? S.empty.guestNoOfficeText : k === "agents" ? S.empty.noAgentsText : guest ? S.empty.guestText : S.empty.text);
     cta.hidden = k !== "office" || guest;
     cmd.hidden = k !== "office" || guest;
   }
@@ -101,6 +103,7 @@ export function mount(el, { store, actions }) {
   renderDenied();
   sub(kind, render);
   sub((s) => s.guest, renderDenied);
+  sub((s) => s.offices, render);
   sub((s) => s.authMode, renderDenied);
   sub((s) => s.conn, renderConn);
 
