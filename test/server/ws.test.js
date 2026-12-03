@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { createRouter, broadcastNotifs, normalizeDir } = require("../../server/ws");
-const { paneAllowed } = require("../../server/actions");
+const { isOfficePane } = require("../../server/security");
 const { fakeClient } = require("./helpers");
 
 const STATE = { sess: "cp-a", agents: [{ pane: "%1", state: "idle" }], services: [{ name: "app", pane: "%9" }] };
@@ -13,7 +13,7 @@ function setup({ guest = false } = {}) {
   const warns = [];
   const poller = {
     stateOf: (s) => (s === "cp-a" ? STATE : s === "cp-b" ? STATE_B : null),
-    findOffice: (pane) => (paneAllowed(STATE, pane) ? "cp-a" : paneAllowed(STATE_B, pane) ? "cp-b" : null),
+    findOffice: (pane) => (isOfficePane(STATE, pane) ? "cp-a" : isOfficePane(STATE_B, pane) ? "cp-b" : null),
     kick: async () => {},
     subscribe: async (c, s) => { calls.push(["subscribe", s]); c.office = s; },
     setVisible: async (c, v) => { calls.push(["visible", v]); c.visible = v; },
@@ -40,13 +40,13 @@ function setup({ guest = false } = {}) {
   return { calls, warns, client, send, router };
 }
 
-test("paneAllowed: faqat ofis agentlari va servislari", () => {
-  assert.strictEqual(paneAllowed(STATE, "%1"), true);
-  assert.strictEqual(paneAllowed(STATE, "%9"), true);
-  assert.strictEqual(paneAllowed(STATE, "%2"), false);
-  assert.strictEqual(paneAllowed(STATE, ""), false);
-  assert.strictEqual(paneAllowed(null, "%1"), false);
-  assert.strictEqual(paneAllowed(STATE, { toString: () => "%1" }), false);
+test("isOfficePane: faqat ofis agentlari va servislari", () => {
+  assert.strictEqual(isOfficePane(STATE, "%1"), true);
+  assert.strictEqual(isOfficePane(STATE, "%9"), true);
+  assert.strictEqual(isOfficePane(STATE, "%2"), false);
+  assert.strictEqual(isOfficePane(STATE, ""), false);
+  assert.strictEqual(isOfficePane(null, "%1"), false);
+  assert.strictEqual(isOfficePane(STATE, { toString: () => "%1" }), false);
 });
 
 test("ofisga tegishli bo'lmagan pane'ga input/watch/fit/scroll/task/model rad etiladi", async () => {

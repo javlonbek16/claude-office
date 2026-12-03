@@ -6,12 +6,6 @@ const path = require("path");
 const childProcess = require("child_process");
 const exec = require("./exec");
 const config = require("./config");
-const { panesOf } = require("./state-poller");
-
-// Pane klient ofisining agentlari yoki servislari ro'yxatida bormi (xavfsizlik tekshiruvi)
-function paneAllowed(state, pane) {
-  return typeof pane === "string" && pane !== "" && panesOf(state).has(pane);
-}
 
 function createActions({
   run = exec.run, tmux = exec.tmux, sessions, poller,
@@ -112,4 +106,4 @@ function createActions({
   return { model, task, convos, open };
 }
 
-module.exports = { createActions, paneAllowed };
+module.exports = { createActions };

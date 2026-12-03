@@ -4,8 +4,8 @@
 
 const path = require("path");
 const { WebSocketServer } = require("ws");
-const { paneAllowed } = require("./actions");
 const { isLocalRequest } = require("./http");
+const { isOfficePane } = require("./security");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -27,8 +27,7 @@ function broadcastNotifs(clients, change, items) {
 }
 
 function createRouter({ guest = false, home, poller, actions, warn = console.warn }) {
-  // Pane talab qiladigan barcha amallar shu yerdan o'tadi.
-  // stage1b: tanasi security.isOfficePane bilan almashtiriladi.
+  // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane)
   async function authorizePane(client, pane) {
     if (typeof pane !== "string" || !pane) return false;
     // holat hali yo'q (yangi ulanish) — bir marta darhol poll, sekundiga ko'pi bilan bir marta
@@ -36,7 +35,7 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
       client.kickedAt = Date.now();
       await poller.kick(client.office);
     }
-    if (paneAllowed(poller.stateOf(client.office), pane)) return true;
+    if (isOfficePane(poller.stateOf(client.office), pane)) return true;
     warn(`pane rad etildi: ${pane} (ofis: ${client.office || "-"})`);
     return false;
   }
@@ -70,7 +69,7 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
         const pane = m.pane || null; // bo'sh pane — drawer yopildi (tekshiruvsiz)
         // Qayta ulanish: eski klient faqat `watch` yuboradi (`office`ni emas). Ofis hali tanlanmagan bo'lsa va
         // pane boshqa ma'lum ofisda bo'lsa — klient o'sha ofisga o'tadi (bir marta)
-        if (pane && !client.chosen && !paneAllowed(poller.stateOf(client.office), pane)) {
+        if (pane && !client.chosen && !isOfficePane(poller.stateOf(client.office), pane)) {
           const other = poller.findOffice(pane);
           if (other && other !== client.office) {
             client.chosen = true;
