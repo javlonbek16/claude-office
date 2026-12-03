@@ -319,7 +319,6 @@ export function createScene(container, opts = {}) {
     interactiveUntil = now + 250; wake();
   };
   container.addEventListener("wheel", onWheelCapture, { capture: true, passive: false });
-  canvas.style.cursor = "grab";
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointermove", onMove);
@@ -455,6 +454,7 @@ export function createScene(container, opts = {}) {
       const [x, y] = pendingMove; pendingMove = null;
       const h = pick(x, y);
       if (!sameTarget(h, hoverT)) { hoverT = h; emit("hover", h); setHoverRing(); }
+      canvas.style.cursor = h ? "pointer" : "grab";    // eski ofisdagidek: birinchi harakatdan keyin grab
     }
     const todMoving = Math.abs(eveningTarget - evening) > 1e-3;
     mode = now < interactiveUntil ? "interactive" : animating || todMoving || fx.envelopes.active ? "ambient" : "idle";
