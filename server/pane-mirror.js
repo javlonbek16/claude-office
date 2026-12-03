@@ -91,6 +91,7 @@ function createMirror({ send, ops = createPaneOps(), now = Date.now, intervals =
   let closed = false;
   let timer = null;
   let busy = false;
+  let dueAt = 0;
   let soon = null;           // capture davomida so'ralgan keyingi kechikish
   let boostUntil = 0;
   let changedAt = 0;
@@ -132,13 +133,15 @@ function createMirror({ send, ops = createPaneOps(), now = Date.now, intervals =
     soon = null;
     if (!watched || paused || closed) return;
     clearTimeout(timer);
-    timer = setTimeout(tick, delay);
+    dueAt = now() + delay;
+    timer = setTimeout(() => { timer = null; tick(); }, delay);
   }
 
-  // Tezroq capture so'rash (input/scroll/fit dan keyin)
+  // Tezroq capture so'rash (input/scroll/fit dan keyin). Throttle, debounce emas: kutilayotgan capture
+  // so'ralgandan oldin bo'lsa taymer qayta boshlanmaydi (tez yozish/scroll'da ekran qotib qolmasin)
   function poke(delay) {
     if (busy) soon = soon == null ? delay : Math.min(soon, delay);
-    else schedule(delay);
+    else if (!(timer && dueAt <= now() + delay)) schedule(delay);
   }
 
   const boost = () => { boostUntil = now() + iv.boost; };
