@@ -20,6 +20,7 @@ const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
 const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
+const { createServiceWatcher, composeEnrich } = require("./service-watch");
 
 const { PORT, HOST, GUEST } = config;
 
@@ -58,9 +59,12 @@ if (stateServe) {
 }
 const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions, serve: stateServe });
 // Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
+// Servis to'xtashi (running true -> false) — bildirishnoma (faqat egasi serverida, faylga yozilmaydi).
 // Mehmon faqat OFFICE_GUEST_OFFICES dagi ofislarni ko'radi
+let notifs = null;
+const serviceWatch = createServiceWatcher({ onEvents: (items) => { if (notifs) notifs.add(items); } });
 const poller = createPoller({
-  source, guestView, enrich: GUEST ? undefined : createPermissionEnricher(),
+  source, guestView, enrich: GUEST ? undefined : composeEnrich([createPermissionEnricher(), serviceWatch.observe]),
   guestOffices: GUEST ? config.GUEST_OFFICES : null,
   interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS,
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
@@ -74,7 +78,6 @@ const server = http.createServer(createHttpHandler({
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
 }));
 
-let notifs = null;
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
   poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
