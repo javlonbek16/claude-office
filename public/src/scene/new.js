@@ -172,6 +172,8 @@ export function createScene(container, opts = {}) {
   // birinchi kadr: avval qobiq shader'lari (bo'laklab), keyin chiziladi
   holdRender++;
   const shellReady = nextTask().then(() => precompile(scene, "shell")).finally(() => { holdRender--; invalid = true; wake(); });
+  // bloom shader'lari birinchi kadrdan keyin, bittadan (bloom shu paytgacha o'chiq)
+  shellReady.then(() => nextTask()).then(async () => { const t = performance.now(); await pipe.warmBloom(nextTask, camera); startup.compile_bloom = Math.round(performance.now() - t); invalid = true; wake(); });
   // progress: {loaded, total, ratio, stage} — mehmon "yuklanmoqda" kartasi uchun
   const prog = { f: [0, 0], h: [0, 7], done: false };
   function progress(stage, loaded, total) {

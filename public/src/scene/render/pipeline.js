@@ -76,7 +76,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   }
 
   let q = QUALITY[quality] ? quality : "med", Q = QUALITY[q];
-  let composer = null, bloom = null, width = 1, height = 1, pr = 1, evening = 0;
+  let composer = null, bloom = null, width = 1, height = 1, pr = 1, evening = 0, bloomWarm = false;
 
   function buildComposer() {
     if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
@@ -86,7 +86,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
     composer.setSize(width, height);
     composer.addPass(new RenderPass(scene, null));
     bloom = Q.bloom && allowBloom ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.4, 1.1) : null;
-    if (bloom) composer.addPass(bloom);
+    if (bloom) { bloom.enabled = bloomWarm; composer.addPass(bloom); }   // shader'lari isitilmaguncha o'chiq (warmBloom)
     composer.addPass(new OutputPass());
     applyTime();
   }
@@ -151,6 +151,25 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
     setQuality(level) { if (!QUALITY[level] || level === q) return false; q = level; Q = QUALITY[q]; applyQuality(); return true; },
     setSize, render, fitLights, setEvening,
     compileAsync: (obj, camera) => renderer.compileAsync(obj, camera, scene),
+    /**
+     * Bloom'ning ~8 ta shader'ini (highpass, 5 xil blur yadrosi, composite, blend) bittadan alohida task'larda kompilyatsiya
+     * qiladi, keyin bloom'ni yoqadi — birinchi kadr bu dasturlarni bir task'da kompilyatsiya qilmasin.
+     */
+    async warmBloom(nextTask, camera) {
+      if (!bloom || bloomWarm) { bloomWarm = true; if (bloom) bloom.enabled = true; return; }
+      const mats = [];
+      for (const v of Object.values(bloom)) { if (v && v.isMaterial) mats.push(v); else if (Array.isArray(v)) v.forEach((m) => m && m.isMaterial && mats.push(m)); }
+      const geo = new THREE.PlaneGeometry(2, 2);
+      for (const m of mats) {
+        const q = new THREE.Mesh(geo, m);
+        q.frustumCulled = false;
+        try { renderer.compile(q, camera); } catch (err) { console.warn("[scene] bloom compile", err); }
+        await nextTask();
+      }
+      geo.dispose();
+      bloomWarm = true;
+      if (bloom) bloom.enabled = true;
+    },
     dispose() {
       if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
       if (sun.shadow.map) sun.shadow.map.dispose();
