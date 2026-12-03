@@ -300,3 +300,65 @@ test("visibility takrorlanmaydi", () => {
   doc.fire("visibilitychange");
   assert.deepEqual(last().sent.filter((m) => m.t === "visibility"), [{ t: "visibility", hidden: true }, { t: "visibility", hidden: false }]);
 });
+
+// --- ruxsat rad etilishi: GET /auth/status ---
+function setupAuth(statusBody) {
+  const socks = [], fetches = [];
+  class FakeWS {
+    constructor() { this.readyState = 0; this.sent = []; this.closed = false; socks.push(this); }
+    send(s) { this.sent.push(JSON.parse(s)); }
+    close() { this.closed = true; }
+    open() { this.readyState = 1; this.onopen(); }
+    fail() { this.readyState = 3; this.onclose(); }
+  }
+  const timers = [];
+  const doc = { hidden: false, addEventListener() {}, removeEventListener() {} };
+  const store = createStore(initialState());
+  const fetchImpl = async (u, o) => { fetches.push([u, o]); return { ok: true, json: async () => statusBody }; };
+  const ws = createWs({ store, url: "ws://x/ws", WebSocketImpl: FakeWS, doc, statusUrl: "/auth/status", fetchImpl,
+    setTimer: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; }, clearTimer: (t) => { t.cleared = true; } });
+  const fire = () => { const t = timers.filter((x) => !x.cleared).pop(); t.cleared = true; t.fn(); };
+  return { ws, store, socks, last: () => socks[socks.length - 1], fetches, timers, fire };
+}
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+test("auth: 1 ta muvaffaqiyatsiz ulanish — status so'ralmaydi", async () => {
+  const { ws, last, fetches } = setupAuth({ mode: "owner", ok: false });
+  ws.connect(); last().fail(); await flush();
+  assert.equal(fetches.length, 0);
+});
+
+test("auth: 2 ta onopen'siz yopilish + ok:false → conn 'denied', qayta ulanish to'xtaydi", async () => {
+  const { ws, store, last, fetches, timers, fire } = setupAuth({ mode: "owner", ok: false });
+  ws.connect(); last().fail(); fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 1);
+  assert.equal(fetches[0][0], "/auth/status");
+  assert.equal(fetches[0][1].cache, "no-store");
+  assert.equal(store.get().conn, "denied");
+  assert.equal(store.get().authMode, "owner");
+  assert.ok(timers.every((t) => t.cleared));
+});
+
+test("auth: mehmon rejimi — authMode 'guest'", async () => {
+  const { ws, store, last, fire } = setupAuth({ mode: "guest", ok: false });
+  ws.connect(); last().fail(); fire(); last().fail(); await flush();
+  assert.equal(store.get().authMode, "guest");
+});
+
+test("auth: ok:true — backoff davom etadi, status qayta so'ralmaydi (tsikl yo'q)", async () => {
+  const { ws, store, last, fetches, fire } = setupAuth({ mode: "owner", ok: true });
+  ws.connect(); last().fail(); fire(); last().fail(); await flush();
+  fire(); last().fail(); fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 1);
+  assert.equal(store.get().conn, "closed");
+});
+
+test("auth: muvaffaqiyatli ulanish hisoblagichni nolga tushiradi", async () => {
+  const { ws, last, fetches, fire } = setupAuth({ mode: "owner", ok: true });
+  ws.connect(); last().fail(); fire(); last().fail(); await flush();
+  fire(); last().open(); last().fail();          // ochildi → hisoblagich 0, statusAsked qayta tiklanadi
+  fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 1);               // bitta muvaffaqiyatsizlik yetarli emas
+  fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 2);
+});
