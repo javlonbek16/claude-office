@@ -224,3 +224,21 @@ main (`public/src`, stage2) va stage3 (`public/src/ui3`) tekshirildi:
 - Ruxsat paneli hali yozilmagan. Unga talab yuqorida (`textContent`) berilgan.
 
 Saqlanishi kerak bo'lgan qoida: server/agentdan kelgan satrni (`what`, bildirishnoma, ruxsat label/detail, ofis/rol nomi, convos sarlavhasi) hech qachon `h()` ning `href`/`src`/`style`/`on*` atributlariga bermang. Faqat matn sifatida chizing.
+
+### `cpanel-office` (mehmon start/stop, javlonbek-team-lead yangilagan; faqat o'qildi)
+
+Yopilgan:
+- C1 ildizi: Funnel `/office` faqat `gours()` tasdiqlaganda yoqiladi, ya'ni portda aynan `node $home/server.js` + `OFFICE_GUEST=1` turgan bo'lishi kerak.
+- `status`/`start`/`stop` begona jarayon ko'rsa Funnel'ni o'chiradi. Hozir Funnel'da `/office` yo'q (tekshirildi).
+- M5: `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` beriladi.
+- M8: `OFFICE_HOST` standarti `127.0.0.1`, LAN faqat `OFFICE_GUEST_LAN=1` bilan.
+- `gours` fail-closed: pid ko'rinmasa yoki cmdline nisbiy (`node server.js`) bo'lsa — "bizniki emas".
+
+Qolgan:
+- **K1 (Medium) — Funnel mehmon server o'lgandan keyin ham yoqiq qoladi.**
+  - Server qulasa, OOM bo'lsa yoki kompyuter qayta yoqilsa, `/office` yo'li `status` yoki `start` chaqirilguncha yoqiq turadi.
+  - Bu orada 7799 ni boshqa jarayon egallasa (eski branch'dagi dev server, Host-guard'siz), C1 takrorlanadi.
+  - Fix: serverni o'rovchi ichida ishga tushiring — `node` tugashi bilan `tailscale funnel … /office off` bajariladi. Yoki systemd user unit'ida `ExecStopPost` bilan.
+  - Stage1 Host-guard (egasi rejimida proxy orqali kelgan so'rov 403) faqat yangi kodda ishlaydi.
+- **K2 (Low) — LAN rejimida ogohlantirish chiqmaydi.**
+  - `OFFICE_GUEST_LAN=1` bo'lsa, start paytida "parol va cookie LAN'da ochiq HTTP orqali ketadi" degan yozuv chiqsin.
