@@ -403,3 +403,28 @@ test("broadcastNotifs: klient bo'lmasa hech narsa qurilmaydi", (t) => {
   broadcastNotifs([fakeClient({ guest: true })], { added: [rec(1)], reset: true }, [rec(1)]);
   assert.strictEqual(spy.mock.callCount(), 0);
 });
+
+test("notifs: 16 KiB'dan uzun qator tashlanadi (bitta warn), satr maydonlari 2048 belgigacha qisqartiriladi", async () => {
+  const warns = [];
+  await withNotifs({ initial: line(1), create: { warn: (m) => warns.push(m) } }, async ({ n, file }) => {
+    const big = JSON.stringify({ id: 2, ts: 1, msg: "x".repeat(17 * 1024) }) + "\n";
+    const mid = JSON.stringify({ id: 3, ts: 1, msg: "y".repeat(10 * 1024), role: "r" }) + "\n";
+    fs.appendFileSync(file, big + big + mid + line(4));
+    await n.check();
+    assert.deepStrictEqual(ids(n.items()), [1, 3, 4]);
+    const m = n.items().find((x) => x.id === 3).msg;
+    assert.strictEqual(m.length, 2049);
+    assert.ok(m.endsWith("…"));
+    assert.strictEqual(warns.filter((w) => w.includes("uzun")).length, 1);
+  });
+});
+
+test("notifs: yangi qatorsiz 16 KiB'dan uzun qism ham tashlanadi (standart maxPartial)", async () => {
+  await withNotifs({ initial: line(1), create: { warn: () => {} } }, async ({ n, file }) => {
+    fs.appendFileSync(file, "z".repeat(20 * 1024));
+    await n.check();
+    fs.appendFileSync(file, "\n" + line(2));
+    await n.check();
+    assert.deepStrictEqual(ids(n.items()), [1, 2]);
+  });
+});
