@@ -95,3 +95,35 @@ node tools/assets/build.mjs        # hammasi (~8 s); yoki: build.mjs humans | bu
   - `/tools/assets/preview/proto.html?q=med[&lod=1]` — prototip bake qilingan odamlar bilan;
   - `/tools/assets/preview/furniture.html` — mebel katalogi.
 - Skrinshotlar: `docs/production/screenshots/stage4-assets/`.
+
+## 6. YAKUNIY ro'yxat (5-bosqich, yangi sahna `public/src/scene/` ga o'tilgach) — 2026-12-03 holati
+
+Manba: `public/src/scene/**` dagi haqiqiy `import`lar (stage4-scene b9a6784 + stage4-props). three r171.
+
+**build.sh `for f in ...` — to'liq ro'yxat (eskisini almashtiradi):**
+```
+build/three.module.js build/three.core.js
+examples/jsm/controls/OrbitControls.js
+examples/jsm/environments/RoomEnvironment.js
+examples/jsm/geometries/RoundedBoxGeometry.js
+examples/jsm/libs/meshopt_decoder.module.js
+examples/jsm/loaders/GLTFLoader.js
+examples/jsm/utils/SkeletonUtils.js examples/jsm/utils/BufferGeometryUtils.js
+examples/jsm/postprocessing/EffectComposer.js examples/jsm/postprocessing/Pass.js examples/jsm/postprocessing/ShaderPass.js
+examples/jsm/postprocessing/MaskPass.js examples/jsm/postprocessing/RenderPass.js examples/jsm/postprocessing/OutputPass.js
+examples/jsm/postprocessing/UnrealBloomPass.js
+examples/jsm/shaders/CopyShader.js examples/jsm/shaders/OutputShader.js examples/jsm/shaders/LuminosityHighPassShader.js
+```
+- **Shartli:** `examples/jsm/postprocessing/SMAAPass.js`, `examples/jsm/shaders/SMAAShader.js`. Yangi sahna hozir SMAA'ni import qilmaydi. TA-1 qo'shsa, ro'yxatga kiritiladi.
+- **Chiqariladi** (faqat eski `office3d.js` ishlatardi): `GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`, `renderers/CSS2DRenderer.js`. Eski sahna fasadda (`?scene=legacy`) qolsa, ular ham qoladi — stage2 qaroriga bog'liq.
+- `server.js` `THREE_FILES`: xuddi shu ro'yxat (kalit `addons/...` → qiymat `examples/jsm/...`).
+
+**O'chiriladigan fayllar** (`humans.js` → `scene/characters/humans.js` ga o'tgach va eski sahna olib tashlangach):
+| Fayl | Sabab |
+|---|---|
+| `public/models/male.glb`, `female.glb`, `hair.glb`, `anims.glb` (7.3 MB) | `public/models/humans/` bilan almashtirildi; xom manba `tools/assets/src/humans/` da |
+| `public/models/LICENSE.txt` | matni `public/models/humans/LICENSE.txt` da |
+| `public/humans.js`, `public/office3d.js` | yangi sahna `public/src/scene/` (stage2 `scene/legacy/` ga ko'chirgan bo'lsa — legacy fasad olib tashlanganda) |
+| `prototype/` (butun papka) | ixtiyoriy: dev harness `prototype/scene-dev.*` yangi sahna uchun ham ishlatiladi; tarqatishga kirmaydi, build.sh uni ko'chirmaydi |
+
+Tarqatish hajmi: `public/models` 9.6 MB → ≈ 2.3 MB.
