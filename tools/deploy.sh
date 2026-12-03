@@ -31,18 +31,20 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
-LIVE="${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}"
-LIVE_PORT="${OFFICE_PORT:-7788}"
-GUEST_PORT="${OFFICE_GUEST_PORT:-7799}"
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+# DEPLOY_* — faqat test/deploy (soxta jonli nusxa) uchun; berilmasa qiymatlar avvalgidek.
+# cpanel-office o'z yo'llarini o'zi hisoblaydi, shuning uchun DEPLOY_* yo'l/port berilsa DEPLOY_CPANEL_OFFICE ham shart.
+LIVE="${DEPLOY_LIVE_DIR:-${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}}"
+LIVE_PORT="${DEPLOY_LIVE_PORT:-${OFFICE_PORT:-7788}}"
+GUEST_PORT="${DEPLOY_GUEST_PORT:-${OFFICE_GUEST_PORT:-7799}}"
+CACHE="${DEPLOY_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}"
 LOG="$CACHE/claude-office.log"
 PIDF="$CACHE/claude-office-$LIVE_PORT.pid"
 GUEST_PIDF="$CACHE/claude-office-guest.pid"
 GUEST_SHAREF="$CACHE/claude-office-guest.json"
-CPANEL="$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")"
+CPANEL="${DEPLOY_CPANEL_OFFICE:-$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")}"
 SANDBOX="$SRC/tools/qa/sandbox.sh"
 SMOKE_PORT="${DEPLOY_SMOKE_PORT:-}"
-MAX_LOAD=14
+MAX_LOAD="${DEPLOY_MAX_LOAD:-14}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
 APPLY=0 YES=0 WITH_SMOKE=0 WITH_GUEST=0 ACTION=deploy ROLLBACK_DIR=""
@@ -81,6 +83,8 @@ cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik roll
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
+Faqat testlar uchun (test/deploy): DEPLOY_LIVE_DIR, DEPLOY_LIVE_PORT, DEPLOY_GUEST_PORT, DEPLOY_CACHE_DIR,
+DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD. tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
 EOF
 }
 
@@ -105,6 +109,7 @@ bad() {
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --print-config) ACTION=print-config ;;
     --dry-run) APPLY=0 ;;
     --apply) APPLY=1 ;;
     -y|--yes) YES=1 ;;
@@ -121,6 +126,16 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -z "$REF" ] || [ "$ACTION" = deploy ] || die "--ref faqat yangilash uchun (--rollback bilan emas)"
+
+if [ "$ACTION" = print-config ]; then
+  printf '%s=%s\n' SRC "$SRC" LIVE "$LIVE" LIVE_PORT "$LIVE_PORT" GUEST_PORT "$GUEST_PORT" CACHE "$CACHE" LOG "$LOG" \
+    PIDF "$PIDF" GUEST_PIDF "$GUEST_PIDF" GUEST_SHAREF "$GUEST_SHAREF" CPANEL "$CPANEL" SANDBOX "$SANDBOX" MAX_LOAD "$MAX_LOAD"
+  exit 0
+fi
+# DEPLOY_* yo'l/port berilib, cpanel-office berilmasa — haqiqiy cpanel-office boshqa (jonli) nusxani restart qilardi
+if [ -n "${DEPLOY_LIVE_DIR:-}${DEPLOY_LIVE_PORT:-}${DEPLOY_GUEST_PORT:-}${DEPLOY_CACHE_DIR:-}" ] && [ -z "${DEPLOY_CPANEL_OFFICE:-}" ]; then
+  die "DEPLOY_LIVE_DIR/DEPLOY_LIVE_PORT/DEPLOY_GUEST_PORT/DEPLOY_CACHE_DIR bilan DEPLOY_CPANEL_OFFICE ham bering"
+fi
 
 # Smoke porti: DEPLOY_SMOKE_PORT yoki 7803..7809 dagi birinchi bo'sh port (7788/7799 hech qachon)
 if [ -z "$SMOKE_PORT" ]; then
