@@ -198,6 +198,8 @@ tools/perf/          — measure.js, srvcpu.js, wsstat.js (budjet tekshiruvi)
 
 ### 3.3 Holat boshqaruvi
 
+> **Manba (2026-12-03 dan):** klient store/actions/bus/ws API'sining yagona manbasi — `docs/tasks/store-api.md` (frontend-developer + frontend-developer-2, SA tasdiqlagan). Shu bo'lim va §3.5 dagi farqli joylarda store-api.md ustun.
+
 - **Store** (~60 qator, kutubxonasiz). Tarkibi: `{ conn, guest, offices, office, current, notifs, readIds, ui: { sheet, roster } }`.
   - `set()` sayoz birlashtiradi (merge).
   - `subscribe(sel, cb)` faqat `sel(state)` natijasi o'zgarganda chaqiriladi (`Object.is`, massivlar uchun `shallowEqual`).
@@ -258,6 +260,9 @@ Sahna yorliqlar pozitsiyasini faqat chizilgan kadrlarda `transform` orqali yangi
 - `ready` — asset'lar yuklandi;
 - `error` — `{stage, err}`;
 - `view` — `{zoom, azimuth}`, faqat o'zgarganda (UI yorliqlarning LOD'i uchun: kichik zoom'da qisqa yorliq).
+- `activity` (ixtiyoriy, 2026-12-03 qo'shildi) — `{role, doing, game, talkTo, listenTo, walking}`, faqat o'zgarganda. Yorliqdagi faoliyat matni uchun. Eski sahna adapteri chiqaradi; yangi sahna chiqarmasa, UI "☕ tayyor" ko'rsatadi.
+
+**Ixtiyoriy metod:** `cameraCommand(action)` — `'rotate-left' | 'rotate-right' | 'zoom-in' | 'zoom-out' | 'home'` (HUD tugmalari). Bo'lmasa, HUD tugmalari yashiriladi.
 
 Sahna har yorliqqa `--depth` CSS o'zgaruvchisini (0..1) beradi, UI uni masalan uzoqdagi yorliqni xira qilishda ishlatadi.
 
@@ -323,8 +328,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 - Z-qatlam tartibi (`design/tokens.css`): scene 0 < labels 10 < hud 20 < rail 30 < topbar 40 < sheet 50 < banner 55 < popover 60 < modal 70 < toast 80 < tooltip 90.
 - Spec fayllari: `design/design-system.md` (§12 — eski id/klass → yangi klass xaritasi, 2- va 3-bosqichlar uchun), `design/tokens.css`, `design/components.css`, `design/screens.md` (QA qabul mezonlari bilan).
 - Ixtiyoriy P2 — waiting holatida "Ha / Ha, doim / Yo'q" ruxsat paneli (terminalga tugma yuboradi). Arxitektura sharti:
-  - server Claude ruxsat prompt'ini `capture-pane` matnidan aniqlab, `state` ichida `prompt: {kind, options}` beradi; aniqlanmasa panel ko'rinmaydi;
-  - tugma bosilganda klient matn emas, `{t:"answer", pane, option}` yuboradi va server tanlovni o'zi tugma ketma-ketligiga aylantiradi;
+  - xabar formati endi §3.6.1 da (bu yerdagi dastlabki `prompt`/`answer` shakli eskirgan);
   - mehmon rejimida bu amal yopiq.
   - Bu ruxsat berish amali, shuning uchun amalga oshirishdan oldin security-engineer ko'rib chiqishi shart. Scope: 3-bosqichdan keyin, alohida qaror.
 - Terminal (`ui/terminal.js`) hozirgi mantiqni saqlaydi: fit, selection-copy, wheel→scroll. U faqat `screen` xabarlarini oladi.
