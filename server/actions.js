@@ -1,0 +1,115 @@
+// Klient amallari: model almashtirish, topshiriq (uxlayotgan xodimni uyg'otib), suhbatlar ro'yxati, ofis ochish.
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const childProcess = require("child_process");
+const exec = require("./exec");
+const config = require("./config");
+const { panesOf } = require("./state-poller");
+
+// Pane klient ofisining agentlari yoki servislari ro'yxatida bormi (xavfsizlik tekshiruvi)
+function paneAllowed(state, pane) {
+  return typeof pane === "string" && pane !== "" && panesOf(state).has(pane);
+}
+
+function createActions({
+  run = exec.run, tmux = exec.tmux, sessions, poller,
+  models = config.MODELS, modelsFile = config.MODELS_FILE, spawn = childProcess.spawn,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+}) {
+  function saveModel(role, model) {
+    let data = {};
+    try { data = JSON.parse(fs.readFileSync(modelsFile, "utf8")); } catch {}
+    data[role] = model;
+    fs.mkdirSync(path.dirname(modelsFile), { recursive: true });
+    fs.writeFileSync(modelsFile, JSON.stringify(data, null, 2) + "\n");
+  }
+
+  async function sendTask(pane, text) {
+    await tmux("send-keys", "-t", pane, "-l", "--", text);
+    await sleep(400);
+    await tmux("send-keys", "-t", pane, "Enter");
+  }
+
+  async function model(client, m) {
+    const pane = m.pane;
+    if (!pane || !models.includes(m.model)) return;
+    const office = client.office || "";
+    const role = (await tmux("show", "-pv", "-t", pane, "@role")).trim();
+    const launch = (await tmux("show", "-pv", "-t", pane, "@launch")).trim();
+    // band-bo'shligi poller keshidan (alohida cpanel-state chaqirilmaydi)
+    const st = ((poller.stateOf(office) || {}).agents || []).find((a) => a.pane === pane);
+    const fail = (err) => client.send({ t: "model-result", ok: false, role, err });
+    if (!launch) return fail("bu panel eski versiyada ochilgan — panelni qayta oching");
+    if (st && st.state === "busy") return fail(`${role} hozir band — ishini tugatgach almashtiring`);
+    const live = (await sessions.liveSessions())[`${office.slice(3)}-${role}`];
+    if (!live) return fail(`${role} sessiyasi topilmadi`);
+    // /model global standart modelni ham o'zgartiradi — shuning uchun o'sha suhbatni yangi model bilan qayta ochamiz
+    await sendTask(pane, "/exit");
+    let exited = false;
+    for (let i = 0; i < 40 && !exited; i++) {
+      await sleep(250);
+      exited = (await tmux("display", "-p", "-t", pane, "#{pane_current_command}")).trim() !== "claude";
+    }
+    if (!exited) return fail(`${role} yopilmadi — keyinroq urinib ko'ring`);
+    const cmd = `${launch.replace("__MODEL__", m.model)} -r ${live.sessionId}`;
+    await tmux("send-keys", "-t", pane, `clear; ${cmd}`, "Enter");
+    const label = (await tmux("show", "-pv", "-t", pane, "@label")).trim();
+    await tmux("set", "-p", "-t", pane, "@model", m.model);
+    await tmux("set", "-p", "-t", pane, "@label", label.replace(/\([^)]*\)$/, `(${m.model})`));
+    if (role) saveModel(role, m.model);
+    client.send({ t: "model-result", ok: true, role, model: m.model });
+    poller.kick(office);
+  }
+
+  async function task(client, m) {
+    if (!m.pane || !m.text) return;
+    // xodim uxlab yotgan bo'lsa — avval uyg'otamiz (Claude ochilib, tayyor bo'lguncha)
+    if ((await tmux("display", "-p", "-t", m.pane, "#{pane_current_command}")).trim() !== "claude" && (await tmux("show", "-pv", "-t", m.pane, "@launch")).trim()) {
+      client.send({ t: "toast", text: "⏰ xodim uyg'onyapti…" });
+      await run("cpanel-wake", ["--pane", m.pane, "--wait", "45"], { timeout: 60000, unlimited: true });
+    }
+    await sendTask(m.pane, String(m.text));
+  }
+
+  async function convos(client, m) {
+    const out = await run("cpanel-sessions", [m.dir || ".", "15"]);
+    const list = out
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => {
+        const [id, when, title] = l.split("\t");
+        return { id, when, title };
+      });
+    client.send({ t: "convos", dir: m.dir, list });
+  }
+
+  function open(client, m) {
+    if (!m.dir || !fs.existsSync(m.dir) || !fs.statSync(m.dir).isDirectory()) {
+      client.send({ t: "opened", ok: false, err: `papka topilmadi: ${m.dir || "(bo'sh)"}` });
+      return;
+    }
+    // cpanel stdin TTY bo'lmasa savol bermay, sessiyani fonda yaratadi
+    const args = [m.dir];
+    if (m.resume) args.push("-r", m.resume);
+    const p = spawn("cpanel", args, { stdio: ["ignore", "pipe", "pipe"], detached: true });
+    let err = "", out = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("error", (e) => (err += e.message));
+    p.on("close", (code) => {
+      client.send({ t: "opened", ok: code === 0, err: err.trim() });
+      if (client.closed) return;
+      // cpanel ochilgan (yoki allaqachon ochiq) ofis nomini aytadi — bir xil nomli papkalar farqlanadi
+      const named = /^OFFICE=(\S+)/m.exec(out);
+      const office = named ? named[1] : "cp-" + path.basename(m.dir).replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+$/, "");
+      poller.subscribe(client, office);
+      poller.kick(office);
+    });
+  }
+
+  return { model, task, convos, open };
+}
+
+module.exports = { createActions, paneAllowed };

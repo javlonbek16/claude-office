@@ -1,0 +1,47 @@
+// Claude Office — cpanel agentlari uchun piksel ofis.
+// Dvigatel o'zgarmaydi: agentlar tmux ichidagi Claude Code sessiyalari (cpanel), holat cpanel-state'dan.
+// Bu server faqat ko'rinish: holatni brauzerga uzatadi, tanlangan agent ekranini (capture-pane) oynaga
+// ko'chiradi va klaviaturani (send-keys) qaytaradi. Faqat 127.0.0.1 da tinglaydi — terminal = to'liq shell.
+"use strict";
+
+const http = require("http");
+const config = require("./config");
+const exec = require("./exec");
+const { createHttpHandler } = require("./http");
+const { createAuth, guestView } = require("./auth");
+const { createSessions } = require("./sessions");
+const { createSource } = require("./state-source");
+const { createPoller } = require("./state-poller");
+const { createMirror, createPaneOps } = require("./pane-mirror");
+const { createActions } = require("./actions");
+const { createNotifs } = require("./notifs");
+const { attachWs } = require("./ws");
+
+const { PORT, HOST, GUEST } = config;
+
+const auth = GUEST ? createAuth() : null;
+const sessions = createSessions();
+const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
+const poller = createPoller({ source, guestView });
+const actions = createActions({ sessions, poller });
+const paneOps = createPaneOps();
+
+const server = http.createServer(createHttpHandler({
+  publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
+  guest: GUEST, auth,
+}));
+
+let notifs = null;
+const ws = attachWs({
+  server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, home: config.HOME,
+  poller, actions, notifs: { items: () => (notifs ? notifs.items() : []) },
+  makeMirror: (send) => createMirror({ send, ops: paneOps }),
+});
+
+// Bildirishnomalar mehmonga yuborilmaydi — mehmon rejimida umuman kuzatilmaydi
+if (!GUEST) {
+  notifs = createNotifs({ onChange: (change) => ws.broadcastNotifs(change, notifs.items()) });
+  notifs.start();
+}
+
+server.listen(PORT, HOST, () => console.log(`Claude Office${GUEST ? " (mehmon rejimi, faqat ko'rish)" : ""}: http://${HOST}:${PORT}`));
