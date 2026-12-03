@@ -251,7 +251,7 @@ Q1–Q4 yopildi:
 - xavfli tur faqat tasdiqlangan sandbox serverda o'tadi: `offices` ichida faqat `cp-qa-*`, pane qa-co socket'ida bo'lishi kerak, live rejim yopishqoq;
 - skrinshot faqat tasdiqlangan sandbox'da olinadi.
 
-Qolgan Low'lar (QA'ga yuborildi):
+Qolgan Low'lar — b333559 da yopildi, ko'rildi:
 - `QA_TMUX_SOCK=default` yoki bo'sh qiymat rad etilsin;
 - `env` `OFFICE_MODELS_FILE` ni aniq bersin (`XDG_CONFIG_HOME` o'rnatilgan bo'lsa yozuv chetga chiqadi);
 - protokolga ofislar ro'yxatini olib yuradigan boshqa tur qo'shilsa, `observe` uni ham tekshirsin.
