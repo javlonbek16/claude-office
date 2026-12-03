@@ -13,7 +13,7 @@ export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard"
   "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable",
   // props/decor.js (zonalarni bezash, stol bezaklari)
   "bookcaseOpenLow", "loungeChairRelax", "lampSquareFloor", "pillow", "lampSquareTable", "speakerSmall", "cabinetTelevision", "televisionModern",
-  "loungeSofaOttoman", "table", "chairCushion"];
+  "loungeSofaOttoman", "table", "chairCushion", "kitchenMicrowave", "kitchenCabinetUpper"];
 
 // Material nomi = palitra sloti (tools/assets/furniture.json → catalog.json "palette"). Slot boshiga bitta material —
 // butun mebel ~23 ta material bilan chiziladi. catalog.json yuklanmasa shu standart qiymatlar ishlatiladi.
@@ -78,7 +78,9 @@ function wallSconceParts() {
   const arm = new THREE.BoxGeometry(0.03, 0.03, 0.1).translate(0, 0.12, 0);
   const shade = new THREE.CylinderGeometry(0.07, 0.1, 0.16, 12).translate(0, 0.14, -0.04);
   const I = new THREE.Matrix4();
-  return [{ geo: mergeGeometries([plate, arm]), mat: "graphite", local: I }, { geo: shade, mat: "lamp", local: I }];
+  // soya tashlamaydi: devordan 1.95 m balandlikdagi kichik buyum quyosh soyasini polga, devordan ~1.6 m nariga
+  // "kir dog'" qilib tushiradi (topilma: focus kadrida chap devor oldidagi qora dog')
+  return [{ geo: mergeGeometries([plate, arm]), mat: "graphite", local: I, noShadow: true }, { geo: shade, mat: "lamp", local: I, noShadow: true }];
 }
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -97,19 +99,19 @@ export function buildFurniture(lib, placements, kmat) {
     if (!lib[name] || name.startsWith("__")) continue;
     const world = new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s.set(s, s, s));
     for (const part of lib[name]) {
-      const m = kmat(name, part.mat);
-      if (!byMat.has(m)) byMat.set(m, []);
-      byMat.get(m).push(bakePart(part, m4.multiplyMatrices(world, part.local)));
+      const m = kmat(name, part.mat), key = part.noShadow ? `${m.uuid}:ns` : m.uuid;
+      if (!byMat.has(key)) byMat.set(key, { m, noShadow: !!part.noShadow, list: [] });
+      byMat.get(key).list.push(bakePart(part, m4.multiplyMatrices(world, part.local)));
     }
   }
   const geos = [];
-  for (const [m, list] of byMat) {
+  for (const { m, noShadow, list } of byMat.values()) {
     const g = mergeGeometries(list, false);
     list.forEach((x) => x.dispose());
     geos.push(g);
     const mesh = new THREE.Mesh(g, m);
     mesh.name = `furniture:${m.name || "glass"}`;
-    mesh.castShadow = !m.transparent;
+    mesh.castShadow = !m.transparent && !noShadow;
     mesh.receiveShadow = true;
     if (m.transparent) mesh.renderOrder = 2;
     group.add(mesh);
@@ -161,13 +163,17 @@ export function bakeFloorAO(L, lib, extra = []) {
       for (const part of list) { part.geo.computeBoundingBox(); bb.union(tmp.copy(part.geo.boundingBox).applyMatrix4(part.local)); }
       boxes[name] = bb.clone();
     }
+    // ikki qatlam: keng yumshoq soya (balandlikka qarab) + iz ostida zich kontakt yadro — buyum polga "o'tiradi"
     const blob = (x, z, ry, minx, maxx, minz, maxz, h) => {
-      const k = Math.min(1, h / 1.2);
+      const k = Math.min(1, h / 1.2), w = (maxx - minx) * PPM, d = (maxz - minz) * PPM;
       g.save();
       g.translate(X(x), Z(z)); g.rotate(-ry);
-      g.filter = `blur(${(3 + 8 * k) | 0}px)`;
-      g.fillStyle = `rgba(0,0,0,${0.35 + 0.3 * k})`;
-      g.fillRect(minx * PPM - 3, minz * PPM - 3, (maxx - minx) * PPM + 6, (maxz - minz) * PPM + 6);
+      g.filter = `blur(${(5 + 10 * k) | 0}px)`;
+      g.fillStyle = `rgba(0,0,0,${0.42 + 0.3 * k})`;
+      g.fillRect(minx * PPM - 6, minz * PPM - 6, w + 12, d + 12);
+      g.filter = "blur(2px)";
+      g.fillStyle = `rgba(0,0,0,${0.28 + 0.2 * k})`;
+      g.fillRect(minx * PPM + 1, minz * PPM + 1, Math.max(1, w - 2), Math.max(1, d - 2));
       g.restore();
     };
     for (const [name, x, z, ry, y, s] of L.placements) {

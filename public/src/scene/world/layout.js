@@ -101,13 +101,18 @@ export function computeLayout(nPods) {
   put("kitchenCabinet", x0 + 0.44, z1 - 1.35, -Math.PI / 2);
   put("kitchenCabinet", x0 + 0.44, z1 - 2.19, -Math.PI / 2);
   put("kitchenCoffeeMachine", x0 + 0.4, z1 - 2.15, -Math.PI / 2, 0.88);
-  put("plantSmall2", x0 + 0.4, z1 - 1.2, 0, 0.88);
+  put("kitchenMicrowave", x0 + 0.4, z1 - 1.3, -Math.PI / 2, 0.88);
+  put("kitchenCabinetUpper", x0 + 0.22, z1 - 1.35, -Math.PI / 2, 1.5);
+  put("kitchenCabinetUpper", x0 + 0.22, z1 - 2.19, -Math.PI / 2, 1.5);
   put("trashcan", x0 + 0.35, z1 - 2.85, 0);
   put("coatRackStanding", x0 + 0.35, z1 - 3.6, 0);
   if (D > 9.5) {                                     // chuqur xonada oshxona oldida bar stoli
     put("kitchenBar", x0 + 2.1, z1 - 1.8, Math.PI / 2);
     put("stoolBar", x0 + 2.75, z1 - 2.25, -Math.PI / 2, 0, 0.85); put("stoolBar", x0 + 2.75, z1 - 1.35, -Math.PI / 2, 0, 0.85);
-  }
+    put("plantSmall2", x0 + 2.1, z1 - 1.55, 0, 0.823);
+    put("kitchenCoffeeMachine", x0 + 2.1, z1 - 2.1, Math.PI / 2, 0.823);
+  } else put("plantSmall2", x0 + 0.4, z1 - 2.45, 0, 0.88);
+  put("pottedPlant", x0 + 0.4, z1 - 4.3, 0.8);      // kiyim ilgichi yonida
 
   // ---- chuqur xona (2+ qator pod): chap va o'ng zonalarning o'rtasi bo'sh qolmasin
   let gameRug = null;
@@ -146,7 +151,7 @@ export function computeLayout(nPods) {
   const logoZ = (z0 + z1) / 2 + 0.2;
   const win = {
     N: windows(x0 - WALL_T, x1, [[kx - 1.1, kx + 1.1], [bx - 0.5, bx + 0.5], [rack.x - 0.45, rack.x + 0.9], [x1 - 1.6, x1]]),
-    W: windows(z0, z1, [[logoZ - 0.9, logoZ + 0.9], [z1 - 0.9, z1]]),   // kitob burchagi logotip ostida
+    W: windows(z0, z1, [[logoZ - 0.9, logoZ + 0.9], [z1 - 2.7, z1]]),   // oshxona: muzlatgich + osma shkaflar   // kitob burchagi logotip ostida
     S: windows(x0 - WALL_T, x1 + WALL_T, []),
     E: windows(z0, z1, []),
   };
