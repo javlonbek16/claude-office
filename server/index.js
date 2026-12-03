@@ -16,7 +16,7 @@ const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
-const { createPermissionEnricher, createAnswerHandler } = require("./permission-wire");
+const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
 
 const { PORT, HOST, GUEST } = config;
 
@@ -36,7 +36,7 @@ const server = http.createServer(createHttpHandler({
 let notifs = null;
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, home: config.HOME,
-  poller, actions, answerPermission: createAnswerHandler(), notifs: { items: () => (notifs ? notifs.items() : []) },
+  poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
   makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT,
 });
 

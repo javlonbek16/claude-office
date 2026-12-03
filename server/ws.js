@@ -133,7 +133,7 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     if (m.confirm === "always") msg.confirm = "always";
     try {
       const office = client.office;
-      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office) });
+      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office), office });
       // answerPermission har urinishni o'zi logga yozadi
       return r && typeof r === "object" ? { ok: !!r.ok, err: r.err, logged: true } : { ok: false, err: "tmux" };
     } catch {

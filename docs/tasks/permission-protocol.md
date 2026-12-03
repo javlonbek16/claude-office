@@ -153,3 +153,8 @@ Qoidalar:
 5. Tugagach sessiyani yoping: `tmux kill-session -t permqa`.
 
 Avtomatik testlar: `node --test test/server` (tmux va ofislarga tegmaydi).
+
+## Audit log
+
+Har bir `answer_permission` urinishi (muvaffaqiyatli va rad etilgan) JSONL qatori sifatida yoziladi: `~/.cache/cpanel/permission-audit.jsonl` (`OFFICE_PERMISSION_AUDIT` bilan o'zgartiriladi, fayl `0600`, 1 MB dan oshsa `.1` ga aylantiriladi).
+Maydonlar: `ts`, `who` (mehmon javob bera olmaydi, shuning uchun hozir doim `local`), `office`, `pane`, `role`, `id`, `type`, `choice`, `kind`, `confirm`, `ok`, `err`. Pane matni, `prompt`, `detail` va label yozilmaydi.
