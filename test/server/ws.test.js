@@ -130,3 +130,17 @@ test("qayta ulanish: hech bir ofisda yo'q pane rad etiladi; office tanlangandan 
   assert.deepStrictEqual(b.calls, [["subscribe", "cp-a"]]);
   assert.strictEqual(b.client.office, "cp-a");
 });
+
+test("task/model faqat agent pane'iga; servis pane'iga rad, watch/input servisga ham o'tadi", async () => {
+  const { calls, warns, send, router, client } = setup();
+  await send({ t: "task", pane: "%9", text: "x" });
+  await send({ t: "model", pane: "%9", model: "opus" });
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(warns.length, 2);
+  await send({ t: "task", pane: "%1", text: "x" });
+  await send({ t: "model", pane: "%1", model: "opus" });
+  await send({ t: "input", pane: "%9", data: "q" });
+  assert.deepStrictEqual(calls, [["task", "%1"], ["model", "%1"], ["input", "%9", "q"]]);
+  assert.strictEqual(await router.authorizePane(client, "%9"), true);
+  assert.strictEqual(await router.authorizePane(client, "%9", { agentsOnly: true }), false);
+});

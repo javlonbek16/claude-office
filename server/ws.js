@@ -32,15 +32,17 @@ function sameHostOrigin(origin, host) {
 }
 
 function createRouter({ guest = false, home, poller, actions, warn = console.warn }) {
-  // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane)
-  async function authorizePane(client, pane) {
+  // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane).
+  // agentsOnly — faqat agent pane'i (topshiriq, model); servis pane'i rad etiladi
+  async function authorizePane(client, pane, { agentsOnly = false } = {}) {
     if (typeof pane !== "string" || !pane) return false;
     // holat hali yo'q (yangi ulanish) — bir marta darhol poll, sekundiga ko'pi bilan bir marta
     if (client.office && !poller.stateOf(client.office) && Date.now() - (client.kickedAt || 0) > 1000) {
       client.kickedAt = Date.now();
       await poller.kick(client.office);
     }
-    if (isOfficePane(poller.stateOf(client.office), pane)) return true;
+    const st = poller.stateOf(client.office);
+    if (isOfficePane(st, pane) && (!agentsOnly || (st.agents || []).some((a) => a && a.pane === pane))) return true;
     warn(`pane rad etildi: ${pane} (ofis: ${client.office || "-"})`);
     return false;
   }
@@ -95,10 +97,10 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
         if (mirror && typeof m.data === "string" && (await authorizePane(client, m.pane))) await mirror.input(m.pane, m.data);
         break;
       case "task":
-        if (m.pane && m.text && (await authorizePane(client, m.pane))) await actions.task(client, m);
+        if (m.pane && m.text && (await authorizePane(client, m.pane, { agentsOnly: true }))) await actions.task(client, m);
         break;
       case "model":
-        if (await authorizePane(client, m.pane)) await actions.model(client, m);
+        if (await authorizePane(client, m.pane, { agentsOnly: true })) await actions.model(client, m);
         break;
       case "convos":
         await actions.convos(client, m);
