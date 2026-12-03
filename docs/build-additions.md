@@ -56,7 +56,7 @@ Qo'shimcha qadam kerak emas. Hajm byudjeti (limit 20 MB):
 - LOD1 (`*_lod1.glb`): bir xil skelet (joint nomlari). Kiyim ostidagi ko'rinmas tana olib tashlangan (bitta qobiq ulushi > 0.9 bo'lgan joylar; bel va etak chegarasiga tegilmaydi), ko'z va qoshlar yo'q, gltfpack `-si 0.45`. Soch `-si 0.5`.
 - anims.glb: 9 klip, nomlar o'zgarmagan. Modellar dam holatiga teng o'zgarmas track'lar olib tashlangan, qolgan o'zgarmas track'lar saqlangan (`-ac`). gltfpack odatda ularni ham tashlaydi va poza buziladi: anims skeletining dam holati modellarnikidan farq qiladi.
 - Loader: `new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)`.
-- Namuna kod: `tools/assets/preview/humans-baked.js` (`loadHumanKit` + `useBaked`).
+- Yuklovchi: `public/src/scene/characters/humans.js` (`loadHumanKit`).
 
 Uchburchaklar (bitta odam = tana + qosh + ko'z + soch [+ soqol]):
 
@@ -86,7 +86,7 @@ node tools/assets/build.mjs        # hammasi (~8 s); yoki: build.mjs humans | bu
 - Deterministik: qayta ishga tushirilsa sha256 bir xil chiqadi.
 - Hisobot: `tools/assets/report.json` (hajm va tri).
 - Tekshiruv sahifalari: worktree ildizidan `python3 -m http.server 7794 --bind 127.0.0.1`, keyin:
-  - `/tools/assets/preview/proto.html?q=med[&lod=1]` — prototip bake qilingan odamlar bilan;
+  - `/prototype/scene-dev.html?n=12&q=med` — yangi sahna (odamlar va mebel bilan), parametrlar fayl boshida;
   - `/tools/assets/preview/furniture.html` — mebel katalogi.
 - Skrinshotlar: `docs/production/screenshots/stage4-assets/`.
 
