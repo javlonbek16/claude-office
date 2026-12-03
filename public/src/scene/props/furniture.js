@@ -1,17 +1,19 @@
-// Mebel: Kenney Furniture Pack (CC0) GLB (tools/assets furniture batch) → InstancedMesh (model × slot boshiga 1 draw call;
-// nechta stol bo'lishidan qat'i nazar). GLB'dagi material nomi — palitra sloti.
+// Mebel: Kenney Furniture Pack (CC0) GLB (tools/assets furniture batch) → slot bo'yicha birlashtirilgan statik mesh'lar
+// (palitra sloti boshiga 1 draw call; nechta stol/model bo'lishidan qat'i nazar). GLB'dagi material nomi — palitra sloti.
 // Pol uchun kontakt-AO shu yerda bake qilinadi (mebel izlari + devor tutashgan joylar, GTAO o'rniga).
 import * as THREE from "three";
 import { C } from "../world/palette.js";
 import { canvasTex } from "../world/textures.js";
 import { mat } from "../world/room.js";
 import { loadGLB } from "../assets.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
   "bookcaseOpen", "bookcaseClosedWide", "loungeSofa", "loungeChair", "tableCoffee", "kitchenCoffeeMachine", "kitchenFridge", "lampRoundFloor", "trashcan",
   "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable",
   // props/decor.js (zonalarni bezash, stol bezaklari)
-  "bookcaseOpenLow", "loungeChairRelax", "lampSquareFloor", "loungeSofaLong", "tableCoffeeGlass", "pillow", "lampSquareTable", "speakerSmall"];
+  "bookcaseOpenLow", "loungeChairRelax", "lampSquareFloor", "pillow", "lampSquareTable", "speakerSmall", "cabinetTelevision", "televisionModern",
+  "loungeSofaOttoman", "table", "chairCushion"];
 
 // Material nomi = palitra sloti (tools/assets/furniture.json → catalog.json "palette"). Slot boshiga bitta material —
 // butun mebel ~23 ta material bilan chiziladi. catalog.json yuklanmasa shu standart qiymatlar ishlatiladi.
@@ -70,29 +72,56 @@ export async function loadFurniture(base, onError) {
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
-/** Joylashuvdagi barcha mebelni InstancedMesh'larga yig'adi. */
+/**
+ * Joylashuvdagi barcha mebelni material (palitra sloti) bo'yicha BITTA statik mesh'ga birlashtiradi: butun mebel
+ * ~21 draw call (har pass'da), model turi va nusxalar sonidan qat'i nazar. Mebel qimirlamaydi (hech bir modul
+ * instance'larga tegmaydi), shuning uchun instancing o'rniga merge — call soni model×slot (≈72) dan slot (≈21) ga tushadi.
+ * Kvantlangan (int16/int8) atributlar dekvantlanib float'ga o'tadi; uchburchaklar soni o'zgarmaydi (~11k).
+ */
 export function buildFurniture(lib, placements, kmat) {
   const group = new THREE.Group();
   group.name = "furniture";
-  const by = new Map();
+  const byMat = new Map(), m4 = new THREE.Matrix4();
   for (const [name, x, z, ry, y, s] of placements) {
     if (!lib[name] || name.startsWith("__")) continue;
-    if (!by.has(name)) by.set(name, []);
-    by.get(name).push(new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s.set(s, s, s)));
-  }
-  const m4 = new THREE.Matrix4();
-  for (const [name, list] of by) {
+    const world = new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s.set(s, s, s));
     for (const part of lib[name]) {
-      const im = new THREE.InstancedMesh(part.geo, kmat(name, part.mat), list.length);
-      im.name = `${name}:${part.mat}`;
-      list.forEach((m, i) => im.setMatrixAt(i, m4.multiplyMatrices(m, part.local)));
-      im.castShadow = im.receiveShadow = true;
-      im.computeBoundingSphere();
-      group.add(im);
+      const m = kmat(name, part.mat);
+      if (!byMat.has(m)) byMat.set(m, []);
+      byMat.get(m).push(bakePart(part, m4.multiplyMatrices(world, part.local)));
     }
   }
-  // geometriyalar GLB keshiga tegishli — bu yerda faqat InstancedMesh bufferlari bo'shatiladi
-  return { group, dispose() { group.traverse((o) => o.isInstancedMesh && o.dispose()); group.removeFromParent(); } };
+  const geos = [];
+  for (const [m, list] of byMat) {
+    const g = mergeGeometries(list, false);
+    list.forEach((x) => x.dispose());
+    geos.push(g);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = `furniture:${m.name || "glass"}`;
+    mesh.castShadow = !m.transparent;
+    mesh.receiveShadow = true;
+    if (m.transparent) mesh.renderOrder = 2;
+    group.add(mesh);
+  }
+  return { group, dispose() { geos.forEach((g) => g.dispose()); group.removeFromParent(); } };
+}
+
+/** GLB qismi → dunyo koordinatalaridagi float geometriya (position + normal + index). */
+function bakePart(part, matrix) {
+  const src = part.geo, pos = src.attributes.position, nrm = src.attributes.normal, n = pos.count;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i);   // getX normalized/int'ni hisobga oladi
+    if (nrm) { N[i * 3] = nrm.getX(i); N[i * 3 + 1] = nrm.getY(i); N[i * 3 + 2] = nrm.getZ(i); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+  const idx = src.index ? src.index.array : null;
+  g.setIndex(idx ? Array.from(idx) : [...Array(n).keys()]);
+  g.applyMatrix4(matrix);   // normal'lar normal matritsa bilan; manfiy masshtab yo'q
+  if (!nrm) g.computeVertexNormals();
+  return g;
 }
 
 /**
