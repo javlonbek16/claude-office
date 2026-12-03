@@ -214,3 +214,11 @@ test("input: begona yoki noto'g'ri shakldagi pane isOfficePane orqali rad etilad
   assert.deepStrictEqual(calls, []);
   assert.strictEqual(warns.length, 3);
 });
+
+test("answer_permission: servis pane'iga rad (faqat agentlar)", async () => {
+  let called = 0;
+  const { client, send } = setup({ answerPermission: async () => { called++; return { ok: true }; } });
+  await send({ t: "answer_permission", pane: "%9", id: "abc123abc123", choice: "1" });
+  assert.strictEqual(called, 0);
+  assert.strictEqual(client.msgs("permission-result")[0].err, "pane");
+});
