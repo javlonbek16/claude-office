@@ -11,7 +11,9 @@ const { createHttpHandler } = require("./http");
 const { createAuth, guestView } = require("./auth");
 const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
+const { createStateServe } = require("./state-serve");
 const { createPoller } = require("./state-poller");
+const { createGuestShare } = require("./guest-share");
 const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
@@ -43,9 +45,27 @@ try {
   process.exit(1);
 }
 const sessions = createSessions();
-const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
-// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi
-const poller = createPoller({ source, guestView, enrich: GUEST ? undefined : createPermissionEnricher() });
+// Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
+const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD }) : null;
+if (stateServe) {
+  process.on("exit", () => stateServe.shutdown());
+  for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {
+    process.once(sig, () => {
+      stateServe.shutdown();
+      process.exit(128 + n);
+    });
+  }
+}
+const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions, serve: stateServe });
+// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
+// Mehmon faqat OFFICE_GUEST_OFFICES dagi ofislarni ko'radi
+const poller = createPoller({
+  source, guestView, enrich: GUEST ? undefined : createPermissionEnricher(),
+  guestOffices: GUEST ? config.GUEST_OFFICES : null,
+  interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS,
+  // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
+  guestShare: GUEST ? null : createGuestShare().read,
+});
 const actions = createActions({ sessions, poller });
 const paneOps = createPaneOps();
 

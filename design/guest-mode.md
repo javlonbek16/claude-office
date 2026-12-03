@@ -57,7 +57,7 @@ Qabul: mehmon WS xabarlarida ulashilmagan sess nomlari yo'q (Network → WS); 1 
 
 Bu qabul qilinadi. Shart: yangi joylarda ham faqat shu ikki ibora ishlatilsin — "faqat ko'rish" (qisqa) va "Terminal va boshqaruv faqat ofis egasiga ochiq" (to'liq). Ikonka hamma joyda `eye` (chip) yoki `lock` (karta), boshqasi emas.
 
-**G5 — Low. Sessiya eskirganda** (12 soatlik token): bannerda "Sessiya eskirgan. Parol bilan qayta kiring" chiqadi, bu login'ga havola — to'g'ri. Shart: havola joriy URL'ni saqlasin (`/office/` ichida qolsin) va login'dan keyin mehmon o'sha ofisga qaytsin.
+**G5 — Low. Sessiya eskirganda** (12 soatlik token) bannerda "Sessiya eskirgan. Parol bilan qayta kiring" chiqadi va login'ga havola beradi — to'g'ri. SA qarori: URL'da `next` parametri **bo'lmaydi** (open redirect xavfi), login'dan keyin har doim `./` ga qaytiladi. "O'sha ofisga qaytish" klientda hal qilinadi: oxirgi tanlangan ofis prefs'da (localStorage) saqlanadi va hali ulashilgan bo'lsa avtomatik tanlanadi, aks holda birinchi ulashilgan ofis ochiladi. Qabul: mehmon B ofisda turib qayta kirsa, B ochiladi; B ulashilmay qolgan bo'lsa — birinchi ulashilgan ofis.
 
 **G6 — info. Login sahifasi kontekstsiz** ("Claude Office" + parol). Bu ataylab shunday: autentifikatsiyadan oldin egasining ismi yoki loyiha nomi chiqmasin. O'zgartirilmaydi.
 

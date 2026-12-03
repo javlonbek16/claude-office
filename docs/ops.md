@@ -28,12 +28,18 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_PASSWORD` | — | Mehmon paroli, kamida 10 belgi; aks holda server chiqib ketadi |
 | `OFFICE_HOST` | `127.0.0.1` | Faqat mehmon rejimida o'qiladi. Mehmonsiz rejim har doim `127.0.0.1` |
 | `OFFICE_TRUSTED_PROXY` | bo'sh | Vergul bilan IP'lar; `X-Forwarded-For` faqat shulardan kelgan so'rovda hisobga olinadi |
+| `OFFICE_GUEST_OFFICES` | bo'sh | Mehmon rejimi: mehmonga ko'rinadigan ofislar, vergul bilan (`cp-*` nomlar; noto'g'rilari bitta ogohlantirish bilan tashlanadi). Bo'sh yoki berilmagan — mehmon hech bir ofisni ko'rmaydi. Ruxsat etilmagan ofisga o'tish e'tiborsiz qoldiriladi. `cpanel-office guest start --office <nom>` beradi (bu repodan tashqarida) |
+| `OFFICE_GUEST_SHOW_BRANCH` | o'chiq | Mehmon rejimi: faqat `1` mehmonga git branch nomini ko'rsatadi; aks holda bo'sh |
+| `OFFICE_GUEST_SHARE_FILE` | `~/.cache/claude-office-guest.json` | Egasi serveri: mehmonga ulashish holati (`cpanel-office guest` yozadi); egasi UI'sida "Mehmon · N ofis" ko'rsatiladi. Fayl yo'q/buzuq — ko'rsatilmaydi |
 | `OFFICE_GUEST_MAX_PER_IP` | 3 | Mehmon rejimi: bitta IP'dan bir vaqtdagi WS ulanishlari (umumiy chegara 20). Oshsa 429 |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | 30 | Mehmon rejimi: barcha IP'lar uchun daqiqasiga `/login` urinishlari. Tugasa rad etilmaydi, sekinlashadi (pastga qarang) |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | 3000 | Global limit tugaganda har urinishga qo'shimcha kechikish; parol baribir tekshiriladi, to'g'ri parol o'tadi (bloklash DoS'iga yo'l qo'ymaslik uchun) |
 | `OFFICE_CSP` | `report` | Asosiy ilova HTML'i uchun CSP: `report` — `Content-Security-Policy-Report-Only`, `enforce` — `Content-Security-Policy`, `off` — yo'q. Noma'lum qiymat — `report` + ogohlantirish |
 | `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
+| `OFFICE_POLL_BUSY_MS` | 1000 | Holat poll oralig'i: kuzatilayotgan (ko'rinadigan klienti bor) ofislardan birida agent `busy`/`waiting` bo'lsa yoki ofis tez rejimda (klient amali — topshiriq, model, ofis ochish, ruxsat javobi, uyg'onish — yoki terminalga kiritishdan keyin 5 s) |
+| `OFFICE_POLL_IDLE_MS` | 2000 | Holat poll oralig'i: kuzatilayotgan ofislarning hamma agenti bo'sh/o'chiq bo'lsa. Klient amali darhol qo'shimcha poll qiladi; kiritish esa har tugmada emas — ofisga sekundiga ko'pi bilan bitta |
+| `OFFICE_STATE_SERVE` | yoqilgan | Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` bolasi (har tikda stdin'ga qator, javob — bitta JSON qator). Birinchi so'rovda ishga tushadi, 30 s so'rov bo'lmasa (ko'rinadigan klient yo'q) stdin yopiladi va bola chiqadi; server to'xtaganda o'ldiriladi. Javob 5 s kelmasa — shu tikda bir martalik `--all --json`, bola qayta backoff bilan (1..30 s). Eski `cpanel-state` (`--serve`siz) aniqlansa — bir martalik yo'l, 10 daqiqada qayta sinash. `0` — har tikda bir martalik `--all --json` (avvalgidek) |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |
@@ -78,7 +84,7 @@ Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` 
 - Mehmonsiz serverning oldiga hech qachon proxy, `tailscale serve` yoki Funnel qo'yilmaydi (2026-12-03 hodisasi: login'siz dev server 7799 orqali internetga chiqqan, `docs/security-review.md` C1).
 - Taqiqlangan portlar (dev/test server ishga tushirilmaydi): **7788** — ishlab turgan nusxa, **7799** — Funnel mehmon porti, shuningdek Funnel'dagi boshqa portlar (3200, 3410, 3500, 3600, 7890, 10000).
 - Dev nusxalar faqat `127.0.0.1` va **7801+** portlarda. Port olishdan oldin `ss -ltn` va `tailscale serve status` bilan tekshiring. QA sandbox: 7781–7784.
-- Pane allowlist: `input`, `task`, `model`, `scroll`, `fit`, `watch`, `answer_permission` faqat joriy ofisning agent yoki servis pane'iga (`security.isOfficePane`); boshqa pane rad etiladi.
+- Pane allowlist (`security.isOfficePane`): `watch`, `fit`, `scroll`, `input` — joriy ofisning agent yoki servis pane'i; `task`, `model`, `answer_permission` — faqat agent pane'i (servis stdin'iga matn tushmasin). Boshqa pane rad etiladi.
 - Haqiqiy cp-* ofislarga testdan kiritish yuborilmaydi: test serveri sandbox muhitida, brauzer testlari `tools/qa/ws-guard.js` bilan.
 - CSP (`OFFICE_CSP`): sarlavha faqat statik HTML javoblarida (304 da ham), JS/CSS/rasm/`/health` da yo'q. Inline `<script>` lar (redirect, importmap) `script-src` ga `sha256-...` hash bilan qo'shiladi (fayl size+mtime bo'yicha keshlanadi), `unsafe-inline`/`unsafe-eval` yo'q; `'wasm-unsafe-eval'` bor (sahnadagi meshopt dekoderi WebAssembly ishlatadi). `connect-src 'self' blob:`: 'self' shu host'dagi `ws:` ni ham qamraydi (CSP3), `blob:` — GLTFLoader GLB ichidagi teksturalarni blob: URL'dan oladi. Login sahifasining CSP'si alohida (`server/auth.js`), o'zgarmaydi. Tartib: avval `report` da 3D klient konsolida buzilishlar yo'qligini tekshiring, keyin `enforce`.
 

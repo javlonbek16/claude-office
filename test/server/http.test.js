@@ -187,7 +187,7 @@ test("guestView: faqat allowlist maydonlari; yangi maydonlar (permission) mehmon
     services: [{ name: "app", pane: "%9", running: true, code: "" }],
   };
   const want = {
-    sess: "cp-a", repo: "a", dir: "", branch: "main",
+    sess: "cp-a", repo: "a", dir: "", branch: "",
     agents: [
       { role: "dev", pane: "", state: "busy", when: "1m", what: "Bash", tokens, model: "opus", color: "#fff", helpers: [{ type: "Explore", desc: "" }] },
       { role: "qa", pane: "", state: "waiting", when: "", what: "ruxsat kutyapti", tokens, helpers: [] },
@@ -262,5 +262,25 @@ test("xavfsizlik sarlavhalari: hamma javobda; CSP faqat login sahifasida (L4)", 
     assert.strictEqual(css.headers["content-security-policy"], undefined);
   });
   assert.strictEqual(LOGIN_CSP, "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'; form-action 'self'");
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test("login (G5): Location doim './' — next/redirect/returnTo/Referer e'tiborsiz (ochiq redirect yo'q)", async () => {
+  const { root, pub } = tmpTree();
+  const auth = createAuth({ password: "parol-1234567", trustedProxies: [], loginFile: path.join(root, "login.html"), log: () => {}, delayMs: 0 });
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: root, threeDir: root, threeFiles: {}, guest: true, auth });
+  await serve(handler, async (req) => {
+    const cases = [
+      ["/login?next=//evil.example", "p=parol-1234567", {}],
+      ["/login", "p=parol-1234567&next=https://evil", {}],
+      ["/login?redirect=https://evil&returnTo=//evil", "p=parol-1234567&returnTo=/x&redirect=//evil", {}],
+      ["/login", "p=parol-1234567", { Referer: "https://evil.example/office/" }],
+    ];
+    for (const [url, body, headers] of cases) {
+      const r = await req(url, { method: "POST", body, headers });
+      assert.strictEqual(r.status, 303, url);
+      assert.strictEqual(r.headers.location, "./", `${url} ${body}`);
+    }
+  });
   fs.rmSync(root, { recursive: true, force: true });
 });

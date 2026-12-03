@@ -2,6 +2,8 @@
 // Bitta global tik (setTimeout zanjiri, ustma-ust tushmaydi): `listOffices()` bir marta, keyin faqat ko'rinadigan
 // obunachisi bor ofislar uchun `fetchStates()`. Ko'rinadigan klient qolmasa tik butunlay to'xtaydi.
 // Holat faqat o'zgarganda (yoki ofislar ro'yxati o'zgarganda) yuboriladi: {t:"state", offices, office}.
+// Tik oralig'i moslashuvchan: kuzatilayotgan ofislardan birida agent band/kutmoqda yoki ofis "tez rejim"da
+// (klient amalidan keyin fastWindow davomida) — `interval`, aks holda (hamma bo'sh/o'chiq) — `idleInterval`.
 "use strict";
 
 // Holatdagi barcha pane'lar (agentlar + servislar) — amallar uchun pane tekshiruvi shunga tayanadi
@@ -21,18 +23,36 @@ const errText = (err) => (err && err.message) || String(err);
 
 function createPoller({
   source,                     // { listOffices(), fetchStates(sessList) }
-  interval = 1000,
+  interval = 1000,            // tez tik (band agent yoki tez rejim)
+  idleInterval = interval,    // sekin tik (kuzatilayotgan ofislarda hamma agent bo'sh/o'chiq)
+  fastWindow = 5000,          // klient amali/kiritishidan keyin ofis shuncha vaqt tez rejimda
+  inputGap = 1000,            // kiritish (klaviatura) bo'yicha kick — ofisga shu oraliqda ko'pi bilan bitta
   guestView = (s) => s,
   enrich = async () => {},    // (state, sess) — fetch'dan keyin, dedupe'dan oldin (masalan agents[i].permission)
   send = (client, str) => client.ws && client.ws.readyState === 1 && client.ws.send(str),
   warn = console.warn,
   now = Date.now,
   sourceTimeout = 30000,      // listOffices/fetchStates shundan uzoq javob bermasa — xato (kechikkan natija tashlanadi)
+  guestOffices = null,        // mehmonga ruxsat etilgan ofislar (massiv/Set); null — filtr yo'q (egasi rejimi)
+  guestShare = null,          // () => {enabled, offices, showBranch}|null — faqat egasi klientlariga state.guestShare (§3.6.2)
 }) {
+  // Mehmon faqat ruxsat etilgan ofislarni ko'radi va ularga o'tadi; boshqa ofis nomi mehmonga hech qachon ketmaydi
+  const allowG = guestOffices == null ? null : new Set(guestOffices);
+  const guestOk = (client, sess) => !client.guest || !allowG || allowG.has(sess);
+  let guestList = null;        // { key: officesJson, json } — mehmonga ketadigan ofislar ro'yxati (kesh)
+  const guestOfficesJson = () => {
+    if (!guestList || guestList.key !== officesJson) {
+      guestList = { key: officesJson, json: JSON.stringify((offices || []).filter((s) => allowG.has(s))) };
+    }
+    return guestList.json;
+  };
+  // Klient uchun standart ofis: mehmonga — birinchi ruxsat etilgan mavjud ofis, aks holda offices[0]
+  const defaultOffice = (client) => (offices && offices.find((s) => guestOk(client, s))) || null;
   let emptyStreak = 0;          // ketma-ket bo'sh ro'yxatlar (ofislar bor bo'lgan holatda)
   const EMPTY_CONFIRM = 3;
   let offices = null;          // oxirgi ofislar ro'yxati (null — hali olinmagan)
   let officesJson = "[]";
+  let shareJson = "null";      // egasiga ketadigan guestShare (JSON); mehmonga hech qachon
   const entries = new Map();   // sess -> { subs, lastJson, lastState, guestJson, fails, at, msg }
   const clients = new Set();
   const pending = new Set();   // holat yuborilishi kerak bo'lgan klientlar (yangi obuna, ofis almashgan)
@@ -41,8 +61,13 @@ function createPoller({
   let timer = null;
   let loopGen = 0;
   let polls = 0;
+  let kicks = 0;
   let listFails = 0;           // listOffices ketma-ket xatolari
   let pollFails = 0;           // kutilmagan poll xatolari (ketma-ket)
+  let tickAt = 0;              // joriy tik boshlangan vaqt (taymerni qayta rejalash uchun)
+  let tickDelay = interval;    // rejalangan taymerning oralig'i
+  const fastUntil = new Map(); // sess -> tez rejim tugash vaqti
+  const inputKickAt = new Map(); // sess -> kiritish bo'yicha oxirgi kick vaqti
 
   // Manba chaqiruvi: throw ham, timeout ham reject bo'ladi
   function guard(label, fn) {
@@ -63,6 +88,7 @@ function createPoller({
   }
 
   function place(client, sess) {
+    if (sess && !guestOk(client, sess)) sess = defaultOffice(client);
     const old = client.office && entries.get(client.office);
     if (old) old.subs.delete(client);
     client.office = sess || null;
@@ -73,11 +99,15 @@ function createPoller({
   // Ofis holati olinmagan bo'lsa ham ro'yxat yuboriladi (office:null) — klient boshqa ofisga o'ta olsin
   function message(client) {
     if (!offices) return null;
-    const none = `{"t":"state","offices":${officesJson},"office":null}`;
-    if (!client.office) return none;
+    const list = client.guest && allowG ? guestOfficesJson() : officesJson;
+    // guestShare faqat egasi klientiga (mehmon xabarida maydon umuman yo'q)
+    const share = !client.guest && guestShare ? `,"guestShare":${shareJson}` : "";
+    const none = `{"t":"state","offices":${list},"office":null${share}}`;
+    if (!client.office || !guestOk(client, client.office)) return none;
     const e = entries.get(client.office);
     if (!e || !e.lastState) return e && e.fails > 0 ? none : null;
-    if (!e.msg || e.msg.key !== officesJson) e.msg = { key: officesJson, full: null, guest: null };
+    const mkey = `${officesJson}|${shareJson}`;
+    if (!e.msg || e.msg.key !== mkey) e.msg = { key: mkey, full: null, guest: null };
     const kind = client.guest ? "guest" : "full";
     if (!e.msg[kind]) {
       // guestView har o'zgarishda bir marta hisoblanadi
@@ -87,7 +117,7 @@ function createPoller({
           return null;
         }
       }
-      e.msg[kind] = `{"t":"state","offices":${officesJson},"office":${client.guest ? e.guestJson : e.lastJson}}`;
+      e.msg[kind] = `{"t":"state","offices":${list},"office":${client.guest ? e.guestJson : e.lastJson}${share}}`;
     }
     return e.msg[kind];
   }
@@ -124,15 +154,23 @@ function createPoller({
         offices = list;
         officesJson = j;
         for (const sess of [...entries.keys()]) if (!offices.includes(sess)) entries.delete(sess);
+        for (const sess of [...inputKickAt.keys()]) if (!offices.includes(sess)) inputKickAt.delete(sess);
       }
     }
     if (!offices) return; // ro'yxat hali olinmagan (timeout) — keyingi tikda
+    // guestShare (fayl, mtime keshi) o'zgarsa — faqat egasi klientlariga qayta yuboriladi
+    let shareChanged = false;
+    if (guestShare) {
+      let j = shareJson;
+      try { j = JSON.stringify(guestShare() || null); } catch (err) { warn(`state-poller: guestShare: ${errText(err)}`); }
+      if (j !== shareJson) { shareJson = j; shareChanged = true; }
+    }
     // Yo'q ofisdagi (yoki ofissiz) klientlar offices[0] ga o'tadi
     for (const c of clients) {
       if (c.office && offices.includes(c.office)) {
         entry(c.office).subs.add(c);
       } else {
-        const to = offices[0] || null;
+        const to = defaultOffice(c);
         if (c.office !== to) {
           place(c, to);
           pending.add(c);
@@ -181,8 +219,8 @@ function createPoller({
       if (!c.visible || !c.autoOffice || !c.office) continue;
       const e = entries.get(c.office);
       if (!e || e.lastState || e.fails === 0) continue;
-      const ok = offices.find((s) => s !== c.office && entries.get(s) && entries.get(s).lastState);
-      const untried = offices.find((s) => s !== c.office && !(entries.get(s) && entries.get(s).fails > 0));
+      const ok = offices.find((s) => s !== c.office && guestOk(c, s) && entries.get(s) && entries.get(s).lastState);
+      const untried = offices.find((s) => s !== c.office && guestOk(c, s) && !(entries.get(s) && entries.get(s).fails > 0));
       const to = ok || untried;
       if (to) {
         place(c, to);
@@ -193,7 +231,7 @@ function createPoller({
 
     for (const c of clients) {
       if (!c.visible) continue;
-      if (officesChanged || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
+      if (officesChanged || (shareChanged && !c.guest) || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
     }
   }
 
@@ -211,10 +249,32 @@ function createPoller({
     return false;
   };
 
+  const ACTIVE = new Set(["busy", "waiting"]);
+  const isActive = (st) => !!st && Array.isArray(st.agents) && st.agents.some((a) => a && ACTIVE.has(a.state));
+
+  // Keyingi tik oralig'i: ko'rinadigan klientlar ofislaridan biri band yoki tez rejimda bo'lsa — interval
+  function nextDelay() {
+    const t = now();
+    for (const [s, until] of fastUntil) if (until <= t) fastUntil.delete(s);
+    for (const c of clients) {
+      if (!c.visible || !c.office) continue;
+      if (fastUntil.has(c.office)) return interval;
+      const e = entries.get(c.office);
+      if (e && isActive(e.lastState)) return interval;
+    }
+    return idleInterval;
+  }
+
+  function schedule(g) {
+    tickDelay = nextDelay();
+    timer = setTimeout(() => runTick(g), Math.max(0, tickDelay - (now() - tickAt)));
+  }
+
   function ensureLoop() {
     if (running || !hasVisible()) return;
     running = true;
     const g = ++loopGen;
+    tickDelay = 0;
     timer = setTimeout(() => runTick(g), 0);
   }
 
@@ -230,11 +290,11 @@ function createPoller({
     timer = null;
     if (g !== loopGen) return;
     if (!hasVisible()) return stopLoop();
-    const t0 = now();
+    tickAt = now();
     await enqueue({ full: true });
     if (g !== loopGen) return;
     if (!hasVisible()) return stopLoop();
-    timer = setTimeout(() => runTick(g), Math.max(0, interval - (now() - t0)));
+    schedule(g);
   }
 
   // Taymerdan chaqiriladi: tik ichidagi xato unhandled rejection bo'lmaydi, sikl to'xtab qolmaydi
@@ -246,7 +306,37 @@ function createPoller({
   }
 
   function kick(sess) {
+    kicks++;
     return enqueue({ full: false, extra: sess ? [sess] : [] });
+  }
+
+  // Ofisni tez rejimga o'tkazadi; sekin tik taymeri kutilayotgan bo'lsa — tez oraliqqa qayta rejalanadi
+  function boost(sess) {
+    if (!sess) return;
+    fastUntil.set(sess, now() + fastWindow);
+    if (running && timer && tickDelay > interval) {
+      clearTimeout(timer);
+      const g = loopGen;
+      tickDelay = interval;
+      timer = setTimeout(() => runTick(g), Math.max(0, interval - (now() - tickAt)));
+    }
+  }
+
+  // Klient amali (topshiriq, model, ofis ochish, ruxsat javobi, uyg'otish tugashi): darhol poll + tez rejim
+  function activity(sess) {
+    boost(sess);
+    return kick(sess);
+  }
+
+  // Klaviatura: har tugmada poll emas — tez rejim va ofisga inputGap ichida ko'pi bilan bitta kick
+  function input(sess) {
+    if (!sess) return Promise.resolve();
+    boost(sess);
+    const t = now();
+    const last = inputKickAt.get(sess);
+    if (last !== undefined && t - last < inputGap) return Promise.resolve();
+    inputKickAt.set(sess, t);
+    return kick(sess);
   }
 
   // Ko'rinadigan klientga oxirgi holat darhol; holat yo'q yoki eskirgan bo'lsa darhol poll
@@ -256,7 +346,7 @@ function createPoller({
     const known = !!offices && (!client.office || offices.includes(client.office));
     const e = client.office && entries.get(client.office);
     if (known) sendState(client);
-    const fresh = known && (!client.office || (e && e.lastState && now() - e.at < interval * 2));
+    const fresh = known && (!client.office || (e && e.lastState && now() - e.at < Math.max(tickDelay, interval) * 2));
     if (!running) {
       ensureLoop(); // birinchi tik darhol, shu ofisni ham oladi
       return Promise.resolve();
@@ -268,7 +358,7 @@ function createPoller({
     clients.add(client);
     if (typeof client.visible !== "boolean") client.visible = true;
     client.autoOffice = !sess; // ofisni klient o'zi tanlamagan — holati olinmasa keyingisiga o'tadi
-    place(client, sess || (offices && offices[0]) || null);
+    place(client, sess || defaultOffice(client));
     return refresh(client);
   }
 
@@ -301,7 +391,7 @@ function createPoller({
   };
 
   return {
-    subscribe, unsubscribe, setVisible, kick, stateOf, findOffice,
+    subscribe, unsubscribe, setVisible, kick, activity, input, stateOf, findOffice,
     allowedPanes: (sess) => panesOf(stateOf(sess)),
     offices: () => offices || [],
     subscribers: (sess) => {
@@ -309,7 +399,7 @@ function createPoller({
       return e ? e.subs.size : 0;
     },
     isRunning: () => running,
-    stats: () => ({ running, polls, clients: clients.size }),
+    stats: () => ({ running, polls, kicks, clients: clients.size, delay: tickDelay }),
     stop: stopLoop,
   };
 }

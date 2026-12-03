@@ -18,7 +18,7 @@ const CAMERA = [
   ["rotate-left", "rotl", "Q"], ["rotate-right", "rotr", "E"], ["home", "home", "Home"],
 ];
 
-export function mount(el, { store, actions, scene }) {
+export function mount(el, { store, actions, scene, bus }) {
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
   const hasCamera = !!(scene && typeof scene.cameraCommand === "function");
@@ -63,9 +63,11 @@ export function mount(el, { store, actions, scene }) {
     row([["F"]], K.max),
     row([["1"], " / ", ["2"], " / ", ["3"], ", ", ["Y"], " / ", ["N"]], K.permit),
     row([["Esc"]], K.close),
-    row([["?"]], K.help));
+    row([["?"]], K.help),
+    // hints.js: ko'rilgan maslahatlarni tozalaydi (bus "hints-reset")
+    bus ? h("button", { type: "button", class: "co-linkbtn co-keys__reset", onclick: () => { bus.emit("hints-reset"); setHelp(false); } }, S.hints.reset) : null);
   const helpBtn = h("button", {
-    type: "button", class: "co-btn co-btn--sm co-glass", "aria-expanded": "false", "aria-controls": keysId,
+    type: "button", "data-hint-anchor": "camera", class: "co-btn co-btn--sm co-glass", "aria-expanded": "false", "aria-controls": keysId,
     "aria-keyshortcuts": "?", title: `${S.hud.help} (?)`,
     onclick: () => setHelp(pop.hidden),
   }, icon("keyboard", "co-icon--sm"), S.hud.help, h("span", { class: "co-kbd", "aria-hidden": "true" }, "?"));
@@ -105,6 +107,11 @@ export function mount(el, { store, actions, scene }) {
     const snap = current && !guest ? String(snapOf(ui)) : null;
     setAttr(root, "data-sheet", snap);
     setAttr(help, "data-sheet", snap);
+    // mehmonga ofis ulashilmagan — sahna bo'sh, HUD ham yo'q (guest-mode.md §1)
+    const noShare = !!guest && !store.get().office;
+    root.hidden = noShare;
+    help.hidden = noShare;
+    if (noShare) setHelp(false);
   }
 
   // ---------- klaviatura: ? (boshqaruv), kamera (strelkalar/WASD, Q/E, +/−, Home), Esc (popover) ----------
@@ -153,6 +160,7 @@ export function mount(el, { store, actions, scene }) {
   sub((s) => s.ui.timeOfDay, renderTime);
   sub((s) => s.current, renderLift);
   sub((s) => s.guest, renderLift);
+  sub((s) => s.office, renderLift);
   sub((s) => snapOf(s.ui), renderLift);
 
   return {

@@ -17,6 +17,7 @@ import { mount as mountModal } from "./ui3/modal-open.js";
 import { mount as mountEmpty } from "./ui3/empty.js";
 import { mount as mountGuest } from "./ui3/guestcard.js";
 import { mount as mountHud3 } from "./ui3/hud.js";
+import { mount as mountHints3 } from "./ui3/hints.js";
 import { mount as mountRackMenu } from "./ui3/rackmenu.js";
 import { mount as mountAttention } from "./ui3/attention.js";
 // 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
@@ -35,7 +36,9 @@ const store = createStore(initialState(prefs));
 const autoLow = () => !prefs.hasQuality();
 if (autoLow() && matchMedia("(pointer: coarse)").matches) store.set({ ui: { ...store.get().ui, quality: "low" } });
 const bus = createBus();
-const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null });
+const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null,
+  initialOffice: prefs.lastOffice() });
+store.subscribe((s) => s.office && s.office.sess, (sess) => { if (sess) prefs.saveLastOffice(sess); });
 
 // --- sahna ---
 const wrap = $("scene-wrap");
@@ -111,6 +114,7 @@ mountModal($("co-modal"), ctx);
 mountToast($("co-toasts"), ctx);
 mountLabels(labelLayer, ctx);
 mountHud3($("co-hud"), ctx);
+mountHints3($("co-hints"), ctx);
 mountRackMenu($("co-rackmenu"), ctx);
 mountAttention($("co-attention"), ctx);
 

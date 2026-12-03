@@ -57,6 +57,9 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_PASSWORD` | — | `config` | Mehmon paroli, ≥ 10 belgi, aks holda `exit 1` |
 | `OFFICE_HOST` | `127.0.0.1` | `config` | Faqat mehmon rejimida o'qiladi; mehmonsiz har doim `127.0.0.1` |
 | `OFFICE_TRUSTED_PROXY` | bo'sh | `config` → `security.clientIp` | Vergul bilan IP'lar; XFF faqat shulardan |
+| `OFFICE_GUEST_OFFICES` | bo'sh | `config` → `index` → `state-poller` | Mehmonga ko'rinadigan ofislar, vergul bilan (`cp-*` nomlar; noto'g'rilari bitta ogohlantirish bilan tashlanadi). Bo'sh — mehmon hech bir ofisni ko'rmaydi. `cpanel-office guest start --office <nom>` beradi (bu repodan tashqarida) |
+| `OFFICE_GUEST_SHOW_BRANCH` | o'chiq | `config` → `auth.guestView` | Faqat `1` mehmonga git branch nomini ko'rsatadi; aks holda `branch` bo'sh |
+| `OFFICE_GUEST_SHARE_FILE` | `~/.cache/claude-office-guest.json` | `guest-share` → `state-poller` | Egasi serveri: `cpanel-office guest start/stop` yozadigan fayl (mtime keshi bilan o'qiladi). Egasi klientlariga `state.guestShare = {enabled, offices, showBranch} \| null`; mehmonga hech qachon (§3.6.2) |
 | `OFFICE_GUEST_MAX_PER_IP` | `3` | `config` → `ws` | Mehmon WS: bitta IP'dan ulanishlar (umumiy chegara `MAX_GUESTS` = 20) |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | `30` | `config` → `auth` | Barcha IP'lar uchun daqiqasiga `/login` |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | `3000` | `config` → `auth` | Global limit tugaganda qo'shimcha kechikish |
@@ -113,7 +116,7 @@ Har xabardagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy pa
 | `hello` | `guest`, `v: 2` | ulanganda, birinchi xabar | bir xil |
 | `notifs` | `items` (≤ 200), `initial?` | ulanganda (`initial: true`); keyin v1 — har o'zgarishda, v2 — faqat fayl almashganda (rotate) | ikkalasi; mehmonga yo'q |
 | `notif-add` | `items` (faqat yangilari) | yangi yozuv | faqat v2 |
-| `state` | `offices` (`cp-*` nomlar), `office` (holat yoki `null`) | obuna, ofis almashishi, tab ko'rinishi, holat yoki ro'yxat o'zgarganda | bir xil; mehmonga `guestView` |
+| `state` | `offices` (`cp-*` nomlar), `office` (holat yoki `null`) | obuna, ofis almashishi, tab ko'rinishi, holat yoki ro'yxat o'zgarganda | bir xil; mehmonga `guestView`, `offices` faqat `OFFICE_GUEST_OFFICES` dagilar |
 | `screen` | `pane`, `screen`, `cols`, `rows`, `cx`, `cy`, `cursor` (0/1), `dead`, `back` | kuzatilayotgan pane ekrani o'zgarganda | bir xil; mehmonga yo'q |
 | `model-result` | `ok`, `role`, `model?` \| `err?` | `model` javobi | bir xil |
 | `permission-result` | `ok`, `pane`, `id`, `choice`, `err?` | `answer_permission` javobi | bir xil |
@@ -122,7 +125,7 @@ Har xabardagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy pa
 | `toast` | `text` | `task`: uyg'otish boshlandi yoki xato | bir xil |
 
 - `office` shakli: `{sess, repo, dir, branch, agents: [{role, pane, state, when, what, tokens: {today, total, ctx, helpers, parts}, model, color, helpers: [{type, desc}], permission?}], services: [{name, pane, running, code}]}`.
-- `guestView`: `dir`, `pane` bo'sh; `what` qisqartiriladi (`waiting` — "ruxsat kutyapti"); `helpers[].desc` bo'sh; `permission` yo'q.
+- `guestView`: `dir`, `pane` bo'sh; `branch` bo'sh (`OFFICE_GUEST_SHOW_BRANCH=1` bo'lmasa); `what` qisqartiriladi (`waiting` — "ruxsat kutyapti"); `helpers[].desc` bo'sh; `permission` yo'q.
 - `permission`: `{id, type, prompt, detail, options: [{key, label, kind}], truncated?}`. `err`: `guest` \| `pane` \| `stale` \| `choice` \| `tmux`. Har urinish audit'ga yoziladi.
 
 ## 4. Testlar

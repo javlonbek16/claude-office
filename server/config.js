@@ -21,6 +21,18 @@ if (GUEST && GUEST_PASSWORD.length < 10) {
   console.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");
   process.exit(1);
 }
+// Mehmonga ko'rinadigan ofislar (OFFICE_GUEST_OFFICES="cp-a,cp-b"): faqat shu cp-* sessiyalar. Bo'sh yoki berilmagan —
+// mehmon hech bir ofisni ko'rmaydi (fail closed). cpanel-office `guest start --office <nom>` beradi
+const GUEST_OFFICE_RE = /^cp-[A-Za-z0-9._-]+$/;
+function parseGuestOffices(v, warn = console.warn) {
+  const all = String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const bad = all.filter((s) => !GUEST_OFFICE_RE.test(s));
+  if (bad.length) warn(`OFFICE_GUEST_OFFICES: noto'g'ri nomlar tashlandi: ${JSON.stringify(bad)}`);
+  return [...new Set(all.filter((s) => GUEST_OFFICE_RE.test(s)))];
+}
+const GUEST_OFFICES = parseGuestOffices(process.env.OFFICE_GUEST_OFFICES);
+// Mehmonga git branch nomi faqat OFFICE_GUEST_SHOW_BRANCH=1 bilan ko'rsatiladi (standart — bo'sh)
+const GUEST_SHOW_BRANCH = process.env.OFFICE_GUEST_SHOW_BRANCH === "1";
 // X-Forwarded-For faqat shu manzillardan kelgan so'rovda hisobga olinadi (masalan "127.0.0.1,::1")
 const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
 // Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): report (standart) — Report-Only sarlavha, enforce — majburiy, off — yo'q
@@ -79,6 +91,7 @@ const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
 
 module.exports = {
   HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
+  GUEST_OFFICES, GUEST_SHOW_BRANCH, parseGuestOffices,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_ON,
 };
@@ -104,4 +117,14 @@ Object.assign(module.exports, {
   GUEST_MSG_BURST: 20,
   GUEST_MSG_DROP_CLOSE: 200,
   GUEST_MSG_DROP_WINDOW_MS: 10 * 1000,
+});
+
+// Holat poll'i (Reliz B): kamida bitta agent band/kutmoqda bo'lsa (yoki ofisda yaqinda klient amali bo'lsa) — tez tik,
+// kuzatilayotgan ofislarning hamma agenti bo'sh/o'chiq bo'lsa — sekin tik (ms)
+Object.assign(module.exports, {
+  POLL_BUSY_MS: envInt("OFFICE_POLL_BUSY_MS", 1000),
+  POLL_IDLE_MS: envInt("OFFICE_POLL_IDLE_MS", 2000),
+  // Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` (server/state-serve.js); 0 — har tikda
+  // bir martalik `--all --json` (avvalgidek)
+  STATE_SERVE: process.env.OFFICE_STATE_SERVE !== "0",
 });

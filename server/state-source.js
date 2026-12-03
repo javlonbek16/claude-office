@@ -1,5 +1,6 @@
 // Ofis holati manbasi (poller adapteri): listOffices() va fetchStates(sessList).
-// fetchStates — yagona almashtirish nuqtasi: avval bitta `cpanel-state --all --json`, u ishlamasa
+// fetchStates — yagona almashtirish nuqtasi: avval bitta `cpanel-state --all --json` (serve berilgan bo'lsa — uzoq
+// yashovchi `--serve` bolasidan bitta qator, u ishlamasa shu tikda bir martalik chaqiruv), natija yaroqsiz bo'lsa
 // (JSON xato, timeout, umumiy `error`) shu tikda eski usul — har ofisga `cpanel-state <sess>` matni.
 "use strict";
 
@@ -144,7 +145,8 @@ function parseWindows(out) {
   return res;
 }
 
-function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = console.warn }) {
+// serve — server/state-serve.js createStateServe() yoki null (OFFICE_STATE_SERVE=0)
+function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = console.warn, serve = null }) {
   let tmuxMissingWarned = false;
   async function listOffices() {
     const r = await runFull("tmux", ["list-sessions", "-F", "#{session_name}"]);
@@ -171,8 +173,12 @@ function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = co
   }
 
   async function fetchRows(sessList) {
-    const r = await runFull(stateCmd, ["--all", "--json"]);
-    const all = r.ok ? parseAllJson(r.stdout, sessList) : null;
+    let line = serve ? await serve.request() : null; // null — serve ishlamadi: shu tikda bir martalik chaqiruv
+    if (line == null) {
+      const r = await runFull(stateCmd, ["--all", "--json"]);
+      line = r.ok ? r.stdout : null;
+    }
+    const all = line != null ? parseAllJson(line, sessList) : null;
     if (all) return all;
     const out = new Map();
     await Promise.all(sessList.map(async (s) => out.set(s, await textRows(s))));
