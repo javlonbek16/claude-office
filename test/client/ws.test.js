@@ -5,7 +5,7 @@ import { createWs } from "../../public/src/net/ws.js";
 import { createStore, initialState } from "../../public/src/core/store.js";
 import { NOTIF_LIMIT } from "../../public/src/net/protocol.js";
 
-function setup({ hidden = false, current = null } = {}) {
+function setup({ hidden = false, current = null, initialOffice = null } = {}) {
   const socks = [];
   class FakeWS {
     constructor(url) { this.url = url; this.readyState = 0; this.sent = []; this.closed = false; socks.push(this); }
@@ -28,7 +28,7 @@ function setup({ hidden = false, current = null } = {}) {
   const setTimer = (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; };
   const clearTimer = (t) => { t.cleared = true; };
   const store = createStore({ ...initialState(), current });
-  const ws = createWs({ store, url: "ws://x/ws", WebSocketImpl: FakeWS, doc, setTimer, clearTimer });
+  const ws = createWs({ store, url: "ws://x/ws", WebSocketImpl: FakeWS, doc, setTimer, clearTimer, initialOffice });
   const last = () => socks[socks.length - 1];
   return { ws, store, socks, last, doc, timers };
 }
@@ -378,4 +378,26 @@ test("guestShare: egasida state'dan olinadi, o'zgarmasa o'sha obyekt; mehmonda d
   last().msg({ t: "hello", guest: true, v: 2 });
   last().msg({ t: "state", offices: ["cp-a"], office: office([]), guestShare: gs });
   assert.equal(store.get().guestShare, null);
+});
+
+test("initialOffice: ro'yxatda bo'lsa birinchi state'da so'raladi, standart ofis store'ga yozilmaydi", () => {
+  const { ws, store, last } = setup({ initialOffice: "cp-b" });
+  ws.connect(); last().open();
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: office([]) });
+  assert.deepEqual(last().sent.at(-1), { t: "office", sess: "cp-b" });
+  assert.equal(store.get().office, null);
+  assert.deepEqual(store.get().offices, ["cp-a", "cp-b"]);
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-b" } });
+  assert.equal(store.get().office.sess, "cp-b");
+});
+
+test("initialOffice: ro'yxatda yo'q yoki allaqachon tanlangan bo'lsa server ofisi olinadi, faqat bir marta", () => {
+  for (const want of ["cp-z", "cp-a"]) {
+    const { ws, store, last } = setup({ initialOffice: want });
+    ws.connect(); last().open();
+    const n = last().sent.length;
+    last().msg({ t: "state", offices: ["cp-a"], office: office([]) });
+    assert.equal(last().sent.length, n);
+    assert.equal(store.get().office.sess, "cp-a");
+  }
 });

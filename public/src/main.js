@@ -35,7 +35,9 @@ const store = createStore(initialState(prefs));
 const autoLow = () => !prefs.hasQuality();
 if (autoLow() && matchMedia("(pointer: coarse)").matches) store.set({ ui: { ...store.get().ui, quality: "low" } });
 const bus = createBus();
-const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null });
+const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null,
+  initialOffice: prefs.lastOffice() });
+store.subscribe((s) => s.office && s.office.sess, (sess) => { if (sess) prefs.saveLastOffice(sess); });
 
 // --- sahna ---
 const wrap = $("scene-wrap");
