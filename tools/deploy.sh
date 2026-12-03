@@ -186,7 +186,13 @@ ws_hello() {
       let m; try { m = JSON.parse(d); } catch { return; }
       if (m.t === "hello") { clearTimeout(t); console.log(JSON.stringify(m)); ws.terminate(); process.exit(m.guest ? 1 : 0); }
     });
-    ws.on("error", (e) => { console.error(e.message); process.exit(1); });
+    ws.on("error", (e) => {
+      if (/\b403\b/.test(e.message)) console.error(headers["X-Office-Token"]
+        ? "403: token mos kelmadi (" + process.argv[3] + " eskirganmi?)"
+        : "403: token fayli topilmadi (" + process.argv[3] + ") — server egasi tokenini talab qilyapti");
+      else console.error(e.message);
+      process.exit(1);
+    });
   ' "$1" "$2" "$3"
 }
 tok_label() { if [ -f "$1" ]; then echo "X-Office-Token"; else echo "tokensiz"; fi; }
