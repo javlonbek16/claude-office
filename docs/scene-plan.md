@@ -1,0 +1,168 @@
+# Claude Office — 3D sahna rejasi (technical-artist, Phase 0)
+
+> Muallif: claude-office-technical-artist · Sana: 2026-12-03 · Holat: v1 (prototip tayyor)
+> Bog'liq: `design/art-direction.md` (ui-ux-designer — palitra, kayfiyat, kamera), `docs/architecture.md` §3.4 (sahna API kontrakti — system-architect bilan kelishilgan).
+> Prototip: `prototype/` — `python3 -m http.server 7790` (repo ildizidan) → http://127.0.0.1:7790/prototype/index.html
+
+## 1. Hozirgi sahna tahlili (`public/office3d.js`, three r171)
+
+O'lchov: headless Chrome, 1600×900, WebGL draw chaqiriqlari kadr ichida sanaldi (`prototype/tools/shot.cjs`), auth-service ofisi, 10 xodim. Skrinshot: `prototype/shots/00-current-3d.png`.
+
+| Ko'rsatkich | Hozir | Byudjet (med) |
+|---|---|---|
+| Draw call / kadr (soya + GTAO + asosiy pass) | **~5 200** | ≤ 300 |
+| Uchburchak / kadr | **~1.39 M** | ≤ 500 k |
+| Mesh soni (system-architect o'lchovi) | 1 343 mesh, 1 284 unikal geometriya, **0 instanced**, 1 045 soya tashuvchi | — |
+| AO o'chirilganda | ~2 080 call | — |
+| Ishga tushishda long task | humans.js `prepBody` 2.4–3.3 s | < 200 ms |
+| Asset hajmi | 7.4 MB (odamlar; `anims.glb` yolg'iz 4.9 MB) | < 20 MB |
+
+Ko'rinishdagi muammolar:
+- **Xona juda katta va bo'sh**: 36×22.5 m maydonda 10 xodim. Odamlar mayda, pol bir xil rangli katta tekislik, kompozitsiyada markaz yo'q.
+- **Yorug'lik tekis**: hemi + quyosh + fill, soya intensivligi past. "Light patch" yo'q, kontrast past, hamma narsa yuvilgan ko'rinadi.
+- **Fon sof qora**: diorama "suzib turmaydi", plinth sezilmaydi.
+- **Mebel hammasi koddagi box/cylinder**, materiallari har xil: to'yingan gilamlar (binafsha, yashil), qora monitorlar, sariq stollar. Palitra yagona emas.
+- **Yorliqlar bir-birini bosadi**, holat faqat matn va yorliq rangida ko'rinadi. Sahnaning o'zida holat signali kuchsiz.
+- **Unumdorlik**: hamma narsa alohida mesh — instancing yo'q, merge yo'q. Har stul, oyoq, monitor alohida draw call. GTAO ikkinchi to'liq pass qo'shadi.
+
+## 2. Asset paketlari
+
+| Paket | Litsenziya | Manba | Hajm (bizda) | Nimaga |
+|---|---|---|---|---|
+| **Kenney — Furniture Pack 1.0** (120 model, OBJ/MTL) | CC0 1.0 | opengameart.org/content/furniture-kit (Kenney rasmiy yuklagan) | arxiv 5.6 MB → 29 ta tanlangan GLB: **412 KB** xom, **~150 KB** meshopt | stol, ofis stuli, monitor, klaviatura, sichqoncha, noutbuk, o'simliklar, kitob javonlari, divan, kofe stoli, oshxona (shkaf, kofe mashinasi, muzlatgich), lampalar, axlat qutisi, qutilar, bar stul, dumaloq stol |
+| **Quaternius — Universal Base Characters + Animation Library** (mavjud) | CC0 1.0 | quaternius.com | 7.4 MB → gltfpack bilan **~1.2 MB** | xodimlar (skelet, 9 animatsiya, IK) |
+| Devor, pol, deraza, shisha to'siq, plinth, gilam, kanban doska, logotip, osmon | — (kod) | three.js geometriya + canvas tekstura | 0 bayt | xona qobig'i |
+| Environment | three.js `RoomEnvironment` (MIT, kodda) | — | 0 bayt | PBR aks (HDRI fayl kerak emas) |
+
+Nega shu paketlar:
+- Kenney 1.0 ning hamma modeli bitta masshtab tizimida (1 birlik = 0.196 m). Desk 0.75 m, stul 1.19 m, eshik 2 m — **bitta umumiy scale** bilan metrga o'tadi.
+- Tekstura yo'q, faqat nomlangan rangli materiallar (`wood`, `metal`, `carpet`, `plant` …). Sahna ularni nom bo'yicha markaziy palitraga almashtiradi (§5). Natijada art-direction'dagi "flat PBR" talabi o'z-o'zidan bajariladi, barcha paketlar bir xil rang tizimiga tushadi.
+- Juda low-poly: stol 66 tri, stul ~200 tri, monitor 24 tri. Butun mebel bilan to'la xona ~10 k tri.
+- Quaternius odamlari Kenney mebeli yonida yaxshi ko'rinadi (skrinshotlarga qarang): proporsiyasi real, rangi kiyim shader'i orqali boshqariladi. **Almashtirish shart emas.** Faqat bake + siqish kerak (§7).
+
+Ko'rib chiqilgan, lekin hozircha olinmagan:
+- **Kenney Furniture Kit 2.0** (GLB, colormap) kenney.nl'da. Sayt avtomatik yuklashni Cloudflare 403 bilan bloklaydi, brauzer orqali yuklash uchun ruxsat kerak. 1.0 yetarli.
+- **Quaternius Ultimate Furniture**: Google Drive orqali tarqatiladi, skript bilan yuklab bo'lmaydi.
+- **Poly Haven** modellari (CC0) fotoskan uslubida va og'ir, low-poly uslubga mos emas.
+
+Litsenziya yozuvi: `prototype/models/LICENSE.txt`. Integratsiyada `public/models/LICENSE.txt` ga ko'chiriladi. Kenney Furniture Pack bandi tayyor, CC0 bo'lgani uchun atributsiya majburiy emas, lekin yozib qo'yamiz.
+
+## 3. Yorug'lik sxemasi
+
+Art-direction §4 ga mos. Prototipda ikkala rejim ham ishlaydi: `?tod=day|evening` yoki **T** tugmasi.
+
+| Element | Kunduz | Kech ("blue hour") | Narx |
+|---|---|---|---|
+| Directional (quyosh/oy) | `#FFF1DC` 3.0, chap-orqadan (−7.5, 11, −5.5), soya 2048² (med: 1024²), PCFSoft, `shadow.intensity 0.65`, frustum faqat xona (±9 m) | `#9DB2FF` 0.35 | 1 soya pass'i. Soya tashuvchilar merge/instanced bo'lgani uchun pass'da ~40 call |
+| Hemisphere | `#DDE8FF` / `#8A6E55` 0.75 | `#3A4766` / `#2A2420` 0.45 | ~0 |
+| Environment | `RoomEnvironment` PMREM, `environmentIntensity 0.5` | 0.22 | bir martalik |
+| Derazadan "light patch" | **haqiqiy soyadan** chiqadi: quyosh deraza teshiklari orqali polga tushadi. Decal kerak emas | — | 0 |
+| Ichki chiroqlar | o'chiq | 3 ta PointLight `#FFC98A` 5.0, soyasiz + lampalar emissive | 3 ta yorug'lik — shader narxi, call qo'shmaydi |
+| Tone mapping | ACES Filmic, exposure 1.0 | ACES | — |
+
+Qarorlar:
+- **Osma lampalar geometriyasi olib tashlandi.** Izometrik kadrda ular xodimlarning boshini to'sadi (skrinshot `shots/02-day.png` da ko'rinadi). Kechqurun yorug'lik "hovuzi" qoladi, manba esa kadrdan tashqarida. Ko'rinadigan chiroqlar: pol va stol lampalari.
+- **Soya xaritasi faqat kerak bo'lganda yangilanadi** (integratsiyada `shadowMap.autoUpdate = false`). Statik muhit soyasi bir marta chiziladi va xodim o'tirganda/yurganda yangilanadi. Bu soya pass narxini jim holatda 0 ga tushiradi.
+- Ofisda 12 ta PointLight YO'Q. Holat chiroqlari faqat emissive + bloom bilan.
+
+## 4. Post-processing
+
+Zanjir: `RenderPass (HalfFloat) → GTAOPass (high) → UnrealBloomPass → OutputPass (ACES + sRGB) → SMAAPass`
+
+| Sifat | AO | Bloom | AA | Soya | Pixel ratio |
+|---|---|---|---|---|---|
+| `high` | GTAO r 0.45, 12 sample, blend 0.85 | strength 0.45 (kech 0.65), radius 0.4, **threshold 1.0 (HDR)** | SMAA | 2048² | ≤ 2 |
+| `med` (standart) | yo'q (keyin: bake qilingan AO — §8) | ha | SMAA | 1024² | ≤ 1.5 |
+| `low` | yo'q | yo'q (composer o'chiq) | MSAA (antialias) | 1024² | 1 |
+
+- Bloom threshold'i 1.0 (HDR, tone mapping'dan oldin). Shunda faqat emissive narsalar porlaydi: holat halqasi (rang × 1.25–1.6), waiting rombi (emissive 1.8), kechki lampalar (2.4). Oq stol usti, devor kabi yorug' yuzalar bloom'ga tushmaydi. 0.88 da stollar "yonib" ketardi — `shots/02-day.png`.
+- Shaffof va additive narsalar (shisha, halqalar, "z z") **1-qatlam**da turadi. GTAO alohida kamera bilan faqat 0-qatlamni ko'radi, shuning uchun shisha AO'da "devor" bo'lib chiqmaydi.
+- Ma'lum muammo: **GTAO + InstancedMesh'da stol yonida "arvoh" panel artefakti** — §9 ga qarang. Shu sabab med'da GTAO yo'q, high'da tuzatilgunча ehtiyot bo'lish kerak.
+- Vignette, grain, chromatic aberration ishlatilmaydi (art-direction taqiqlari).
+
+## 5. Material qoidalari
+
+1. **Palitra bitta joyda.** `C`/`STATE` obyektlari `design/tokens.css` qiymatlari bilan bir xil. Integratsiyada `getComputedStyle(--co-busy …)` dan o'qiladi.
+2. **Kenney material nomi → palitra.** `wood → stol usti #D8B98F r0.55`, `metalMedium/metalDark → grafit #22262E`, `carpet → stul matosi #2E333D r0.95`, `plant → #5F8F5E`, `metal → alyuminiy #B9BEC6 m0.6`, `glass → umumiy shisha`. Har model uchun alohida override bor: tuvak clay `#C2694A`, javon yong'oq rangi `#A07E5E`, divan shalfey rangi `#56706C`, bar stul accent rangi `#F0916B` va h.k.
+3. **Material soni minimal**: butun sahnada ~25 ta material. Bir xil materialdagi geometriya birlashtiriladi.
+4. **Tekstura faqat kodda chiziladi**: parket (1024², ±4% taxta farqi), osmon, kanban, logotip, monitor ekranlari (256×152, 4 Hz). Tekstura fayli yo'q.
+5. **Saturation**: dekor < 60%. Eng to'yingan ranglar faqat holat indikatorlarida (art-direction §2).
+6. **Shisha**: `MeshStandardMaterial` opacity 0.16, roughness 0.05, envMapIntensity 2. `transmission` ishlatilmaydi — u qo'shimcha to'liq render pass talab qiladi. Ramka alyuminiydan `#3A3F48`, ingichka.
+7. **Mobil/iGPU uchun**: Physical/clearcoat/sheen yo'q, faqat `MeshStandardMaterial` va `MeshBasicMaterial` (ekranlar, halqalar). Shader dasturlari soni ≈ 40.
+
+## 6. Kamera va kompozitsiya
+
+- Ortografik izometrik kamera: elevation 35.26°, azimuth 45°. Faqat gorizontal aylanadi (OrbitControls polar burchagi qulflangan), zoom 0.6–4. Debug/skrinshot uchun `?zoom=&tx=&tz=` parametrlari bor.
+- `near/far = 35/95` — tor oraliq, depth aniqligi uchun (GTAO). Kamera masofasi 60.
+- **Diorama**: xona 11.5 × 8.1 m (xodim soniga qarab o'sadi), qalin plinth `#1C212C` va qirra `#262C39`. Fon — radial gradient `#161A23 → #0B0D12`. Faqat ikki orqa devor ko'rinadi (deraza bilan), oldingi devorlar kesilgan.
+- Devor tepasida to'q kesim chizig'i bor, pastida plintus — "maket" hissi beradi.
+- Zonalar (o'qish tartibida): chap-orqa — dam olish (divan, gilam, pol lampasi); markaz — 4 kishilik pod; o'ng-orqa — team-lead shisha xonasi (clay gilam, javon, stol lampasi); chap-old — oshxona; o'ng-old — uchrashuv stoli; orqa devorda kanban, chap devorda "ISHONCH IT" logotipi.
+- Integratsiyada: `setViewportInsets` / UI panellarini hisobga olib kadrni siljitish (art-direction §6). Kamera 90° burilganda old devorlar avtomatik yashirinadi.
+
+## 7. Holat indikatorlari (sahnada)
+
+| Holat | Poldagi halqa (1.5 m plane, 1 call) | Monitor | Poza | Qo'shimcha |
+|---|---|---|---|---|
+| busy `#3FD08A` | opacity 0.75, nafas 2.4 s | kod qatorlari (xodim rangi + sintaksis ranglari), 4 Hz | yozadi (IK qo'llar klaviaturada, barmoqlar) | — |
+| waiting `#FFB84D` | opacity 1, puls 1 s, ±6% kattalashadi | amber dialog "?" | qo'l ko'taradi | boshi ustida suzuvchi emissive romb (0.8 s tebranish, aylanadi) |
+| idle `#6CB6FF` | opacity 0.4, statik | sekin gradient screensaver (1 Hz) | o'tiradi, atrofga qaraydi | — |
+| off `#868EA1` | yo'q | o'chiq (qora) | stolga engashgan | "z z" sprite'lar (40% opacity) |
+| error `#FF6B6B` | puls (rack uchun) | qizil tint | — | rack LED |
+
+Skrinshotlar: `prototype/shots/04-day.png` (umumiy), `prototype/shots/06-closeup.png` (yaqin).
+
+## 8. Performance byudjeti
+
+Maqsad: integratsiyalashgan GPU (Intel Arrow Lake iGPU — shu laptop), 1440×900, **med** sifatda 60 fps. Kontrakt (architecture §3.4): med ≤ 300 call, ≤ 500 k tri, jim holatda 0 fps; high ≤ 650 call.
+
+Prototip o'lchovi (5 xodim, 1440×900):
+
+{{PERF_TABLE}}
+
+Qaerga ketadi (high, kunduz):
+- **Mebel** ~45 call: 26 model × 1–4 material = InstancedMesh. Stol, stul, monitor nechta bo'lishidan qat'i nazar 1 call. 12 xodim, 30 xodim ham deyarli bir xil.
+- **Statik qobiq** ~10 call: devor, pol, plinth, ramka, shisha, gilam, osmon — material bo'yicha merge.
+- **Odamlar** — asosiy narx: har biri ~18 k tri (tana 14–15 k + soch), 3–4 sub-mesh, 3 pass'da (asosiy + soya + AO normal) chiziladi. 12 xodim high'da ≈ 650 k tri.
+- **Holat elementlari**: xodim boshiga halqa 1 + ekran 1 + (romb / z sprite).
+
+Rejalar:
+1. **Odam LOD**: gltfpack `-si 0.4` bilan ~7 k tri variant. Umumiy ko'rinishda (zoom < 1.6) shu ishlatiladi. Soya pass'ida ham shu.
+2. **Render-on-demand** (kontraktda): idle — 0 fps, ambient — 30 fps, kamera harakatida — 60 fps, `document.hidden` bo'lsa — 0. Prototipda: `invalid` bayrog'i va o'zgarish bo'lsagina kadr.
+3. **Soya xaritasi** `autoUpdate=false`: statik muhit soyasi faqat xodim harakatlanganda yangilanadi.
+4. **AO (med)**: bake qilingan kontakt-soyalar. Mebel ostiga blob decal yoki pol uchun bitta oldindan hisoblangan AO teksturasi (layout o'zgarganda canvas'da qayta chiziladi). GTAO faqat high'da.
+5. **Pixel ratio**: med'da ≤ 1.5. Drawer ochiq bo'lsa sahna kichik — o'z-o'zidan arzonlashadi.
+6. **Eco rejim**: 3 s davomida FPS < 30 bo'lsa → `low` (art-direction §5).
+
+## 9. Asset pipeline
+
+```
+Kenney OBJ/MTL ──obj2glb.mjs──▶ models/src/*.glb ──gltfpack -cc -kn -km──▶ models/*.glb (meshopt)
+                 (repo'ning three.js'i,       (metr, pivot pastda,          (EXT_meshopt_compression +
+                  internetsiz)                 material nomlari saqlangan)   KHR_mesh_quantization)
+Quaternius GLB ──bake-humans.mjs (TODO)──▶ aCloth + silliqlash + shell'lar oldindan ──gltfpack -c -noq──▶ public/models/
+```
+
+- **Konvertor**: `prototype/tools/obj2glb.mjs`. Har modelni material bo'yicha bitta mesh'ga birlashtiradi (draw call kamayadi), pivot'ni pastki markazga ko'chiradi (x/z markaz, y=0), `SCALE=0.196` bilan metrga o'tkazadi, material nomlarini saqlaydi. Ishlatish: `SCALE=0.196 node prototype/tools/obj2glb.mjs <Models dir> <out dir> desk chairDesk …`
+- **Orientatsiya qoidasi**: Kenney modellarining "old" tomoni −Z (monitor ekrani, stol tortmasi, noutbuk ekrani −Z ga qaraydi). Sahnada ish joyi lokal tizimda quriladi: xodim (0,0) da +Z ga qaraydi, stol +0.83 da, stul π ga burilgan.
+- **Siqish**: `gltfpack` 1.3.0 (MIT, npm `gltfpack`, wasm — native binary kerak emas). O'lchovlar:
+
+| Fayl | Xom | `-cc` (meshopt + quantization) | `-c -noq` (faqat meshopt) |
+|---|---|---|---|
+| anims.glb (9 clip) | 4 916 KB | 136 KB | 167 KB |
+| male.glb | 831 KB | 375 KB | 513 KB |
+| female.glb | 889 KB | 411 KB | 556 KB |
+| hair.glb | 828 KB | 306 KB | 464 KB |
+| Kenney mebel (29 ta) | 412 KB | ~150 KB | — |
+
+- **Muhim**: odamlar uchun quantization (`-cc`) **hozircha mumkin emas**. Sababi: `humans.js` runtime'da `position`/`skinWeight` atributlarini o'qib-yozadi (`shapeBody`, `smoothBody`, `prepBody`). Quantized int16 atributlarda `getComponent` xom butun son qaytaradi, pozitsiya dekvantlash esa node matritsasida bo'ladi. Yo'l: avval **bake** (shu hisob-kitoblar offline, natija GLB'ga yoziladi), keyin `-cc`. Bake'gacha `-c -noq` xavfsiz (7.4 MB → 1.7 MB).
+- **Loader**: `GLTFLoader().setMeshoptDecoder(MeshoptDecoder)`. Dekoder `three/examples/jsm/libs/meshopt_decoder.module.js` — wasm ichiga joylangan, internetsiz ishlaydi. `build.sh` ga qo'shiladi:
+  `examples/jsm/libs/meshopt_decoder.module.js` (+ yangi post: `examples/jsm/postprocessing/UnrealBloomPass.js`, `SMAAPass.js`, `examples/jsm/shaders/LuminosityHighPassShader.js`, `examples/jsm/shaders/SMAAShader.js`). Quantized modellarni instancing qilishda dekvantlash matritsasini (`mesh.matrixWorld`) instance matritsasiga ko'paytirish shart. Prototipda shunday qilingan.
+- **Scale/pivot konsistensiyasi**: 1 birlik = 1 m. Pivot — pastki markaz. Old tomon −Z. Material nomlari palitra kalitlari bilan mos. Har yangi paket shu 4 qoidaga keltirilib keyin qo'shiladi (konvertor yoki gltf-transform skripti bilan).
+- **Hajm byudjeti**: odamlar ~1.2–1.7 MB + mebel ~0.2 MB + kod teksturalari 0 = **< 2 MB** (limit 20 MB).
+
+## 10. Ochiq savollar / keyingi qadamlar
+
+- GTAO artefakti (§4) — {{GHOST}}
+- Odam bake skripti (`tools/bake-humans.mjs`) — prepBody long task'ni yo'qotadi va `-cc` siqishga yo'l ochadi.
+- Kamera 90° burilganda old devorlarni yashirish, 12+ xodim uchun pod generatori, team-lead stoli joyi.
+- Real GPU FPS: {{FPS}}
