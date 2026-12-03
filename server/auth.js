@@ -9,7 +9,7 @@ const security = require("./security");
 const TOKEN_TTL = 12 * 3600 * 1000;
 const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
 const SWEEP_MS = 60 * 1000;       // eskirgan yozuvlarni tozalash — ko'pi bilan minutiga bir marta
-// Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova sahifalariga CSP qo'yilmaydi
+// Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova CSP'si — http.js (OFFICE_CSP)
 const LOGIN_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; "
   + "font-src 'self'; frame-ancestors 'none'; form-action 'self'";
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();

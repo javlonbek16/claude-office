@@ -30,7 +30,7 @@ const paneOps = createPaneOps();
 
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
-  guest: GUEST, auth, port: PORT,
+  guest: GUEST, auth, port: PORT, csp: config.CSP_MODE,
 }));
 
 let notifs = null;

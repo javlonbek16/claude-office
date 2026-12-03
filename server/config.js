@@ -23,6 +23,16 @@ if (GUEST && GUEST_PASSWORD.length < 10) {
 }
 // X-Forwarded-For faqat shu manzillardan kelgan so'rovda hisobga olinadi (masalan "127.0.0.1,::1")
 const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
+// Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): report (standart) — Report-Only sarlavha, enforce — majburiy, off — yo'q
+const CSP_MODES = ["report", "enforce", "off"];
+function parseCspMode(v, warn = console.warn) {
+  const m = String(v || "").trim().toLowerCase();
+  if (!m) return "report";
+  if (CSP_MODES.includes(m)) return m;
+  warn(`OFFICE_CSP="${v}" noma'lum (report|enforce|off) — report ishlatiladi`);
+  return "report";
+}
+const CSP_MODE = parseCspMode(process.env.OFFICE_CSP);
 
 const PUBLIC = path.join(ROOT, "public");
 const XTERM = path.join(ROOT, "node_modules", "@xterm", "xterm");
@@ -67,7 +77,7 @@ const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(HOME, ".cache", "c
 const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
 
 module.exports = {
-  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES,
+  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD,
 };
