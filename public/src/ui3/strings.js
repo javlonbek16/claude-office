@@ -92,6 +92,7 @@ export const S = {
   sendHint: "yuborish",
   newlineHint: "yangi qator",
   connOffTitle: "Aloqa tiklanganda yuborish mumkin",
+  connOffPh: "Aloqa yo'q — qayta ulanganda yozish mumkin",
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
   // bildirishnomalar (S3)
   notif: {

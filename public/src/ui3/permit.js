@@ -1,5 +1,6 @@
 // Ruxsat paneli "Ha / Ha, doim / Yo'q" (handoff-frontend §7, arch §3.6.1, security M7).
-// mountPermit(el, ctx, { variant: 'sheet'|'banner'|'rail', role, onShowTerminal }) → { destroy }
+// mountPermit(el, ctx, { variant: 'sheet'|'banner'|'rail', role, onShowTerminal, scope? }) → { destroy }
+//  - scope: klaviatura shu element ichidagi fokusga tegishli (standart: el.closest(".co-sheet") || el).
 //  - sheet: to'liq panel (.co-permit) + klaviatura; banner: matn + [Ha][Yo'q][Ochish] (faqat type tool); rail: matn + "Javob berish".
 //  - Ma'lumot: store'dagi agent.permission (role bo'yicha). Noma'lum type, mehmon yoki permission yo'q → DOM bo'sh.
 //  - prompt/detail/label — ishonchsiz matn, faqat textContent. Klient label'ni parse qilmaydi: tarjima faqat kind bo'yicha.
@@ -97,7 +98,7 @@ function ynOption(p, letter) {
 /** Asbob nomi (detail ning birinchi so'zi, faqat tanilgan asboblar) va qolgan matn. */
 function splitTool(p) {
   if (p.type !== "tool") return { tool: null, rest: p.detail };
-  const m = /^([A-Za-z]+)\b\s*(?:·\s*)?/.exec(p.detail);
+  const m = /^([A-Za-z]+)\b(?:\s+(?:command|file)\b)?\s*(?:·\s*)?/.exec(p.detail);
   if (!m || !TOOLS.has(m[1])) return { tool: null, rest: p.detail };
   return { tool: m[1], rest: p.detail.slice(m[0].length) || p.detail };
 }
@@ -109,7 +110,7 @@ let focusReq = null;
 
 let uid = 0;
 
-export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal } = {}) {
+export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, scope } = {}) {
   const { store, bus, ws, actions } = ctx;
   const offs = [];
   const timers = new Set();
@@ -139,7 +140,11 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal }
 
   const st = () => store.get();
   const blocked = () => st().guest || st().conn !== "open";
-  const pendingElsewhere = () => !!perm && !sending && st().permPending && st().permPending[pane] === perm.id;
+  // permPending (boshqa nusxa — banner/sheet — yuborgan): RESULT_TIMEOUT dan oshsa yoki o'zimiz xato ko'rsatgan id bo'lsa e'tiborsiz
+  let pendSince = now();
+  let pendIgnore = null;
+  const pendingElsewhere = () => !!perm && !sending && pendIgnore !== perm.id && st().permPending && st().permPending[pane] === perm.id
+    && now() - pendSince < RESULT_TIMEOUT;
   const canAct = () => !!perm && !blocked() && !sending && !pendingElsewhere() && now() >= guardUntil;
 
   // ---------- harakatlar ----------
@@ -194,6 +199,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal }
 
   function fail() {
     clear(resultT);
+    if (perm) pendIgnore = perm.id;
     sending = null;
     if (variant === "banner") actions.toast(STR.error, { warn: true });
     else errShown = true;
@@ -255,7 +261,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal }
     const label = h("span", { class: "co-permit__label" });
     const kbd = variant === "sheet" ? h("span", { class: "co-kbd", "aria-hidden": "true" }, opt.key.toUpperCase()) : null;
     const alert = icon("alert", "co-icon--sm");
-    alert.hidden = true;
+    alert.setAttribute("hidden", "");   // SVGElement'da .hidden xossasi yo'q
     const b = h("button", {
       type: "button", class: `co-btn co-btn--sm co-permit__btn ${cls}`.trim(), title: opt.label, "data-key": opt.key,
       onclick: () => choose(opt),
@@ -350,7 +356,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal }
       const isArmed = !!(armed && armed.opt.key === x.opt.key);
       x.b.classList.toggle("is-armed", isArmed);
       setAttr(x.b, "aria-pressed", needsConfirm(perm, x.opt) && variant === "sheet" ? String(isArmed) : null);
-      x.alert.hidden = !isArmed;
+      setAttr(x.alert, "hidden", !isArmed);
       x.b.classList.toggle("is-sending", !!isSending);
       if (isSending && !x.spin) {
         x.spin = h("span", { class: "co-permit__spin", "aria-hidden": "true" });
@@ -428,13 +434,14 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal }
   }
 
   // ---------- klaviatura (faqat sheet) ----------
-  const inst = { el, visible: () => !!(built && built.root && built.root.isConnected && built.root.getClientRects().length) };
+  const scopeEl = scope || el.closest(".co-sheet") || el;
+  const inst = { scopeEl, visible: () => !!(built && built.root && built.root.isConnected && built.root.getClientRects().length) };
 
   function inScope() {
     const ae = document.activeElement;
     if (ae && ae !== document.body && ae !== document.documentElement) {
-      if (el.contains(ae)) return true;
-      for (const o of sheets) if (o !== inst && o.el.contains(ae)) return false;
+      if (scopeEl.contains(ae)) return true;
+      for (const o of sheets) if (o !== inst && o.scopeEl.contains(ae)) return false;
     }
     let last = null;
     for (const o of sheets) if (o.visible()) last = o;
@@ -484,7 +491,10 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal }
   offs.push(store.subscribe((s) => s.guest, sync));
   offs.push(store.subscribe((s) => s.conn, render));
   offs.push(store.subscribe((s) => { const a = agentOf(s); return a ? a.pane : null; }, sync));
-  offs.push(store.subscribe((s) => (pane && s.permPending ? s.permPending[pane] : null), render));
+  offs.push(store.subscribe((s) => (pane && s.permPending ? s.permPending[pane] : null), (id) => {
+    if (id) { pendSince = now(); later(render, RESULT_TIMEOUT + TICK); }
+    render();
+  }));
   offs.push(store.subscribe((s) => { const a = agentOf(s); return a ? a.when : null; }, render));
   if (ws && ws.on) offs.push(ws.on("permission-result", onResult));
   sync();

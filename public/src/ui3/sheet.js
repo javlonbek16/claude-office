@@ -154,7 +154,6 @@ export function mount(el, { store, actions }) {
       setAttr(meter, "title", ci.level === "ok" ? S.ctxTitle : `${S.ctxTitle} · ${S.ctxCompact}`);
       setText(tokB, fmtTok(t.today));
       renderModel(d);
-      ta.placeholder = S.placeholder(d.role);
     }
 
     const hs = isAgent && st === "busy" && Array.isArray(d.helpers) ? d.helpers : [];
@@ -172,7 +171,7 @@ export function mount(el, { store, actions }) {
     if (document.activeElement !== select && a.model) select.value = a.model;
     const busy = a.state === "busy";
     select.disabled = busy || store.get().conn !== "open";
-    setAttr(modelSel, "title", busy ? S.modelBusy : S.modelTitle);
+    setAttr(modelSel, "title", store.get().conn !== "open" ? S.connOffTitle : busy ? S.modelBusy : S.modelTitle);
   }
 
   function renderSnap() {
@@ -189,11 +188,13 @@ export function mount(el, { store, actions }) {
     setAttr(expandBtn, "aria-pressed", String(max));
   }
 
-
   function renderConn() {
     const off = store.get().conn !== "open";
     ta.disabled = off;
     setAttr(ta, "title", off ? S.connOffTitle : null);
+    const c = store.get().current;
+    ta.placeholder = off ? S.connOffPh : c && c.kind === "agent" ? S.placeholder(c.role) : "";
+    setAttr(send, "title", off ? S.connOffTitle : S.send);
     renderSend();
   }
 
