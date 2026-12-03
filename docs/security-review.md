@@ -372,3 +372,23 @@ Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtir
 3. `style-src 'unsafe-inline'` qoladi (CSS2D va inline style'lar). Qabul qilinadi, chunki klient `innerHTML` ishlatmaydi.
 
 **Enforce'ni standart qilish sharti:** frontend egasi va mehmon (Funnel) sahifalarida report-only bilan buzilish 0 ekanini tasdiqlashi kerak.
+
+### Reliz B: relb-guest-limits 5dc564d (B1–B4) va relb-csp — ko'rildi
+
+`git archive 5dc564d` nusxasi 127.0.0.1:7783 da mehmon rejimida (`OFFICE_TRUSTED_PROXY=127.0.0.1`, XFF bilan turli IP'lar) sinaldi.
+
+| Band | Natija |
+|---|---|
+| B1 global login limiti (1560510) | **Tuzatish kerak (Medium).** 45 ta parallel noto'g'ri urinishdan keyin yangi IP'dan to'g'ri parol ham 429 oldi. Bir necha o'nlab IP'li hujumchi hamma mehmonni bloklab qo'yadi. Fix: bucket tugaganda 429 o'rniga qo'shimcha kechikish qo'yilsin va parol baribir tekshirilsin |
+| B2 xarita hajmi (9142958) | Yopildi. Low: eviction lock qilinmagan yozuvlardan boshlansin |
+| B3 IP bo'yicha ≤3 WS (3f93890) | Yopildi: 4-ulanish → 429 |
+| B4 xabar tezligi (80ff455) | Yopildi: 400 xabarlik burst → 1008 |
+| Rad kodlari (4bfed98) | OK: `Origin: null` → 403, server tirik |
+| B5 CSP (4110901, b5638c1, 9ffe6de) | Yopildi. `'wasm-unsafe-eval'` meshopt WebAssembly uchun qabul qilinadi (JS eval'ga ruxsat bermaydi). Enforce — report-only buzilishi 0 bo'lgach |
+
+**Egasi tokeni (H1 qoldig'i) dizayni.** Bootstrap `GET /` + `Sec-Fetch-*` bo'lmasin: bu sarlavhalarni soxtalashtirish mumkin, ya'ni boshqa OS foydalanuvchisi cookie'ni olib qo'yadi. Uning o'rniga:
+- `cpanel-office` brauzerni `#t=<token>` fragmenti bilan ochadi;
+- klient tokenni `POST /owner` ga yuboradi (guard'lar + timingSafeEqual), server HttpOnly SameSite=Strict cookie qo'yadi (~30 kun);
+- token fayli atomar 0600 bilan yaratiladi, o'qishda uid va ruxsatlar tekshiriladi;
+- token muddatsiz, qo'lda almashtirish buyrug'i bor;
+- `OFFICE_OWNER_TOKEN=off` hech qachon standart emas.
