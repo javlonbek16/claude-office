@@ -20,7 +20,7 @@ export function mount(el, ctx) {
 
   // ---------- DOM (bir marta; agent almashganda faqat matn/atributlar yangilanadi) ----------
   const grip = h("div", {
-    class: "co-sheet__grip", role: "separator", tabindex: "0", "aria-orientation": "horizontal",
+    class: "co-sheet__grip", role: "separator", tabindex: "0", "aria-orientation": "horizontal", "data-hint-anchor": "sheet",
     "aria-label": S.gripLabel, title: S.grip, "aria-valuemin": "40", "aria-valuemax": "92",
   });
   const avIni = h("span", { class: "co-avatar__ini" });

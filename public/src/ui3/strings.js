@@ -11,6 +11,9 @@ export const STATE_LABEL = {
   talk: "gaplashyapti",
 };
 
+/** Holat matni: mehmonga "sizni kutyapti" emas — ruxsatni ofis egasi beradi (guest-mode.md G3). */
+export const stateLabel = (state, guest) => (guest && state === "waiting" ? "ruxsat kutyapti" : STATE_LABEL[state]);
+
 /** Holat → sprite ikonka id (§6). */
 export const STATE_ICON = {
   busy: "terminal",
@@ -36,6 +39,15 @@ export const S = {
   guestTitle: "Terminal va boshqaruv faqat ofis egasiga ochiq",
   reconnecting: "Qayta ulanmoqda…",
   connecting: "Ulanmoqda…",
+  // mehmonga ulashish belgisi (egasi, faqat o'qish; guest-mode.md §4)
+  share: {
+    pill: (n) => `Mehmon · ${n} ofis`,
+    tab: (office) => `${office} — mehmonlarga ko'rinadi (faqat ko'rish)`,
+    title: "Mehmonlarga ko'rinadi (faqat ko'rish)",
+    branchOn: "Branch: ko'rinadi",
+    branchOff: "Branch: yashirin",
+    hint: "o'zgartirish: cpanel-office guest start …",
+  },
   // token tooltip
   tip: {
     title: "Tokenlar",
@@ -55,6 +67,7 @@ export const S = {
   railExpand: "Panelni ochish",
   groups: {
     waiting: "Sizni kutyapti",
+    waitingGuest: "Ruxsat kutyapti",   // mehmon (G3)
     error: "To'xtagan",
     busy: "Ishlayapti",
     idle: "Bo'sh",
@@ -63,6 +76,7 @@ export const S = {
   sumBusy: (n) => `${n} ishlayapti`,
   sumIdle: (n) => `${n} bo'sh`,
   sumWaiting: (n) => `${n} ta xodim sizni kutyapti`,
+  sumWaitingGuest: (n) => `${n} ta xodim ruxsat kutyapti`,
   sumWaitingPill: (n) => `${n} kutyapti`,
   sumError: (n) => `${n} to'xtagan`,
   sumErrorTitle: (n) => `${n} ta xodim jarayoni xato bilan to'xtagan`,
@@ -112,12 +126,41 @@ export const S = {
     login: "Parol bilan qayta kiring",
   },
   guestLock: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin.",
+  // birinchi ochilish maslahatlari (hints.js, DS §7.13); matn: satr, ["kbd"] yoki ["matn", "b"]
+  hints: {
+    step: (n, total) => `Maslahat · ${n}/${total}`,
+    ok: "Tushunarli",
+    skipAll: "Hammasini o'tkazish",
+    reset: "Maslahatlarni qayta ko'rsatish",
+    rail: {
+      title: "Xodimlar shu yerda",
+      text: (guest) => (guest
+        ? ["Qatorni bosing yoki ", ["1"], "–", ["9"], " — xodim kartasi ochiladi. Panelni yig'ish — ", ["["], "."]
+        : ["Ruxsat kutayotganlar doim tepada. Ochish uchun qatorni bosing yoki ", ["1"], "–", ["9"], ". Panelni yig'ish — ", ["["], "."]),
+    },
+    waiting: {
+      title: "Amber — sizni kutyapti",
+      text: () => ["Xodim ruxsat so'rasa, shu banner va sahnadagi amber \"!\" chiqadi. ", ["Ochish", "b"],
+        " ni bosing — javobni panelda berasiz (", ["1"], " Ha · ", ["3"], " Yo'q)."],
+    },
+    sheet: {
+      title: "Xodim paneli",
+      text: () => ["Tutqichni sudrab balandligini o'zgartiring (", ["F"], " — kattalashtirish). Pastda topshiriq yozasiz: ",
+        ["Enter"], " yuboradi. ", ["Esc"], " — yopish."],
+    },
+    camera: {
+      title: "Kamera",
+      text: () => ["Sudrash — surish, g'ildirak — zoom, ", ["Q"], "/", ["E"], " — burish, ", ["Home"], " — boshiga. Barcha tugmalar: ", ["?"], "."],
+    },
+  },
   // servislar menyusi (rackmenu.js)
   rack: { title: "Servislar" },
   // Diqqat banneri (DS §7.2)
   attn: {
     region: "Diqqat",
     waits: "ruxsat kutyapti",
+    guestWaits: "ofis egasining javobini kutyapti",   // mehmon (G3): ruxsatni egasi beradi
+    guestOpen: "Ko'rish",
     many: (n) => `${n} xodim ruxsat kutyapti`,
     more: "Ko'rish",
     listLabel: "Ruxsat kutayotgan xodimlar",
@@ -210,6 +253,8 @@ export const S = {
     title: "Ofis hali bo'sh",
     text: "Loyiha papkasini ochsangiz, team-lead va jamoa shu yerda ishga tushadi.",
     guestText: "Ofis egasi loyihani ochganda jamoa shu yerda paydo bo'ladi.",
+    guestNoOfficeTitle: "Egasi hali ofis ulashmagan",   // mehmonga ofis ulashilmagan (guest-mode.md §1)
+    guestNoOfficeText: "Ofis ulashilishi bilan jamoa shu yerda paydo bo'ladi.",
     noAgentsTitle: "Ofisda hali xodim yo'q",
     noAgentsText: "team-lead ishga tushishi bilan jamoa shu yerda paydo bo'ladi.",
     or: "yoki terminalda",

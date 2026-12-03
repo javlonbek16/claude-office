@@ -22,7 +22,7 @@ export function mount(el, ctx) {
     onclick: () => setList(list.hidden),
   }, S.attn.more, icon("chevdown", "co-icon--sm"));
   const list = h("div", { class: "co-attention__list co-solid", id: listId, role: "group", "aria-label": S.attn.listLabel, hidden: true });
-  const root = h("div", { class: "co-attention", role: "region", "aria-label": S.attn.region, hidden: true },
+  const root = h("div", { class: "co-attention", role: "region", "aria-label": S.attn.region, hidden: true, "data-hint-anchor": "waiting" },
     icon("alert"), head, moreBtn, list, live);
   el.append(root);
 
@@ -36,12 +36,13 @@ export function mount(el, ctx) {
     const detail = h("code", { class: "co-attention__detail" });
     const when = h("span", { class: "co-muted co-num co-attention__when" });
     const slot = h("span", { class: "co-attention__permit" });
+    const openT = h("span", null, S.attn.open);
     const open = h("button", { type: "button", class: "co-btn co-btn--warning co-btn--sm co-attention__open", onclick: () => actions.openAgent(role) },
-      S.attn.open, icon("chevright", "co-icon--sm"));
+      openT, icon("chevright", "co-icon--sm"));
     const row = h("div", { class: "co-attention__row", "data-role": role },
       avatar, h("span", { class: "co-attention__who" }, h("b", null, role), label), detail, when, slot, open);
     const permit = mountPermit(slot, ctx, { variant: "banner", role });   // mehmonda o'zi bo'sh qoladi
-    return { row, ini, avatar, label, detail, when, permit };
+    return { row, ini, avatar, label, detail, when, permit, openT };
   }
 
   function updateRec(r, a, office) {
@@ -49,7 +50,9 @@ export function mount(el, ctx) {
     setText(r.ini, agentInitials(office, a.role));
     const pv = personVar(a.color);
     if (pv) r.avatar.style.setProperty("--person", pv); else r.avatar.style.removeProperty("--person");
-    setText(r.label, d ? ` ${S.attn.waits}:` : ` ${S.attn.waits}`);
+    const guest = !!store.get().guest;
+    setText(r.label, guest ? ` ${S.attn.guestWaits}` : d ? ` ${S.attn.waits}:` : ` ${S.attn.waits}`);
+    setText(r.openT, guest ? S.attn.guestOpen : S.attn.open);
     setText(r.detail, d);
     r.detail.hidden = !d;
     setAttr(r.detail, "title", d || null);
@@ -93,7 +96,8 @@ export function mount(el, ctx) {
 
     // ekran o'quvchiga qisqa xulosa (faqat o'zgarganda)
     const sum = !ws.length ? "" : many ? S.attn.many(ws.length)
-      : `${ws[0].role} ${S.attn.waits}${permText(ws[0].permission) ? `: ${permText(ws[0].permission)}` : ""}`;
+      : store.get().guest ? `${ws[0].role} ${S.attn.guestWaits}`
+        : `${ws[0].role} ${S.attn.waits}${permText(ws[0].permission) ? `: ${permText(ws[0].permission)}` : ""}`;
     setText(live, root.hidden ? "" : sum);
   }
 

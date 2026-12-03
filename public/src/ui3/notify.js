@@ -102,7 +102,7 @@ export function mount(el, { store, ws, actions }) {
       h("span", { class: "co-notif__icon", "aria-hidden": "true" }, icon(ICON[st])),
       h("span", { class: "co-notif__body" },
         h("span", { class: "co-notif__msg" }, role ? [h("b", null, role), msg.slice(role.length)] : msg),
-        h("span", { class: "co-notif__meta" }, h("span", { class: "co-chip" }, officeName(n.sess)), h("span", { class: "co-num" }, hhmm(d)))),
+        h("span", { class: "co-notif__meta" }, h("span", { class: "co-chip", title: officeName(n.sess) }, officeName(n.sess)), h("span", { class: "co-num" }, hhmm(d)))),
     );
   }
 
