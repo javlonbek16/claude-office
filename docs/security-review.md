@@ -342,11 +342,11 @@ Topilmalar:
 
 | Paket | Versiya | Ma'lum CVE (bilimim, 2026-06 gacha) |
 |---|---|---|
-| ws | 8.22.2 | CVE-2024-37890 (ko'p sarlavha bilan DoS) 8.17.1 da yopilgan — ta'sir yo'q |
+| ws | 8.22.2 → 8.23.1 | CVE-2024-37890 (ko'p sarlavha bilan DoS) 8.17.1 da yopilgan — ta'sir yo'q. **GHSA-37g9-w4hg-h9qr (High, pong javoblari bilan xotira tugashi — DoS) 8.22.2 ga ta'sir qiladi** — 2026-12-03 da `npm audit` bilan topildi, `fix-ws-dos` (8ab0226) da 8.23.1 ga yangilandi (docs/oss-readiness.md S1) |
 | @xterm/xterm | 6.0.0 | Ma'lum zaiflik yo'q (eski CVE-2019-0542 < 3.8.1) |
 | three | 0.171.0 | Ma'lum zaiflik yo'q (eski ReDoS < 0.125) |
 
-- `npm audit` ishga tushirilmadi: u lock faylni npm registriga yuboradi (tashqi so'rov). Foydalanuvchi o'zi tekshirishi mumkin: `npm audit --omit=dev`.
+- 2026-12-03: `npm audit --omit=dev` ishga tushirildi — 8.22.2 da 1 ta high (yuqoridagi GHSA). 8.23.1 bilan 0 vulnerabilities.
 - Root `package.json` da `devDependencies` yo'q.
 - `tools/assets` (gltf-transform, meshoptimizer, gltfpack, sharp) alohida `package.json`/lock bilan, faqat dev uchun: `build.sh` ulardan hech narsa ko'chirmaydi. Runtime'da faqat three'ning `meshopt_decoder.module.js` kerak (D1).
 
