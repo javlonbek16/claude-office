@@ -3,12 +3,18 @@
 //
 //   node tools/qa/ws-probe.js --port 7781 [--hello 2] [--office cp-qa-sandbox] [--secs 10]
 //        [--send '<json>' --at <ms>]...   (har --send dan keyin ixtiyoriy --at: ochilgandan keyin necha ms da)
-//        [--cookie 'co_guest=…'] [--origin http://evil.test] [--log] [--quiet-after <ms>] [--json]
+//        [--cookie 'co_guest=…'] [--origin http://evil.test] [--log] [--quiet-after <ms>] [--json] [--sandbox]
+//
+// Xavfsizlik (security Q2): hello/visibility/office/watch/convos dan boshqa xabarlar (input, task, model, fit, scroll,
+// open, answer…) faqat `--sandbox` bilan yuboriladi. Shunda ham server sandbox ekani tekshiriladi: birinchi `state`
+// dagi offices faqat cp-qa-* bo'lishi kerak va pane qa-co tmux socket'ida bo'lishi kerak. Aks holda xabar
+// yuborilmaydi, stderr'ga "bloklandi" yoziladi va exit 3. Xavfli xabarlar birinchi `state` kelguncha kutadi.
 //
 // --quiet-after N: N ms dan keyin kelgan `state` xabarlari alohida sanaladi (P-03 "o'zgarmaganda 0 ta").
 // --log: har xabar: vaqt, turi, hajmi, qisqa mazmuni.
 const path = require("path");
 const WebSocket = require(path.join(__dirname, "../../node_modules/ws"));
+const { decide, observe } = require("./ws-guard.js");
 
 const a = process.argv.slice(2);
 const opt = { port: 7781, secs: 10, sends: [], log: false, json: false };
@@ -25,6 +31,7 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--quiet-after") (opt.quietAfter = +v), i++;
   else if (k === "--log") opt.log = true;
   else if (k === "--json") opt.json = true;
+  else if (k === "--sandbox") opt.sandbox = true;
   else { console.error("noma'lum parametr:", k); process.exit(2); }
 }
 
@@ -33,7 +40,16 @@ if (opt.cookie) headers.Cookie = opt.cookie;
 if (opt.origin) headers.Origin = opt.origin;
 const ws = new WebSocket(`ws://127.0.0.1:${opt.port}/ws`, { headers });
 const st = {}, timeline = [];
-let t0 = 0, quietStates = 0, firstStateMs = null;
+let t0 = 0, quietStates = 0, firstStateMs = null, blockedAny = false;
+const guard = { claimSandbox: !!opt.sandbox, mode: "pending", blocked: [] };
+const isSafe = (raw) => { try { return ["hello", "visibility", "office", "watch", "convos"].includes(JSON.parse(raw).t); } catch { return false; } };
+const waitState = [];   // birinchi state'ni kutayotgan xavfli xabarlar
+function guardedSend(raw) {
+  const d = decide(raw, guard);
+  if (!d.ok) { blockedAny = true; console.error(`bloklandi (${d.why}): ${raw.slice(0, 120)}`); return; }
+  ws.send(raw);
+  if (opt.log) console.log(`+${Date.now() - t0}ms >> ${raw.length > 160 ? raw.slice(0, 160) + "…" : raw}`);
+}
 
 const brief = (m) => {
   if (m.t === "state") {
@@ -56,12 +72,13 @@ ws.on("open", () => {
   if (opt.office) q.push({ msg: JSON.stringify({ t: "office", sess: opt.office }), at: 0 });
   for (const s of [...q, ...opt.sends]) setTimeout(() => {
     if (ws.readyState !== 1) return;
-    ws.send(s.msg);
-    if (opt.log) console.log(`+${Date.now() - t0}ms >> ${s.msg.length > 160 ? s.msg.slice(0, 160) + "…" : s.msg}`);
+    if (!isSafe(s.msg) && guard.mode === "pending") waitState.push(s.msg); else guardedSend(s.msg);
   }, s.at);
 });
 ws.on("message", (d) => {
   const ms = Date.now() - t0;
+  observe(d, guard, false);
+  if (guard.mode !== "pending" && waitState.length) waitState.splice(0).forEach(guardedSend);
   let m;
   try { m = JSON.parse(d); } catch { m = { t: "?raw" }; }
   const s = (st[m.t] ||= { n: 0, bytes: 0, max: 0 });
@@ -80,6 +97,7 @@ setTimeout(() => {
   if (opt.quietAfter != null) out.statesAfterQuiet = quietStates;
   if (opt.json) out.timeline = timeline;
   console.log(JSON.stringify(out, null, opt.json ? 0 : 1));
+  if (waitState.length) { blockedAny = true; waitState.forEach((r) => console.error(`bloklandi (state kelmadi): ${r.slice(0, 120)}`)); }
   ws.close();
-  setTimeout(() => process.exit(0), 200);
+  setTimeout(() => process.exit(blockedAny ? 3 : 0), 200);
 }, opt.secs * 1000);

@@ -42,7 +42,7 @@ Shu sabab `cp-qa-sandbox` tmux sessiyasi yasaladi — **`tools/qa/sandbox.sh`** 
 - servis oynasi `srv:echo`: har soniya bitta qator chiqaradi; `srv:dead` — `exit 1` bilan tugaydi (kod 1);
 - "begona" pane uchun alohida sessiya: `qa-foreign` (`cp-` prefiksisiz, ofis sifatida ko'rinmaydi).
 
-Eslatma: `cp-` prefiksli sessiya 7788 dagi ishlab turgan ofis tablarida ham ko'rinadi. Sandbox faqat test paytida tursin va tugagach `tmux kill-session` bilan yopilsin.
+Sandbox alohida tmux socket'da (`tmux -L qa-co`, security Q1): QA serveri faqat sandbox'ni ko'radi, jonli ofislar unga ko'rinmaydi va 7788 da sandbox ko'rinmaydi. Tugagach `sandbox.sh down`. Jonli ofis ko'rinadigan serverda faqat ko'rish senariysi, skrinshotsiz (Q4).
 
 12 xodimli perf o'lchovi: `?demo` rejimi yoki 12 rolli sandbox. Qaysi biri ishlatilgani hisobotda yoziladi.
 
