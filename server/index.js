@@ -80,7 +80,7 @@ const paneOps = createPaneOps();
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
-  health: createHealth({ poller, serve: stateServe }),
+  health: createHealth({ poller, serve: stateServe, ws: () => ws.stats() }),
 }));
 
 const ws = attachWs({

@@ -264,7 +264,17 @@ function attachWs({
     });
   });
 
-  return { wss, clients, router, broadcastNotifs: (change, items) => broadcastNotifs(clients, change, items) };
+  // /health uchun: ochiq ulanishlar, ulardan mehmonlar va v2 protokolli klientlar
+  const stats = () => {
+    let guests = 0, v2 = 0;
+    for (const c of clients) {
+      if (c.guest) guests++;
+      if (c.v >= 2) v2++;
+    }
+    return { clients: clients.size, guests, v2 };
+  };
+
+  return { wss, clients, router, stats, broadcastNotifs: (change, items) => broadcastNotifs(clients, change, items) };
 }
 
 module.exports = { attachWs, createRouter, broadcastNotifs, normalizeDir, GUEST_OK, MAX_PAYLOAD, MAX_GUESTS };
