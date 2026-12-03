@@ -30,8 +30,8 @@ export function mount(el, { store, actions, bus }) {
   const noMatch = h("div", { class: "co-rail__nomatch", role: "status", hidden: true }, S.filterEmpty);
   const list = h("div", { class: "co-rail__list" });
   const root = h("aside", { class: "co-rail co-glass", "aria-label": S.staff },
-    h("div", { class: "co-rail__head", "data-hint-anchor": "rail" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn),
-    h("div", { class: "co-rail__summary" }, pillWaiting, pillError, pillBusy, pillIdle),
+    h("div", { class: "co-rail__head" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn),
+    h("div", { class: "co-rail__summary", "data-hint-anchor": "rail" }, pillWaiting, pillError, pillBusy, pillIdle),
     filterBox,
     list,
     h("div", { class: "co-rail__foot" }, icon("keyboard", "co-icon--sm"),
