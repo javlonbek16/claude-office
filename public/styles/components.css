@@ -649,7 +649,9 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 .co-hud__help.is-open { z-index: var(--co-z-popover); }
 .co-hud[data-sheet="40"], .co-hud__help[data-sheet="40"] { bottom: calc(var(--co-sheet-snap-sm) + var(--co-inset)); }
 .co-hud[data-sheet="64"], .co-hud__help[data-sheet="64"] { bottom: calc(var(--co-sheet-snap-md) + var(--co-inset)); }
-.co-hud[data-sheet="92"], .co-hud__help[data-sheet="92"] { display: none; }
+.co-hud[data-sheet="92"], .co-hud__help[data-sheet="92"] > .co-btn { display: none; }
+/* 92vh: tugma yo'q, `?` bilan ochilgan popover sheet ustida (z-popover), pastki chapda */
+.co-hud__help[data-sheet="92"] { bottom: var(--co-inset); }
 body:has(.co-rail:not([hidden]).is-collapsed) .co-hud__help { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
 body:has(.co-rail[hidden]) .co-hud__help, body:not(:has(.co-rail)) .co-hud__help { left: var(--co-inset); }
 /* mehmon kartasi (pastda markazda) ochiq — "Boshqaruv" uning ostida qolmasin */
