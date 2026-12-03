@@ -28,7 +28,20 @@ function createPoller({
   warn = console.warn,
   now = Date.now,
   sourceTimeout = 30000,      // listOffices/fetchStates shundan uzoq javob bermasa — xato (kechikkan natija tashlanadi)
+  guestOffices = null,        // mehmonga ruxsat etilgan ofislar (massiv/Set); null — filtr yo'q (egasi rejimi)
 }) {
+  // Mehmon faqat ruxsat etilgan ofislarni ko'radi va ularga o'tadi; boshqa ofis nomi mehmonga hech qachon ketmaydi
+  const allowG = guestOffices == null ? null : new Set(guestOffices);
+  const guestOk = (client, sess) => !client.guest || !allowG || allowG.has(sess);
+  let guestList = null;        // { key: officesJson, json } — mehmonga ketadigan ofislar ro'yxati (kesh)
+  const guestOfficesJson = () => {
+    if (!guestList || guestList.key !== officesJson) {
+      guestList = { key: officesJson, json: JSON.stringify((offices || []).filter((s) => allowG.has(s))) };
+    }
+    return guestList.json;
+  };
+  // Klient uchun standart ofis: mehmonga — birinchi ruxsat etilgan mavjud ofis, aks holda offices[0]
+  const defaultOffice = (client) => (offices && offices.find((s) => guestOk(client, s))) || null;
   let emptyStreak = 0;          // ketma-ket bo'sh ro'yxatlar (ofislar bor bo'lgan holatda)
   const EMPTY_CONFIRM = 3;
   let offices = null;          // oxirgi ofislar ro'yxati (null — hali olinmagan)
@@ -63,6 +76,7 @@ function createPoller({
   }
 
   function place(client, sess) {
+    if (sess && !guestOk(client, sess)) sess = defaultOffice(client);
     const old = client.office && entries.get(client.office);
     if (old) old.subs.delete(client);
     client.office = sess || null;
@@ -73,8 +87,9 @@ function createPoller({
   // Ofis holati olinmagan bo'lsa ham ro'yxat yuboriladi (office:null) — klient boshqa ofisga o'ta olsin
   function message(client) {
     if (!offices) return null;
-    const none = `{"t":"state","offices":${officesJson},"office":null}`;
-    if (!client.office) return none;
+    const list = client.guest && allowG ? guestOfficesJson() : officesJson;
+    const none = `{"t":"state","offices":${list},"office":null}`;
+    if (!client.office || !guestOk(client, client.office)) return none;
     const e = entries.get(client.office);
     if (!e || !e.lastState) return e && e.fails > 0 ? none : null;
     if (!e.msg || e.msg.key !== officesJson) e.msg = { key: officesJson, full: null, guest: null };
@@ -87,7 +102,7 @@ function createPoller({
           return null;
         }
       }
-      e.msg[kind] = `{"t":"state","offices":${officesJson},"office":${client.guest ? e.guestJson : e.lastJson}}`;
+      e.msg[kind] = `{"t":"state","offices":${list},"office":${client.guest ? e.guestJson : e.lastJson}}`;
     }
     return e.msg[kind];
   }
@@ -132,7 +147,7 @@ function createPoller({
       if (c.office && offices.includes(c.office)) {
         entry(c.office).subs.add(c);
       } else {
-        const to = offices[0] || null;
+        const to = defaultOffice(c);
         if (c.office !== to) {
           place(c, to);
           pending.add(c);
@@ -181,8 +196,8 @@ function createPoller({
       if (!c.visible || !c.autoOffice || !c.office) continue;
       const e = entries.get(c.office);
       if (!e || e.lastState || e.fails === 0) continue;
-      const ok = offices.find((s) => s !== c.office && entries.get(s) && entries.get(s).lastState);
-      const untried = offices.find((s) => s !== c.office && !(entries.get(s) && entries.get(s).fails > 0));
+      const ok = offices.find((s) => s !== c.office && guestOk(c, s) && entries.get(s) && entries.get(s).lastState);
+      const untried = offices.find((s) => s !== c.office && guestOk(c, s) && !(entries.get(s) && entries.get(s).fails > 0));
       const to = ok || untried;
       if (to) {
         place(c, to);
@@ -268,7 +283,7 @@ function createPoller({
     clients.add(client);
     if (typeof client.visible !== "boolean") client.visible = true;
     client.autoOffice = !sess; // ofisni klient o'zi tanlamagan — holati olinmasa keyingisiga o'tadi
-    place(client, sess || (offices && offices[0]) || null);
+    place(client, sess || defaultOffice(client));
     return refresh(client);
   }
 
