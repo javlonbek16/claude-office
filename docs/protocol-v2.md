@@ -13,6 +13,7 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 - Versiya: ulanganda server birinchi bo'lib doim `hello {guest, v: 2}` yuboradi. Klient `hello {v: 2}` (yoki undan katta) yubormasa, v1 hisoblanadi. v1 va v2 farqi faqat bildirishnomalarda (§3).
 - Klient xabaridagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy papkasiga nisbatan yo'l.
 - Pane tekshiruvi (`authorizePane`): pane joriy ofisning `agents[].pane` yoki `services[].pane` ro'yxatida bo'lishi kerak. **agentsOnly** — faqat `agents[].pane`. Rad etilsa javob yuborilmaydi, faqat server logiga yoziladi. Istisno — `answer_permission`: unga `err: "pane"` qaytadi.
+- Holat yangilanish tezligi (adaptiv poll): kuzatilayotgan ofisda `busy`/`waiting` agent bo'lsa yoki klient amalidan keyin 5 s davomida `state` ~1 s da (`OFFICE_POLL_BUSY_MS`), hamma bo'sh bo'lsa ~2 s da (`OFFICE_POLL_IDLE_MS`) keladi. `task`, `model`, `open` va `answer_permission` dan keyin darhol poll bo'ladi, `input` dan keyin esa sekundiga ko'pi bilan bir marta. Shu tezlik `guestShare` va "servis to'xtadi" hodisasiga ham tegishli. Holat manbai (`cpanel-state --serve` yoki bir martalik chaqiruv) protokolga ta'sir qilmaydi.
 - Mehmon (`OFFICE_GUEST=1`) faqat `hello`, `visibility` va `office` xabarlarini yubora oladi (`ws.js GUEST_OK`). `answer_permission` ga `permission-result {err: "guest"}` qaytadi, qolgan xabarlar jim tashlanadi.
 
 ## 2. Klient → server
@@ -55,13 +56,24 @@ Boshqa turlar yuborilmaydi.
 - **Agent**: `{role, pane, state: busy|waiting|idle|off, when, what, model?, color?, tokens: {today, total, ctx, helpers, parts: son[]}, helpers: [{type, desc}] (≤ 4), permission?}`. `model` va `color` tmux meta'si topilmasa yo'q bo'ladi. `state` qiymatini server tekshirmaydi, u `cpanel-state` dan keladi.
 - **Service**: `{name, pane, running: boolean, code: satr}` — faqat `srv:*` oynalar.
 - **Permission** (`agents[i].permission`): faqat `waiting` agentda va dialog aniq tanilganda bo'ladi, aks holda maydonning o'zi yo'q.
-  - `{id: 12 ta hex, type: tool|trust|question|plan, prompt: 1–200, detail: 0–200, options: [{key, label: 1–120, kind}] (≤ 9), truncated?: true}`.
+  - `{id: 12 ta hex, type: tool|trust|question|plan, prompt: 1–200, detail: 0–200, options: [{key, label: 1–120, kind}] (≤ 9), truncated?: true, since?}`.
+  - `since` — shu `pane`+`id` dialogi birinchi aniqlangan vaqt, epoch **ms** (butun son). Tiklar orasida o'zgarmaydi. Yangi `id` yoki yopilib qayta ochilgan dialog yangi `since` oladi. Sxemada ixtiyoriy, hozirgi server uni doim qo'yadi.
   - Uzunliklar belgi (code point) bilan o'lchanadi. Kesilgan matn `…` bilan tugaydi va `truncated: true` qo'yiladi.
   - `key` — `1`–`9`, `y` yoki `n`, takrorlanmaydi. Dialogdagi asl raqam saqlanadi, shuning uchun bo'shliq bo'lishi mumkin (1, 2, 4).
   - `kind`: `allow` \| `allow_always` \| `deny` \| `other`.
   - `trust` dialogida `options` doim `[]`: javob faqat terminaldan beriladi. Boshqa turlarda kamida 1 ta variant bo'ladi.
   - `prompt`, `detail` va `label` — ishonchsiz matn. Ularni faqat `textContent` bilan chizing.
-- **Notif**: cpanel-hook JSONL qatori — `{id, ts, sess, pane, role, msg, warn?, kind?}`. Server maydonlarni tekshirmaydi, istalgan JSON obyekt o'zgarishsiz o'tadi. Mehmonga yuborilmaydi.
+- **Notif** (`notifs`/`notif-add` yozuvi). Mehmonga yuborilmaydi. v1 klientlar ham xuddi shu yozuvlarni oladi.
+  - Hook maydonlari o'zgarmaydi: `id`, `ts` (**soniya**, kasr), `sess`, `pane`, `role`, `msg`, `warn`. Server ularni tekshirmaydi, boshqa maydonlar ham o'tadi.
+  - Server qo'shadi:
+    - `office` — `sess` bo'lsa, shunga teng.
+    - `kind`: `permission` \| `done` \| `error`. Yozuvda shulardan biri bo'lsa saqlanadi, aks holda `warn === true` → `permission`, qolgani → `done`.
+    - `key` = `` `${office}:${role || service}:${kind}` `` — klient bir xodim yoki servis hodisalarini shu bo'yicha birlashtiradi.
+  - **Servis to'xtadi** (faqat egasi serveri): ofis holatida `services[].running` `true` → `false` o'tganda server o'zi yozuv yaratadi:
+    - Shakli: `{id, ts, sess, office, role: "", service, kind: "error", msg: "<nom> to'xtadi", warn: false, key}`.
+    - Faqat o'tishda yaratiladi. Birinchi ko'rishdayoq to'xtagan, to'xtab turgan yoki yo'qolgan servis hodisa emas.
+    - Faylga yozilmaydi. `notifs` ro'yxatiga qo'shiladi (200 chegarasi bilan, rotate'dan keyin ham qoladi) va oddiy yozuvdek ketadi: v2 ga `notif-add`, v1 ga to'liq `notifs`.
+    - Cheklov: kuzatuvchi faqat poller fetch qiladigan ofislarni, ya'ni ko'rinadigan obunachisi bor ofislarni ko'radi. Hech kim ochmagan ofisda servis to'xtasa, bildirishnoma bo'lmaydi.
 - **guestView** (mehmon `state.office`):
   - `dir: ""`, `pane: ""` (agent va servisda), `helpers[].desc: ""`.
   - `branch: ""`. Faqat `OFFICE_GUEST_SHOW_BRANCH=1` bo'lsa branch nomi ko'rinadi.
@@ -110,5 +122,6 @@ Ochiq (server kamchiliklari testlarda `test.todo` sifatida yozilgan, tuzatilgach
 Tuzatilganlar:
 
 - `state.guestShare` endi yuboriladi (`server/guest-share.js`, faqat egasiga).
+- Notif yozuvlarida `office`/`kind`/`key`, "servis to'xtadi" hodisasi va `permission.since` qo'shildi (feat-notifs-kind).
 - Noma'lum model endi javobsiz qolmaydi: `model-result {ok:false, err:"noma'lum model"}` qaytadi.
 - `trust`: `docs/architecture.md` §3.6.1 (M7) endi kod bilan bir xil — `options: []`, javob faqat terminaldan.

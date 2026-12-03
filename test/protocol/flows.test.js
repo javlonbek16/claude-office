@@ -40,6 +40,7 @@ test("egasi v2: to'liq oqim — har xabar sxemaga mos, barcha server turlari uch
     assert.strictEqual(st.office.branch, "feature/secret-branch");
     const lead = st.office.agents.find((a) => a.pane === "%1");
     assert.strictEqual(lead.permission.type, "tool");
+    assert.ok(Number.isInteger(lead.permission.since) && Math.abs(lead.permission.since - Date.now()) < 60000, "since — epoch ms");
     assert.deepStrictEqual(lead.helpers, [{ type: "tester", desc: "maxfiy vazifa tavsifi" }]);
     assert.ok(!("permission" in st.office.agents.find((a) => a.pane === "%3")), "dialog topilmasa maydon umuman yo'q");
     assert.strictEqual(st.guestShare, null, "guestShare fayli yo'q — null");
@@ -158,7 +159,27 @@ test("egasi v1 va v2 bir vaqtda: v1 — hello'siz ishlaydi, notif-add o'rniga to
     assert.deepStrictEqual(f1.items.map((n) => n.id), [1, 2, 3].map((i) => `17960174${i}.27%1`), "v1 — to'liq ro'yxat");
     assert.deepStrictEqual(f1h, f1);
     assert.strictEqual(a2.items.length, 1);
+    assert.deepStrictEqual([a2.items[0].office, a2.items[0].kind, a2.items[0].key], ["cp-a", "done", "cp-a:team-lead:done"], "hook yozuviga office/kind/key qo'shiladi");
+
+    // servis to'xtadi (running true -> false): v2 ga notif-add, v1 ga to'liq notifs (shu yozuv bilan)
+    const srv = (n) => n.kind === "error" && n.service === "app";
+    await s.stopService();
+    const a3 = await v2.wait("notif-add", (m) => m.items.some(srv));
+    assert.strictEqual(a3.items.length, 1);
+    const ev = a3.items[0];
+    assert.deepStrictEqual({ ...ev, id: "-", ts: 0 }, {
+      id: "-", ts: 0, sess: "cp-a", office: "cp-a", role: "", service: "app", kind: "error", msg: "app to'xtadi", warn: false, key: "cp-a:app:error",
+    });
+    assert.ok(ev.ts > 1e9 && ev.ts < 1e11, "ts — soniyada");
+    for (const c of [v1, v1h]) {
+      const full = await c.wait("notifs", (m) => !m.initial && m.items.some(srv));
+      assert.strictEqual(full.items.length, 4, "v1 — to'liq ro'yxat (3 hook + 1 servis)");
+    }
+    await v2.wait("state", (m) => m.office && m.office.services[0].running === false);
+    // takror poll — to'xtab turgan servis yangi hodisa emas
+    await s.poller.kick("cp-a");
     await tick(20);
+    assert.strictEqual(v2.of("notif-add").filter((m) => m.items.some(srv)).length, 1);
     for (const c of [v1, v1h]) {
       conforms(c);
       assert.strictEqual(c.of("notif-add").length, 0, "v1 notif-add olmaydi");
@@ -201,6 +222,9 @@ test("mehmon: faqat hello/state/permission-result; guestView — pane/dir/branch
     g.send({ t: "visibility", hidden: true });
     g.send({ t: "visibility", hidden: false });
     await g.next("state");
+    // servis to'xtashi ham mehmonga bildirishnoma bo'lib bormaydi (state'da faqat running:false)
+    await s.stopService();
+    await g.wait("state", (m) => m.office && m.office.services[0].running === false);
     // bildirishnoma broadcast'i mehmonga yetmaydi
     s.api.broadcastNotifs({ added: [{ id: "x" }], reset: false }, [{ id: "x" }]);
     s.api.broadcastNotifs({ added: [{ id: "x" }], reset: true }, [{ id: "x" }]);
@@ -213,7 +237,7 @@ test("mehmon: faqat hello/state/permission-result; guestView — pane/dir/branch
     // xom kadrlar: ulashilmagan ofis, pane id'lar, papka, branch, buyruq va dialog matni yo'q
     assert.ok(g.raw.length > 3 && !g.raw.some((r) => r.includes("guestShare")), "hech bir mehmon kadrida guestShare yo'q");
     const raw = g.raw.filter((r) => !r.includes('"permission-result"')).join("\n");
-    for (const secret of ["guestShare", "cp-secret", "%1", "%9", s.tmp, "secret-branch", "curl", "Do you want", "maxfiy", "/home/u/secret", '"permission"']) {
+    for (const secret of ["guestShare", "to'xtadi", "cp-secret", "%1", "%9", s.tmp, "secret-branch", "curl", "Do you want", "maxfiy", "/home/u/secret", '"permission"']) {
       assert.ok(!raw.includes(secret), `mehmonga ketdi: ${secret}`);
     }
   } finally {

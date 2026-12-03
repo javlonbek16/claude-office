@@ -1,18 +1,18 @@
 "use strict";
-// agents[i].permission: haqiqiy fixture'lar va chegaraviy sintetik ekranlar permission.detectWithId orqali —
-// natija null yoki Permission sxemasiga mos (prompt ≤ 200, detail ≤ 200, label ≤ 120, options ≤ 9, key 1-9|y|n)
+// agents[i].permission: haqiqiy fixture'lar va chegaraviy sintetik ekranlar permission.detectWithId orqali — natija null
+// yoki PermissionCore ga mos (prompt ≤ 200, detail ≤ 200, label ≤ 120, options ≤ 9, key 1-9|y|n); simda + since (enricher)
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
 const { detectWithId } = require("../../server/permission");
 const { createPermissionEnricher } = require("../../server/permission-wire");
-const { validate, Permission, Agent } = require("./schemas.cjs");
+const { validate, PermissionCore, Agent } = require("./schemas.cjs");
 const { fx } = require("./harness");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
 const conformsOrNull = (p, label) => {
-  if (p !== null) assert.deepStrictEqual(validate(Permission, p), [], `${label}: ${JSON.stringify(p).slice(0, 300)}`);
+  if (p !== null) assert.deepStrictEqual(validate(PermissionCore, p), [], `${label}: ${JSON.stringify(p).slice(0, 300)}`);
 };
 
 test("barcha fixture'lar: detectWithId natijasi null yoki sxemaga mos; kutilgan turlar", () => {
@@ -68,6 +68,7 @@ test("enricher: waiting agentga permission qo'shiladi, natijaviy agent Agent sxe
   const caps = { "%1": fx("plan.txt"), "%2": fx("bash-curl.txt"), "%3": fx("after-answer.txt"), "%4": fx("after-deny.txt") };
   await createPermissionEnricher({ capture: async (p) => caps[p] })(st);
   assert.strictEqual(st.agents[0].permission.type, "plan");
+  assert.ok(Number.isInteger(st.agents[0].permission.since) && st.agents[0].permission.since > 1e12, "since — epoch ms");
   assert.ok(!("permission" in st.agents[1]), "busy — capture qilinmaydi");
   assert.ok(!("permission" in st.agents[2]));
   assert.ok(!("permission" in st.agents[3]), "eski permission o'chiriladi");

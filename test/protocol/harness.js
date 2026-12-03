@@ -11,6 +11,8 @@ const WebSocket = require("ws");
 // Haqiqiy ~/.cache/claude-office-guest.json hech qachon o'qilmasin: standart yo'l (modul yuklanganda env'dan) — mavjud
 // bo'lmagan vaqtinchalik fayl; har server baribir o'z temp faylini `file` bilan oladi
 process.env.OFFICE_GUEST_SHARE_FILE = path.join(os.tmpdir(), `co-proto-share-${process.pid}`, "yoq.json");
+// cpanel-state --serve bolasi ishga tushmaydi: createSource serve'siz (= OFFICE_STATE_SERVE=0, bir martalik --all --json)
+process.env.OFFICE_STATE_SERVE = "0";
 const { attachWs } = require("../../server/ws");
 const { createPoller } = require("../../server/state-poller");
 const { createSource } = require("../../server/state-source");
@@ -21,6 +23,7 @@ const { createNotifs } = require("../../server/notifs");
 const { createPermissionEnricher, createAnswerHandler } = require("../../server/permission-wire");
 const { guestView } = require("../../server/auth");
 const { createGuestShare } = require("../../server/guest-share");
+const { createServiceWatcher, composeEnrich } = require("../../server/service-watch");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
 const fx = (name) => fs.readFileSync(path.join(FX, name), "utf8");
@@ -51,7 +54,8 @@ function createWorld(tmp) {
       ],
       "cp-secret": [{ role: "team-lead", pane: "%5", state: "idle", since: "1h", what: "", tokens: tok(5) }],
     },
-    services: { "cp-a": [{ name: "app", pane: "%9", dead: true, code: "1" }] },
+    // servis ishlab turibdi; stopService() — running true -> false (bildirishnoma hodisasi)
+    services: { "cp-a": [{ name: "app", pane: "%9", dead: false, code: "" }] },
     // permission enricher/answer capture'i (80 qator)
     captures: { "%1": fx("bash-curl.txt"), "%3": fx("idle-3opt.txt") },
     // pane-mirror ekrani: [cols, rows, cx, cy, cursor, dead, matn]
@@ -187,11 +191,14 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   const sessions = createSessions({ claudeDir: fakeClaudeDir(tmp, world.repo) });
   const source = createSource({ runFull: world.runFull, tmux: world.tmux, sessions, stateCmd: "cpanel-state", warn });
   const shareFile = path.join(tmp, "claude-office-guest.json");
+  // index.js kabi: permission enricher + servis kuzatuvchisi (to'xtash -> notifs.add). Mehmonda ham ulanadi (qat'iyroq)
+  let notifs = null;
+  const serviceWatch = createServiceWatcher({ onEvents: (items) => { if (notifs) notifs.add(items); } });
   const poller = createPoller({
     source, interval: 5000, warn,
     guestShare: createGuestShare({ file: shareFile, warn }).read,
     guestView: (s) => guestView(s, { showBranch: false }),
-    enrich: createPermissionEnricher({ capture: async (p) => world.captures[p] || "" }),
+    enrich: composeEnrich([createPermissionEnricher({ capture: async (p) => world.captures[p] || "" }), serviceWatch.observe], { warn }),
     guestOffices: guest ? ["cp-a"] : null,
   });
   const audits = [];
@@ -204,7 +211,7 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   const notifFile = path.join(tmp, "notifications.jsonl");
   fs.writeFileSync(notifFile, NOTIF(1) + "\n" + NOTIF(2) + "\n");
   let api = null;
-  const notifs = createNotifs({ file: notifFile, pollMs: 60000, warn, onChange: (ch) => api.broadcastNotifs(ch, notifs.items()) });
+  notifs = createNotifs({ file: notifFile, pollMs: 60000, warn, onChange: (ch) => api.broadcastNotifs(ch, notifs.items()) });
   if (!guest) await notifs.start(); // index.js: mehmon rejimida bildirishnomalar kuzatilmaydi
 
   const server = http.createServer((req, res) => res.end("ok"));
@@ -284,7 +291,15 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
     await poller.kick("cp-a");
   };
 
-  return { port, tmp, world, warns, audits, poller, api, notifs, connect, close, appendNotif, rotateNotifs, writeGuestShare };
+  // cp-a servisi to'xtaydi (tmux list-windows: pane_dead=1), keyin poll — watcher hodisani notifs.add ga beradi
+  const stopService = async (name = "app") => {
+    s0(name).dead = true;
+    s0(name).code = "1";
+    await poller.kick("cp-a");
+  };
+  const s0 = (name) => world.services["cp-a"].find((x) => x.name === name);
+
+  return { port, tmp, world, warns, audits, poller, api, notifs, connect, close, appendNotif, rotateNotifs, writeGuestShare, stopService };
 }
 
 module.exports = { startServer, until, tick, fx };

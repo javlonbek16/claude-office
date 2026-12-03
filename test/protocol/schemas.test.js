@@ -20,7 +20,7 @@ const AGENT = {
   role: "coder", pane: "%2", state: "busy", when: "10s", what: "Edit x", model: "opus", color: "#fff",
   tokens: { today: 1, total: 2, ctx: 3, helpers: 0, parts: [1, 2] }, helpers: [],
 };
-const PERM = { id: "0123456789ab", type: "tool", prompt: "Do you want to proceed?", detail: "", options: [{ key: "1", label: "Yes", kind: "allow" }, { key: "4", label: "No", kind: "deny" }] };
+const PERM = { id: "0123456789ab", type: "tool", prompt: "Do you want to proceed?", detail: "", options: [{ key: "1", label: "Yes", kind: "allow" }, { key: "4", label: "No", kind: "deny" }], since: 1796017466000 };
 const office = (agents = [AGENT]) => ({ sess: "cp-a", repo: "a", dir: "/x", branch: "main", agents, services: [{ name: "app", pane: "%9", running: true, code: "" }] });
 
 test("validator: turlar, chegaralar (code point), qat'iy obyekt, anyOf, refine", () => {
@@ -54,7 +54,15 @@ test("server sxemalari: to'g'ri namunalar o'tadi, buzilganlari ushlanadi", () =>
   bad("server", st({ office: office([]) }), /< 1/);
   bad("server", st({ office: office([{ ...AGENT, state: "sleeping" }]) }));
   bad("server", st({ office: office([{ ...AGENT, pane: "cp-a:1" }]) }));
-  ok("server", { t: "notifs", items: [{ id: "1", ts: 1, sess: "cp-a", pane: "%1", role: "r", msg: "m", warn: false, extra: 1 }], initial: true });
+  const N = { id: "1", ts: 1796017466.27, sess: "cp-a", office: "cp-a", pane: "%1", role: "r", msg: "m", warn: false, kind: "done", key: "cp-a:r:done" };
+  const SRV = { id: "srv-1", ts: 1796017466.5, sess: "cp-a", office: "cp-a", role: "", service: "app", kind: "error", msg: "app to'xtadi", warn: false, key: "cp-a:app:error" };
+  ok("server", { t: "notifs", items: [{ ...N, extra: 1 }, SRV], initial: true });
+  ok("server", { t: "notif-add", items: [SRV] });
+  bad("server", { t: "notif-add", items: [{ ...N, kind: "info" }] }, /kind/);
+  bad("server", { t: "notif-add", items: [{ ...SRV, kind: "done" }] }, /service faqat kind:error/);
+  bad("server", { t: "notif-add", items: [{ ...N, ts: 1796017466270 }] }, /soniyada/);
+  const { key, ...noKey } = N;
+  bad("server", { t: "notif-add", items: [noKey] }, /"key"/);
   bad("server", { t: "notifs", items: [], initial: false });
   bad("server", { t: "notif-add", items: [] }, /< 1/);
   ok("server", { t: "screen", pane: "%1", screen: "", cols: 80, rows: 24, cx: 0, cy: 0, cursor: 1, dead: 0, back: 0 });
@@ -77,6 +85,12 @@ test("server sxemalari: to'g'ri namunalar o'tadi, buzilganlari ushlanadi", () =>
 test("permission sxemasi: chegaralar va kalitlar", () => {
   const v = (p) => S.validate(S.Permission, p);
   assert.deepStrictEqual(v(PERM), []);
+  const { since, ...noSince } = PERM;
+  assert.deepStrictEqual(v(noSince), [], "since ixtiyoriy");
+  assert.ok(v({ ...PERM, since: 1796017466 }).length, "since soniyada emas, ms");
+  assert.ok(v({ ...PERM, since: 1796017466000.5 }).length, "since butun");
+  assert.deepStrictEqual(S.validate(S.PermissionCore, noSince), []);
+  assert.ok(S.validate(S.PermissionCore, PERM).length, "detectWithId natijasida since yo'q");
   assert.ok(v({ ...PERM, prompt: "x".repeat(201) }).length);
   assert.deepStrictEqual(v({ ...PERM, prompt: "😀".repeat(200) }), [], "200 code point");
   assert.ok(v({ ...PERM, detail: "x".repeat(201) }).length);

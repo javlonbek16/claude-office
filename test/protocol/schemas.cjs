@@ -96,8 +96,8 @@ const Tokens = obj({
   today: num(), total: num(), ctx: num(), helpers: num(), parts: arr(num()),
 });
 
-// agents[i].permission (permission.detectWithId). Uzunliklar code point'da (permission.js truncate)
-const Permission = obj({
+// permission.detectWithId natijasi. Uzunliklar code point'da (permission.js truncate)
+const permProps = {
   id: str({ pattern: /^[0-9a-f]{12}$/ }),
   type: str({ enum: ["tool", "trust", "question", "plan"] }),
   prompt: str({ min: 1, max: LIMITS.prompt, cp: true }),
@@ -108,12 +108,15 @@ const Permission = obj({
     kind: str({ enum: ["allow", "allow_always", "deny", "other"] }),
   }), { max: LIMITS.options }),
   truncated: opt(lit(true)),
-}, {
-  // trust — butunlay terminal orqali: options doim [] (docs/tasks/permission-protocol.md §3.3); boshqalarda ≥ 1
-  refine: (p) => (new Set(p.options.map((o) => o.key)).size !== p.options.length ? "options[].key takrorlangan"
-    : p.type === "trust" ? (p.options.length ? "trust: options bo'sh bo'lishi kerak" : null)
-    : !p.options.length ? "options bo'sh" : null),
-});
+};
+// trust — butunlay terminal orqali: options doim [] (docs/tasks/permission-protocol.md §3.3); boshqalarda ≥ 1
+const permRefine = (p) => (new Set(p.options.map((o) => o.key)).size !== p.options.length ? "options[].key takrorlangan"
+  : p.type === "trust" ? (p.options.length ? "trust: options bo'sh bo'lishi kerak" : null)
+  : !p.options.length ? "options bo'sh" : null);
+const PermissionCore = obj(permProps, { refine: permRefine });
+// agents[i].permission (simda): + since? — shu pane+id dialogi birinchi aniqlangan vaqt, epoch ms (butun; soniya emas).
+// Ixtiyoriy (arxitektor qarori); hozirgi enricher doim qo'yadi — flows testlari buni alohida tekshiradi
+const Permission = obj({ ...permProps, since: opt(num({ int: true, min: 1e12 })) }, { refine: permRefine });
 
 // Agent (egasi): state-source qatori + tmux meta (model, color — pane meta topilmasa yo'q) + helpers + permission?
 const Agent = obj({
@@ -141,11 +144,17 @@ const guestOffice = ({ showBranch = false } = {}) => obj({
   services: arr(obj({ name: str(), running: bool(), code: str(), pane: lit("") })),
 });
 
-// Bildirishnoma (cpanel-hook JSONL qatori). Server maydonlarni tekshirmaydi — istalgan obyekt o'tadi
+// Bildirishnoma: cpanel-hook JSONL qatori (asl maydonlar o'zgarmaydi, boshqalari ham o'tadi) yoki server hodisasi
+// (servis to'xtadi). notifs.normalize har yozuvga kind va key qo'shadi, sess bo'lsa office (= sess). ts — soniya (kasr)
 const Notif = obj({
-  id: opt(str()), ts: opt(num()), sess: opt(str()), pane: opt(str()), role: opt(str()), msg: opt(str()),
-  warn: opt(bool()), kind: opt(str()),
-}, { extra: true });
+  id: opt(str()), ts: opt(num()), sess: opt(str()), office: opt(str()), pane: opt(str()), role: opt(str()),
+  service: opt(str()), msg: opt(str()), warn: opt(bool()),
+  kind: str({ enum: ["permission", "done", "error"] }), key: str(),
+}, {
+  extra: true,
+  refine: (n) => ("service" in n && n.kind !== "error" ? "service faqat kind:error da"
+    : typeof n.ts === "number" && n.ts > 1e11 ? "ts soniyada bo'lishi kerak (ms emas)" : null),
+});
 
 // state.guestShare (server/guest-share.js normalize) — faqat egasi klientiga, har state'da; fayl yo'q/buzilgan — null.
 // Mehmon state'ida maydon umuman yo'q (guestServer sxemasi qat'iy)
@@ -233,5 +242,5 @@ function check(dir, msg, { guest = false, showBranch = false } = {}) {
 module.exports = {
   validate, check, str, num, bool, nul, lit, any, arr, obj, opt,
   SERVER, CLIENT, GUEST_SERVER, GUEST_CLIENT, guestServer,
-  Permission, Agent, Office, Notif, LIMITS, MODELS, PERM_ERR,
+  Permission, PermissionCore, Agent, Office, Notif, LIMITS, MODELS, PERM_ERR,
 };
