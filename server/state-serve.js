@@ -13,6 +13,7 @@
 "use strict";
 
 const childProcess = require("child_process");
+const log = require("./log").createLogger("state-serve");
 
 const MAX_LINE = 8 << 20;
 
@@ -33,7 +34,7 @@ function createStateServe({
   backoffMin = 1000,
   backoffMax = 30000,
   reprobeMs = 10 * 60 * 1000,  // qo'llab-quvvatlanmasa qayta sinash oralig'i
-  warn = console.warn,
+  warn = log.warn,
 }) {
   let child = null;            // joriy bola: { proc, buf, responses, asked, late, waiter, gone, closing, stderr, killTimer }
   const procs = new Set();     // hali chiqmagan barcha bolalar (yopilayotganlari ham)

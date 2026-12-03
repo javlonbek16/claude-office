@@ -85,7 +85,7 @@ function createPoller({
 
   function failed(e, sess, why) {
     e.fails++;
-    if (e.fails === 3) warn(`state-poller: ${sess} holati ketma-ket 3 marta olinmadi${why ? ` (${errText(why)})` : ""} — oxirgi holat saqlanmoqda`);
+    if (e.fails === 3) warn(`state-poller: ${sess} holati ketma-ket 3 marta olinmadi${why ? ` (${errText(why)})` : ""} — oxirgi holat saqlanmoqda`, { office: sess });
   }
 
   function entry(sess) {
@@ -213,7 +213,7 @@ function createPoller({
         if (isFetched(st)) got++;
         if (isState(st)) {
           if (!Array.isArray(st.services)) st.services = [];
-          try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`); }
+          try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`, { office: s }); }
           try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
         }
         if (j == null) return failed(e, s, err2);

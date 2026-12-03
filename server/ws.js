@@ -7,6 +7,7 @@ const { WebSocketServer } = require("ws");
 const config = require("./config");
 const security = require("./security");
 const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
+const log = require("./log").createLogger("ws");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -33,7 +34,7 @@ function sameHostOrigin(origin, host) {
   try { return new URL(origin).host === host; } catch { return false; }
 }
 
-function createRouter({ guest = false, home, poller, actions, answerPermission = null, warn = console.warn }) {
+function createRouter({ guest = false, home, poller, actions, answerPermission = null, warn = log.warn }) {
   // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
   const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
   const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
@@ -186,7 +187,7 @@ const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PRO
 
 // owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
 function attachWs({
-  server, guest, guestAuthed, owner, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port,
+  server, guest, guestAuthed, owner, home, poller, actions, answerPermission, notifs, makeMirror, warn = log.warn, port,
   maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
 }) {
   if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");

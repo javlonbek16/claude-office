@@ -4,6 +4,7 @@
 
 const path = require("path");
 const os = require("os");
+const log = require("./log").createLogger("config");
 
 const HOME = os.homedir();
 // Ilovalar menyusidan ochilganda PATH'da ~/.local/bin bo'lmasligi mumkin (cpanel-state, cpanel shu yerda)
@@ -18,13 +19,13 @@ const GUEST = process.env.OFFICE_GUEST === "1";
 const HOST = GUEST ? process.env.OFFICE_HOST || "127.0.0.1" : "127.0.0.1";
 const GUEST_PASSWORD = process.env.OFFICE_PASSWORD || "";
 if (GUEST && GUEST_PASSWORD.length < 10) {
-  console.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");
+  log.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");
   process.exit(1);
 }
 // Mehmonga ko'rinadigan ofislar (OFFICE_GUEST_OFFICES="cp-a,cp-b"): faqat shu cp-* sessiyalar. Bo'sh yoki berilmagan —
 // mehmon hech bir ofisni ko'rmaydi (fail closed). cpanel-office `guest start --office <nom>` beradi
 const GUEST_OFFICE_RE = /^cp-[A-Za-z0-9._-]+$/;
-function parseGuestOffices(v, warn = console.warn) {
+function parseGuestOffices(v, warn = log.warn) {
   const all = String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
   const bad = all.filter((s) => !GUEST_OFFICE_RE.test(s));
   if (bad.length) warn(`OFFICE_GUEST_OFFICES: noto'g'ri nomlar tashlandi: ${JSON.stringify(bad)}`);
@@ -37,7 +38,7 @@ const GUEST_SHOW_BRANCH = process.env.OFFICE_GUEST_SHOW_BRANCH === "1";
 const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
 // Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): report (standart) — Report-Only sarlavha, enforce — majburiy, off — yo'q
 const CSP_MODES = ["report", "enforce", "off"];
-function parseCspMode(v, warn = console.warn) {
+function parseCspMode(v, warn = log.warn) {
   const m = String(v || "").trim().toLowerCase();
   if (!m) return "report";
   if (CSP_MODES.includes(m)) return m;

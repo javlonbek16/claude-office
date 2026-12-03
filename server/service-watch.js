@@ -2,6 +2,8 @@
 // o'tishida bitta "error" hodisa. Birinchi ko'rishda to'xtagan, to'xtab turgan yoki butunlay yo'qolgan servis — hodisa emas.
 "use strict";
 
+const log = require("./log").createLogger("service-watch");
+
 // onEvents(items) — notifs.add uchun; now() — ms
 function createServiceWatcher({ onEvents = () => {}, now = Date.now } = {}) {
   const seen = new Map(); // sess -> Map<name, running>
@@ -36,7 +38,7 @@ function createServiceWatcher({ onEvents = () => {}, now = Date.now } = {}) {
 }
 
 // Poller'ning bitta enrich hook'iga bir nechta (state, sess) funksiyasi: ketma-ket, birining xatosi qolganini to'xtatmaydi
-function composeEnrich(fns, { warn = console.warn } = {}) {
+function composeEnrich(fns, { warn = log.warn } = {}) {
   const list = fns.filter((f) => typeof f === "function");
   return async function enrich(state, sess) {
     for (const f of list) {
