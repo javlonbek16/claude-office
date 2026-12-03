@@ -1,0 +1,263 @@
+// ui-dev.html "main.js" roli: soxta store/bus/ws/actions yaratadi, komponentlarni mount qiladi,
+// sahna o'rnida gradient, dev boshqaruv paneli va hodisalar jurnali (komponentlar faqat actions/bus orqali gapiradi).
+// URL: ?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many  &open=<role>|service:<name>  &snap=40|64|92  &max=1  &rail=0  &dev=0
+//      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
+import { createStore, initialState } from "./store.js";
+import { createBus } from "./bus.js";
+import { createMockWs } from "./ws.js";
+import { createMockActions, createMockScene } from "./actions.js";
+import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS } from "./fixtures.js";
+import { h } from "../dom.js";
+import { STATE_LABEL } from "../strings.js";
+import * as topbar from "../topbar.js";
+import * as roster from "../roster.js";
+import * as sheet from "../sheet.js";
+import * as notify from "../notify.js";
+import * as toast from "../toast.js";
+import * as modalOpen from "../modal-open.js";
+import * as empty from "../empty.js";
+import * as guestcard from "../guestcard.js";
+
+const q = new URLSearchParams(location.search);
+const $ = (sel) => document.querySelector(sel);
+
+// ---------- jurnal ----------
+const LOG_MAX = 200;
+const logList = h("ol", { class: "dev-log", "aria-live": "off" });
+let quietHover = false;
+function log(kind, payload) {
+  if (quietHover && /highlight|setHighlight/.test(typeof payload === "string" ? payload : "")) return;
+  const text = typeof payload === "string" ? payload : JSON.stringify(payload);
+  const time = new Date().toLocaleTimeString("uz-UZ", { hour12: false });
+  logList.prepend(h("li", { "data-kind": kind }, h("span", { class: "dev-log__t" }, time), h("span", { class: "dev-log__k" }, kind), h("span", null, text)));
+  while (logList.children.length > LOG_MAX) logList.lastElementChild.remove();
+}
+
+// ---------- store / bus / ws / actions ----------
+const scen = SCENARIOS.includes(q.get("scenario")) ? q.get("scenario") : "normal";
+const init = initialState(null);
+const snapQ = Number(q.get("snap"));
+init.ui = { ...init.ui, sheetSnap: [40, 64, 92].includes(snapQ) ? snapQ : 64, sheetMax: q.get("max") === "1", railCollapsed: q.get("rail") === "0" };
+const store = createStore({ ...init, ...scenario(scen) });
+
+const bus = createBus();
+const busEmit = bus.emit;
+bus.emit = (name, payload) => { log("bus", `${name} ${payload === undefined ? "" : JSON.stringify(payload)}`); busEmit(name, payload); };
+
+const ws = createMockWs(log);
+const scene = createMockScene(log);
+const actions = createMockActions({ store, bus, ws, scene, log });
+
+// ---------- soxta server javoblari: suhbatlar ro'yxati va ofis ochish ----------
+let modalMode = ["1", "hang"].includes(q.get("modalerr")) ? (q.get("modalerr") === "1" ? "error" : "hang") : "ok";
+ws.respond("convos", (m) => {
+  if (modalMode === "hang") return;
+  ws.emit("convos", { dir: m.dir, list: /bosh|empty/.test(m.dir) ? [] : CONVOS() });
+});
+ws.respond("open", (m) => {
+  if (modalMode === "error" || !String(m.dir).startsWith("/")) return ws.emit("opened", { ok: false, err: `papka topilmadi: ${m.dir}` });
+  ws.emit("opened", { ok: true, err: "" });
+  const sess = `cp-${String(m.dir).replace(/\/+$/, "").split("/").pop()}`;
+  const s = store.get();
+  store.set({ offices: s.offices.includes(sess) ? s.offices : [...s.offices, sess], office: s.guest ? guestView(officeFor(sess)) : officeFor(sess) });
+});
+// "Oxirgi" papkalar bo'sh bo'lsa — demo uchun to'ldiriladi (faqat harness)
+try {
+  if (!localStorage.getItem("claude-office-recent-dirs")) {
+    localStorage.setItem("claude-office-recent-dirs", JSON.stringify(["auth-service", "warehouse-backend", "mms"].map((r) => `/home/everlast/Desktop/${r}`)));
+  }
+} catch { /* yo'q */ }
+
+// ---------- "main.js" vazifalari ----------
+const syncBody = () => {
+  const s = store.get();
+  document.body.dataset.conn = s.conn;
+  document.body.dataset.office = s.office ? "1" : "0";
+};
+syncBody();
+store.subscribe((s) => s.conn, syncBody);
+store.subscribe((s) => s.office, syncBody);
+
+// sahna hodisalari → actions (haqiqiy main.js dagidek)
+bus.on("select", (t) => {
+  if (!t) return actions.closeSheet();
+  if (t.kind === "agent") return actions.openAgent(t.role);
+  if (t.kind === "rack") return actions.openRack();
+});
+store.subscribe((s) => s.current, (c) => scene.focus(c ? (c.kind === "agent" ? { kind: "agent", role: c.role } : { kind: "rack" }) : null));
+
+// ---------- komponentlar ----------
+const ctx = { store, bus, ws: ws.facade, actions };
+const mounted = {
+  topbar: topbar.mount($("#co-topbar"), ctx),
+  roster: roster.mount($("#co-rail"), ctx),
+  sheet: sheet.mount($("#co-sheet"), ctx),
+  notify: notify.mount($("#co-notify"), ctx),
+  modalOpen: modalOpen.mount($("#co-modal"), ctx),
+  empty: empty.mount($("#co-empty"), ctx),
+  guestcard: guestcard.mount($("#co-guestcard"), ctx),
+  toast: toast.mount($("#co-toasts"), ctx),
+};
+window.__ui3 = { store, bus, ws, actions, mounted };   // DevTools uchun
+
+// ---------- soxta terminal (haqiqiysini ui/terminal.js joylaydi) ----------
+const seg = (cls, text) => h("span", { class: cls || null }, text);
+function fakeTerm() {
+  const { current: c, office: o } = store.get();
+  if (!c || !o) return null;
+  const lines = [];
+  const L = (...parts) => lines.push(parts, "\n");
+  if (c.kind === "service") {
+    const s = o.services.find((x) => x.name === c.name);
+    L(seg("t-dim", "$ "), `npm run ${c.name}`);
+    L(seg("t-ok", "✓ "), `${c.name}: listening on :8080`);
+    L(seg("t-dim", "[req] GET /health 200 OK"));
+    if (s && !s.running) L(seg("t-warn", `${c.name} exited with code ${s.code}`));
+  } else {
+    const a = o.agents.find((x) => x.role === c.role);
+    if (!a) return null;
+    if (a.state === "waiting") {
+      L(seg("t-dim", "⏺"), " package.json'ga ", seg("t-b", "@xterm/addon-fit"), " qo'shildi. Endi bog'liqliklarni o'rnatamiz.");
+      L("");
+      const p = a.permission;
+      L(seg("t-acc", "╭─ "), seg("t-b", p ? p.detail.split(" · ")[0] : "Bash command"), seg("t-acc", " ─────────────────────────────────────────"));
+      L(seg("t-acc", "│ "), `  ${p ? p.detail.split(" · ").slice(1).join(" · ") || p.detail : "npm install"}`);
+      L(seg("t-acc", "│"));
+      L(seg("t-acc", "│ "), p ? p.prompt : "Do you want to proceed?");
+      (p ? p.options : [{ key: "1", label: "Yes" }]).forEach((op, i) => L(seg("t-acc", "│ "), i === 0 ? seg("t-warn", `❯ ${op.key}. ${op.label}`) : `  ${op.key}. ${op.label}`));
+      L(seg("t-acc", "╰──────────────────────────────────────────────────"));
+    } else if (a.state === "busy" || a.state === "talk") {
+      L(seg("t-ok", "⏺ "), seg("t-b", a.what || "Agent"));
+      L(seg("t-dim", "  ⎿  "), "Read public/office.js ", seg("t-dim", "(952 lines)"));
+      L(seg("t-dim", "  ⎿  "), "Edit public/styles/components.css ", seg("t-dim", "(+12 −4)"));
+      L(seg("t-dim", "  ⎿  "), "Bash npm test -- --grep login ", seg("t-dim", "(running…)"));
+      L("");
+      L(seg("t-acc", "✻ Ishlayapti… "), seg("t-dim", `(${a.when || "40s"} · ↑ 2.1k tokens · esc to interrupt)`));
+    } else if (a.state === "idle") {
+      L(seg("t-ok", "⏺ "), "Tayyor. 3 ta test o'tdi.");
+      L("");
+      L(seg("t-dim", "────────────────────────────────────────────"));
+      L(seg("t-b", "> "), h("span", { class: "co-term__cursor" }));
+    } else {
+      L(seg("t-dim", `(${STATE_LABEL[a.state] || a.state})`));
+    }
+  }
+  return h("div", { class: "co-term" }, lines);
+}
+function renderTerm() {
+  const slot = mounted.sheet.terminalSlot;
+  const t = fakeTerm();
+  slot.replaceChildren(...(t ? [t] : []));
+}
+renderTerm();
+store.subscribe((s) => s.current, renderTerm);
+store.subscribe((s) => s.office, renderTerm);
+
+// ---------- dev panel ----------
+const sel = (opts, value, onchange) => {
+  const s = h("select", { class: "dev-input", onchange: () => onchange(s.value) }, opts.map((o) => h("option", { value: o }, o)));
+  if (value != null) s.value = value;
+  return s;
+};
+const btn = (text, onclick) => h("button", { type: "button", class: "dev-btn", onclick }, text);
+const row = (label, ...ctrls) => h("div", { class: "dev-row" }, h("span", { class: "dev-row__l" }, label), ...ctrls);
+
+let ownerOffice = null;
+function applyScenario(name) {
+  ownerOffice = null;
+  store.set({ ...scenario(name), ui: { ...store.get().ui, notifOpen: false, modal: null } });
+  q.set("scenario", name);
+  history.replaceState(null, "", `?${q}`);
+  refreshAgentSel();
+  guestBox.checked = !!store.get().guest;
+  connSel.value = store.get().conn;
+}
+
+const scenSel = sel(SCENARIOS, scen, applyScenario);
+const guestBox = h("input", { type: "checkbox", class: "dev-check", onchange: () => {
+  const g = guestBox.checked;
+  const o = store.get().office;
+  if (g) { ownerOffice = o; store.set({ guest: true, current: null, office: guestView(o) }); }
+  else store.set({ guest: false, office: ownerOffice || (o ? officeFor(o.sess) : null) });
+} });
+guestBox.checked = !!store.get().guest;
+const connSel = sel(["open", "connecting", "closed"], store.get().conn, (v) => store.set({ conn: v }));
+
+const agentSel = h("select", { class: "dev-input" });
+function refreshAgentSel() {
+  const o = store.get().office;
+  const roles = o ? o.agents.map((a) => a.role) : [];
+  const keep = agentSel.value;
+  agentSel.replaceChildren(...roles.map((r) => h("option", { value: r }, r)));
+  if (roles.includes(keep)) agentSel.value = keep;
+}
+refreshAgentSel();
+store.subscribe((s) => (s.office ? s.office.agents.map((a) => a.role).join() : ""), refreshAgentSel);
+
+const DEFAULT_WHAT = { busy: "Edit public/src/ui3/roster.js", waiting: "Bash npm install — ruxsat?", talk: "team-lead bilan gaplashyapti", error: "jarayon to'xtadi (kod 1)" };
+const stateSel = sel(Object.keys(STATE_LABEL), "busy", () => {});
+function applyState() {
+  const o = store.get().office;
+  if (!o) return;
+  const state = stateSel.value;
+  const guest = store.get().guest;
+  store.set({ office: { ...o, agents: o.agents.map((a) => {
+    if (a.role !== agentSel.value) return a;
+    const { permission, ...rest } = a;
+    const next = { ...rest, state, when: state === "off" ? "" : "1m", what: DEFAULT_WHAT[state] || "" };
+    if (state === "waiting" && !guest) next.permission = permission || PERMISSION();
+    return next;
+  }) } });
+}
+
+function addNotif(kind) {
+  const s = store.get();
+  const others = s.offices.filter((x) => !s.office || x !== s.office.sess);
+  const sess = others[Math.floor(Math.random() * others.length)] || (s.office && s.office.sess);
+  if (!sess) return;
+  const id = `dev-${Date.now()}`;
+  const warn = kind === "permission";
+  const role = { permission: "backend-developer", done: "qa-engineer", error: "worker" }[kind];
+  const msg = { permission: `${role} ruxsat kutyapti`, done: `${role} ishini tugatdi`, error: `${role} servisi to'xtadi (kod 1)` }[kind];
+  const item = { id, ts: Math.round(Date.now() / 1000), sess, pane: "%2", role, msg, warn, kind };
+  // haqiqiy net/ws.js kabi: avval store, keyin ws.on tinglovchilari
+  store.set({ notifs: [...s.notifs, item] });
+  ws.emit("notif-add", { items: [item] });
+}
+
+const quietBox = h("input", { type: "checkbox", class: "dev-check", onchange: () => { quietHover = quietBox.checked; } });
+
+const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" },
+  h("summary", { class: "dev-panel__sum" }, "DEV"),
+  h("div", { class: "dev-panel__body" },
+    h("div", { class: "dev-panel__title" }, "ui3 harness — faqat ishlab chiqish uchun"),
+    row("Stsenariy", scenSel),
+    row("Mehmon", guestBox),
+    row("Aloqa", connSel),
+    row("Xodim", agentSel),
+    row("Holat", stateSel, btn("Qo'llash", applyState)),
+    row("Sheet", btn("Xodimni ochish", () => actions.openAgent(agentSel.value)),
+      btn("Servis", () => { const o = store.get().office; if (o && o.services[0]) actions.openService(o.services[o.services.length - 1].name); }),
+      btn("Yopish", () => actions.closeSheet())),
+    row("Bildirishnoma", btn("+ ruxsat", () => addNotif("permission")), btn("+ tugatdi", () => addNotif("done")), btn("+ xato", () => addNotif("error"))),
+    row("", btn("Popover", () => actions.setUi({ notifOpen: !store.get().ui.notifOpen })), btn("Hammasi o'qildi", () => actions.markAllRead()),
+      btn("Toast", () => actions.toast("Oddiy toast matni", { meta: "dev · hozir" }))),
+    row("Modal", btn("Ofis ochish", () => actions.setUi({ modal: "open-office" })),
+      sel(["ok", "error", "hang"], modalMode, (v) => { modalMode = v; })),
+    row("Sahna", btn("select: rack", () => bus.emit("select", { kind: "rack" })), btn("select: null", () => bus.emit("select", null))),
+    h("div", { class: "dev-row dev-row--log" }, h("span", { class: "dev-row__l" }, "Jurnal"),
+      h("label", { class: "dev-row__q" }, quietBox, " highlight'ni yashirish"), btn("Tozalash", () => logList.replaceChildren())),
+    logList,
+  ),
+);
+if (q.get("dev") !== "0") document.body.append(panel);
+
+// ---------- URL: ?open= ----------
+const openQ = q.get("open");
+if (openQ) {
+  if (openQ.startsWith("service:")) actions.openService(openQ.slice(8));
+  else actions.openAgent(openQ);
+}
+if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
+if (q.get("modal") === "open-office") actions.setUi({ modal: "open-office" });
+log("dev", `harness tayyor · stsenariy=${scen}`);

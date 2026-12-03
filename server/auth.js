@@ -1,0 +1,167 @@
+// Mehmon rejimi: parol, token (cookie), noto'g'ri urinishlar limiti, mehmonga ketadigan holat (guestView).
+"use strict";
+
+const fs = require("fs");
+const crypto = require("crypto");
+const config = require("./config");
+const security = require("./security");
+
+const TOKEN_TTL = 12 * 3600 * 1000;
+const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
+const SWEEP_MS = 60 * 1000;       // eskirgan yozuvlarni tozalash — ko'pi bilan minutiga bir marta
+// Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova sahifalariga CSP qo'yilmaydi
+const LOGIN_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; "
+  + "font-src 'self'; frame-ancestors 'none'; form-action 'self'";
+const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// Login sahifasi kirishdan oldin ham so'raydigan fayllar (faqat shular, GET/HEAD) — boshqa hamma narsa gate ortida
+const PREAUTH = {
+  "/styles/fonts.css": "text/css",
+  "/styles/tokens.css": "text/css",
+  "/styles/components.css": "text/css",
+  "/styles/login.css": "text/css",
+  "/icons.svg": "image/svg+xml",
+};
+const PREAUTH_FONT = /^\/vendor\/fonts\/[A-Za-z0-9._-]+\.woff2$/;
+
+// So'rov ruxsat etilgan ochiq fayl bo'lsa {rel, type} (PUBLIC ga nisbatan), aks holda null
+function preauthFile(req) {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const raw = String(req.url || "").split("?")[0];
+  let p;
+  try { p = decodeURIComponent(raw); } catch { return null; }
+  if (p.includes("..") || p.includes("//") || p.includes("\\") || p.includes("\0")) return null;
+  if (Object.prototype.hasOwnProperty.call(PREAUTH, p)) return { rel: p.slice(1), type: PREAUTH[p] };
+  if (PREAUTH_FONT.test(p)) return { rel: p.slice(1), type: "font/woff2" };
+  return null;
+}
+
+// Mehmonga faqat shu maydonlar ketadi (allowlist): holatga yangi maydon (masalan permission) qo'shilsa, u bu yerga
+// aniq yozilmaguncha mehmonga bormaydi
+const pick = (o, keys) => {
+  const r = {};
+  for (const k of keys) if (o && Object.prototype.hasOwnProperty.call(o, k)) r[k] = o[k];
+  return r;
+};
+const GUEST_OFFICE = ["sess", "repo", "branch"];
+const GUEST_AGENT = ["role", "state", "when", "model", "color"];
+const GUEST_TOKENS = ["today", "total", "ctx", "helpers", "parts"];
+const GUEST_SERVICE = ["name", "running", "code"];
+
+// Mehmonga ketadigan holat: papka yo'li, pane, buyruq matnlari va yordamchi tavsiflari olib tashlanadi
+function guestView(o) {
+  if (!o) return o;
+  const what = (w) => {
+    const m = /^SendMessage\s+\S+/.exec(w || "");
+    return m ? m[0] : String(w || "").split(/[\s:(]/)[0];
+  };
+  return {
+    ...pick(o, GUEST_OFFICE), dir: "",
+    agents: o.agents.map((a) => ({
+      ...pick(a, GUEST_AGENT), pane: "",
+      what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what),
+      ...(a.tokens ? { tokens: pick(a.tokens, GUEST_TOKENS) } : {}),
+      helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })),
+    })),
+    services: o.services.map((x) => ({ ...pick(x, GUEST_SERVICE), pane: "" })),
+  };
+}
+
+// Login shabloni: __LOGIN_STATE__ ("" | "error" | "locked") va <!--ERR--> (xato matni, HTML-escape qilingan)
+function renderLogin(template, state = "", err = "") {
+  return template
+    .split("__LOGIN_STATE__").join(state)
+    .split("<!--ERR-->").join(err ? `<div class="err">${escapeHtml(err)}</div>` : "");
+}
+
+function createAuth({
+  password = config.GUEST_PASSWORD,
+  trustedProxies = config.TRUSTED_PROXIES,
+  loginFile = config.LOGIN_FILE,
+  log = console.log,
+  delayMs = 400,
+  now = Date.now,
+} = {}) {
+  const guestTokens = new Map(); // token -> amal qilish muddati (ms)
+  const loginFails = new Map();  // ip -> {n, until, at}
+  const loginBusy = new Set();   // hozir tekshirilayotgan /login so'rovlari (ip)
+  let template = "";
+  try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
+  const page = (state, err) => renderLogin(template, state, err);
+
+  // Muddati o'tgan tokenlar va eski urinishlar o'chiriladi (xaritalar cheksiz o'smasin); so'rov kelganda chaqiriladi
+  let sweptAt = 0;
+  function sweep() {
+    const t = now();
+    if (t - sweptAt < SWEEP_MS) return;
+    sweptAt = t;
+    for (const [tok, exp] of guestTokens) if (exp < t) guestTokens.delete(tok);
+    for (const [ip, f] of loginFails) if (f.until <= t && t - f.at >= LOCK_MS) loginFails.delete(ip);
+  }
+
+  // X-Forwarded-For faqat ishonchli proxy'dan kelgan so'rovda (security.clientIp)
+  const clientIp = (req) => security.clientIp(req, { trustProxy: trustedProxies });
+
+  function guestAuthed(req) {
+    sweep();
+    const m = /(?:^|;\s*)co_guest=([a-f0-9]{64})/.exec(req.headers.cookie || "");
+    const exp = m && guestTokens.get(m[1]);
+    if (!exp) return false;
+    if (exp < now()) { guestTokens.delete(m[1]); return false; }
+    return true;
+  }
+
+  function guestGate(req, res, url) {
+    sweep();
+    if (url.pathname === "/login" && req.method === "POST") {
+      const ip = clientIp(req);
+      const tooMany = () => {
+        req.resume();
+        res.writeHead(429, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": LOGIN_CSP });
+        res.end(page("locked", "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring"));
+        return true;
+      };
+      // Lock tekshiruvi va urinish hisobi so'rov boshida (kutishdan oldin) — parallel so'rovlar limitni chetlab o'tmasin.
+      // To'g'ri parol hisobni o'chiradi.
+      const f = loginFails.get(ip) || { n: 0, until: 0, at: 0 };
+      if (f.until > now()) return tooMany();
+      f.n += 1;
+      f.at = now();
+      if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
+      loginFails.set(ip, f);
+      // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
+      if (loginBusy.has(ip)) return tooMany();
+      loginBusy.add(ip);
+      res.on("close", () => loginBusy.delete(ip));
+      let body = "";
+      req.on("data", (d) => { body += d; if (body.length > 4096) req.destroy(); });
+      req.on("end", () => setTimeout(() => {
+        loginBusy.delete(ip);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        const p = new URLSearchParams(body).get("p") || "";
+        if (!crypto.timingSafeEqual(sha(p), sha(password))) {
+          log(`mehmon: noto'g'ri parol (${ip})`);
+          res.writeHead(401, { "Content-Security-Policy": LOGIN_CSP }); return res.end(page("error", "Parol noto'g'ri"));
+        }
+        loginFails.delete(ip);
+        const tok = crypto.randomBytes(32).toString("hex");
+        guestTokens.set(tok, now() + TOKEN_TTL);
+        log(`mehmon: kirdi (${ip})`);
+        const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
+        res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
+        res.end();
+      }, delayMs));
+      return true;
+    }
+    if (guestAuthed(req)) return false;
+    res.writeHead(url.pathname === "/" ? 200 : 401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": LOGIN_CSP });
+    res.end(page("", ""));
+    return true;
+  }
+
+  const sizes = () => ({ tokens: guestTokens.size, fails: loginFails.size });
+  return { guestGate, guestAuthed, clientIp, preauthFile, sizes };
+}
+
+module.exports = { createAuth, guestView, renderLogin, preauthFile, escapeHtml, PREAUTH, TOKEN_TTL, LOGIN_CSP };

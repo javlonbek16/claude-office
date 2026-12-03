@@ -1,0 +1,73 @@
+// Sozlamalar: port, mehmon rejimi, yo'llar, modellar. Tashqi yo'l va buyruqlar env orqali almashtiriladi
+// (QA sandbox uchun), standart qiymatlar — avvalgidek.
+"use strict";
+
+const path = require("path");
+const os = require("os");
+
+const HOME = os.homedir();
+// Ilovalar menyusidan ochilganda PATH'da ~/.local/bin bo'lmasligi mumkin (cpanel-state, cpanel shu yerda)
+process.env.PATH = `${path.join(HOME, ".local", "bin")}:${process.env.PATH}`;
+
+const ROOT = path.join(__dirname, "..");
+const PORT = Number(process.env.OFFICE_PORT || 7788);
+// Mehmon rejimi (OFFICE_GUEST=1): sheriklarga ko'rsatish uchun — parol bilan kiriladi, faqat ko'rish mumkin
+// (terminal, topshiriq, model, ofis ochish yopiq; papka yo'llari va buyruq matnlari yuborilmaydi).
+const GUEST = process.env.OFFICE_GUEST === "1";
+// Mehmon ham standart holatda faqat 127.0.0.1 da (Funnel/serve shu manzilga proxy qiladi); LAN'ga — faqat aniq OFFICE_HOST bilan
+const HOST = GUEST ? process.env.OFFICE_HOST || "127.0.0.1" : "127.0.0.1";
+const GUEST_PASSWORD = process.env.OFFICE_PASSWORD || "";
+if (GUEST && GUEST_PASSWORD.length < 10) {
+  console.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");
+  process.exit(1);
+}
+// X-Forwarded-For faqat shu manzillardan kelgan so'rovda hisobga olinadi (masalan "127.0.0.1,::1")
+const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+const PUBLIC = path.join(ROOT, "public");
+const XTERM = path.join(ROOT, "node_modules", "@xterm", "xterm");
+const THREE_DIR = path.join(ROOT, "node_modules", "three");
+// Login sahifasi shabloni (mehmon rejimi)
+const LOGIN_FILE = path.join(__dirname, "login.html");
+// 3D ofis uchun three.js fayllari (importmap: "three" va "three/addons/")
+const THREE_FILES = {
+  "three.module.js": "build/three.module.js",
+  "three.core.js": "build/three.core.js",
+  "addons/controls/OrbitControls.js": "examples/jsm/controls/OrbitControls.js",
+  "addons/renderers/CSS2DRenderer.js": "examples/jsm/renderers/CSS2DRenderer.js",
+  "addons/environments/RoomEnvironment.js": "examples/jsm/environments/RoomEnvironment.js",
+  "addons/geometries/RoundedBoxGeometry.js": "examples/jsm/geometries/RoundedBoxGeometry.js",
+  "addons/loaders/GLTFLoader.js": "examples/jsm/loaders/GLTFLoader.js",
+  "addons/utils/SkeletonUtils.js": "examples/jsm/utils/SkeletonUtils.js",
+  "addons/utils/BufferGeometryUtils.js": "examples/jsm/utils/BufferGeometryUtils.js",
+  "addons/postprocessing/EffectComposer.js": "examples/jsm/postprocessing/EffectComposer.js",
+  "addons/postprocessing/Pass.js": "examples/jsm/postprocessing/Pass.js",
+  "addons/postprocessing/ShaderPass.js": "examples/jsm/postprocessing/ShaderPass.js",
+  "addons/postprocessing/MaskPass.js": "examples/jsm/postprocessing/MaskPass.js",
+  "addons/postprocessing/RenderPass.js": "examples/jsm/postprocessing/RenderPass.js",
+  "addons/postprocessing/GTAOPass.js": "examples/jsm/postprocessing/GTAOPass.js",
+  "addons/postprocessing/OutputPass.js": "examples/jsm/postprocessing/OutputPass.js",
+  "addons/shaders/CopyShader.js": "examples/jsm/shaders/CopyShader.js",
+  "addons/shaders/GTAOShader.js": "examples/jsm/shaders/GTAOShader.js",
+  "addons/shaders/PoissonDenoiseShader.js": "examples/jsm/shaders/PoissonDenoiseShader.js",
+  "addons/shaders/OutputShader.js": "examples/jsm/shaders/OutputShader.js",
+  "addons/math/SimplexNoise.js": "examples/jsm/math/SimplexNoise.js",
+  "addons/libs/meshopt_decoder.module.js": "examples/jsm/libs/meshopt_decoder.module.js",
+  "addons/postprocessing/UnrealBloomPass.js": "examples/jsm/postprocessing/UnrealBloomPass.js",
+  "addons/shaders/LuminosityHighPassShader.js": "examples/jsm/shaders/LuminosityHighPassShader.js",
+};
+
+const MODELS = ["opus", "sonnet", "haiku", "fable"];
+const MODELS_FILE = process.env.OFFICE_MODELS_FILE
+  || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "cpanel", "models.json");
+// Claude Code ma'lumotlari: sessions/ (tirik sessiyalar) va projects/ (subagentlar)
+const CLAUDE_DIR = process.env.OFFICE_CLAUDE_DIR || path.join(HOME, ".claude");
+// Bildirishnomalar tarixi (cpanel-hook yozadi)
+const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(HOME, ".cache", "cpanel", "notifications.jsonl");
+const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
+
+module.exports = {
+  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES,
+  PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
+  MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD,
+};

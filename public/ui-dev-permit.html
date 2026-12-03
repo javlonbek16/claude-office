@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>ui3 permit preview — Claude Office (dev)</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <link rel="stylesheet" href="styles/permit.css">
+  <style>
+    /* faqat preview uchun (.pv-*) */
+    body { overflow: auto; background: var(--co-bg-app); color: var(--co-text); }
+    .pv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: var(--co-space-7); padding: var(--co-space-7); align-items: start; }
+    .pv h1 { font: var(--co-text-title); margin: 0 0 var(--co-space-3); }
+    .pv h2 { font: var(--co-text-heading); margin: var(--co-space-7) 0 var(--co-space-3); }
+    .pv p, .pv li { font: var(--co-text-small); color: var(--co-text-muted); }
+    .pv-bar { display: flex; flex-wrap: wrap; gap: var(--co-space-4); align-items: center; font: var(--co-text-small); }
+    .pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36rem, 1fr)); gap: var(--co-space-5); }
+    .pv-card { background: var(--co-surface-1); border: 1px solid var(--co-border); border-radius: var(--co-radius-md); padding: 0 0 var(--co-space-5); outline: none; }
+    .pv-card:focus-within, .pv-card:focus { border-color: var(--co-border-strong); }
+    .pv-card > header { display: flex; justify-content: space-between; gap: var(--co-space-3); align-items: center; padding: var(--co-space-4) var(--co-space-5) 0; font: var(--co-text-caption); color: var(--co-text-muted); }
+    .pv-card > header b { color: var(--co-text); }
+    .pv-term { margin: var(--co-space-4) var(--co-space-5) 0; padding: var(--co-space-4); background: var(--co-bg); border-radius: var(--co-radius-xs); font: var(--co-text-mono-sm); color: var(--co-text-muted); }
+    .pv-slot:empty::after { content: "(panel DOM'da yo'q)"; display: block; margin: var(--co-space-5) var(--co-space-5) 0; font: var(--co-text-caption); color: var(--co-text-subtle); }
+    .pv-card textarea { display: block; box-sizing: border-box; width: calc(100% - 2 * var(--co-space-5)); margin: var(--co-space-4) var(--co-space-5) 0; background: var(--co-surface-3); color: var(--co-text); border: 1px solid var(--co-border); border-radius: var(--co-radius-xs); font: var(--co-text-small); padding: var(--co-space-3); resize: vertical; }
+    .pv-mini { display: flex; align-items: center; gap: var(--co-space-4); margin: var(--co-space-4) var(--co-space-5) 0; padding: var(--co-space-2) var(--co-space-2) var(--co-space-2) var(--co-space-5); border-radius: var(--co-radius-pill); border: 1px solid var(--co-waiting-line); background: var(--co-waiting-soft); font: var(--co-text-small); white-space: nowrap; overflow: hidden; }
+    .pv-rail { margin: var(--co-space-4) var(--co-space-5) 0; padding: var(--co-space-3) var(--co-space-4); border-radius: var(--co-radius-xs); background: var(--co-surface-2); width: 18rem; }
+    .pv-rail b { display: block; font: var(--co-text-body-strong); }
+    .pv-log { position: sticky; top: var(--co-space-7); max-height: calc(100vh - 2 * var(--co-space-7)); overflow: auto; background: var(--co-surface-2); border-radius: var(--co-radius-md); padding: var(--co-space-4); font: var(--co-text-mono-sm); }
+    .pv-log div { padding: var(--co-space-1) 0; border-bottom: 1px solid var(--co-border); overflow-wrap: anywhere; }
+    .pv-log .t-toast { color: var(--co-waiting); }
+    .pv-log .t-warn { color: var(--co-error); }
+    .pv-log .t-ws { color: var(--co-text); }
+  </style>
+</head>
+<body>
+<div class="pv">
+  <main>
+    <h1>Ruxsat paneli — <code>ui3/permit.js</code></h1>
+    <p>Har karta — alohida store. Kartani bosing (fokus) va <span class="co-kbd">1</span>–<span class="co-kbd">9</span>, <span class="co-kbd">Y</span>, <span class="co-kbd">N</span>, <span class="co-kbd">Esc</span> ni sinang. Fokus hech bir kartada bo'lmasa — klaviaturani oxirgi ko'rinib turgan sheet panel oladi.</p>
+    <ul>
+      <li>Ikki bosqichli variant ("Ha, doim", tool/plan dagi <code>other</code>, trust "Yo'q, chiqish"): bosish yoki key faqat <b>qurollaydi</b>; qayta bosish / qayta key — hech narsa. Tasdiq — ogohlantirish qatoridagi alohida tugma, faqat <b>sichqoncha</b> bilan, 500 dan keyin. Enter/Space/raqam tasdiqlamaydi, fokus unga o'tmaydi (security M7).</li>
+      <li><code>truncated</code> — qurollanmaydi, "Variant matni to'liq emas — terminalda ko'ring".</li>
+      <li>Soxta roster: document bubble listener 1–9 — jurnalda "roster" qatori chiqsa, raqam panelga tegishli emas edi (P9).</li>
+    </ul>
+    <div class="pv-bar">
+      <label>Server javobi:
+        <select id="mode">
+          <option value="ok">ok → dialog yo'qoladi</option>
+          <option value="stale">err: stale</option>
+          <option value="tmux">err: tmux</option>
+          <option value="silent">javob yo'q (5 s → xato)</option>
+          <option value="okstays">ok, lekin dialog qoladi (5 s → xato)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="conn" checked> aloqa ochiq (hamma karta)</label>
+      <button type="button" class="co-btn co-btn--sm" id="reset">Hammasini tiklash</button>
+      <button type="button" class="co-btn co-btn--sm" id="clearlog">Jurnalni tozalash</button>
+    </div>
+    <h2>Sheet varianti</h2>
+    <div class="pv-grid" id="sheets"></div>
+    <h2>Banner va rail variantlari</h2>
+    <div class="pv-grid" id="minis"></div>
+  </main>
+  <aside class="pv-log" id="log" aria-live="off"></aside>
+</div>
+<script type="module">
+  import { createStore, initialState } from "./src/ui3/dev/store.js";
+  import { mountPermit } from "./src/ui3/permit.js";
+  import { PERMS, officeWith } from "./src/ui3/dev/permit-fixtures.js";
+
+  const RESULT_DELAY = 700;
+  const ROLE = "frontend-developer";
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v) => { try { return JSON.stringify(v); } catch { return String(v); } };
+  const logEl = $("log");
+  function log(tag, msg, cls = "") {
+    const d = document.createElement("div");
+    d.className = cls;
+    d.textContent = `${new Date().toISOString().slice(14, 23)} ${tag} ${typeof msg === "string" ? msg : fmt(msg)}`;
+    logEl.prepend(d);
+  }
+  window.__permitLog = () => [...logEl.children].map((d) => d.textContent).reverse();
+
+  /** Bitta "ofis": store + bus + ws + soxta actions. */
+  function makeCtx(name, perm, { guest = false, conn = "open" } = {}) {
+    const store = createStore({ ...initialState(), conn, proto: 2, guest, office: officeWith(ROLE, perm ? perm() : null) });
+    const handlers = new Map();
+    const on = (map) => (type, cb) => { if (!map.has(type)) map.set(type, new Set()); map.get(type).add(cb); return () => map.get(type).delete(cb); };
+    const emit = (map) => (type, msg) => { for (const cb of [...(map.get(type) || [])]) cb(msg); };
+    const busMap = new Map();
+    const bus = { on: on(busMap), emit: (t, m) => { if (t === "toast") log("toast", `[${name}] ${m.text}${m.warn ? " (warn)" : ""}${m.state ? ` state=${m.state}` : ""}`, m.warn ? "t-warn" : "t-toast"); else log("bus", `[${name}] ${t} ${fmt(m)}`); emit(busMap)(t, m); } };
+    const ws = { on: on(handlers) };
+    const wsEmit = (type, msg) => { log("ws←", `[${name}] ${type} ${fmt(msg)}`, "t-ws"); emit(handlers)(type, { t: type, ...msg }); };
+    const setPerm = (p) => {
+      const o = store.get().office;
+      store.set({ office: { ...o, agents: o.agents.map((a) => { const { permission, ...rest } = a; return p ? { ...rest, permission: p } : rest; }) } });
+    };
+    const clearPending = (pane) => { const p = { ...store.get().permPending }; delete p[pane]; store.set({ permPending: p }); };
+    const actions = {
+      answerPermission(pane, id, choice, opts) {
+        const st = store.get();
+        log("action", `[${name}] answerPermission(${fmt(pane)}, ${fmt(id)}, ${fmt(choice)}${opts ? ", " + fmt(opts) : ""})`, "t-ws");
+        if (st.guest || st.proto < 2 || !pane || !id || st.conn !== "open") return false;
+        log("ws→", `[${name}] ${fmt({ t: "answer_permission", pane, id, choice, ...(opts && opts.confirm ? { confirm: opts.confirm } : {}) })}`, "t-ws");
+        store.set({ permPending: { ...st.permPending, [pane]: id } });
+        const a = st.office.agents.find((x) => x.pane === pane);
+        const opt = a && a.permission && a.permission.options.find((o) => o.key === choice);
+        const mode = $("mode").value;
+        setTimeout(() => {
+          const cur = store.get().office.agents.find((x) => x.pane === pane);
+          if (!cur || !cur.permission || cur.permission.id !== id) { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: "stale" }); }
+          if (!opt) { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: "choice" }); }
+          if (opt.kind === "allow_always" && !(opts && opts.confirm === "always")) { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: "choice" }); }
+          if (mode === "silent") return;
+          if (mode === "stale" || mode === "tmux") { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: mode }); }
+          wsEmit("permission-result", { ok: true, pane, id, choice });
+          clearPending(pane);
+          if (mode === "ok") setPerm(null);
+        }, RESULT_DELAY);
+        return true;
+      },
+      openAgent(role) { log("action", `[${name}] openAgent(${fmt(role)})`); return true; },
+      toast(text, opts = {}) { bus.emit("toast", { text, ...opts }); },
+    };
+    return { name, perm, store, bus, ws, actions, setPerm, fixed: guest || conn !== "open" };
+  }
+
+  const ctxs = [];
+  function card(parent, ctx, title, kind, opts = {}) {
+    const c = document.createElement("section");
+    c.className = "pv-card";
+    c.tabIndex = -1;
+    c.dataset.case = opts.id || ctx.name;
+    const head = document.createElement("header");
+    const t = document.createElement("span");
+    const b = document.createElement("b");
+    b.textContent = title;
+    t.append(b, ` · ${kind}`);
+    const tools = document.createElement("span");
+    const mk = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.className = "co-btn co-btn--ghost co-btn--sm"; x.textContent = label; x.onclick = fn; tools.append(x); return x; };
+    if (ctx.perm) {
+      mk("Yangi id", () => { const p = ctx.store.get().office.agents[0].permission || ctx.perm(); ctx.setPerm({ ...p, id: `${p.id.split("~")[0]}~${Date.now() % 1e5}` }); });
+      mk("Terminalda javob", () => ctx.setPerm(null));
+      mk("Tiklash", () => ctx.setPerm(ctx.perm()));
+    }
+    head.append(t, tools);
+    c.append(head);
+    let slot;
+    if (opts.variant === "banner") {
+      slot = document.createElement("div");
+      slot.className = "pv-mini";
+      slot.append(`${ROLE} ruxsat kutyapti: `);
+      const inner = document.createElement("span");
+      inner.className = "pv-slot";
+      slot.append(inner);
+      c.append(slot);
+      slot = inner;
+    } else if (opts.variant === "rail") {
+      const row = document.createElement("div");
+      row.className = "pv-rail";
+      const b2 = document.createElement("b");
+      b2.textContent = ROLE;
+      slot = document.createElement("div");
+      slot.className = "pv-slot";
+      row.append(b2, slot);
+      c.append(row);
+    } else {
+      const term = document.createElement("div");
+      term.className = "pv-term";
+      term.textContent = "▌ terminal (xterm o'rni)";
+      slot = document.createElement("div");
+      slot.className = "pv-slot";
+      const ta = document.createElement("textarea");
+      ta.rows = 1;
+      ta.placeholder = `${ROLE} ga topshiriq yozing… (composer — bu yerda 1/2/3/Y/N matn bo'ladi)`;
+      c.append(term, slot, ta);
+    }
+    parent.append(c);
+    const m = mountPermit(slot, ctx, { variant: opts.variant || "sheet", role: ROLE, scope: c, onShowTerminal: () => log("cb", `[${ctx.name}] onShowTerminal()`) });
+    ctxs.push(ctx);
+    return { c, m };
+  }
+
+  const S = $("sheets");
+  const shared = makeCtx("tool", PERMS.tool);
+  card(S, shared, "tool · 3 variant", "sheet", { id: "tool" });
+  card(S, makeCtx("gap", PERMS.gap), "tool · key 1, 2, 4", "sheet");
+  card(S, makeCtx("plan", PERMS.plan), "plan", "sheet");
+  card(S, makeCtx("trust", PERMS.trust), "trust", "sheet");
+  card(S, makeCtx("question", PERMS.question), "question (ustun)", "sheet");
+  card(S, makeCtx("yn", PERMS.yn), "tool · y/n", "sheet");
+  card(S, makeCtx("unknown", PERMS.unknown), "noma'lum type", "sheet");
+  card(S, makeCtx("long", PERMS.long), "uzun detail (Batafsil)", "sheet");
+  card(S, makeCtx("truncated", PERMS.truncated), "truncated · Edit", "sheet");
+  card(S, makeCtx("xss", PERMS.xss), "XSS matn", "sheet");
+  card(S, makeCtx("guest", PERMS.tool, { guest: true }), "mehmon", "sheet");
+  card(S, makeCtx("offline", PERMS.tool, { conn: "closed" }), "aloqa yo'q", "sheet");
+
+  const M = $("minis");
+  card(M, shared, "banner · tool (store 'tool' bilan umumiy)", "banner", { variant: "banner", id: "banner-tool" });
+  card(M, makeCtx("banner-plan", PERMS.plan), "banner · plan", "banner", { variant: "banner" });
+  card(M, makeCtx("banner-unknown", PERMS.unknown), "banner · noma'lum", "banner", { variant: "banner" });
+  card(M, makeCtx("banner-guest", PERMS.tool, { guest: true }), "banner · mehmon", "banner", { variant: "banner" });
+  card(M, shared, "rail · tool (Javob berish → 'tool' kartasidagi Ha ga fokus)", "rail", { variant: "rail", id: "rail-tool" });
+  card(M, makeCtx("rail-question", PERMS.question), "rail · question", "rail", { variant: "rail" });
+
+  // soxta roster: bubble bosqichida 1–9
+  document.addEventListener("keydown", (e) => {
+    const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    if (!m || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT") return;
+    log("roster", `${e.defaultPrevented ? "(defaultPrevented) " : ""}openAgent #${m[1]}`);
+  });
+
+  $("conn").onchange = (e) => { for (const c of new Set(ctxs)) if (!c.fixed) c.store.set({ conn: e.target.checked ? "open" : "closed" }); };
+  $("reset").onclick = () => { for (const c of new Set(ctxs)) { c.store.set({ permPending: {} }); c.setPerm(c.perm ? c.perm() : null); } };
+  $("clearlog").onclick = () => logEl.replaceChildren();
+  window.__pv = { ctxs, log };
+</script>
+</body>
+</html>
