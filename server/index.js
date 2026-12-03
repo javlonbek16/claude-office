@@ -56,10 +56,10 @@ if (GUEST) {
   }
 }
 const auth = GUEST ? createAuth({ audit: guestAudit }) : null;
-// Egasi tokeni (OFFICE_OWNER_TOKEN=on bo'lsa); fayl huquqlari noto'g'ri bo'lsa yoki on+mehmon — ishga tushmaydi
+// Egasi tokeni (standart yoqilgan, OFFICE_OWNER_TOKEN=off — o'chiq); fayl huquqlari noto'g'ri bo'lsa yoki on+mehmon — ishga tushmaydi
 let owner;
 try {
-  owner = setupOwner({ guest: GUEST, on: config.OWNER_TOKEN_ON, file: config.OWNER_TOKEN_FILE, port: PORT });
+  owner = setupOwner({ guest: GUEST, mode: config.OWNER_TOKEN, file: config.OWNER_TOKEN_FILE, port: PORT });
 } catch (e) {
   log.error(`egasi tokeni: ${e.message}`);
   process.exit(1);

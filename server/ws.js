@@ -282,7 +282,7 @@ const MAX_GUESTS = 20;
 // Mehmon IP'si — login bilan bir xil manba (security.clientIp, XFF faqat ishonchli proxy'dan)
 const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PROXIES });
 
-// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
+// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=off)
 function attachWs({
   server, guest, guestAuthed, owner, home, poller, actions, answerPermission, notifs, makeMirror, warn = log.warn, port,
   closeOffice = null, info = log.info, // server/office-close.js (faqat egasi serveri), close_office natijasi logi

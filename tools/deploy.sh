@@ -47,6 +47,8 @@ GUEST_SHAREF="$CACHE/claude-office-guest.json"
 CPANEL="${DEPLOY_CPANEL_OFFICE:-$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")}"
 SANDBOX="$SRC/tools/qa/sandbox.sh"
 SMOKE_PORT="${DEPLOY_SMOKE_PORT:-}"
+# Jonli serverning egasi tokeni fayli (cpanel-office bilan bir xil yo'l); faqat o'qiladi, hech qachon chiqarilmaydi
+LIVE_TOKEN_FILE="${DEPLOY_LIVE_TOKEN_FILE:-${OFFICE_OWNER_TOKEN_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/cpanel/office-owner.token}}"
 MAX_LOAD="${DEPLOY_MAX_LOAD:-14}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
@@ -86,8 +88,11 @@ almashtirishsiz) → zaxira + almashtirish → cpanel-office start → $LIVE_POR
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
+Egasi tokeni: staging smoke WS'ga sandbox HOME'dagi, jonli tekshiruv — $LIVE_TOKEN_FILE dan X-Office-Token yuboradi
+(fayl bo'lsa; token chiqarilmaydi). Smoke serveriga OFFICE_OWNER_TOKEN va OFFICE_OWNER_TOKEN_FILE uzatilmaydi.
 Faqat testlar uchun (test/deploy): DEPLOY_LIVE_DIR, DEPLOY_LIVE_PORT, DEPLOY_GUEST_PORT, DEPLOY_CACHE_DIR,
-DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD, DEPLOY_LIVE_LOG, DEPLOY_LIVE_SERVER_LOG. tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
+DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD, DEPLOY_LIVE_LOG, DEPLOY_LIVE_SERVER_LOG, DEPLOY_LIVE_TOKEN_FILE.
+tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
 EOF
 }
 
@@ -132,7 +137,8 @@ done
 
 if [ "$ACTION" = print-config ]; then
   printf '%s=%s\n' SRC "$SRC" LIVE "$LIVE" LIVE_PORT "$LIVE_PORT" GUEST_PORT "$GUEST_PORT" CACHE "$CACHE" LOG "$LOG" SERVER_LOG "$SERVER_LOG" \
-    PIDF "$PIDF" GUEST_PIDF "$GUEST_PIDF" GUEST_SHAREF "$GUEST_SHAREF" CPANEL "$CPANEL" SANDBOX "$SANDBOX" MAX_LOAD "$MAX_LOAD"
+    PIDF "$PIDF" GUEST_PIDF "$GUEST_PIDF" GUEST_SHAREF "$GUEST_SHAREF" CPANEL "$CPANEL" SANDBOX "$SANDBOX" MAX_LOAD "$MAX_LOAD" \
+    LIVE_TOKEN_FILE "$LIVE_TOKEN_FILE"
   exit 0
 fi
 # DEPLOY_* yo'l/port berilib, cpanel-office berilmasa — haqiqiy cpanel-office boshqa (jonli) nusxani restart qilardi
@@ -164,6 +170,26 @@ trap 'exit 130' INT TERM
 # --- yordamchilar ---------------------------------------------------------------
 
 http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" || true; }
+
+# WS hello (egasi serveri): $1 — ws moduli, $2 — URL, $3 — token fayli. Fayl bo'lsa X-Office-Token bilan (tokenni node
+# o'zi fayldan o'qiydi — argument, ps va logga tushmaydi); fayl yo'q bo'lsa (egasi tokenidan oldingi ref) — sarlavhasiz.
+# Chiqish: hello JSON
+ws_hello() {
+  node -e '
+    const WebSocket = require(process.argv[1]);
+    const headers = {};
+    try { headers["X-Office-Token"] = require("fs").readFileSync(process.argv[3], "utf8").trim(); }
+    catch (e) { if (e.code !== "ENOENT") { console.error(`token fayli o'"'"'qilmadi: ${e.code || e.message}`); process.exit(1); } }
+    const ws = new WebSocket(process.argv[2], { headers });
+    const t = setTimeout(() => { console.error("hello kelmadi (5 s)"); process.exit(1); }, 5000);
+    ws.on("message", (d) => {
+      let m; try { m = JSON.parse(d); } catch { return; }
+      if (m.t === "hello") { clearTimeout(t); console.log(JSON.stringify(m)); ws.terminate(); process.exit(m.guest ? 1 : 0); }
+    });
+    ws.on("error", (e) => { console.error(e.message); process.exit(1); });
+  ' "$1" "$2" "$3"
+}
+tok_label() { if [ -f "$1" ]; then echo "X-Office-Token"; else echo "tokensiz"; fi; }
 
 # Portni tinglayotgan pid(lar)
 listen_pids() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | paste -sd' ' || true; }
@@ -268,6 +294,10 @@ live_health() {
   code="$(http_code -H "Host: evil.test:$LIVE_PORT" "$base/")"; say "  Host: evil.test → $code"; [ "$code" = 403 ] || return 1
   code="$(http_code -H 'X-Forwarded-For: 1.2.3.4' "$base/")"; say "  X-Forwarded-For → $code"; [ "$code" = 403 ] || return 1
   code="$(http_code -H 'Tailscale-Funnel-Request: ?1' "$base/")"; say "  Tailscale-Funnel-Request → $code"; [ "$code" = 403 ] || return 1
+  # WS hello: haqiqiy HOME'dagi egasi tokeni bilan (fayl faqat o'qiladi)
+  local hello
+  hello="$(ws_hello "$LIVE/node_modules/ws" "ws://127.0.0.1:$LIVE_PORT/" "$LIVE_TOKEN_FILE")" || { warn "WS hello olinmadi"; return 1; }
+  say "  WS ($(tok_label "$LIVE_TOKEN_FILE")) → $hello"
 }
 
 wait_down() {
@@ -413,8 +443,11 @@ stage_smoke() {
     SANDBOX_STARTED=1
     envline="$("$SANDBOX" env)"
   fi
-  local slog="$STAGE_PARENT/smoke.log"
-  ( eval "$envline"; exec env -u OFFICE_GUEST -u OFFICE_HOST -u OFFICE_PASSWORD OFFICE_PORT="$SMOKE_PORT" node "$STAGE/server.js" ) >"$slog" 2>&1 &
+  local slog="$STAGE_PARENT/smoke.log" tokfile
+  # Egasi tokeni: standart rejim (OFFICE_OWNER_TOKEN* tashlanadi), fayl — sandbox HOME'da (haqiqiy ~/.config ga tegilmaydi)
+  tokfile="$(eval "$envline"; printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/cpanel/office-owner.token")"
+  ( eval "$envline"; exec env -u OFFICE_GUEST -u OFFICE_HOST -u OFFICE_PASSWORD -u OFFICE_OWNER_TOKEN -u OFFICE_OWNER_TOKEN_FILE \
+      OFFICE_PORT="$SMOKE_PORT" node "$STAGE/server.js" ) >"$slog" 2>&1 &
   SMOKE_PID=$!
   say "Smoke serveri: pid $SMOKE_PID, log $slog"
 
@@ -445,17 +478,8 @@ stage_smoke() {
   code="$(http_code -H "If-None-Match: $etag" "$base/vendor/three/$key")"; say "  ETag $etag → $code"; [ "$code" = 304 ] || die "smoke: ETag $code"
 
   local hello
-  hello="$(node -e '
-    const WebSocket = require(process.argv[1]);
-    const ws = new WebSocket(process.argv[2]);
-    const t = setTimeout(() => { console.error("hello kelmadi (5 s)"); process.exit(1); }, 5000);
-    ws.on("message", (d) => {
-      let m; try { m = JSON.parse(d); } catch { return; }
-      if (m.t === "hello") { clearTimeout(t); console.log(JSON.stringify(m)); ws.terminate(); process.exit(m.guest ? 1 : 0); }
-    });
-    ws.on("error", (e) => { console.error(e.message); process.exit(1); });
-  ' "$STAGE/node_modules/ws" "ws://127.0.0.1:$SMOKE_PORT/")" || die "smoke: WS hello olinmadi"
-  say "  WS → $hello"
+  hello="$(ws_hello "$STAGE/node_modules/ws" "ws://127.0.0.1:$SMOKE_PORT/" "$tokfile")" || die "smoke: WS hello olinmadi"
+  say "  WS ($(tok_label "$tokfile")) → $hello"
 
   if grep -qE 'TypeError|Error' "$slog"; then grep -E 'TypeError|Error' "$slog" | head -5 >&2; die "smoke: server logida xato"; fi
   stop_smoke
@@ -572,7 +596,7 @@ deploy() {
     say "[dry-run] $(q "$BUILD_SRC/build.sh" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
     say "[dry-run] $(q node "$SRC/tools/buildcheck.cjs" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
     step "2. Staging smoke"
-    say "[dry-run] sandbox + OFFICE_PORT=$SMOKE_PORT node <staging>/server.js; /health, GET /, host-guard, THREE_FILES, ETag 304, WS hello  # --with-smoke bilan bajariladi"
+    say "[dry-run] sandbox + OFFICE_PORT=$SMOKE_PORT node <staging>/server.js; /health, GET /, host-guard, THREE_FILES, ETag 304, WS hello (sandbox token fayli bo'lsa X-Office-Token)  # --with-smoke bilan bajariladi"
     STAGE="/tmp/co-build-$TS.XXXXXX/build"
   fi
 
@@ -618,7 +642,7 @@ deploy() {
       fi
     fi
   else
-    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, restartdan keyingi qatorlarda: $LOG da Error, $SERVER_LOG da \"level\":\"error\" yo'q (fayl yo'q — o'tkaziladi)"
+    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, WS hello ($LIVE_TOKEN_FILE bo'lsa X-Office-Token), restartdan keyingi qatorlarda: $LOG da Error, $SERVER_LOG da \"level\":\"error\" yo'q (fayl yo'q — o'tkaziladi)"
   fi
 
   if [ "$ok" != 1 ]; then
