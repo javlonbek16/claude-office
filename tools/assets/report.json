@@ -118,8 +118,8 @@
   }
  },
  "furniture": {
-  "count": 62,
-  "bytes": 250876,
+  "count": 38,
+  "bytes": 144612,
   "files": {
    "desk.glb": {
     "bytes": 4268,
@@ -290,14 +290,6 @@
     },
     "clips": []
    },
-   "speaker.glb": {
-    "bytes": 4000,
-    "tris": {
-     "speaker_deskTop": 20,
-     "speaker_graphite": 208
-    },
-    "clips": []
-   },
    "coatRackStanding.glb": {
     "bytes": 3596,
     "tris": {
@@ -312,15 +304,6 @@
      "books_bookLav": 11,
      "books_bookTeal": 37,
      "books_white": 10
-    },
-    "clips": []
-   },
-   "sideTableDrawers.glb": {
-    "bytes": 5368,
-    "tris": {
-     "sideTableDrawers_aluminium": 20,
-     "sideTableDrawers_deskTop": 216,
-     "sideTableDrawers_graphite": 2
     },
     "clips": []
    },
@@ -357,48 +340,10 @@
     },
     "clips": []
    },
-   "deskCorner.glb": {
-    "bytes": 4760,
-    "tris": {
-     "deskCorner_deskTop": 240,
-     "deskCorner_graphite": 10
-    },
-    "clips": []
-   },
    "table.glb": {
     "bytes": 2860,
     "tris": {
      "table_deskTop": 120
-    },
-    "clips": []
-   },
-   "tableCross.glb": {
-    "bytes": 3412,
-    "tris": {
-     "tableCross_deskTop": 178
-    },
-    "clips": []
-   },
-   "tableCoffeeGlass.glb": {
-    "bytes": 3720,
-    "tris": {
-     "tableCoffeeGlass_aluminium": 136,
-     "tableCoffeeGlass_glass": 4
-    },
-    "clips": []
-   },
-   "sideTable.glb": {
-    "bytes": 3576,
-    "tris": {
-     "sideTable_deskTop": 116,
-     "sideTable_graphite": 2
-    },
-    "clips": []
-   },
-   "chair.glb": {
-    "bytes": 3188,
-    "tris": {
-     "chair_deskTop": 168
     },
     "clips": []
    },
@@ -407,29 +352,6 @@
     "tris": {
      "chairCushion_deskTop": 182,
      "chairCushion_sofa": 14
-    },
-    "clips": []
-   },
-   "chairRounded.glb": {
-    "bytes": 3704,
-    "tris": {
-     "chairRounded_deskTop": 260
-    },
-    "clips": []
-   },
-   "loungeSofaLong.glb": {
-    "bytes": 4276,
-    "tris": {
-     "loungeSofaLong_graphite": 60,
-     "loungeSofaLong_sofa": 126
-    },
-    "clips": []
-   },
-   "loungeSofaCorner.glb": {
-    "bytes": 4332,
-    "tris": {
-     "loungeSofaCorner_graphite": 70,
-     "loungeSofaCorner_sofa": 120
     },
     "clips": []
    },
@@ -450,14 +372,6 @@
     },
     "clips": []
    },
-   "benchCushion.glb": {
-    "bytes": 4076,
-    "tris": {
-     "benchCushion_deskTop": 182,
-     "benchCushion_sofa": 14
-    },
-    "clips": []
-   },
    "pillow.glb": {
     "bytes": 2568,
     "tris": {
@@ -465,105 +379,10 @@
     },
     "clips": []
    },
-   "pillowLong.glb": {
-    "bytes": 2524,
-    "tris": {
-     "pillowLong_bookTeal": 50
-    },
-    "clips": []
-   },
-   "bookcaseClosed.glb": {
-    "bytes": 4752,
-    "tris": {
-     "bookcaseClosed_walnut": 372
-    },
-    "clips": []
-   },
-   "bookcaseClosedDoors.glb": {
-    "bytes": 5140,
-    "tris": {
-     "bookcaseClosedDoors_aluminium": 20,
-     "bookcaseClosedDoors_walnut": 276
-    },
-    "clips": []
-   },
    "bookcaseOpenLow.glb": {
     "bytes": 3260,
     "tris": {
      "bookcaseOpenLow_walnut": 184
-    },
-    "clips": []
-   },
-   "cardboardBoxOpen.glb": {
-    "bytes": 3184,
-    "tris": {
-     "cardboardBoxOpen_cardboard": 54,
-     "cardboardBoxOpen_cardboardDark": 6
-    },
-    "clips": []
-   },
-   "kitchenBarEnd.glb": {
-    "bytes": 3632,
-    "tris": {
-     "kitchenBarEnd_deskTop": 59,
-     "kitchenBarEnd_white": 93
-    },
-    "clips": []
-   },
-   "kitchenCabinetUpper.glb": {
-    "bytes": 4068,
-    "tris": {
-     "kitchenCabinetUpper_deskTop": 10,
-     "kitchenCabinetUpper_graphite": 8,
-     "kitchenCabinetUpper_white": 62
-    },
-    "clips": []
-   },
-   "kitchenCabinetDrawer.glb": {
-    "bytes": 7028,
-    "tris": {
-     "kitchenCabinetDrawer_metalDark": 22,
-     "kitchenCabinetDrawer_metalLight": 182,
-     "kitchenCabinetDrawer_white": 304
-    },
-    "clips": []
-   },
-   "kitchenSink.glb": {
-    "bytes": 7212,
-    "tris": {
-     "kitchenSink_deskTop": 96,
-     "kitchenSink_graphite": 10,
-     "kitchenSink_metalDark": 4,
-     "kitchenSink_metalLight": 134,
-     "kitchenSink_white": 74
-    },
-    "clips": []
-   },
-   "kitchenMicrowave.glb": {
-    "bytes": 5308,
-    "tris": {
-     "kitchenMicrowave_glass": 4,
-     "kitchenMicrowave_graphite": 63,
-     "kitchenMicrowave_metalDark": 24,
-     "kitchenMicrowave_white": 61
-    },
-    "clips": []
-   },
-   "kitchenFridgeSmall.glb": {
-    "bytes": 5428,
-    "tris": {
-     "kitchenFridgeSmall_aluminium": 10,
-     "kitchenFridgeSmall_glass": 40,
-     "kitchenFridgeSmall_metalDark": 2,
-     "kitchenFridgeSmall_metalLight": 100
-    },
-    "clips": []
-   },
-   "stoolBarSquare.glb": {
-    "bytes": 3740,
-    "tris": {
-     "stoolBarSquare_accent": 38,
-     "stoolBarSquare_graphite": 104
     },
     "clips": []
    },
@@ -591,15 +410,6 @@
     },
     "clips": []
    },
-   "radio.glb": {
-    "bytes": 6128,
-    "tris": {
-     "radio_aluminium": 26,
-     "radio_deskTop": 312,
-     "radio_graphite": 94
-    },
-    "clips": []
-   },
    "televisionModern.glb": {
     "bytes": 3296,
     "tris": {
@@ -612,14 +422,6 @@
     "bytes": 3148,
     "tris": {
      "cabinetTelevision_walnut": 154
-    },
-    "clips": []
-   },
-   "coatRack.glb": {
-    "bytes": 3708,
-    "tris": {
-     "coatRack_deskTop": 74,
-     "coatRack_graphite": 58
     },
     "clips": []
    }

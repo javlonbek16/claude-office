@@ -1,4 +1,4 @@
-// Headless Chrome (SwiftShader) bilan compare.html / proto.html skrinshotlari.
+// Headless Chrome (SwiftShader) bilan proto.html / furniture.html skrinshotlari.
 // PW=<playwright> node shot.cjs <base url> <out dir> <name=path?query> ...
 const { chromium } = require(process.env.PW || "playwright");
 (async () => {

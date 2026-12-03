@@ -355,18 +355,6 @@
    ],
    "tris": 60
   },
-  "speaker": {
-   "size": [
-    0.29,
-    1.247,
-    0.29
-   ],
-   "slots": [
-    "deskTop",
-    "graphite"
-   ],
-   "tris": 228
-  },
   "coatRackStanding": {
    "size": [
     0.535,
@@ -391,19 +379,6 @@
     "white"
    ],
    "tris": 62
-  },
-  "sideTableDrawers": {
-   "size": [
-    1.048,
-    0.753,
-    0.436
-   ],
-   "slots": [
-    "aluminium",
-    "deskTop",
-    "graphite"
-   ],
-   "tris": 238
   },
   "stoolBar": {
    "size": [
@@ -454,18 +429,6 @@
    ],
    "tris": 114
   },
-  "deskCorner": {
-   "size": [
-    1.91,
-    0.753,
-    1.91
-   ],
-   "slots": [
-    "deskTop",
-    "graphite"
-   ],
-   "tris": 250
-  },
   "table": {
    "size": [
     1.649,
@@ -476,52 +439,6 @@
     "deskTop"
    ],
    "tris": 120
-  },
-  "tableCross": {
-   "size": [
-    1.67,
-    0.681,
-    0.877
-   ],
-   "slots": [
-    "deskTop"
-   ],
-   "tris": 178
-  },
-  "tableCoffeeGlass": {
-   "size": [
-    1.296,
-    0.451,
-    0.784
-   ],
-   "slots": [
-    "aluminium",
-    "glass"
-   ],
-   "tris": 140
-  },
-  "sideTable": {
-   "size": [
-    1.048,
-    0.753,
-    0.431
-   ],
-   "slots": [
-    "deskTop",
-    "graphite"
-   ],
-   "tris": 118
-  },
-  "chair": {
-   "size": [
-    0.392,
-    0.921,
-    0.392
-   ],
-   "slots": [
-    "deskTop"
-   ],
-   "tris": 168
   },
   "chairCushion": {
    "size": [
@@ -534,41 +451,6 @@
     "sofa"
    ],
    "tris": 196
-  },
-  "chairRounded": {
-   "size": [
-    0.392,
-    0.892,
-    0.392
-   ],
-   "slots": [
-    "deskTop"
-   ],
-   "tris": 260
-  },
-  "loungeSofaLong": {
-   "size": [
-    1.921,
-    0.902,
-    1.607
-   ],
-   "slots": [
-    "graphite",
-    "sofa"
-   ],
-   "tris": 186
-  },
-  "loungeSofaCorner": {
-   "size": [
-    1.921,
-    0.902,
-    1.921
-   ],
-   "slots": [
-    "graphite",
-    "sofa"
-   ],
-   "tris": 190
   },
   "loungeSofaOttoman": {
    "size": [
@@ -595,18 +477,6 @@
    ],
    "tris": 188
   },
-  "benchCushion": {
-   "size": [
-    0.784,
-    0.902,
-    0.392
-   ],
-   "slots": [
-    "deskTop",
-    "sofa"
-   ],
-   "tris": 196
-  },
   "pillow": {
    "size": [
     0.451,
@@ -618,40 +488,6 @@
    ],
    "tris": 50
   },
-  "pillowLong": {
-   "size": [
-    0.758,
-    0.435,
-    0.173
-   ],
-   "slots": [
-    "bookTeal"
-   ],
-   "tris": 50
-  },
-  "bookcaseClosed": {
-   "size": [
-    0.784,
-    1.666,
-    0.49
-   ],
-   "slots": [
-    "walnut"
-   ],
-   "tris": 372
-  },
-  "bookcaseClosedDoors": {
-   "size": [
-    0.784,
-    1.666,
-    0.49
-   ],
-   "slots": [
-    "aluminium",
-    "walnut"
-   ],
-   "tris": 296
-  },
   "bookcaseOpenLow": {
    "size": [
     0.784,
@@ -662,111 +498,6 @@
     "walnut"
    ],
    "tris": 184
-  },
-  "cardboardBoxOpen": {
-   "size": [
-    0.729,
-    0.551,
-    0.417
-   ],
-   "slots": [
-    "cardboard",
-    "cardboardDark"
-   ],
-   "tris": 60
-  },
-  "kitchenBarEnd": {
-   "size": [
-    0.199,
-    0.823,
-    0.412
-   ],
-   "slots": [
-    "deskTop",
-    "white"
-   ],
-   "tris": 152
-  },
-  "kitchenCabinetUpper": {
-   "size": [
-    0.843,
-    0.764,
-    0.431
-   ],
-   "slots": [
-    "deskTop",
-    "graphite",
-    "white"
-   ],
-   "tris": 80
-  },
-  "kitchenCabinetDrawer": {
-   "size": [
-    0.843,
-    0.925,
-    0.627
-   ],
-   "slots": [
-    "metalDark",
-    "metalLight",
-    "white"
-   ],
-   "tris": 508
-  },
-  "kitchenSink": {
-   "size": [
-    0.843,
-    0.96,
-    0.882
-   ],
-   "slots": [
-    "deskTop",
-    "graphite",
-    "metalDark",
-    "metalLight",
-    "white"
-   ],
-   "tris": 318
-  },
-  "kitchenMicrowave": {
-   "size": [
-    0.568,
-    0.353,
-    0.451
-   ],
-   "slots": [
-    "glass",
-    "graphite",
-    "metalDark",
-    "white"
-   ],
-   "tris": 152
-  },
-  "kitchenFridgeSmall": {
-   "size": [
-    0.843,
-    1.176,
-    0.572
-   ],
-   "slots": [
-    "aluminium",
-    "glass",
-    "metalDark",
-    "metalLight"
-   ],
-   "tris": 152
-  },
-  "stoolBarSquare": {
-   "size": [
-    0.301,
-    0.794,
-    0.289
-   ],
-   "slots": [
-    "accent",
-    "graphite"
-   ],
-   "tris": 142
   },
   "lampSquareFloor": {
    "size": [
@@ -804,19 +535,6 @@
    ],
    "tris": 220
   },
-  "radio": {
-   "size": [
-    0.617,
-    0.447,
-    0.191
-   ],
-   "slots": [
-    "aluminium",
-    "deskTop",
-    "graphite"
-   ],
-   "tris": 432
-  },
   "televisionModern": {
    "size": [
     1.342,
@@ -839,18 +557,6 @@
     "walnut"
    ],
    "tris": 154
-  },
-  "coatRack": {
-   "size": [
-    0.878,
-    0.549,
-    0.263
-   ],
-   "slots": [
-    "deskTop",
-    "graphite"
-   ],
-   "tris": 132
   }
  }
 }
