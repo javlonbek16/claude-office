@@ -406,7 +406,7 @@ export function createScene(container, opts = {}) {
       atHome = false;
       const p = focusPos(target);
       if (p) {
-        rig.focusOn(p, 2.2);
+        rig.focusOn(p);
         const e = target.kind === "agent" ? agents.ents.get(target.role) : null;
         fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
       } else { rig.restore(); fx.select.show(null); }

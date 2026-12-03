@@ -104,9 +104,13 @@ export function createCameraRig(canvas) {
       if (first) place(homeTarget, Math.PI / 4, homeZoom);
     },
     home(dur = 0.6) { homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); },
-    focusOn(pos, zoom = 2.2) {
+    /** Xodimga yaqinlashish: bo'sh maydonda ~4 m balandlik ko'rinadi (px/m 94…160 oralig'ida), kamera uzoqlashmaydi */
+    focusOn(pos, zoom) {
       if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom };
-      startTween({ target: pos.clone(), az: azimuth(), zoom: Math.max(zoom, camera.zoom) });
+      const fh = Math.max(80, H - insets.top - insets.bottom);
+      const ppm = THREE.MathUtils.clamp(fh / 4.2, PX_PER_M_REF * 1.3, PX_PER_M_REF * 2.2);
+      const z = zoom ?? THREE.MathUtils.clamp(ppm / (H / VIEW), controls.minZoom, controls.maxZoom);
+      startTween({ target: pos.clone(), az: azimuth(), zoom: Math.max(z, camera.zoom) });
     },
     restore() {
       if (!saved) return;
