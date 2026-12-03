@@ -467,6 +467,15 @@ Har ishchi faqat o'z ustunidagi fayllarga yozadi. Boshqa fayl kerak bo'lsa — e
 
 Ma'lum merge xavfi: main ish daraxtida `prototype/` va `design/` commit qilinmagan, `docs/scene-plan.md` o'zgartirilgan. stage4-scene'da `prototype/` va `scene-plan.md` commit qilingan. stage4-scene merge'idan oldin bu holat technical-artist bilan tozalanadi.
 
+**Uzluksiz merge (2026-12-03, team-lead, foydalanuvchi "tezroq" degach):**
+- Developer o'z qabul mezonlarini tekshiradi va SA'ga "tayyor" deydi.
+- SA branch'ni main ustiga rebase qiladi va smoke o'tkazadi: server ko'tariladi, sahifa ochiladi, `tools/qa/ws-probe.js` va `tools/qa/srvcpu.js` 1 daqiqa ishlaydi. O'tsa — darhol `--no-ff` merge. QA kutilmaydi.
+- QA main'ni parallel tekshiradi. Bug egasiga to'g'ridan-to'g'ri beriladi, egasi main'da yoki qisqa fix branch'da tuzatadi.
+- Ishlab turgan nusxa (7788) faqat `build.sh` bilan yangilanadi, shuning uchun main'dagi vaqtinchalik bug unga yetib bormaydi.
+- Qisman merge mumkin, agar main ishlaydigan holatda qolsa (masalan stage2'da avval store/net qismi, sahna adapteri keyin).
+- Bitta manba qoidasi: stage1b ulanganda `auth.clientIp` va `ws.authorizePane` ichi `security.js` ga topshiriladi. Ikki xil implementatsiya qolmaydi.
+- Sahna fayllari: technical-artist-2 — `scene/world/*`, `scene/props/*` (mebel batch'idan keyin). technical-artist — `scene/render/*` (yorug'lik shu yerda), `scene/fx/*`, `scene/characters/*`, `scene/new.js`, `scene/assets.js`.
+
 **Login va pre-auth allowlist (2026-12-03).** Pre-auth statik allowlist (team-lead, 2026-12-03): autentifikatsiyadan oldin faqat aniq fayllar ochiq — `styles/fonts.css`, `styles/tokens.css`, `styles/components.css`, `styles/login.css`, `icons.svg` va `vendor/fonts/<nom>.woff2` (nom `^[A-Za-z0-9._-]+\.woff2$`). Butun papka ochilmaydi. Yo'l avval decode va normalize qilinadi, `..` yoki qo'shimcha `/` bo'lsa rad etiladi. Faqat GET/HEAD ishlaydi, Content-Type qat'iy belgilanadi. Ro'yxatdan tashqari hamma narsa auth'dan oldin yopiq: rasm, JS, WS va tashqi domen. Fayl yo'q bo'lsa 404 qaytadi. Ro'yxat bitta konstanta bo'lib turadi (`auth.js`), gate uni ishlatadi. `<!--ERR-->` matni serverda HTML-escape qilinadi. Ro'yxatni security-engineer security-review doirasida tasdiqlaydi.
 
 Portlar: 7788 — ishlab turgan nusxa (tegilmaydi), 7796 — dizayn mockup. Bo'sh portlar (2026-12-03 tekshirildi): 7789.
