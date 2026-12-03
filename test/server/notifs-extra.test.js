@@ -5,12 +5,14 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { createNotifs } = require("../../server/notifs");
+const { createNotifs, normalize } = require("../../server/notifs");
 const { broadcastNotifs } = require("../../server/ws");
 const { sleep, fakeClient } = require("./helpers");
 
-const rec = (id) => ({ id, msg: "m" + id, ts: 1 });
-const line = (id) => JSON.stringify(rec(id)) + "\n";
+const raw = (id) => ({ id, msg: "m" + id, ts: 1 });
+// o'qilgan yozuv: asl maydonlar + normalizatsiya (kind, key; sess yo'q — office yo'q)
+const rec = (id) => ({ ...raw(id), kind: "done", key: "::done" });
+const line = (id) => JSON.stringify(raw(id)) + "\n";
 const lines = (from, to) => { let s = ""; for (let i = from; i <= to; i++) s += line(i); return s; };
 const ids = (arr) => arr.map((x) => x.id);
 
@@ -46,7 +48,7 @@ test("notifs: bir o'qishda bir nechta qo'shilgan qator — bitta onChange, tarti
 
 test("notifs: CRLF qatorlar, bo'sh qatorlar va buzilgan JSON aralash — faqat to'g'rilari olinadi", async () => {
   await withNotifs({ initial: "" }, async ({ n, file, changes }) => {
-    const crlf = (id) => JSON.stringify(rec(id)) + "\r\n";
+    const crlf = (id) => JSON.stringify(raw(id)) + "\r\n";
     fs.appendFileSync(file, crlf(1) + "\n   \n{buzilgan\n" + crlf(2) + "\r\n" + "[1,2\n" + line(3));
     await n.check();
     assert.strictEqual(changes.length, 1);
@@ -67,7 +69,7 @@ test("notifs: yarim qator bir necha qo'shishda yig'iladi; UTF-8 belgi baytlar or
     assert.strictEqual(changes.length, 0, "qator tugamaguncha yuborilmaydi");
     fs.appendFileSync(file, buf.subarray(buf.length - 1));
     await n.check();
-    assert.deepStrictEqual(changes.pop().added, [{ id: 1, msg: "salom 🙂 o'zbek" }]);
+    assert.deepStrictEqual(changes.pop().added, [{ id: 1, msg: "salom 🙂 o'zbek", kind: "done", key: "::done" }]);
   });
 });
 
@@ -290,6 +292,61 @@ test("notifs: onChange throw qilsa (sinxron yoki async) — unhandled rejection 
   assert.deepStrictEqual(got, [1, 2, 3]);
   assert.ok(warns.some((w) => /broadcast yiqildi/.test(w)) && warns.some((w) => /async yiqildi/.test(w)), warns.join("\n"));
   assert.deepStrictEqual(rej, []);
+});
+
+// ---- normalizatsiya va add() ----
+
+test("notifs normalize: office = sess, warn -> permission, aks holda done; ts (soniya) va asl maydonlar o'zgarmaydi", async () => {
+  const hook = { id: "1764.123%3", ts: 1764000000.123, sess: "cp-a", pane: "%3", role: "dev", msg: "⚠ ruxsat", warn: true };
+  const done = { id: "1764.5%4", ts: 1764000001.5, sess: "cp-a", pane: "%4", role: "qa", msg: "tugatdi", warn: false };
+  await withNotifs({ initial: JSON.stringify(hook) + "\n" }, async ({ n, file, changes }) => {
+    assert.deepStrictEqual(n.items(), [{ ...hook, kind: "permission", key: "cp-a:dev:permission", office: "cp-a" }]);
+    fs.appendFileSync(file, JSON.stringify(done) + "\n");
+    await n.check();
+    const [x] = changes.pop().added;
+    assert.deepStrictEqual(x, { ...done, kind: "done", key: "cp-a:qa:done", office: "cp-a" });
+    assert.strictEqual(x.ts, 1764000001.5, "ts soniyada qoladi");
+    assert.strictEqual(x.sess, "cp-a");
+  });
+});
+
+test("notifs normalize: mavjud kind (permission/done/error) saqlanadi, noma'lumi warn bo'yicha; service key'da", () => {
+  assert.strictEqual(normalize({ kind: "error", warn: true, sess: "s", service: "app" }).kind, "error");
+  assert.strictEqual(normalize({ kind: "error", sess: "s", service: "app" }).key, "s:app:error");
+  assert.strictEqual(normalize({ kind: "done", warn: true }).kind, "done");
+  assert.strictEqual(normalize({ kind: "permission" }).kind, "permission");
+  assert.strictEqual(normalize({ kind: "boshqa", warn: true }).kind, "permission");
+  assert.strictEqual(normalize({ kind: "boshqa", warn: "ha" }).kind, "done", "faqat warn === true");
+  assert.strictEqual(normalize({ sess: "s", office: "o", role: "r" }).office, "o", "bor office saqlanadi");
+  assert.ok(!("office" in normalize({ id: 1 })), "sess yo'q — office yo'q");
+});
+
+test("notifs.add: normalizatsiya, onChange (added), max bo'yicha kesish, id'lar noyob; faylga yozilmaydi", async () => {
+  await withNotifs({ initial: line(1) + line(2), create: { max: 3 } }, async ({ n, file, changes }) => {
+    const ev = { ts: 1764000002.25, sess: "cp-b", role: "", service: "web", kind: "error", msg: "web to'xtadi", warn: false };
+    const out = n.add([ev, { ...ev, service: "db", msg: "db to'xtadi" }]);
+    assert.strictEqual(changes.length, 1);
+    assert.deepStrictEqual(changes[0].added, out);
+    assert.strictEqual(changes[0].reset, false);
+    assert.strictEqual(out[0].key, "cp-b:web:error");
+    assert.strictEqual(out[0].office, "cp-b");
+    assert.strictEqual(out[0].ts, 1764000002.25);
+    assert.ok(typeof out[0].id === "string" && out[0].id !== out[1].id);
+    assert.deepStrictEqual(ids(n.items()), [2, out[0].id, out[1].id], "oxirgi max ta");
+    assert.strictEqual(fs.readFileSync(file, "utf8"), line(1) + line(2), "fayl o'zgarmaydi");
+    const many = n.add(Array.from({ length: 5 }, () => ({ ...ev })));
+    assert.strictEqual(many.length, 3, "added ham max bilan kesiladi");
+    assert.strictEqual(new Set([...ids(many), ...ids(out)]).size, 5, "id'lar noyob");
+    assert.strictEqual(n.items().length, 3);
+    assert.deepStrictEqual(n.add([]), []);
+    assert.deepStrictEqual(n.add([null, 5, [1]]), []);
+    assert.strictEqual(changes.length, 2, "bo'sh add — onChange yo'q");
+    // fayl almashsa (reset) server yozuvlari saqlanadi, ts bo'yicha joyida
+    fs.writeFileSync(file, JSON.stringify({ id: 9, msg: "m9", ts: 1764000003 }) + "\n");
+    await n.check();
+    assert.strictEqual(changes.pop().reset, true);
+    assert.deepStrictEqual(ids(n.items()), [...ids(many).slice(-2), 9]);
+  });
 });
 
 // ---- ws.broadcastNotifs ----

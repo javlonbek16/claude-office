@@ -22,10 +22,11 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 | `state-poller.js` | Bitta global tik (1 s), faqat ko'rinadigan obunachisi bor ofislar; `enrich`, dedupe, `state` faqat o'zgarganda | `createPoller` → `subscribe`, `unsubscribe`, `setVisible`, `kick`, `stateOf`, `findOffice` | — (`source`, `enrich`, `guestView` beriladi) |
 | `pane-mirror.js` | Ekran ko'zgusi, har klientga bitta: capture 100/250/1000 ms, input (`send-keys -H`), scroll (SGR yoki tarix), fit (`resize-window` va qaytarish) | `createMirror`, `createPaneOps` | `exec` |
 | `actions.js` | `model` (`/exit` → yangi model bilan `-r`, `models.json`), `task` (`cpanel-wake` + `send-keys`), `convos` (`cpanel-sessions`), `open` (`cpanel`) | `createActions` | `exec`, `config`; `sessions`/`poller` beriladi |
-| `notifs.js` | Bildirishnomalar JSONL'i: offset bilan o'qish, `fs.watch` + 2 s poll, oxirgi 200 ta | `createNotifs` → `start`, `stop`, `items` | `config` |
+| `notifs.js` | Bildirishnomalar JSONL'i: offset bilan o'qish, `fs.watch` + 2 s poll, oxirgi 200 ta; yozuvga `office`/`kind`/`key`; server hodisalari (`add`, faylga yozilmaydi) | `createNotifs` → `start`, `stop`, `items`, `add`; `normalize` | `config` |
+| `service-watch.js` | Servis to'xtashi: `services[].running` true → false o'tishida `kind: "error"` hodisa (`notifs.add` ga); poller `enrich` larini birlashtirish | `createServiceWatcher` → `observe`; `composeEnrich` | — |
 | `ws.js` | WS: ulanish tekshiruvi (`verifyClient`), klient holati, marshrutlash, `authorizePane`, notif broadcast, mehmon limitlari | `attachWs`, `createRouter`, `broadcastNotifs`, `GUEST_OK`, `MAX_PAYLOAD`, `MAX_GUESTS` | `config`, `security`, `ws` paketi; `poller`/`actions`/`makeMirror`/`answerPermission` beriladi |
 | `permission.js` | Sof modul: Claude Code dialogini pane matnidan aniqlash (fail closed), `id`, javob yuborish (qayta capture bilan) | `parse`, `detect`, `detectWithId`, `permissionId`, `answer`, `stripAnsi` | — |
-| `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
+| `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator, `permission.since`), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
 | `login.html` | Mehmon login shabloni (`__LOGIN_STATE__`, `<!--ERR-->`); CSP — `auth.js` `LOGIN_CSP` | — | `auth.js` o'qiydi |
 | `owner.html` | Cookie'siz `/` da egasi sahifasi: `#c=<kod>` ni `POST /owner` ga yuboradi | — | `owner.js` o'qiydi (inline script hash'i CSP'da) |
 
@@ -37,8 +38,9 @@ Qoidalar:
 ### Ma'lumot oqimi
 
 ```
-tmux, cpanel-state ─► state-source ─► state-poller ─(enrich: permission-wire)─► ws ─► brauzer
+tmux, cpanel-state ─► state-source ─► state-poller ─(enrich: permission-wire, service-watch)─► ws ─► brauzer
 notifications.jsonl ─► notifs ─────────────────────────────────────────────────► ws ─► brauzer
+service-watch (enrich) ─(add: servis to'xtadi)─► notifs
 brauzer ─► ws.router ─► authorizePane (security.isOfficePane) ─► pane-mirror | actions | permission-wire ─► exec ─► tmux
 ```
 
@@ -126,7 +128,10 @@ Har xabardagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy pa
 
 - `office` shakli: `{sess, repo, dir, branch, agents: [{role, pane, state, when, what, tokens: {today, total, ctx, helpers, parts}, model, color, helpers: [{type, desc}], permission?}], services: [{name, pane, running, code}]}`.
 - `guestView`: `dir`, `pane` bo'sh; `branch` bo'sh (`OFFICE_GUEST_SHOW_BRANCH=1` bo'lmasa); `what` qisqartiriladi (`waiting` — "ruxsat kutyapti"); `helpers[].desc` bo'sh; `permission` yo'q.
-- `permission`: `{id, type, prompt, detail, options: [{key, label, kind}], truncated?}`. `err`: `guest` \| `pane` \| `stale` \| `choice` \| `tmux`. Har urinish audit'ga yoziladi.
+- `permission`: `{id, type, prompt, detail, options: [{key, label, kind}], truncated?, since}`. `since` — shu `pane`+`id` dialogi birinchi aniqlangan vaqt, epoch **ms**; tiklar orasida o'zgarmaydi, yangi `id` (yoki yopilib qayta ochilgan dialog) — yangi `since`. `err`: `guest` \| `pane` \| `stale` \| `choice` \| `tmux`. Har urinish audit'ga yoziladi.
+
+- `notifs`/`notif-add` yozuvi: hook maydonlari o'zgarmaydi (`id`, `ts` — **soniya**, kasr; `sess`, `pane`, `role`, `msg`, `warn`) + server qo'shadi: `office` (= `sess`), `kind` (`permission` \| `done` \| `error`; yozuvda shulardan biri bo'lsa saqlanadi, aks holda `warn === true` → `permission`, qolgani `done`), `key` = `` `${office}:${role || service}:${kind}` ``. v1 klientlar ham shu yozuvlarni oladi.
+- Servis to'xtadi (faqat egasi serveri): ofis holatida `services[].running` `true` → `false` bo'lganda `{id, ts, sess, office, role: "", service, kind: "error", msg: "<nom> to'xtadi", warn: false, key}`. Faqat o'tishda: birinchi ko'rishda to'xtagan, to'xtab turgan yoki yo'qolgan servis — hodisa emas. Faylga yozilmaydi, `notifs` ro'yxatiga (200 chegarasi bilan) qo'shiladi va oddiy yozuvdek yuboriladi; mehmonga yo'q. Cheklov: watcher faqat poller fetch qilgan (ko'rinadigan obunachisi bor) ofislarni ko'radi — obunasiz ofisdagi servis to'xtashi bildirilmaydi.
 
 ## 4. Testlar
 
