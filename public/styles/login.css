@@ -1,0 +1,45 @@
+/* =====================================================================
+   Claude Office — login (S7, design-system §7.12). tokens.css + components.css
+   ustiga faqat login'ga xos qo'shimchalar (.co-login*). Rasm yo'q: fon CSS gradient.
+   Holat: body[data-login] = "" | "error" | "locked" (boshqa qiymat — default).
+   ===================================================================== */
+
+body[data-login] { overflow: auto; }
+
+/* Fon — iliq clay/amber yorug'lik dog'lari qorong'i ink ustida */
+.co-login-bg { position: fixed; inset: 0; background:
+  radial-gradient(ellipse 55% 45% at 50% 46%, rgba(201, 164, 126, .16), transparent 70%),
+  radial-gradient(ellipse 30% 25% at 38% 38%, rgba(240, 145, 107, .14), transparent 70%),
+  radial-gradient(ellipse 28% 22% at 64% 58%, rgba(255, 184, 77, .07), transparent 70%),
+  radial-gradient(ellipse at 50% 40%, var(--co-ink-850), var(--co-ink-950) 75%); }
+
+.co-login { position: relative; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: var(--co-space-8); }
+.co-login__card { width: min(380px, 100%); padding: var(--co-space-9); border-radius: var(--co-radius-xl); display: flex; flex-direction: column; gap: var(--co-space-6); }
+.co-login__head { display: flex; flex-direction: column; align-items: center; gap: var(--co-space-4); text-align: center; margin-bottom: var(--co-space-2); }
+.co-login__mark { width: 48px; height: 48px; border-radius: var(--co-radius-md); }
+.co-login__mark .co-icon { width: 26px; height: 26px; }
+.co-login__title { font: var(--co-text-display); color: var(--co-text-strong); margin: var(--co-space-3) 0 0; }
+.co-login__sub { font: var(--co-text-small); color: var(--co-text-muted); margin: 0; }
+.co-login__foot { margin: 0; font: var(--co-text-caption); color: var(--co-text-muted); text-align: center; }
+.co-login__foot .co-icon { vertical-align: -3px; margin-right: 6px; }
+
+.co-login .co-iconbtn:disabled { opacity: .45; cursor: not-allowed; }
+.co-login .co-input:disabled { cursor: not-allowed; }
+
+/* Xabarlar: sahifadagi matnlar holat bo'yicha; server qo'ygan .err bo'lsa ular yashiriladi */
+.co-login .co-login__msg { display: none; }
+.co-login .err { display: flex; align-items: center; gap: 6px; font: var(--co-text-caption); color: var(--co-error); }
+[data-login="error"] .co-login .co-login__msg--error,
+[data-login="locked"] .co-login .co-login__msg--locked { display: flex; }
+.co-login .co-field:has(.err) .co-login__msg { display: none; }
+.co-login__srv:empty { display: none; }
+
+[data-login="error"] .co-login .co-input-wrap { border-color: var(--co-error); box-shadow: 0 0 0 3px var(--co-error-soft); }
+/* JS bo'lmasa ham bloklangan holatda bosib bo'lmaydi */
+[data-login="locked"] .co-login .co-input-wrap,
+[data-login="locked"] .co-login__submit { pointer-events: none; opacity: .45; }
+
+@media (max-width: 420px) {
+  .co-login { padding: var(--co-space-6); }
+  .co-login__card { padding: var(--co-space-8) var(--co-space-7); }
+}
