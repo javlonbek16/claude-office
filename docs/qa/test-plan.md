@@ -284,6 +284,14 @@ Ruxsat paneli ("Ha / Ha, doim / Yo'q") — scope'dan tashqari. Agar keyinroq qo'
 
 ---
 
+## 9b. Reliz B dizayn qabuli (DA)
+
+Manba: `docs/qa/design-acceptance-B.md` (ui-ux-designer, c92559b) — 11 bo'lim, ~55 band, har bandda tekshirish usuli bor. Batafsil mezonlar: `notifications-spec.md` (N1–N10), `guest-mode.md` (G1–G5), DS §7.13.
+- ID: **DA-<bo'lim>.<tartib raqami>** (bo'lim ichidagi ☐ qatorlar tartibi bo'yicha, 1 dan). Masalan DA-1.3 — "Ha, doim" faqat qurollaydi. Chek-listda tartib o'zgarsa, UX QA'ga xabar beradi.
+- Ruxsat paneli bandlari (DA-1.*) SEC-14/SEC-16 bilan birga tekshiriladi; WS kadrlari ws-guard `sandbox: true` va sandbox ruxsat dialoglari bilan (`docs/qa/permission-manual.md` P1–P11, N1–N8).
+- Brauzer testlari faqat sandbox'da; egasi tokeni yoqilgan bo'lsa `tools/qa/owner.js` (`ownerGoto`).
+- Reliz B qabuli: DA bandlari + §10 (SC) + PF-C/PF-L + BUG-P1/P2 qayta o'lchovi.
+
 ## 10. Yangi 3D sahna (SC) — 4-bosqich
 
 | ID | Test | Kutilgan natija |

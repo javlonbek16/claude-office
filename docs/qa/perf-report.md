@@ -59,3 +59,47 @@ kill %1
 Drawer ssenariysi (`--watch %pane`) faqat sandbox pane'i bilan o'lchanadi (`tools/qa/sandbox.sh`). Jonli ofis pane'ini bermang.
 
 ## 2. Klient (QA qo'shadi)
+
+## 3. Sahna: sifat darajasi × xodimlar soni (technical-artist-2, 2026-12-03)
+
+### Metodika
+- Kod: main `9157396` (sahna kodi `a28f054` gacha o'zgarmagan). Chrome 158 headed, 1600×900, pixelRatio 1, vsync yoqiq, kun rejimi. Load 5–13 (16 yadro).
+- **A. Real ilova** — `tools/qa/sandbox.sh` (12 rol, yarmi busy, yarmi idle) + server `OFFICE_PORT=7785`, `tools/qa/measure.js` nusxasi va `--quality` (`localStorage claude-office-quality` init script'i). ws-guard sandbox rejimida bo'ldi, hech narsa bloklanmadi. Senariylar: load, active (kursor harakati), quiet, drawer. Oyna 10 s. Sandbox 12 roldan oshmaydi, shu sabab 20 xodim faqat B'da.
+- **B. Sahna harness** — `prototype/scene-dev.html?n=N&q=Q&hud=0&labels=1`, statik server, UI yo'q. 5 s kutib, 10 s oynada `stats()` va jarayon CPU'si (CDP `SystemInfo.getProcessInfo`).
+- Ikkala holatda ham sahna `ambient` rejimida (busy xodimlar bor) ishladi. `active` senariysida kursor harakati kamerani qimirlatmaydi, shuning uchun `interactive` rejim o'lchanmadi.
+
+### A. Real ilova (sandbox + ws-guard)
+| Xodim | Sifat | Draw call | Tris | fps (quiet) | GPU jarayoni | Renderer | Main thread |
+|---|---|---|---|---|---|---|---|
+| 1 | low | 52 | 20 k | 30 | 54 % | 32 % | 17 % |
+| 1 | med | 65 | 20 k | 30 | 54 % | 31 % | 17 % |
+| 1 | high | 97 | 39 k | 25 | 58 % | 35 % | 18 % |
+| 12 | low | 75 | 107 k | 25 | 110 % | 63 % | 38 % |
+| 12 | med | 88 | 107 k | 25.5 | 120 % | 70 % | 45 % |
+| 12 | high | 144 | 213 k | 25 | 93 % | 58 % | 55 % |
+
+Drawer ochiq holatda farq ±3 call. Tashqi so'rov, 4xx/5xx va konsol xatosi yo'q. Ishga tushishda (har o'lchovda yangi brauzer profili, ya'ni sovuq shader keshi) 3–5 ta long task bo'ldi, eng uzuni 2.7–3.4 s, jami 3.8–5.6 s. GLB'lar 6.3–6.7 s da yuklanib bo'ladi.
+
+### B. Sahna harness (UI'siz)
+| Xodim | low (call / tris) | med | high | fps | GPU | Renderer | CPU kadr |
+|---|---|---|---|---|---|---|---|
+| 1 | 51 / 20 k | 64 / 20 k | 96 / 39 k | 30 | 17–19 % | 24–26 % | 1.6–3.1 ms |
+| 12 | 77 / 107 k | 90 / 107 k | 145 / 213 k | 29.5–29.8 | 21–24 % | 41–43 % | 9.5–12.5 ms |
+| 20 | 94 / 178 k | 107 / 178 k | 179 / 355 k | 29.3–29.8 | 24–28 % | 51–57 % | 9.7–12.5 ms |
+
+Iliq keshda ishga tushish long task'i ~300 ms. Sovuq birinchi yuklanishda 2.06 s.
+
+### Xulosa
+- Sahna budjeti (med ≤ 300 call, high ≤ 650 call, ≤ 500 k tris) hamma variantda, 20 xodimda ham bajariladi. high tris'ni taxminan 2 baravar oshiradi (odamlar uchun qo'shimcha pass), call'larni ~1.6 baravar.
+- **Asosiy topilma:** bir xil 12 xodimda real ilova GPU'ni harness'dan ~5 baravar ko'p ishlatadi (110–120 % ga 21–24 %) va 30 o'rniga ~25 fps beradi. Sahna o'zi arzon, demak narx UI qatlamida: sahna ustidagi `backdrop-filter` panellar har kadr qayta kompozitsiya qilinadi. Bu fe-1/fe-2'ga berildi. `07b38d6` (sahna ustida backdrop-filter yo'q) dan keyin A jadvali qayta o'lchansin.
+- Sovuq ishga tushishdagi 2–3 s long task sababi shader kompilyatsiyasi (TA-1 hal qilmoqda). Pol AO bake'i sababchi emas, u baribir tezlashtirildi: majburiy raster bilan 23–83 ms dan 6–10 ms ga tushdi (`7ec64da`). Eslatma: `stats().startup.floorAO` faqat 2D buyruqlarni yozish vaqtini ko'rsatadi (~2 ms), haqiqiy raster texImage2D paytida bo'ladi.
+
+### Qayta o'lchash
+```bash
+uptime   # 1 daqiqalik load ≤ 16, boshqa brauzer testi yo'qligini tekshiring
+QA_SANDBOX_ROOT=/tmp/ta-sb QA_TMUX_SOCK=ta tools/qa/sandbox.sh up 12   # o'z sandbox'ingiz
+( eval "$(QA_SANDBOX_ROOT=/tmp/ta-sb QA_TMUX_SOCK=ta tools/qa/sandbox.sh env)" && OFFICE_PORT=7785 node server.js ) &
+# measure.js'da --quality yo'q: localStorage'ga `claude-office-quality` = low|med|high yozadigan init script qo'shing
+node tools/qa/measure.js --port 7785 --sandbox --path '/?debug' --office cp-qa-sandbox --scenarios load,active,quiet,drawer --secs 10
+# harness: python3 -m http.server 7786 --bind 127.0.0.1 (repo ildizidan), keyin /prototype/scene-dev.html?n=20&q=high&hud=0
+```

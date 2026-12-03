@@ -48,9 +48,13 @@ State = {
   notifs:  Notif[],               // eskidan yangiga, ≤ 200
   readIds: Set<string>,           // o'zgarganda yangi Set
   permPending: { [pane]: id },    // answerPermission yuborilgan, javob kutilyapti
+  guestShare: null | { enabled: boolean, offices: string[], showBranch: boolean },
+           // mehmonga ulashish (arch §3.6.2): faqat egasi klientida state.guestShare dan; mehmon rejimida doim null.
+           // UI: ulashilgan ofis tabida eye belgisi, topbar'da "Mehmon · N ofis" pill. Toggle yo'q (C bosqichi).
   ui: {
     quality: 'low' | 'med' | 'high',   // prefs, standart 'med'
     sheetMax: boolean,                 // 2-bosqich: ⤢ tugmasi
+    sceneState: 'loading' | 'ready' | 'error' | 'off',   // sahna 'ready'/'error' hodisalaridan; 'off' — skipScene()
     // 3-bosqich (frontend-developer-2 bilan kelishilgan):
     sheetSnap: 40 | 64 | 92,           // prefs
     railCollapsed: boolean,            // prefs
@@ -98,7 +102,8 @@ Mehmon rejimida (`guest: true`) server `dir`, `pane`, `permission` ni bo'sh/yo'q
 | `openNotif(notif)` | o'qilgan qiladi; boshqa ofisda bo'lsa avval ofisni almashtiradi, kelgach xodimni ochadi |
 | `loadConvos(dir)` / `openOffice(dir, resume)` | modal: suhbatlar ro'yxati va ofis ochish |
 | `toast(text, { warn, ms, onClick })` | bus `toast` |
-| `setQuality(level)` | `ui.quality` + prefs + `scene.setQuality` |
+| `setQuality(level, {save?})` | `ui.quality` + prefs (`save:false` — avtomatik tanlov, yozilmaydi) + `scene.setQuality`. Sifat tanlanmagan bo'lsa: touch (`pointer: coarse`) va mehmon — `'low'` |
+| `skipScene()` | "Sahnasiz davom etish": `scene.dispose()`, `ui.sceneState = 'off'`; UI (rail, sheet, terminal) ishlayveradi |
 | `setUi(patch)` | `ui` bo'limi (sheetMax, keyinchalik sheetSnap/railCollapsed) + prefs |
 | `highlight(target \| null)` | `scene.setHighlight` (roster hover) |
 | `setTimeOfDay(mode)` | `ui.timeOfDay` + prefs + `scene.setTimeOfDay` |

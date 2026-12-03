@@ -80,3 +80,4 @@
 ## 11. Mehmon va login
 - ☐ Login xatosi: "Parol noto'g'ri. Qayta urinib ko'ring." (B-6); 429 da input va tugma disabled.
 - ☐ Mehmonda bell, "Ofis ochish", model, composer, terminal, ruxsat tugmalari yo'q; "Mehmon · faqat ko'rish" chipi doim ko'rinadi.
+- ☐ Mehmon faqat ulashilgan ofis(lar)ni ko'radi; 1 ofisda tablar o'rnida nom matni; 0 ofisda "Egasi hali ofis ulashmagan"; branch chipi yo'q (guest-mode.md §1) → WS frames'da boshqa sess nomlari yo'q.

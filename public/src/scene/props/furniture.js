@@ -135,9 +135,31 @@ function bakePart(part, matrix) {
   return g;
 }
 
+// Mebel turi → lokal bbox (lib o'zgarmaydi, har bake'da computeBoundingBox qilinmasin)
+const BOX_CACHE = new WeakMap();
+function libBoxes(lib) {
+  let boxes = BOX_CACHE.get(lib);
+  if (boxes) return boxes;
+  const bb = new THREE.Box3(), tmp = new THREE.Box3();
+  boxes = {};
+  for (const [name, list] of Object.entries(lib)) {
+    if (name.startsWith("__")) continue;
+    bb.makeEmpty();
+    for (const part of list) { if (!part.geo.boundingBox) part.geo.computeBoundingBox(); bb.union(tmp.copy(part.geo.boundingBox).applyMatrix4(part.local)); }
+    boxes[name] = bb.clone();
+  }
+  BOX_CACHE.set(lib, boxes);
+  return boxes;
+}
+
+// Izlar balandlik bo'yicha 3 guruhga bo'linadi, har guruhga bitta blur (avval har izga alohida filtr edi: ~150 blur).
+// k = min(1, h/1.2); blur avvalgi (3 + 8k) formulasining guruh o'rtasidagi qiymati.
+const AO_GROUPS = [{ upTo: 1 / 3, blur: 4 }, { upTo: 2 / 3, blur: 7 }, { upTo: Infinity, blur: 10 }];
+
 /**
  * Pol uchun kontakt-AO (0 runtime narx): har mebel izining xiralashtirilgan soyasi + 4 devor bo'ylab gradient.
- * Layout o'zgarganda qayta chiziladi (~2–5 ms). GTAO o'rniga — artefaktsiz va arzon.
+ * Izlar filtrsiz guruh qatlamlariga chiziladi, qatlam asosiy canvas'ga bitta `blur()` bilan qo'shiladi.
+ * GTAO o'rniga — artefaktsiz va arzon.
  */
 export function bakeFloorAO(L, lib, extra = []) {
   const { x0, z0, W, D } = L.room;
@@ -154,21 +176,12 @@ export function bakeFloorAO(L, lib, extra = []) {
     edge(0, ch - e, cw, e, 0, ch, 0, ch - e);      // S
     edge(0, 0, e, ch, 0, 0, e, 0);                 // W
     edge(cw - e, 0, e, ch, cw, 0, cw - e, 0);      // E
-    const bb = new THREE.Box3(), tmp = new THREE.Box3(), boxes = {};
-    for (const [name, list] of Object.entries(lib)) {
-      if (name.startsWith("__")) continue;
-      bb.makeEmpty();
-      for (const part of list) { part.geo.computeBoundingBox(); bb.union(tmp.copy(part.geo.boundingBox).applyMatrix4(part.local)); }
-      boxes[name] = bb.clone();
-    }
+
+    const boxes = libBoxes(lib);
+    const groups = AO_GROUPS.map(() => []);
     const blob = (x, z, ry, minx, maxx, minz, maxz, h) => {
       const k = Math.min(1, h / 1.2);
-      g.save();
-      g.translate(X(x), Z(z)); g.rotate(-ry);
-      g.filter = `blur(${(3 + 8 * k) | 0}px)`;
-      g.fillStyle = `rgba(0,0,0,${0.35 + 0.3 * k})`;
-      g.fillRect(minx * PPM - 3, minz * PPM - 3, (maxx - minx) * PPM + 6, (maxz - minz) * PPM + 6);
-      g.restore();
+      groups[AO_GROUPS.findIndex((gr) => k < gr.upTo)].push([X(x), Z(z), -ry, minx * PPM - 3, minz * PPM - 3, (maxx - minx) * PPM + 6, (maxz - minz) * PPM + 6, 0.35 + 0.3 * k]);
     };
     for (const [name, x, z, ry, y, s] of L.placements) {
       const b = boxes[name];
@@ -178,5 +191,21 @@ export function bakeFloorAO(L, lib, extra = []) {
       blob(x, z, ry, b.min.x * s, b.max.x * s, b.min.z * s, b.max.z * s, h);
     }
     for (const r of extra) blob(r.x, r.z, 0, -r.w / 2, r.w / 2, -r.d / 2, r.d / 2, r.h);   // rack va boshqa kod geometriyasi
+
+    let layer = null, lg = null;
+    groups.forEach((list, i) => {
+      if (!list.length) return;
+      if (!layer) { layer = document.createElement("canvas"); layer.width = cw; layer.height = ch; lg = layer.getContext("2d"); }
+      else lg.clearRect(0, 0, cw, ch);
+      for (const [tx, tz, rot, rx, rz, rw, rd, a] of list) {
+        lg.setTransform(1, 0, 0, 1, tx, tz); lg.rotate(rot);
+        lg.fillStyle = `rgba(0,0,0,${a})`;
+        lg.fillRect(rx, rz, rw, rd);
+      }
+      lg.setTransform(1, 0, 0, 1, 0, 0);
+      g.filter = `blur(${AO_GROUPS[i].blur}px)`;
+      g.drawImage(layer, 0, 0);
+      g.filter = "none";
+    });
   }, false);
 }

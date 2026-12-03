@@ -30,10 +30,10 @@ function notModified(req, etag, mtimeMs) {
 }
 
 // Asosiy ilova HTML'i uchun CSP (B5). Inline <script> lar (redirect, importmap) sha256 hash bilan ruxsat etiladi.
-// connect-src 'self' — CSP3 bo'yicha shu host'dagi ws: ham kiradi (Chrome, Firefox), shuning uchun ws:// alohida yozilmaydi.
+// connect-src 'self' — CSP3 bo'yicha shu host'dagi ws: ham kiradi (Chrome, Firefox). blob: — GLTFLoader GLB ichidagi teksturalarni blob: URL'dan fetch qiladi.
 const CSP_HEADER = { report: "Content-Security-Policy-Report-Only", enforce: "Content-Security-Policy" };
 const appCsp = (hashes) => [
-  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self'",
+  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self' blob:",
   "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'", "worker-src 'self' blob:",
   "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "form-action 'self'",
 ].join("; ");

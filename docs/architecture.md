@@ -261,7 +261,7 @@ Sahna yorliqlar pozitsiyasini faqat chizilgan kadrlarda `transform` orqali yangi
 - `hover` — `{kind, role} | null`;
 - `ready` — asset'lar yuklandi;
 - `error` — `{stage, err}`;
-- `view` — `{zoom, azimuth}`, faqat o'zgarganda (UI yorliqlarning LOD'i uchun: kichik zoom'da qisqa yorliq).
+- `view` — `{zoom, azimuth, homeZoom}` (homeZoom 2026-12-03 qo'shildi: UI LOD'i nisbiy zoom/homeZoom bo'yicha, DS §7.5), faqat o'zgarganda (UI yorliqlarning LOD'i uchun: kichik zoom'da qisqa yorliq).
 - `activity` (ixtiyoriy, 2026-12-03 qo'shildi) — `{role, doing, game, talkTo, listenTo, walking}`, faqat o'zgarganda. Yorliqdagi faoliyat matni uchun. Eski sahna adapteri chiqaradi; yangi sahna chiqarmasa, UI "☕ tayyor" ko'rsatadi.
 
 **Ixtiyoriy metod:** `cameraCommand(action)` — `'rotate-left' | 'rotate-right' | 'zoom-in' | 'zoom-out' | 'home'` (HUD tugmalari). Bo'lmasa, HUD tugmalari yashiriladi.
@@ -327,6 +327,7 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
   - bildirishnomalar filtri: hammasi / ruxsat / tugatdi;
   - sahna HUD.
 - Serverdan yangi ma'lumot shart emas. Ixtiyoriy: bildirishnomaga `kind` maydoni (permission|done|error) — cpanel-hook yozadi, server o'zgarishsiz uzatadi.
+- **Blur qoidasi (2026-12-03, team-lead yakuniy qarori, Reliz B):** sahna ustidagi panellarda (rail, topbar, sheet, HUD, banner) `backdrop-filter` ishlatilmaydi — o'rniga to'qroq yarim shaffof "shisha" fon. Blur faqat modal scrim'da va sahna pauzada bo'lgan holatda qoladi. Sabab: TA-2 o'lchovi — UI blur'i 12 xodimli sahnada GPU'ni 17–28 % dan 92–119 % ga ko'taradi (har sahna kadrida butun ekran qayta xiralashtiriladi). "Faqat idle'da blur" varianti rad etildi (rejim o'tishida vizual sakrash va murakkablik).
 - Z-qatlam tartibi (`design/tokens.css`): scene 0 < labels 10 < hud 20 < rail 30 < topbar 40 < sheet 50 < banner 55 < popover 60 < modal 70 < toast 80 < tooltip 90.
 - Spec fayllari: `design/design-system.md` (§12 — eski id/klass → yangi klass xaritasi, 2- va 3-bosqichlar uchun), `design/tokens.css`, `design/components.css`, `design/screens.md` (QA qabul mezonlari bilan).
 - Ixtiyoriy P2 — waiting holatida "Ha / Ha, doim / Yo'q" ruxsat paneli (terminalga tugma yuboradi). Arxitektura sharti:
@@ -355,6 +356,12 @@ Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `
 - cpanel-office orqaga mos: `/owner/code` 404 yoki 405 qaytarsa, oddiy URL bilan ochadi. Token argv'ga tushmaydi (`curl -H @fayl`).
 - Flag (kodda, 2026-12-03): egasi tokeni faqat `OFFICE_OWNER_TOKEN=on` bilan yoqiladi, standart O'CHIQ (main bilan bir xil xulq: /owner* → 404, /auth/status → ok:true). `on` + GUEST=1 bo'lsa start rad etiladi. Mehmon serveri co_owner'ni qabul qilmaydi va logga yozmaydi. QA sandbox'i o'z HOME'idagi token faylidan foydalanadi. Standartni `on` qilish — jonli cpanel-office owner-token'ni qo'llab-quvvatlagach va brauzerda sinalgach (deploy-checklist §0).
 - `GET /auth/status` → `{mode: 'owner'|'guest', ok}`, `no-store`, boshqa maydon yo'q. Klient 2 ta onopen'siz yopilishdan keyin bir marta so'raydi. `ok:false` bo'lsa `conn: 'denied'`, backoff to'xtaydi va banner chiqadi (egasi uchun: "cpanel-office bilan qayta oching", mehmon uchun: "parol bilan qayta kiring").
+
+#### 3.6.2 Mehmonga ulashish (B9, Reliz B; 2026-12-03 kelishilgan: SA, security-engineer, ui-ux-designer, backend, fe)
+- Ulashish faqat CLI orqali: `cpanel-office guest start <sess…> [--show-branch]`. Mehmon serveriga ro'yxat `OFFICE_GUEST_OFFICES`, branch sozlamasi `OFFICE_GUEST_SHOW_BRANCH=1` env'i bilan beriladi. Standartda 0 ofis ulashiladi, cp-javlonbek hech qachon ulashilmaydi. Filtr serverda ishlaydi: offices ro'yxati, office tanlash va har bir state; ulashilmagan sess nomlari mehmonga umuman yuborilmaydi.
+- Egasi uchun faqat o'qiladigan holat: cpanel-office guest start/stop `~/.cache/claude-office-guest.json` ni atomik yozadi — `{enabled, port, offices: [sess], showBranch, since}`. Egasi serveri uni mtime keshi bilan o'qiydi va faqat egasi klientlariga `state.guestShare = {enabled, offices, showBranch} | null` yuboradi (fayl yo'q bo'lsa null). Mehmon klientiga bu maydon yuborilmaydi.
+- Klient: `store.guestShare` (ulashilgan tabda `eye` belgisi, topbar'da "Mehmon · N ofis" pill). UI'da toggle yo'q — C bosqichida.
+- Mehmon serveri tirikligini fayl emas, `cpanel-office guest status` (gours) belgilaydi. Fayl faqat ko'rsatish uchun ishlatiladi: guest yiqilib, fayl eskirib qolsa, egasi `enabled:true` ni ko'rishi mumkin. Buni qabul qilamiz, guard timer 5 daqiqada `guest status` orqali faylni ham tuzatadi.
 
 #### 3.6.1 Ruxsat so'rovlari (permission) — 2026-12-03 kelishilgan (system-architect + backend-developer)
 
