@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-labelledby="title desc">
 <title id="title">Permission requests</title>
-<desc id="desc">A teammate's tool asks for permission in its terminal. The office server spots the dialog and shows it in the browser. You click Allow; the server re-checks that the dialog is still open and types the answer into the terminal, and the teammate continues.</desc>
+<desc id="desc">A teammate's tool asks for permission in its terminal. The office server spots the dialog and shows it in the browser. You click Yes; the server re-checks that the dialog is still open and types the answer into the terminal, and the teammate continues.</desc>
 <style>
 text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;fill:#E6E9F0}
 .h{font-size:20px;font-weight:600;fill:#F5F7FA}
@@ -42,7 +42,7 @@ text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue
 @keyframes s4{0%,56%{fill:#343C4D}58%,72%{fill:#2A9D66}76%,100%{fill:#343C4D}}
 @keyframes ui{0%,21%{opacity:0;transform:translate(0,8px)}24%,66%{opacity:1;transform:translate(0,0)}70%,100%{opacity:0;transform:translate(0,0)}}
 @keyframes flash{0%,41%{opacity:0}43%{opacity:.4}47%,100%{opacity:0}}
-@keyframes cur{0%,28%{opacity:0;transform:translate(900px,330px)}30%{opacity:1;transform:translate(900px,330px)}40%{opacity:1;transform:translate(692px,258px)}42%{opacity:1;transform:translate(692px,258px) scale(.85)}44%,48%{opacity:1;transform:translate(692px,258px)}52%,100%{opacity:0;transform:translate(692px,258px)}}
+@keyframes cur{0%,28%{opacity:0;transform:translate(900px,330px)}30%{opacity:1;transform:translate(900px,330px)}40%{opacity:1;transform:translate(686px,258px)}42%{opacity:1;transform:translate(686px,258px) scale(.85)}44%,48%{opacity:1;transform:translate(686px,258px)}52%,100%{opacity:0;transform:translate(686px,258px)}}
 @keyframes toast{0%,66%{opacity:0}69%,90%{opacity:1}94%,100%{opacity:0}}
 @keyframes caret{0%{opacity:1}50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -112,22 +112,22 @@ text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue
 <text class="s" x="660" y="182">Run a shell command?</text>
 <rect x="660" y="192" width="236" height="26" rx="6" fill="#0B0D12"/>
 <text class="mono" x="670" y="209">npm test</text>
-<rect x="660" y="236" width="72" height="36" rx="8" fill="#F0916B"/>
-<text class="btn" x="696" y="258" text-anchor="middle" style="fill:#0B0D12">Allow</text>
-<rect id="flash" x="660" y="236" width="72" height="36" rx="8" fill="#FFFFFF"/>
-<rect x="740" y="236" width="80" height="36" rx="8" fill="#272E3C" stroke="#343C4D"/>
-<text class="btn" x="780" y="258" text-anchor="middle">Always</text>
-<rect x="828" y="236" width="68" height="36" rx="8" fill="#272E3C" stroke="#343C4D"/>
-<text class="btn" x="862" y="258" text-anchor="middle">Deny</text>
+<rect x="660" y="236" width="60" height="36" rx="8" fill="#F0916B"/>
+<text class="btn" x="690" y="258" text-anchor="middle" style="fill:#0B0D12">Yes</text>
+<rect id="flash" x="660" y="236" width="60" height="36" rx="8" fill="#FFFFFF"/>
+<rect x="728" y="236" width="104" height="36" rx="8" fill="#272E3C" stroke="#343C4D"/>
+<text class="btn" x="780" y="258" text-anchor="middle">Yes, always</text>
+<rect x="840" y="236" width="56" height="36" rx="8" fill="#272E3C" stroke="#343C4D"/>
+<text class="btn" x="868" y="258" text-anchor="middle">No</text>
 </g>
 <g id="toast">
 <rect x="702" y="302" width="152" height="28" rx="14" fill="rgba(63,208,138,.14)" stroke="rgba(63,208,138,.35)"/>
-<text class="s" x="778" y="320" text-anchor="middle" style="fill:#3FD08A;font-weight:600">✓ Answered: Allow</text>
+<text class="s" x="778" y="320" text-anchor="middle" style="fill:#3FD08A;font-weight:600">✓ Answered: Yes</text>
 </g>
 <path id="cur" d="M0 0V17L4.5 13L7.6 20L10.4 18.8L7.4 12H13Z" fill="#F5F7FA" stroke="#0B0D12" stroke-width="1.2" stroke-linejoin="round"/>
 
 <circle id="a1" class="pk" r="5" fill="#FFB84D"/><circle id="a2" class="pk" r="5" fill="#FFB84D"/>
 <circle id="b1" class="pk" r="5" fill="#3FD08A"/><circle id="b2" class="pk" r="5" fill="#3FD08A"/>
 
-<text class="m" x="32" y="390">“Always” asks for a second confirmation · folder-trust prompts stay in the terminal · guests can only watch</text>
+<text class="m" x="32" y="390">“Yes, always” asks for a second confirmation · folder-trust prompts stay in the terminal · guests can only watch</text>
 </svg>
