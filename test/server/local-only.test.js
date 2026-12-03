@@ -11,7 +11,7 @@ const { createHttpHandler } = require("../../server/http");
 const { isLocalRequest, isLocalOrigin } = require("../../server/security");
 const { attachWs } = require("../../server/ws");
 
-async function start({ guest = false, guestAuthed = () => false } = {}) {
+async function start({ guest = false, guestAuthed = () => false, maxGuests } = {}) {
   const pub = fs.mkdtempSync(path.join(os.tmpdir(), "co-local-"));
   fs.writeFileSync(path.join(pub, "index.html"), "<h1>ofis</h1>");
   const handler = createHttpHandler({ publicDir: pub, xtermDir: pub, threeDir: pub, threeFiles: {}, guest });
@@ -21,7 +21,7 @@ async function start({ guest = false, guestAuthed = () => false } = {}) {
   const poller = { subscribe() {}, unsubscribe() {} };
   const ws = attachWs({
     server, guest, guestAuthed, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
-    makeMirror: () => ({ close: async () => {} }), warn: () => {}, port,
+    makeMirror: () => ({ close: async () => {} }), warn: () => {}, port, maxGuests,
   });
   const close = () => {
     for (const c of ws.clients) c.ws.terminate();
@@ -29,7 +29,7 @@ async function start({ guest = false, guestAuthed = () => false } = {}) {
     server.close();
     fs.rmSync(pub, { recursive: true, force: true });
   };
-  return { port, close };
+  return { port, close, clients: ws.clients };
 }
 
 // headers.Host berilmasa 127.0.0.1:<port>
@@ -161,4 +161,51 @@ test("config: mehmon rejimi standart 127.0.0.1 da, OFFICE_HOST bilan almashtiril
   };
   assert.strictEqual(host({}), "127.0.0.1");
   assert.strictEqual(host({ OFFICE_HOST: "0.0.0.0" }), "0.0.0.0");
+});
+
+// ws klient: ochilsa "open", rad etilsa HTTP status kodi
+function wsOpen(port, origin) {
+  const WebSocket = require("ws");
+  const sock = new WebSocket(`ws://127.0.0.1:${port}/`, origin ? { origin } : {});
+  sock.on("message", () => {});
+  return new Promise((resolve) => {
+    sock.on("open", () => resolve({ sock, res: "open" }));
+    sock.on("unexpected-response", (req, res) => { res.resume(); resolve({ sock, res: res.statusCode }); });
+    sock.on("error", () => {});
+  });
+}
+
+test("WS: xabar hajmi 64 KiB bilan cheklangan (L2)", async () => {
+  const { MAX_PAYLOAD } = require("../../server/ws");
+  const { port, close } = await start();
+  try {
+    const { sock, res } = await wsOpen(port);
+    assert.strictEqual(res, "open");
+    const code = await new Promise((resolve) => { sock.on("close", resolve); sock.send("x".repeat(MAX_PAYLOAD + 1)); });
+    assert.strictEqual(code, 1009);
+    assert.strictEqual((await get(port, "/health")).body, "ok");
+  } finally { close(); }
+});
+
+test("mehmon WS: bir vaqtdagi ulanishlar soni cheklangan (L2)", async () => {
+  const { port, close, clients } = await start({ guest: true, guestAuthed: () => true, maxGuests: 2 });
+  const origin = `http://127.0.0.1:${port}`;
+  const socks = [];
+  try {
+    for (let i = 0; i < 2; i++) {
+      const r = await wsOpen(port, origin);
+      socks.push(r.sock);
+      assert.strictEqual(r.res, "open", String(i));
+    }
+    const extra = await wsOpen(port, origin);
+    assert.notStrictEqual(extra.res, "open", "3-ulanish rad etiladi");
+    socks[0].close();
+    while (clients.size >= 2) await new Promise((r) => setTimeout(r, 10));
+    const again = await wsOpen(port, origin);
+    socks.push(again.sock);
+    assert.strictEqual(again.res, "open", "joy bo'shagach yana ulanadi");
+  } finally {
+    for (const s of socks) s.terminate();
+    close();
+  }
 });

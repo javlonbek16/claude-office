@@ -113,14 +113,19 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
   return { handle, authorizePane };
 }
 
-function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, makeMirror, warn = console.warn, port }) {
+// Bitta xabar hajmi chegarasi (ws standarti 100 MiB); mehmon rejimida bir vaqtdagi ulanishlar soni
+const MAX_PAYLOAD = 64 * 1024;
+const MAX_GUESTS = 20;
+
+function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, makeMirror, warn = console.warn, port, maxGuests = MAX_GUESTS }) {
   const clients = new Set();
   const router = createRouter({ guest, home, poller, actions, warn });
   const wss = new WebSocketServer({
     server,
+    maxPayload: MAX_PAYLOAD,
     // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
     verifyClient: ({ origin, req }) => {
-      if (guest) return guestAuthed(req) && sameHostOrigin(origin, req.headers.host);
+      if (guest) return clients.size < maxGuests && guestAuthed(req) && sameHostOrigin(origin, req.headers.host);
       const p = port || req.socket.localPort;
       return isLocalRequest(req, p) && isLocalOrigin(origin, p);
     },
@@ -135,6 +140,8 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, m
     if (!guest && notifs) client.send({ t: "notifs", items: notifs.items(), initial: true });
     poller.subscribe(client, null);
 
+    // protokol xatosi (masalan maxPayload'dan katta xabar) — ws ulanishni o'zi yopadi, process tushmasin
+    ws.on("error", (err) => warn(`ws: ${err && err.message}`));
     ws.on("message", (raw) => {
       router.handle(client, raw).catch((err) => warn(`ws: ${err && err.message}`));
     });
@@ -149,4 +156,4 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, m
   return { wss, clients, router, broadcastNotifs: (change, items) => broadcastNotifs(clients, change, items) };
 }
 
-module.exports = { attachWs, createRouter, broadcastNotifs, normalizeDir, GUEST_OK };
+module.exports = { attachWs, createRouter, broadcastNotifs, normalizeDir, GUEST_OK, MAX_PAYLOAD, MAX_GUESTS };
