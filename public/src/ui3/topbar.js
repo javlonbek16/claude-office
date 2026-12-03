@@ -1,0 +1,163 @@
+// Topbar (design-system §7.1, §7.11): brend, ofis tablari, branch/token chiplar, ulanish pill,
+// bell + son, "Ofis ochish", mehmon chipi. Store'ni o'qiydi, o'zgartirish — faqat ctx.actions orqali.
+import { h, icon, setText, setAttr } from "./dom.js";
+import { S } from "./strings.js";
+import { fmtTok, fmtInt, officeName, sumTokens, warnOffices, unreadCount } from "./util.js";
+import { richTip } from "./tooltip.js";
+
+export function mount(el, { store, actions }) {
+  const offs = [];
+  const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
+
+  // ---------- DOM (bir marta) ----------
+  const tabs = h("nav", { class: "co-tabs", "aria-label": S.offices });
+  const empty = h("span", { class: "co-topbar__empty", hidden: true }, S.noOffice);
+
+  const connPill = h("span", { class: "co-conn", role: "status", "aria-live": "polite", hidden: true }, icon("wifi"), h("span"));
+  const branchB = h("b");
+  const branch = h("span", { class: "co-chip", title: S.branch }, icon("branch"), branchB);
+  const tokB = h("b");
+  const tokChip = h("span", { class: "co-chip co-chip--accent co-num", tabindex: "0" }, icon("token"), ` ${S.tokToday} `, tokB);
+  const tokWrap = h("span", { class: "co-tipwrap" }, tokChip);
+  const meta = h("div", { class: "co-topbar__meta" }, connPill, branch, tokWrap);
+
+  const guestChip = h("span", { class: "co-guest-chip", title: S.guestTitle, hidden: true }, icon("eye", "co-icon--sm"), S.guestChip);
+  let countEl = null;
+  const bell = h("button", {
+    type: "button", class: "co-iconbtn co-owner-only", "aria-expanded": "false", "aria-haspopup": "dialog",
+    title: S.bell(0), "aria-label": S.bell(0),
+    onclick: () => actions.setUi({ notifOpen: !store.get().ui.notifOpen }),
+  }, icon("bell", "co-icon--lg"));
+  const openBtn = h("button", {
+    type: "button", class: "co-btn co-btn--primary co-owner-only",
+    onclick: () => actions.setUi({ modal: "open-office" }),
+  }, icon("plus"), S.openOffice);
+
+  const root = h("header", { class: "co-topbar co-glass", role: "banner" },
+    h("div", { class: "co-brand" }, h("span", { class: "co-brand__mark" }, icon("logo")), S.brand),
+    h("span", { class: "co-topbar__sep" }),
+    tabs, empty,
+    h("span", { class: "co-topbar__spacer" }),
+    meta,
+    h("span", { class: "co-topbar__sep" }),
+    guestChip, bell, openBtn,
+  );
+  el.append(root);
+
+  const tip = richTip(tokWrap, tokChip, () => {
+    const o = store.get().office;
+    const t = sumTokens(o ? o.agents : []);
+    const [tin, tcw, tcr, tout] = t.parts;
+    return [
+      S.tokTitle,
+      [S.tip.today, fmtInt(t.today)],
+      [S.tip.helpers, fmtInt(t.helpers)],
+      [S.tip.in, fmtInt(tin)],
+      [S.tip.cacheWrite, fmtInt(tcw)],
+      [S.tip.cacheRead, fmtInt(tcr)],
+      [S.tip.out, fmtInt(tout)],
+    ];
+  });
+
+  // ---------- render qismlari ----------
+  const tabMap = new Map();   // sess -> { btn, dot }
+
+  function renderTabs() {
+    const { offices, office } = store.get();
+    const active = office ? office.sess : null;
+    tabMap.clear();
+    const list = (offices || []).map((sess) => {
+      const dot = h("span", { class: "co-dot", "data-state": "waiting", title: S.tabWarn, hidden: true });
+      const isActive = sess === active;
+      const btn = h("button", {
+        type: "button", class: `co-tab${isActive ? " is-active" : ""}`, "aria-current": isActive ? "page" : null,
+        title: sess,
+        onclick: () => { if (store.get().office?.sess !== sess) actions.switchOffice(sess); },
+      }, dot, officeName(sess));
+      tabMap.set(sess, { btn, dot });
+      return btn;
+    });
+    tabs.replaceChildren(...list);
+    tabs.hidden = !list.length;
+    empty.hidden = !!list.length;
+    renderDots();
+  }
+
+  function renderDots() {
+    const { notifs, readIds } = store.get();
+    const warn = warnOffices(notifs, readIds);
+    for (const [sess, { dot }] of tabMap) dot.hidden = !warn.has(sess);
+  }
+
+  let lastCount = 0;
+  function renderBell() {
+    const { notifs, readIds } = store.get();
+    const n = unreadCount(notifs, readIds);
+    const label = S.bell(n);
+    setAttr(bell, "aria-label", label);
+    setAttr(bell, "title", label);
+    if (!n) { if (countEl) { countEl.remove(); countEl = null; } }
+    else if (!countEl || n > lastCount) {
+      // yangi element — pop animatsiyasi qayta ishlaydi
+      const next = h("span", { class: "co-count co-num", "aria-hidden": "true" }, n > 99 ? "99+" : String(n));
+      if (countEl) countEl.replaceWith(next); else bell.append(next);
+      countEl = next;
+    } else setText(countEl, n > 99 ? "99+" : String(n));
+    lastCount = n;
+  }
+
+  function renderOffice() {
+    const o = store.get().office;
+    branch.hidden = !(o && o.branch);
+    setText(branchB, o ? o.branch : "");
+    tokWrap.hidden = !o;
+  }
+
+  function renderTokens() {
+    const o = store.get().office;
+    setText(tokB, fmtTok(sumTokens(o ? o.agents : []).today));
+  }
+
+  let wasOpen = false;
+  function renderConn() {
+    const c = store.get().conn;
+    if (c === "open") wasOpen = true;
+    connPill.hidden = c === "open";
+    setText(connPill.lastChild, wasOpen || c === "closed" ? S.reconnecting : S.connecting);
+    setAttr(connPill, "data-conn", c);
+  }
+
+  function renderGuest() {
+    const g = !!store.get().guest;
+    guestChip.hidden = !g;
+    bell.hidden = g;
+    openBtn.hidden = g;
+  }
+
+  function renderNotifOpen() {
+    const open = !!store.get().ui.notifOpen;
+    bell.classList.toggle("is-active", open);
+    setAttr(bell, "aria-expanded", String(open));
+  }
+
+  // ---------- boshlang'ich chizish va obunalar ----------
+  renderTabs(); renderBell(); renderOffice(); renderTokens(); renderConn(); renderGuest(); renderNotifOpen();
+
+  sub((s) => s.offices, renderTabs);
+  sub((s) => (s.office ? s.office.sess : null), renderTabs);
+  sub((s) => s.notifs, () => { renderDots(); renderBell(); });
+  sub((s) => s.readIds, () => { renderDots(); renderBell(); });
+  sub((s) => s.office, renderOffice);
+  sub((s) => (s.office ? s.office.agents : null), renderTokens);
+  sub((s) => s.conn, renderConn);
+  sub((s) => s.guest, renderGuest);
+  sub((s) => s.ui.notifOpen, renderNotifOpen);
+
+  return {
+    destroy() {
+      for (const off of offs) off();
+      tip.destroy();
+      root.remove();
+    },
+  };
+}
