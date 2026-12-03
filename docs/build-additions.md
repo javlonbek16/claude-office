@@ -74,7 +74,7 @@ Legacy'da draw call/odam 6 edi (tana + 2 shell + ko'z + qosh + soch).
 - `public/models/furniture/<name>.glb`. 1 birlik = 1 m, pivot pastki markazda, old tomon −Z.
 - **Material nomi = palitra sloti**: `deskTop, walnut, graphite, white, sofa, accent, plant, pot, glass, lamp, …`. Prototipdagi Kenney nomlari (wood, metal…) va model bo'yicha override'lar endi pipeline'da hal qilinadi. Sahnada `kmat(model, name)` o'rniga oddiy `PALETTE[name]` yetadi. Rang va roughness GLB'ning o'zida ham bor.
 - `catalog.json`: har model uchun `size` [x,y,z] m, `slots`, `tris`, hamda umumiy `palette` (furniture.json'dan).
-- 29 ta prototip modeli + 33 ta qo'shimcha (o'sha CC0 paketdan: deskCorner, table, tableCross, chair, chairCushion, chairRounded, loungeSofaLong/Corner/Ottoman, loungeChairRelax, benchCushion, pillow, pillowLong, bookcaseClosed/ClosedDoors/OpenLow, cardboardBoxOpen, kitchenBarEnd, kitchenCabinetUpper/Drawer, kitchenSink, kitchenMicrowave, kitchenFridgeSmall, stoolBarSquare, lampSquareFloor/Table, speakerSmall, radio, televisionModern, cabinetTelevision, coatRack, tableCoffeeGlass, sideTable).
+- 38 model: 27 ta prototip modeli + 11 ta qo'shimcha (o'sha CC0 paketdan: table, chairCushion, loungeSofaOttoman, loungeChairRelax, pillow, bookcaseOpenLow, lampSquareFloor/Table, speakerSmall, televisionModern, cabinetTelevision — sahnada ishlatiladiganlari). Avval bake qilingan, lekin sahnada ishlatilmagan 24 ta model 2026-12-03 da chiqarildi; xom OBJ'lari `tools/assets/src/kenney-furniture/` da, kerak bo'lsa `furniture.json` ga qo'shib qayta bake qilinadi.
 - Kanban, logotip, gilam, devor, pol: kodda (canvas tekstura), asset fayli yo'q (scene-plan §5).
 
 ## 5. Pipeline'ni ishga tushirish
@@ -86,7 +86,6 @@ node tools/assets/build.mjs        # hammasi (~8 s); yoki: build.mjs humans | bu
 - Deterministik: qayta ishga tushirilsa sha256 bir xil chiqadi.
 - Hisobot: `tools/assets/report.json` (hajm va tri).
 - Tekshiruv sahifalari: worktree ildizidan `python3 -m http.server 7794 --bind 127.0.0.1`, keyin:
-  - `/tools/assets/preview/compare.html?mode=legacy|baked|lod1` — piksel taqqoslash;
   - `/tools/assets/preview/proto.html?q=med[&lod=1]` — prototip bake qilingan odamlar bilan;
   - `/tools/assets/preview/furniture.html` — mebel katalogi.
 - Skrinshotlar: `docs/production/screenshots/stage4-assets/`.
