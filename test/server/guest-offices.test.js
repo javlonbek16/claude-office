@@ -163,3 +163,34 @@ test("config: OFFICE_GUEST_OFFICES — trim, faqat cp-* nomlar, noto'g'rilari bi
   assert.deepStrictEqual(get(undefined)[0], []);
   assert.deepStrictEqual(get("cp-x, nope")[0], ["cp-x"]);
 });
+
+test("guestShare (§3.6.2): faqat egasiga state.guestShare; o'zgarsa qayta yuboriladi; mehmonda maydon yo'q; xato — tashlanmaydi", async (t) => {
+  const src = fakeSource(["cp-a", "cp-b"]);
+  let share = null;
+  let boom = false;
+  const p = mk(t, src, { guestOffices: ["cp-a"], guestShare: () => { if (boom) throw new Error("x"); return share; } });
+  const g = fakeClient({ guest: true }), u = fakeClient();
+  p.subscribe(g, null);
+  p.subscribe(u, null);
+  await sleep(80);
+  assert.strictEqual(u.msgs("state").pop().guestShare, null, "fayl yo'q — null");
+  share = { enabled: true, offices: ["cp-a"], showBranch: false };
+  await sleep(80);
+  assert.deepStrictEqual(u.msgs("state").pop().guestShare, share, "o'zgarish egasiga yetdi");
+  const n = u.msgs("state").length;
+  await sleep(80);
+  assert.strictEqual(u.msgs("state").length, n, "o'zgarmasa qayta yuborilmaydi");
+  boom = true;
+  await sleep(80);
+  assert.deepStrictEqual(u.msgs("state").pop().guestShare, share, "xato — oxirgi qiymat qoladi");
+  for (const s of g.sent) assert.ok(!s.includes("guestShare"), `mehmonga guestShare ketdi: ${s}`);
+});
+
+test("guestShare berilmasa (mehmon serveri) — egasi xabarida ham maydon yo'q", async (t) => {
+  const src = fakeSource(["cp-a"]);
+  const p = mk(t, src);
+  const u = fakeClient();
+  p.subscribe(u, null);
+  await sleep(80);
+  for (const s of u.sent) assert.ok(!s.includes("guestShare"), s);
+});

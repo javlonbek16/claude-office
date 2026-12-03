@@ -12,6 +12,7 @@ const { createAuth, guestView } = require("./auth");
 const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
 const { createPoller } = require("./state-poller");
+const { createGuestShare } = require("./guest-share");
 const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
@@ -49,6 +50,8 @@ const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions }
 const poller = createPoller({
   source, guestView, enrich: GUEST ? undefined : createPermissionEnricher(),
   guestOffices: GUEST ? config.GUEST_OFFICES : null,
+  // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
+  guestShare: GUEST ? null : createGuestShare().read,
 });
 const actions = createActions({ sessions, poller });
 const paneOps = createPaneOps();

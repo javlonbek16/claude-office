@@ -59,6 +59,7 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_TRUSTED_PROXY` | bo'sh | `config` → `security.clientIp` | Vergul bilan IP'lar; XFF faqat shulardan |
 | `OFFICE_GUEST_OFFICES` | bo'sh | `config` → `index` → `state-poller` | Mehmonga ko'rinadigan ofislar, vergul bilan (`cp-*` nomlar; noto'g'rilari bitta ogohlantirish bilan tashlanadi). Bo'sh — mehmon hech bir ofisni ko'rmaydi. `cpanel-office guest start --office <nom>` beradi (bu repodan tashqarida) |
 | `OFFICE_GUEST_SHOW_BRANCH` | o'chiq | `config` → `auth.guestView` | Faqat `1` mehmonga git branch nomini ko'rsatadi; aks holda `branch` bo'sh |
+| `OFFICE_GUEST_SHARE_FILE` | `~/.cache/claude-office-guest.json` | `guest-share` → `state-poller` | Egasi serveri: `cpanel-office guest start/stop` yozadigan fayl (mtime keshi bilan o'qiladi). Egasi klientlariga `state.guestShare = {enabled, offices, showBranch} \| null`; mehmonga hech qachon (§3.6.2) |
 | `OFFICE_GUEST_MAX_PER_IP` | `3` | `config` → `ws` | Mehmon WS: bitta IP'dan ulanishlar (umumiy chegara `MAX_GUESTS` = 20) |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | `30` | `config` → `auth` | Barcha IP'lar uchun daqiqasiga `/login` |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | `3000` | `config` → `auth` | Global limit tugaganda qo'shimcha kechikish |
