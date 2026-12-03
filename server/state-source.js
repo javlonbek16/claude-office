@@ -47,6 +47,10 @@ function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD }) {
   async function listOffices() {
     const r = await runFull("tmux", ["list-sessions", "-F", "#{session_name}"]);
     if (r.timedOut) return null; // oxirgi ro'yxat saqlanadi
+    if (!r.ok) {
+      // tmux serveri umuman yo'q — ofis ham yo'q; boshqa xato (socket, resurs) — oxirgi ro'yxat saqlanadi
+      return /no server running|error connecting to|No such file or directory/i.test(r.stderr || "") ? [] : null;
+    }
     return r.stdout.split("\n").filter((s) => s.startsWith("cp-"));
   }
 
