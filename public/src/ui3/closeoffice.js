@@ -179,7 +179,7 @@ export function mount(el, { store, ws, actions }) {
   let sess = null;            // modal ofisi
   let opener = null;
   let pending = false;
-  let error = null;           // refused | busy-request | failed | timeout | conn
+  let error = null;           // refused | personal | busy-request | failed | timeout | conn
   let retry = false;          // tugma matni "Qayta urinish" (failed, timeout)
   let forceOk = false;
   let serverBusy = null;      // err:'busy' ro'yxati (boshqa ofis uchun yagona manba)
@@ -204,7 +204,7 @@ export function mount(el, { store, ws, actions }) {
     return { busy: serverBusy || [], waiting: [], live: false, agents: [], services: [] };
   }
 
-  const ERR = () => ({ refused: T.errRefused, "busy-request": T.errBusyReq, failed: T.errFailed, timeout: T.errTimeout, conn: T.errConn });
+  const ERR = () => ({ refused: T.errRefused, personal: T.errPersonal || T.errRefused, "busy-request": T.errBusyReq, failed: T.errFailed, timeout: T.errTimeout, conn: T.errConn });
 
   function render() {
     if (!isOpen()) return;
@@ -238,7 +238,7 @@ export function mount(el, { store, ws, actions }) {
     const match = input.value.trim() === officeName(sess);
     okMark.hidden = !match;
     const connOk = st().conn === "open";
-    submitBtn.disabled = pending || !match || (total > 0 && !forceOk) || !connOk || error === "refused";
+    submitBtn.disabled = pending || !match || (total > 0 && !forceOk) || !connOk || error === "refused" || error === "personal";
     setAttr(submitBtn, "aria-busy", pending ? "true" : null);
     setAttr(submitBtn, "title", !connOk && !pending ? S.connTitle(st().conn) : null);
     spin.hidden = !pending;
@@ -373,7 +373,7 @@ export function mount(el, { store, ws, actions }) {
       if (!busyBox.hidden) forceBox.focus(); else focusAfter();
       return;
     }
-    error = m.err === "refused" || m.err === "personal" ? "refused" : m.err === "busy-request" ? "busy-request" : m.err === "timeout" ? "timeout" : "failed";
+    error = m.err === "refused" || m.err === "personal" ? m.err : m.err === "busy-request" ? "busy-request" : m.err === "timeout" ? "timeout" : "failed";
     retry = error === "failed" || error === "timeout";
     render();
     focusAfter();

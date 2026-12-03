@@ -326,9 +326,11 @@ S.closeOffice = {
   okMeta: "Qayta ochish — «Ofis ochish»",
   okSwitched: (name) => `→ ${name} ofisiga o'tdingiz`,
   errRefused: "Bu ofisni UI'dan yopib bo'lmaydi.",
+  errPersonal: null,   // err:"personal" — dizayner matnini kutyapti; hozircha errRefused ko'rsatiladi
   errBusyReq: "Boshqa yopish so'rovi bajarilyapti — tugashini kuting.",
   errFailed: "Ofisni yopib bo'lmadi. Terminalda tekshiring:",
-  errTimeout: "Javob 20 soniyada kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi.",
+  // soniya yozilmaydi: klient 25 s, server 20 s kutadi
+  errTimeout: "Yopish vaqtida tugamadi. Bir ozdan keyin ro'yxatni tekshiring — ofis baribir yopilgan bo'lishi mumkin",
   errConn: "Aloqa uzildi — natija noma'lum. Ulangach tablarni tekshiring.",
   cmd: (sess) => `cpanel-office close ${sess}`,
   gone: (name) => `${name} ofisi yopildi`,
