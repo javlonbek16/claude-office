@@ -247,6 +247,15 @@ export const S = {
     failed: "Ofis ochilmadi",
     opened: "Ofis ochildi",
   },
+  // sahna yuklanishi (loading.js, guest-mode.md G2)
+  loading: {
+    title: "Ofis yuklanmoqda…",
+    progress: "Sahna yuklanishi",
+    slow: "Sahna sekin yuklanmoqda — xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin",
+    skip: "Sahnasiz davom etish",
+    errorTitle: "3D sahna ishga tushmadi",
+    errorText: "Xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin.",
+  },
   // bo'sh holat (S6)
   empty: {
     region: "Bo'sh ofis",

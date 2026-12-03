@@ -103,6 +103,7 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     setUi(patch) { store.set({ ui: { ...store.get().ui, ...patch } }); },
     setQuality(level) { A.setUi({ quality: level }); scene.setQuality(level); },
     setTimeOfDay(mode) { A.setUi({ timeOfDay: mode }); scene.setTimeOfDay(mode); },
+    skipScene() { scene.dispose(); A.setUi({ sceneState: "off" }); },
     highlight(target) { scene.setHighlight(target); },
     camera(action, arg) { scene.cameraCommand(action, arg); },   // arg: pan uchun { dx, dy } (hud.js)
     toast(text, opts = {}) { bus.emit("toast", { text, ...opts }); },
@@ -149,8 +150,12 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
 /** Soxta sahna: chaqiruvlarni jurnalga yozadi (scene API kontrakti, architecture §3.4). */
 export function createMockScene(log = () => {}) {
   const m = (name) => (...args) => log("scene", `${name}(${args.map((a) => JSON.stringify(a)).join(", ")})`);
+  const subs = new Map();
   return {
     setHighlight: m("setHighlight"), focus: m("focus"), setViewportInsets: m("setViewportInsets"),
-    setTimeOfDay: m("setTimeOfDay"), setQuality: m("setQuality"), cameraCommand: m("cameraCommand"),
+    setTimeOfDay: m("setTimeOfDay"), setQuality: m("setQuality"), cameraCommand: m("cameraCommand"), dispose: m("dispose"),
+    on: (name, cb) => { if (!subs.has(name)) subs.set(name, new Set()); subs.get(name).add(cb); return () => subs.get(name).delete(cb); },
+    /** harness: sahna hodisasini taqlid qilish (progress / ready / error) */
+    emit: (name, payload) => { for (const cb of [...(subs.get(name) || [])]) cb(payload); },
   };
 }

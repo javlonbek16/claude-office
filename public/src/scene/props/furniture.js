@@ -52,11 +52,13 @@ export function createFurnitureMaterials(glassMat) {
 }
 
 /** Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi). */
-export async function loadFurniture(base, onError) {
+export async function loadFurniture(base, onError, onProgress) {
+  let done = 0;
   const lib = {};
   let catalog = null;
   try { const r = await fetch(`${base}catalog.json`); if (r.ok) catalog = await r.json(); } catch (err) { onError && onError("catalog.json", err); }
   lib.__catalog = catalog;
+  onProgress && onProgress(0, MODELS.length);
   await Promise.all(MODELS.map(async (n) => {
     try {
       const g = await loadGLB(`${base}${n}.glb`);
@@ -66,6 +68,7 @@ export async function loadFurniture(base, onError) {
       g.scene.traverse((o) => { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material.name, local: o.matrixWorld.clone() }); });
       lib[n] = parts;
     } catch (err) { onError && onError(n, err); }
+    onProgress && onProgress(++done, MODELS.length);
   }));
   lib.wallSconce = wallSconceParts();
   return lib;

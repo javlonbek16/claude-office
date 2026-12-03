@@ -3,6 +3,8 @@
 //  - scope: klaviatura shu element ichidagi fokusga tegishli (standart: el.closest(".co-sheet") || el).
 //  - sheet: to'liq panel (.co-permit) + klaviatura; banner: matn + [Ha][Yo'q][Ochish] (faqat type tool); rail: matn + "Javob berish".
 //  - Ma'lumot: store'dagi agent.permission (role bo'yicha). Noma'lum type, mehmon yoki permission yo'q → DOM bo'sh.
+//  - Variantsiz dialog (masalan trust — options: []): faqat terminalda javob beriladi. Sheet: sarlavha + matn +
+//    "Terminalda javob bering" + "Terminalda ko'rish", tugma va klaviatura yo'q (1–9 roster'niki); banner/rail: faqat Ochish.
 //  - prompt/detail/label — ishonchsiz matn, faqat textContent. Klient label'ni parse qilmaydi: tarjima faqat kind bo'yicha.
 //  - Ikki bosqichli (allow_always, tool/plan dagi other, trust dagi deny): bosish/key faqat qurollaydi; tasdiq — alohida
 //    tugma, faqat sichqoncha/tap (event.detail === 0 → e'tiborsiz), CONFIRM_GUARD dan keyin. Enter/Space/raqam tasdiqlamaydi.
@@ -33,6 +35,7 @@ export const STR = {
   more: "Batafsil",
   less: "Yig'ish",
   showTerm: "Terminalda ko'rish",
+  termOnly: "Terminalda javob bering",
   stale: "Dialog yopilgan — terminalni tekshiring",
   done: {
     allow: (r) => `${r}: ruxsat berildi`,
@@ -208,7 +211,9 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   }
 
   function onResult(m) {
-    if (!m || !sending || m.pane !== pane || m.id !== sending.id) return;
+    // faqat o'zimiz kutayotgan id (pane/id/choice null kelishi mumkin)
+    if (!m || !sending || m.id == null || String(m.id) !== sending.id) return;
+    if (m.pane != null && m.pane !== pane) return;
     if (m.ok) return;                                  // toast — dialog yo'qolganda (onPerm)
     if (m.err === "stale") {
       sending.stale = true;                            // keyingi state gacha disabled; 5 s da yo'qolmasa — xato qatori
@@ -252,6 +257,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   // ---------- render ----------
   function render() {
     if (!perm) { el.querySelectorAll("[data-permit]").forEach((x) => x.remove()); built = null; return; }
+    if (variant !== "sheet" && !perm.options.length) return renderOpenOnly();   // variantsiz — faqat terminalda
     if (variant === "banner" && perm.type !== "tool") return renderOpenOnly();
     if (!built) build();
     if (variant === "sheet") renderSheet();
@@ -277,6 +283,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     const p = perm;
     if (variant === "sheet") {
       const hid = `co-permit-h${n}`;
+      const termOnly = !p.options.length;   // variantsiz — faqat terminalda javob
       const { tool, rest } = splitTool(p);
       const when = h("span", { class: "co-muted" });
       const head = h("div", { class: "co-permit__head", id: hid }, STR.title[p.type], tool ? h("span", { class: "co-chip" }, tool) : null, when);
@@ -291,20 +298,21 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
         if (x.opt.kind === "other" && p.type !== "question" && t.length > OTHER_MAX) t = `${t.slice(0, OTHER_MAX - 1)}…`;
         x.label.textContent = t;
       }
-      const actionsEl = h("div", { class: "co-permit__actions" }, btns.map((x) => x.b));
+      const actionsEl = h("div", { class: "co-permit__actions", hidden: termOnly }, btns.map((x) => x.b));
+      const termNote = termOnly ? h("div", { class: "co-permit__note co-permit__termonly" }, STR.termOnly) : null;
       const moreT = h("span");
       const more = h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm co-permit__more", hidden: true,
         onclick: () => { expanded = !expanded; render(); } }, moreT, icon("chevdown", "co-icon--sm"));
-      const showTerm = (p.truncated || DIFF_TOOLS.has(tool)) && typeof onShowTerminal === "function"
+      const showTerm = (termOnly || p.truncated || DIFF_TOOLS.has(tool)) && typeof onShowTerminal === "function"
         ? h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm", onclick: () => onShowTerminal() }, icon("terminal", "co-icon--sm"), STR.showTerm)
         : null;
       const tools = h("div", { class: "co-permit__tools" }, more, showTerm);
       const note = h("div", { class: "co-permit__note co-permit__confirm", hidden: true });
       const err = h("div", { class: "co-permit__note co-field__error", role: "alert", hidden: true }, icon("alert", "co-icon--sm"), STR.error);
       const root = h("section", {
-        class: `co-permit${p.type === "question" ? " co-permit--column" : ""}`, role: "group", "aria-labelledby": hid,
+        class: `co-permit${p.type === "question" ? " co-permit--column" : ""}${termOnly ? " is-terminal-only" : ""}`, role: "group", "aria-labelledby": hid,
         "data-permit": "", "data-type": p.type,
-      }, icon("alert"), head, main, ask, actionsEl, tools, note, err);   // ask actions'dan oldin: question'da savol variantlar ustida
+      }, icon("alert"), head, main, ask, actionsEl, termNote, tools, note, err);   // ask actions'dan oldin: question'da savol variantlar ustida
       el.append(root);
       built = { root, when, main, actionsEl, btns, more, moreT, tools, showTerm, note, err, armKey: null, measured: false };
       requestAnimationFrame(measure);
@@ -460,7 +468,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   }
 
   function onKey(e) {
-    if (!perm || built?.openOnly || !inst.visible() || isEditable(e.target) || !inScope()) return;
+    if (!perm || built?.openOnly || !perm.options.length || !inst.visible() || isEditable(e.target) || !inScope()) return;
     if (e.code === "Escape" || e.key === "Escape") {
       if (!armed) return;   // qurollanmagan — eski xulq (sheet yopiladi). Esc hech qachon "Yo'q" emas
       e.preventDefault();
@@ -470,10 +478,13 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const opt = optForCode(e.code);
-    if (!opt) return;
+    // panel ko'rinib turganda 1–3 va Y/N doim panelniki (P9, DA-1.9): mos variant bo'lmasa ham xodim almashmaydi
+    const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    const reserved = (m && Number(m[1]) <= 3) || e.code === "KeyY" || e.code === "KeyN";
+    if (!opt && !reserved) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // roster 1–9 shu key'ni olmasin
-    if (e.repeat) return;
+    if (e.repeat || !opt) return;
     choose(opt);                    // ikki bosqichli variantda faqat qurollaydi
   }
 

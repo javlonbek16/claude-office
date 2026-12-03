@@ -13,6 +13,8 @@ const SESSION_MAX = 2;
 const MIN_WIDTH = 720;
 const ORDER = ["rail", "waiting", "sheet", "camera"];
 const SIDE = { rail: "right", waiting: "bottom", sheet: "top", camera: "top" };
+// maslahat bular bilan kesishmaydi — kesishsa pastga suriladi, strelka anchor'da qoladi (DS §7.13)
+const OBSTACLES = ".co-attention, .co-authbar, .co-toast, .co-popover, .co-hud__keys, .co-sheet";   // .co-authbar — sessiya banneri
 const CAMERA_KEYS = new Set(["KeyQ", "KeyE", "KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Home"]);
 
 const readList = (storage, key) => {
@@ -70,7 +72,8 @@ export function mount(el, { store, bus }) {
   /** Hozir maslahat ko'rsatish mumkin emas: modal, popover, ruxsat qurollangan, yozish, tor ekran. */
   function busy() {
     const s = st();
-    if (innerWidth < MIN_WIDTH || s.ui.modal || s.ui.notifOpen) return true;
+    // aloqa yo'q / sessiya eskirgan — banner muhimroq, maslahat kutadi (ochig'i yopiladi, ko'rilgan hisoblanmaydi)
+    if (innerWidth < MIN_WIDTH || s.ui.modal || s.ui.notifOpen || s.conn !== "open") return true;
     if (isEditable(document.activeElement)) return true;
     return [...document.querySelectorAll(".co-popover, .co-hud__keys, .co-attention__list, .co-scrim, .co-permit__btn.is-armed")]
       .some((e) => e.getClientRects().length > 0);   // ko'rinib turgan popover / modal / qurollangan ruxsat
@@ -83,7 +86,8 @@ export function mount(el, { store, bus }) {
       // ko'rinib turgan maslahat: sharti yo'qolsa (anchor amali bajarilgan) — yopiladi; vaqtincha band — yashiriladi
       if (!condition(cur)) return dismiss(cur);
       if (busy() || !anchor(cur)) return hide();
-      return place();
+      if (!place()) hide();
+      return;
     }
     schedule();
   }
@@ -103,11 +107,7 @@ export function mount(el, { store, bus }) {
     if (cur || busy()) return schedule();
     const id = candidate();
     if (!id) return;
-    if (!shown.has(id)) {
-      if (shown.size >= SESSION_MAX) return;
-      shown.add(id);
-      writeList(sessionStorage, SESSION_KEY, [...shown]);
-    }
+    if (!shown.has(id) && shown.size >= SESSION_MAX) return;
     cur = id;
     const n = ORDER.indexOf(id) + 1;
     step.textContent = S.hints.step(n, ORDER.length);
@@ -116,7 +116,15 @@ export function mount(el, { store, bus }) {
       ? h(p[1] === "b" ? "b" : "span", { class: p[1] === "b" ? null : "co-kbd" }, p[0]) : p)));
     setAttr(box, "data-hint", id);
     box.hidden = false;
-    place();
+    // joy topilmasa (masalan, sheet ostida qoladi) — ko'rsatilmaydi va sessiya hisobiga kirmaydi; keyin qayta urinadi
+    if (!place()) {
+      box.hidden = true;
+      cur = null;
+      if (target) target.classList.remove("co-hint__target");
+      target = null;
+      return;
+    }
+    if (!shown.has(id)) { shown.add(id); writeList(sessionStorage, SESSION_KEY, [...shown]); }
   }
 
   function hide() {
@@ -141,9 +149,9 @@ export function mount(el, { store, bus }) {
 
   /** Anchor yonida joylash: ekran chetidan --co-inset ichkarida, strelka anchor markaziga. Qiymatlar CSS'da px ga aylanadi. */
   function place() {
-    if (!cur) return;
+    if (!cur) return false;
     const a = anchor(cur);
-    if (!a) return hide();
+    if (!a) return false;
     if (a !== target) {
       if (target) target.classList.remove("co-hint__target");
       target = a;
@@ -168,11 +176,30 @@ export function mount(el, { store, bus }) {
       y = side === "bottom" ? r.bottom + gap : r.top - hh - gap;
     }
     const cx = Math.max(gap, Math.min(innerWidth - w - gap, x));
-    const cy = Math.max(gap, Math.min(innerHeight - hh - gap, y));
-    if (side !== "right") arrow = Math.max(gap, Math.min(w - 2 * gap, r.left + r.width / 2 - cx));
+    let cy = Math.max(gap, Math.min(innerHeight - hh - gap, y));
+    cy = avoid(a, cx, cy, w, hh);
+    if (cy == null || cy + hh > innerHeight - gap) return false;   // to'siqlar ostiga sig'madi
+    if (side === "right") arrow = Math.max(gap, Math.min(hh - 2 * gap, r.top + r.height / 2 - cy));
+    else arrow = Math.max(gap, Math.min(w - 2 * gap, r.left + r.width / 2 - cx));
     box.style.setProperty("--hint-x", String(Math.round(cx)));
     box.style.setProperty("--hint-y", String(Math.round(cy)));
     box.style.setProperty("--hint-arrow", String(Math.round(arrow)));
+    return true;
+  }
+
+  /** Banner/toast/popover/sheet bilan kesishsa — ularning ostiga (+ --co-space-4) suradi; anchor'ning o'z konteyneri hisobga olinmaydi. */
+  function avoid(a, cx, cy, w, hh) {
+    const root = getComputedStyle(document.documentElement);
+    const pad = parseFloat(root.getPropertyValue("--co-space-4")) || 0;
+    const obs = [...document.querySelectorAll(OBSTACLES)]
+      .filter((o) => o !== box && !o.contains(a) && o.getClientRects().length)
+      .map((o) => o.getBoundingClientRect());
+    for (let i = 0; i < obs.length + 1; i++) {
+      const hit = obs.find((o) => cx < o.right && cx + w > o.left && cy < o.bottom && cy + hh > o.top);
+      if (!hit) break;
+      cy = hit.bottom + pad;
+    }
+    return cy;
   }
 
   // ---------- anchor amallari va jimlik ----------
@@ -192,7 +219,7 @@ export function mount(el, { store, bus }) {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
     // kamera harakatlandi: HUD kamera tugmasi (kun/kech emas) yoki sahnani sudrash / g'ildirak
-    if ((t.closest(".co-hud .co-iconbtn") && !t.closest("[data-mode]")) || t.closest("canvas, [data-scene]")) dismiss("camera");
+    if ((t.closest(".co-hud .co-iconbtn") && !t.closest("[data-mode]")) || t.closest("canvas")) dismiss("camera");
     if (t.closest(".co-sheet__grip") && e.type === "pointerdown") gripDown = true;
   }
   let gripDown = false;
@@ -224,6 +251,7 @@ export function mount(el, { store, bus }) {
   offs.push(store.subscribe((s) => s.office, evaluate));
   offs.push(store.subscribe((s) => s.ui, evaluate));
   offs.push(store.subscribe((s) => s.guest, evaluate));
+  offs.push(store.subscribe((s) => s.conn, evaluate));
   if (bus) offs.push(bus.on("hints-reset", () => {
     seen.clear();
     shown.clear();
