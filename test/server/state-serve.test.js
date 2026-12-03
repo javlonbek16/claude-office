@@ -38,7 +38,7 @@ function fakeSpawn(modes) {
   const spawn = (cmd, args, opts) => {
     const mode = typeof modes === "function" ? modes(procs.length) : modes;
     const p = new EventEmitter();
-    Object.assign(p, { cmd, args, opts, mode, unrefs: 0, killed: null, exited: false, writes: 0 });
+    Object.assign(p, { cmd, args, opts, mode, unrefs: 0, killed: null, signals: [], exited: false, writes: 0 });
     p.unref = () => p.unrefs++;
     p.stdout = new EventEmitter();
     p.stderr = new EventEmitter();
@@ -57,12 +57,13 @@ function fakeSpawn(modes) {
         assert.strictEqual(d, "\n");
         p.writes++;
         if (p.exited) return;
-        if (p.mode === "serve") p.stdout.emit("data", LINE(p.writes) + "\n");
+        if (p.mode === "serve" || p.mode === "stubborn") p.stdout.emit("data", LINE(p.writes) + "\n");
         if (typeof p.mode === "function") p.mode(p);
       },
       end() { this.ended = true; if (p.mode === "serve") exit(0); },
     });
-    p.kill = (sig) => { p.killed = sig; exit(null); };
+    // "stubborn": EOF va SIGTERM'ga chiqmaydi, faqat SIGKILL
+    p.kill = (sig) => { p.killed = sig; p.signals.push(sig); if (p.mode !== "stubborn" || sig === "SIGKILL") exit(null); };
     procs.push(p);
     if (mode === "old") {
       // eski cpanel-state: --serve'ni bilmaydi, bitta JSON chiqarib chiqadi
@@ -194,7 +195,7 @@ test("ko'p javobdan keyin bola o'lsa — backoff bilan qayta; 8 MB dan katta qat
   serve.shutdown();
 });
 
-test("--serve ishlagandan keyin qayta ishga tushgan bola darhol o'lsa — backoff (1, 2, 4 s), 'qo'llab-quvvatlanmaydi' emas; bitta javob + kod 0 — eski binar", async () => {
+test("--serve ishlagandan keyin qayta ishga tushgan bola darhol o'lsa (bitta javob + kod 0 ham) — backoff (1, 2, 4 s), 'qo'llab-quvvatlanmaydi' emas", async () => {
   const die = (q) => q.exit(1);
   const { s, f, serve, warns } = mk((i) => (i === 0 ? "serve" : i < 3 ? die : "old"));
   await serve.request();
@@ -209,12 +210,15 @@ test("--serve ishlagandan keyin qayta ishga tushgan bola darhol o'lsa — backof
   assert.strictEqual(serve.stats().retryAt - s.now(), 4000);
   assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 3 });
   assert.strictEqual(warns.length, 1);
-  // eski binar (bitta JSON va kod 0) — --serve avval ishlagan bo'lsa ham qo'llab-quvvatlanmaydi
+  // bitta JSON va kod 0 ("eski binar" belgisi) — shu jarayonda --serve isbotlangan, demak oddiy xato
   s.advance(4000);
   assert.strictEqual(await serve.request(), LINE(0));
   await new Promise((r) => setImmediate(r));
-  assert.strictEqual(serve.health().unsupported, true);
-  assert.match(warns[1], /--serve ishlamadi/);
+  assert.strictEqual(f.procs[3].exited, true);
+  assert.deepStrictEqual(serve.health(), { enabled: true, alive: false, unsupported: false, restarts: 4 });
+  assert.strictEqual(serve.stats().retryAt - s.now(), 1000, "javob backoff'ni tikladi, keyin yana 1 s");
+  assert.strictEqual(warns.length, 2);
+  assert.doesNotMatch(warns[1], /--serve ishlamadi/);
   serve.shutdown();
 });
 
@@ -396,5 +400,69 @@ test("serve: birinchi javob umuman kelmasa — 1,5 s da null, 5 s da kill + back
   assert.strictEqual(await r2, null);
   assert.strictEqual(f.procs[1].killed, null);
   serve.shutdown();
+  assert.strictEqual(s.pending(), 0);
+});
+
+test("SIGTERM'ni e'tiborsiz qoldirgan bola: timeout va idle'da exitGraceMs dan keyin SIGKILL", async () => {
+  const { s, f, serve } = mk("stubborn", { exitGraceMs: 500 });
+  await serve.request();
+  const p = f.procs[0];
+  p.mode = (q) => { q.mode = "stubborn"; }; // shu so'rovga javob yo'q
+  const r = serve.request();
+  s.advance(5000);
+  assert.strictEqual(await r, null);
+  assert.deepStrictEqual(p.signals, ["SIGTERM"]);
+  s.advance(499);
+  assert.strictEqual(p.exited, false);
+  s.advance(1);
+  assert.deepStrictEqual(p.signals, ["SIGTERM", "SIGKILL"]);
+  assert.strictEqual(serve.stats().alive, 0);
+  // idle: EOF, exitGraceMs -> SIGTERM, yana exitGraceMs -> SIGKILL
+  s.advance(1000);
+  await serve.request();
+  const q = f.procs[1];
+  s.advance(30_000);
+  assert.strictEqual(q.stdin.ended, true);
+  s.advance(500);
+  assert.deepStrictEqual(q.signals, ["SIGTERM"]);
+  s.advance(500);
+  assert.deepStrictEqual(q.signals, ["SIGTERM", "SIGKILL"]);
+  assert.strictEqual(s.pending(), 0);
+  assert.strictEqual(serve.stats().alive, 0);
+});
+
+test("shutdown(): yaxshi bola — darhol, taymersiz; SIGTERM'ni e'tiborsiz qoldirgan — exitGraceMs (ref taymer) dan keyin SIGKILL; killAll() — darhol SIGKILL", async () => {
+  {
+    const { s, f, serve } = mk("serve");
+    await serve.request();
+    await serve.shutdown();
+    assert.strictEqual(f.procs[0].exited, true, "EOF bilan chiqdi");
+    assert.ok(f.procs[0].signals.length <= 1);
+    assert.strictEqual(s.pending(), 0);
+  }
+  const { s, f } = mk("stubborn");
+  const refs = [];
+  const setTimer = s.setTimer;
+  s.setTimer = (fn, ms, o) => { refs.push(!!(o && o.ref)); return setTimer(fn, ms, o); };
+  const serve2 = createStateServe({ cmd: "cpanel-state", spawn: f.spawn, now: s.now, setTimer: s.setTimer, clearTimer: s.clearTimer, exitGraceMs: 500, warn: () => {} });
+  await serve2.request();
+  const p = f.procs[0];
+  let done = false;
+  const sd = serve2.shutdown().then(() => (done = true));
+  assert.deepStrictEqual(p.signals, ["SIGTERM"]);
+  assert.strictEqual(refs[refs.length - 1], true, "shutdown kutish taymeri unref emas");
+  s.advance(499);
+  await flush();
+  assert.strictEqual(done, false);
+  s.advance(1);
+  await sd;
+  assert.deepStrictEqual(p.signals, ["SIGTERM", "SIGKILL"]);
+  assert.strictEqual(s.pending(), 0);
+  // killAll: kutmasdan SIGKILL
+  await serve2.request();
+  const q = f.procs[1];
+  serve2.killAll();
+  assert.deepStrictEqual(q.signals, ["SIGKILL"]);
+  assert.strictEqual(q.stdin.ended, true);
   assert.strictEqual(s.pending(), 0);
 });

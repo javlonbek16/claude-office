@@ -14,7 +14,8 @@ const { createSource } = require("../../server/state-source");
 const { sleep } = require("./helpers");
 
 // Soxta `cpanel-state --all --json --serve`. Rejimlar: ok, die[:kod] (javobsiz chiqadi), hang (javob yo'q, EOF'ga
-// ham chiqmaydi — faqat signal), deaf (javob beradi, EOF'ga chiqmaydi), empty, garbage, slow:<ms>.
+// ham chiqmaydi — faqat signal), deaf (javob beradi, EOF'ga chiqmaydi), empty, garbage, slow:<ms>. "stubborn," oldi
+// qo'shimchasi (masalan "stubborn,hang") — SIGTERM va EOF e'tiborsiz, faqat SIGKILL o'ldiradi.
 // Ota-ona o'lsa yoki 20 s o'tsa o'zi chiqadi — test yiqilsa ham yetim qolmaydi.
 const CHILD = String.raw`"use strict";
 const fs = require("fs");
@@ -29,7 +30,9 @@ const ok = (k) => process.stdout.write(JSON.stringify({ ts: k, offices: { "cp-a"
 const stay = () => { deaf = true; keep = keep || setInterval(() => {}, 1000); };
 function reply() {
   const k = ++n;
-  const [m, arg] = mode().split(":");
+  const parts = mode().split(",");
+  if (parts[0] === "stubborn") { process.on("SIGTERM", () => {}); stay(); parts.shift(); }
+  const [m, arg] = (parts[0] || "ok").split(":");
   if (m === "die") process.exit(Number(arg) || 1);
   if (m === "hang") return stay();
   if (m === "deaf") stay();
@@ -112,7 +115,7 @@ function setup(t, opts = {}) {
   // Adapter taymerlari, bola va pipe'lar unref — kutish paytida event loop tirik tursin
   const keep = setInterval(() => {}, 1000);
   t.after(async () => {
-    serve.shutdown();
+    serve.killAll();
     clearInterval(keep);
     for (const p of all) if (running(p)) try { p.kill("SIGKILL"); } catch {}
     await Promise.all(all.map((p) => exited(p)));
@@ -313,4 +316,63 @@ test("chaos 7: idle — bola EOF bilan o'zi chiqadi; shutdown — yopilayotgan v
   assert.ok(h.procs.every((p) => gone(p.pid)), "yetim yo'q");
   assert.strictEqual(h.serve.stats().alive, 0);
   assert.strictEqual(h.procs.length, 3);
+});
+
+const closedStdio = (p) => [p.stdin, p.stdout, p.stderr].every((x) => x.destroyed);
+
+test("chaos 8: shutdown — yaxshi bola darhol (<500 ms); SIGTERM'ni e'tiborsiz qoldirgan bola exitGraceMs da SIGKILL; zombie va ochiq fd yo'q", async (t) => {
+  const h = setup(t, { exitGraceMs: 300 });
+  await h.prewarm(2);
+  assert.strictEqual((await h.tick()).path, "serve");
+  const a = h.procs[0];
+  let t0 = Date.now();
+  await h.serve.shutdown();
+  assert.ok(Date.now() - t0 < 500, `yaxshi bola: ${Date.now() - t0} ms`);
+  await exited(a);
+  assert.ok(gone(a.pid));
+  assert.ok(closedStdio(a), "pipe'lar yopildi");
+  h.mode("stubborn");
+  assert.strictEqual((await h.tick()).path, "serve");
+  const b = h.procs[1];
+  t0 = Date.now();
+  await h.serve.shutdown();
+  const ms = Date.now() - t0;
+  assert.ok(ms >= 280 && ms < 800, `qaysar bola: ${ms} ms`);
+  await exited(b);
+  assert.strictEqual(b.signalCode, "SIGKILL");
+  assert.ok(gone(b.pid), "zombie yo'q");
+  assert.ok(closedStdio(b));
+  assert.strictEqual(h.serve.stats().alive, 0);
+});
+
+test("chaos 9: SIGTERM'ni e'tiborsiz qoldirgan bola — timeout va idle'da exitGraceMs dan keyin SIGKILL; killAll — darhol SIGKILL", async (t) => {
+  const h = setup(t, { firstTimeout: 100, timeout: 200, exitGraceMs: 150, idleMs: 100 });
+  await h.prewarm(3);
+  h.mode("stubborn");
+  assert.strictEqual((await h.tick()).path, "serve");
+  const a = h.procs[0];
+  h.mode("stubborn,hang");
+  await failTick(h, 1000);
+  assert.ok(running(a), "SIGTERM e'tiborsiz");
+  await exited(a);
+  assert.strictEqual(a.signalCode, "SIGKILL");
+  assert.ok(gone(a.pid) && closedStdio(a));
+  // idle: EOF (e'tiborsiz) -> 150 ms SIGTERM (e'tiborsiz) -> 150 ms SIGKILL
+  h.mode("stubborn");
+  h.toRetry();
+  assert.strictEqual((await h.tick()).path, "serve");
+  const b = h.procs[1];
+  const t0 = Date.now();
+  await exited(b);
+  const ms = Date.now() - t0;
+  assert.strictEqual(b.signalCode, "SIGKILL");
+  assert.ok(ms >= 350 && ms < 1200, `idle + 2 × exitGraceMs: ${ms} ms`);
+  assert.ok(gone(b.pid) && closedStdio(b));
+  // killAll (process 'exit'): kutmasdan
+  assert.strictEqual((await h.tick()).path, "serve");
+  const c = h.procs[2];
+  h.serve.killAll();
+  await exited(c, 500);
+  assert.strictEqual(c.signalCode, "SIGKILL");
+  assert.ok(gone(c.pid) && closedStdio(c));
 });

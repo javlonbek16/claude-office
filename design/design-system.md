@@ -144,6 +144,7 @@ Har komponent: anatomiya → holatlar → xatti-harakat. Klasslar `components.cs
 - Sheet 40/64 da HUD sheet ustiga ko'tariladi (`bottom: sheet-h + 12`); sheet 92 da HUD yashiriladi (sahna ~8vh), lekin klaviatura (`Q/E`, `+/−`, `Home`, `?`) ishlayveradi.
 
 ### 7.5 Sahna yorlig'i `.co-label` (CSS2D / labelLayer)
+> **reliz-b.2:** anatomiya, bubble va LOD `labels-compact.md` bilan almashtirildi (bir xodim — bitta chip, raqam/model/token sahnada yo'q). Quyidagi qatorlar tarix uchun.
 - **Anatomiya (pastdan yuqoriga):** tick (8px chiziq anchor'gacha) → chip `.co-label__chip` (24px pill, glass-strong: holat nuqtasi · raqam (shaxsiy rang) · rol · model · token) → bubble `.co-bubble` (joriy ish).
 - **Bubble turlari:** busy — oq, mono, `4m Agent coder`; waiting — amber to'ldirilgan, 700, tebranish; talk — binafsha tint.
 - **LOD** (`.co-labels.lod-1|2|3`) nisbiy zoom bo'yicha: `r = zoom / homeZoom` (homeZoom — `Home` ko'rinishidagi zoom, sahna `view` hodisasida beradi). 1 (r < 0.75): nuqta + qisqa nom, faqat waiting bubble · 2 (0.75 ≤ r ≤ 1.5, **standart ko'rinish**): chip, faqat waiting/talk bubble (busy — hover/selected'da) · 3 (r > 1.5): to'liq + token + yordamchilar + busy bubble.

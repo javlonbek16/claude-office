@@ -8,10 +8,13 @@
 //     u kelguncha so'rovlar null, stdin'ga yozilmaydi). 5 s ichida ham kelmasa — oddiy timeout (kill + backoff);
 //   - bola ≤1 javobdan keyin chiqsa (eski cpanel-state --serve'ni bilmaydi: bitta JSON chiqarib chiqib ketadi),
 //     ishga tushmasa yoki xato kodi bilan chiqsa — "qo'llab-quvvatlanmaydi", 10 daqiqadan keyin qayta sinaladi.
-//     --serve ishlashi isbotlangan bo'lsa (biror bola ≥2 javob bergan) erta chiqish — oddiy xato (backoff);
-//     faqat bitta javob va kod 0 — eski binar belgisi, doim "qo'llab-quvvatlanmaydi".
+//     Shu server jarayonida --serve ishlashi isbotlangan bo'lsa (biror bola ≥2 javob bergan) har qanday chiqish
+//     (bitta javob + kod 0 ham) — oddiy xato (backoff).
 // Bola birinchi so'rovda ishga tushadi; 30 s so'rov bo'lmasa (poller to'xtagan) stdin yopiladi — bola EOF bilan
-// chiqadi. Bola va uning pipe'lari unref: Node event loop'ini (va testlarni) ushlab turmaydi.
+// chiqadi, exitGraceMs ichida chiqmasa SIGTERM. Har SIGTERM'dan keyin (timeout, idle, shutdown) bola exitGraceMs
+// ichida chiqmasa — SIGKILL. shutdown() Promise: bolalar chiqishi bilan darhol, ko'pi bilan exitGraceMs (kutish
+// taymeri unref emas); killAll() — sinxron SIGKILL (process 'exit' uchun). Yopilgan bola chiqqach pipe'lari yopiladi.
+// Bola va uning pipe'lari unref: Node event loop'ini (va testlarni) ushlab turmaydi.
 "use strict";
 
 const childProcess = require("child_process");
@@ -23,23 +26,24 @@ function createStateServe({
   cmd,
   spawn = childProcess.spawn,
   now = Date.now,
-  setTimer = (fn, ms) => {
+  setTimer = (fn, ms, { ref = false } = {}) => {
     const t = setTimeout(fn, ms);
-    if (t && typeof t.unref === "function") t.unref();
+    if (!ref && t && typeof t.unref === "function") t.unref();
     return t;
   },
   clearTimer = clearTimeout,
   timeout = 5000,              // javob kutish
   firstTimeout = 1500,         // (qayta) ishga tushgandan keyingi birinchi javob kutish (kechikkani tashlanadi)
   idleMs = 30000,              // shuncha vaqt so'rov bo'lmasa stdin yopiladi
-  exitGraceMs = 5000,          // stdin yopilgach shuncha vaqtda chiqmasa — kill
+  exitGraceMs = 5000,          // stdin yopilgach shuncha vaqtda chiqmasa — SIGTERM, SIGTERM'dan keyin ham — SIGKILL
   backoffMin = 1000,
   backoffMax = 30000,
   reprobeMs = 10 * 60 * 1000,  // qo'llab-quvvatlanmasa qayta sinash oralig'i
   warn = log.warn,
 }) {
-  let child = null;            // joriy bola: { proc, buf, responses, asked, late, waiter, gone, closing, stderr, killTimer }
+  let child = null;            // joriy bola: { proc, buf, responses, asked, late, waiter, gone, exited, closing, sigkilled, stderr, killTimer }
   const procs = new Set();     // hali chiqmagan barcha bolalar (yopilayotganlari ham)
+  const drains = new Set();    // shutdown() kutuvchilari: bola chiqqanda yoki SIGKILL'dan keyin tekshiriladi
   let idleTimer = null;
   let retryAt = 0;             // backoff: shu vaqtgacha yangi bola ishga tushirilmaydi
   let backoff = backoffMin;
@@ -79,22 +83,59 @@ function createStateServe({
     c.late = null;
   }
 
-  // Bolani to'xtatish: stdin yopiladi; kill — darhol yoki exitGraceMs dan keyin
-  function close(c, { kill = false } = {}) {
+  // Bolani to'xtatish: stdin yopiladi; SIGTERM — darhol (kill) yoki exitGraceMs dan keyin
+  function close(c, { kill = false, ref = false } = {}) {
     c.closing = true;
     if (child === c) child = null;
     clearLate(c);
     answer(c, null);
     try { c.proc.stdin.end(); } catch {}
-    if (c.gone) return;
+    if (c.exited) return release(c);
     if (kill) {
-      try { c.proc.kill("SIGTERM"); } catch {}
+      terminate(c, ref);
     } else if (!c.killTimer) {
       c.killTimer = setTimer(() => {
         c.killTimer = null;
-        if (!c.gone) try { c.proc.kill("SIGTERM"); } catch {}
+        terminate(c);
       }, exitGraceMs);
     }
+  }
+
+  // SIGTERM; exitGraceMs ichida chiqmasa — SIGKILL (SIGTERM'ni e'tiborsiz qoldirgan bola yetim qolmaydi)
+  function terminate(c, ref = false) {
+    if (c.killTimer) clearTimer(c.killTimer);
+    c.killTimer = null;
+    try { c.proc.kill("SIGTERM"); } catch {}
+    if (c.exited) return;
+    c.killTimer = setTimer(() => {
+      c.killTimer = null;
+      if (c.exited) return;
+      try { c.proc.kill("SIGKILL"); } catch {}
+      c.sigkilled = true;
+      settle();
+    }, exitGraceMs, { ref });
+  }
+
+  // Yopilgan bolaning pipe'lari: chiqqandan keyin qolgan ma'lumot kerak emas — fd'lar darhol bo'shatiladi
+  // (pipe'ni nevara jarayon ushlab tursa ham 'close' keladi)
+  function release(c) {
+    for (const h of [c.proc.stdin, c.proc.stdout, c.proc.stderr]) if (h && typeof h.destroy === "function") h.destroy();
+  }
+
+  function settle() {
+    for (const d of [...drains]) d();
+  }
+
+  // Bola chiqdi ('exit': pipe'lar hali ochiq bo'lishi mumkin, 'close' keyin keladi)
+  function onExit(c) {
+    if (c.exited) return;
+    c.exited = true;
+    if (c.killTimer) {
+      clearTimer(c.killTimer);
+      c.killTimer = null;
+    }
+    if (c.closing) release(c);
+    settle();
   }
 
   function onData(c, d) {
@@ -130,6 +171,7 @@ function createStateServe({
   // Bola chiqdi (close/exit) yoki ishga tushmadi (error) — bir marta ishlanadi
   function onGone(c, code, err) {
     if (c.gone) return;
+    onExit(c);
     c.gone = true;
     procs.delete(c);
     clearLate(c);
@@ -141,7 +183,7 @@ function createStateServe({
     const mine = child === c;
     if (mine) child = null;
     if (c.closing || !mine) return; // o'zimiz yopdik (idle, timeout, shutdown)
-    if (err || (c.responses <= 1 && (!served || (c.responses === 1 && code === 0)))) {
+    if (err || (c.responses <= 1 && !served)) {
       const why = err ? errText(err) : c.stderr.trim().split("\n")[0] || `${c.responses} javobdan keyin chiqdi, kod ${code}`;
       unsupported(why.slice(0, 200));
     } else {
@@ -158,7 +200,7 @@ function createStateServe({
       unsupported(errText(err));
       return null;
     }
-    const c = { proc, buf: "", responses: 0, asked: false, late: null, waiter: null, gone: false, closing: false, stderr: "", killTimer: null };
+    const c = { proc, buf: "", responses: 0, asked: false, late: null, waiter: null, gone: false, exited: false, closing: false, sigkilled: false, stderr: "", killTimer: null };
     procs.add(c);
     for (const h of [proc, proc.stdin, proc.stdout, proc.stderr]) if (h && typeof h.unref === "function") h.unref();
     if (proc.stdout && typeof proc.stdout.setEncoding === "function") proc.stdout.setEncoding("utf8");
@@ -166,6 +208,7 @@ function createStateServe({
     if (proc.stderr) proc.stderr.on("data", (d) => { if (c.stderr.length < 4096) c.stderr += String(d); });
     if (proc.stdin && typeof proc.stdin.on === "function") proc.stdin.on("error", () => {}); // EPIPE — close hal qiladi
     proc.on("error", (err) => onGone(c, null, err));
+    proc.on("exit", () => onExit(c));
     proc.on("close", (code) => onGone(c, code, null));
     return c;
   }
@@ -214,24 +257,45 @@ function createStateServe({
     });
   }
 
-  // Server to'xtashi: stdin yopiladi, tirik bolalar o'ldiriladi
-  function shutdown() {
+  function stopIdle() {
     if (idleTimer) {
       clearTimer(idleTimer);
       idleTimer = null;
     }
+  }
+
+  // Server to'xtashi: stdin yopiladi, tirik bolalar SIGTERM; exitGraceMs ichida chiqmaganlari — SIGKILL.
+  // Promise hamma bola chiqqanda darhol (yoki SIGKILL'dan keyin) bajariladi; kutish taymeri unref emas
+  function shutdown() {
+    stopIdle();
+    const left = [...procs];
+    for (const c of left) close(c, { kill: true, ref: true });
+    child = null;
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!left.every((c) => c.exited || c.sigkilled)) return;
+        drains.delete(check);
+        resolve();
+      };
+      drains.add(check);
+      check();
+    });
+  }
+
+  // process 'exit' hodisasi: kutib bo'lmaydi — tirik bolalar darhol SIGKILL
+  function killAll() {
+    stopIdle();
     for (const c of [...procs]) {
-      close(c, { kill: true });
-      if (c.killTimer) {
-        clearTimer(c.killTimer);
-        c.killTimer = null;
-      }
+      close(c);
+      if (c.killTimer) clearTimer(c.killTimer);
+      c.killTimer = null;
+      if (!c.exited) try { c.proc.kill("SIGKILL"); } catch {}
     }
     child = null;
   }
 
   return {
-    request, shutdown,
+    request, shutdown, killAll,
     stats: () => ({ running: !!child, alive: procs.size, spawns, backoff, retryAt, unsupportedUntil }),
     // /health uchun: alive — joriy bola tirik (30 s so'rovsiz yopiladi, bu xato emas)
     health: () => ({ enabled: true, alive: !!child && !child.gone, unsupported: now() < unsupportedUntil, restarts }),
