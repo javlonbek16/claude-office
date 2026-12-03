@@ -227,11 +227,12 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
 
   function checkReminders() {
     const now = devClock.now();
+    const quietUntil = notifyPrefs.get().quietUntil;
     const due = [];
     for (const e of episodes.values()) {
-      let hit = false;
-      while (e.next < REMIND_AT.length && e.start + REMIND_AT[e.next] * MINUTE <= now) { e.next++; hit = true; }
-      if (hit && eligible(e)) due.push(e);
+      let at = 0;   // oxirgi o'tgan muddat; sukut paytiga to'g'ri kelgan bo'lsa — jim o'tkaziladi
+      while (e.next < REMIND_AT.length && e.start + REMIND_AT[e.next] * MINUTE <= now) { at = e.start + REMIND_AT[e.next] * MINUTE; e.next++; }
+      if (at && at >= quietUntil && eligible(e)) due.push(e);
     }
     if (!due.length || muted() || guest()) return;
     const all = [...episodes.values()].filter(eligible);
@@ -262,7 +263,7 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
     if (!guest()) actions.toast(SN.quietEnded);
   }
 
-  function tick() { checkQuiet(); syncEpisodes(); checkReminders(); }
+  function tick() { syncEpisodes(); checkReminders(); checkQuiet(); }
 
   // ---------- obunalar ----------
   offs.push(store.subscribe((s) => (s.office ? s.office.agents : null), () => { syncEpisodes(); checkReminders(); }));
