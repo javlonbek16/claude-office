@@ -267,3 +267,17 @@ test("router.handle: ulkan satrli maydonlar (64 KiB gacha) — throw yo'q, log q
   const r = client.msgs("permission-result").pop();
   assert.deepStrictEqual([r.ok, r.err, r.pane, r.id], [false, "pane", null, null], "ulkan satr klientga qaytarilmaydi");
 });
+
+test("hello: chuqur ichma-ich v (massiv) — xato tashlamaydi, v1 qoladi; son/satr 2 — v2", async () => {
+  const { client, send, router, warns } = setup();
+  let deep = "2";
+  for (let i = 0; i < 30000; i++) deep = `[${deep}]`;
+  await router.handle(client, `{"t":"hello","v":${deep}}`);
+  assert.strictEqual(warns.length, 0, "xato/warn yo'q");
+  assert.strictEqual(client.v, 1);
+  await send({ t: "hello", v: "2" });
+  assert.strictEqual(client.v, 2);
+  const b = setup();
+  await b.send({ t: "hello", v: 2 });
+  assert.strictEqual(b.client.v, 2);
+});

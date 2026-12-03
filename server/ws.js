@@ -72,7 +72,8 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     const mirror = client.mirror;
     switch (m.t) {
       case "hello":
-        if (Number(m.v) >= 2) client.v = 2;
+        // faqat son yoki satr: chuqur ichma-ich massivda Number() rekursiv toString bilan stack'ni to'ldiradi (chaos testi)
+        if ((typeof m.v === "number" || typeof m.v === "string") && Number(m.v) >= 2) client.v = 2;
         break;
       case "visibility": {
         const hidden = !!m.hidden;
