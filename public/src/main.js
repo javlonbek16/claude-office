@@ -56,7 +56,9 @@ scene.on("ready", () => { if (store.get().ui.sceneState === "loading") actions.s
 scene.on("error", ({ stage, err }) => {
   console.warn("sahna:", stage, err);
   if (stage !== "assets" && store.get().ui.sceneState !== "off") actions.setUi({ sceneState: "error" });
-  if (stage !== "assets") actions.toast("3D sahna ishga tushmadi (WebGL). Terminal va boshqaruv ishlaydi.", { warn: true });
+  if (stage !== "assets") actions.toast(stage === "init"
+    ? "3D sahna yuklanmadi — sahifani yangilang. Terminal va boshqaruv ishlaydi."
+    : "3D sahna ishga tushmadi (WebGL). Terminal va boshqaruv ishlaydi.", { warn: true });
 });
 bus.on("select", (t) => {
   if (!t) return actions.closeSheet();
