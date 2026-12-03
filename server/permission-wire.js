@@ -2,6 +2,9 @@
 // tmux bog'liqliklari tashqaridan beriladi — testlarda soxtasi bilan.
 "use strict";
 
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const exec = require("./exec");
 const permission = require("./permission");
 const { isOfficePane } = require("./security");
@@ -59,11 +62,53 @@ function answerDeps(x = exec) {
   };
 }
 
-// ws `answer_permission` uchun: ({pane, id, choice, confirm?}, {guest, state, kick}) -> {ok, err?}
-// isOfficePane har doim beriladi (permission.answer usiz rad etadi); har urinish `log` ga yoziladi
-function createAnswerHandler({ exec: x = exec, answer = permission.answer, log = console.warn } = {}) {
-  const deps = answerDeps(x);
-  return (msg, { guest, state, kick } = {}) => answer(msg, { ...deps, guest, state, kick, isOfficePane, log });
+// Audit: har javob urinishi JSONL qatori — qachon, qaysi ofis/pane, qaysi variant, natija.
+// Pane matni, prompt va label yozilmaydi. Fayl 1 MB dan oshsa .1 ga aylantiriladi.
+const AUDIT_FILE = process.env.OFFICE_PERMISSION_AUDIT
+  || path.join(os.homedir(), ".cache", "cpanel", "permission-audit.jsonl");
+const AUDIT_MAX = 1 << 20;
+function createAuditWriter(file = AUDIT_FILE, { warn = console.warn } = {}) {
+  let failed = false;
+  return (rec) => {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try { if (fs.statSync(file).size > AUDIT_MAX) fs.renameSync(file, file + ".1"); } catch {}
+      fs.appendFileSync(file, JSON.stringify(rec) + "\n", { mode: 0o600 });
+      failed = false;
+    } catch (err) {
+      if (!failed) warn(`permission audit: ${err && err.code || err}`);
+      failed = true;
+    }
+  };
 }
 
-module.exports = { createPermissionEnricher, createAnswerHandler, answerDeps };
+const str = (x, n) => (typeof x === "string" && x.length <= n ? x : null);
+
+// ws `answer_permission` uchun: ({pane, id, choice, confirm?}, {guest, state, kick, office, who}) -> {ok, err?}
+// isOfficePane har doim beriladi (permission.answer usiz rad etadi); har urinish `log` va `audit` ga yoziladi
+function createAnswerHandler({ exec: x = exec, answer = permission.answer, log = console.warn, audit = null, now = () => new Date() } = {}) {
+  const deps = answerDeps(x);
+  return async (msg, { guest, state, kick, office = null, who = "local" } = {}) => {
+    let r;
+    try {
+      r = await answer(msg, { ...deps, guest, state, kick, isOfficePane, log });
+    } catch {
+      r = { ok: false, err: "tmux" };
+    }
+    // type/kind poller keshidan (javobdan oldingi holat)
+    const pane = str(msg && msg.pane, 16);
+    const agent = state && Array.isArray(state.agents) ? state.agents.find((a) => a && a.pane === pane) : null;
+    const perm = agent && agent.permission;
+    const choice = str(msg && msg.choice, 8);
+    const opt = perm && Array.isArray(perm.options) ? perm.options.find((o) => o.key === choice) : null;
+    if (audit) audit({
+      ts: now().toISOString(), who, office: str(office, 128), pane: pane && PANE_RE.test(pane) ? pane : null,
+      role: agent && str(agent.role, 64), id: str(msg && msg.id, 64), type: perm ? perm.type : null,
+      choice, kind: opt ? opt.kind : null, confirm: msg && msg.confirm === "always" ? "always" : null,
+      ok: !!(r && r.ok), err: r && !r.ok ? r.err : null,
+    });
+    return r;
+  };
+}
+
+module.exports = { createPermissionEnricher, createAnswerHandler, answerDeps, createAuditWriter, AUDIT_FILE };

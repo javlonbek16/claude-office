@@ -162,3 +162,33 @@ test("answerDeps: runFull xatosi send-keys'da tashlanadi (err tmux bo'ladi)", as
   await assert.rejects(d.sendKeys("%1", ["Down", "Enter"], { literal: false }));
   assert.ok(calls.every((a) => a.includes("%1")));
 });
+
+test("audit: har urinish JSONL qatori, pane matni/label yo'q", async () => {
+  const recs = [];
+  const state = { agents: [{ role: "backend-developer", pane: "%5", permission: { id: "abc", type: "tool", options: [{ key: "1", label: "Yes", kind: "allow" }] } }] };
+  const h = createAnswerHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
+  await h({ pane: "%5", id: "abc", choice: "1" }, { guest: false, state, office: "cp-x" });
+  const h2 = createAnswerHandler({ answer: async () => ({ ok: false, err: "stale" }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
+  await h2({ pane: "%5", id: "zzz", choice: "1" }, { guest: false, state, office: "cp-x" });
+  assert.deepStrictEqual(recs[0], { ts: "1970-01-01T00:00:00.000Z", who: "local", office: "cp-x", pane: "%5", role: "backend-developer",
+    id: "abc", type: "tool", choice: "1", kind: "allow", confirm: null, ok: true, err: null });
+  assert.strictEqual(recs[1].ok, false);
+  assert.strictEqual(recs[1].err, "stale");
+  assert.ok(!JSON.stringify(recs).includes("Yes"));
+});
+
+test("audit: createAuditWriter faylga yozadi va 1 MB dan keyin aylantiradi", () => {
+  const { createAuditWriter } = require("../../server/permission-wire");
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-audit-"));
+  const file = path.join(dir, "a.jsonl");
+  const w = createAuditWriter(file);
+  w({ a: 1 });
+  w({ a: 2 });
+  assert.deepStrictEqual(fs.readFileSync(file, "utf8").trim().split("\n").map(JSON.parse), [{ a: 1 }, { a: 2 }]);
+  fs.writeFileSync(file, "x".repeat((1 << 20) + 1));
+  w({ a: 3 });
+  assert.ok(fs.existsSync(file + ".1"));
+  assert.strictEqual(fs.readFileSync(file, "utf8"), '{"a":3}\n');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
