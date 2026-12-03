@@ -98,7 +98,7 @@ function serveFile(req, res, file, type, csp = "off") {
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
 
 // auth — mehmon rejimida { guestGate, preauthFile }; csp — config.CSP_MODE.
-// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=off)
+// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
 function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "report" }) {
   if (!guest && owner === undefined) throw new Error("createHttpHandler: owner berilmagan (egasi tokeni yoki aniq false)");
   return (req, res) => {

@@ -73,10 +73,10 @@ const MODELS_FILE = process.env.OFFICE_MODELS_FILE
 // Claude Code ma'lumotlari: sessions/ (tirik sessiyalar) va projects/ (subagentlar)
 const CLAUDE_DIR = process.env.OFFICE_CLAUDE_DIR || path.join(HOME, ".claude");
 // Egasi tokeni (mehmon emas rejim): fayl yo'li HOME/XDG_CONFIG_HOME'dan ishga tushganda olinadi (QA sandbox o'z faylini oladi).
-// OFFICE_OWNER_TOKEN=off — faqat dev/QA uchun, token tekshiruvi o'chadi (server/owner.js setupOwner)
+// Feature flag: faqat OFFICE_OWNER_TOKEN=on egasi tokenini yoqadi; standart — o'chiq (server/owner.js setupOwner)
 const OWNER_TOKEN_FILE = process.env.OFFICE_OWNER_TOKEN_FILE
   || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "cpanel", "office-owner.token");
-const OWNER_TOKEN_OFF = process.env.OFFICE_OWNER_TOKEN === "off";
+const OWNER_TOKEN_ON = process.env.OFFICE_OWNER_TOKEN === "on";
 // Bildirishnomalar tarixi (cpanel-hook yozadi)
 const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(HOME, ".cache", "cpanel", "notifications.jsonl");
 const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
@@ -84,7 +84,7 @@ const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
 module.exports = {
   HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
-  MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_OFF,
+  MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_ON,
 };
 
 // Mehmon rejimi limitlari (Reliz B). Musbat butun son env'dan, aks holda standart qiymat

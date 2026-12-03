@@ -1,5 +1,6 @@
 "use strict";
-// Egasi tokeni: token fayli, bir martalik kod -> co_owner cookie, egasi sahifasi, WS, /auth/status, mehmon va off rejimlari
+// Egasi tokeni (OFFICE_OWNER_TOKEN=on): token fayli, bir martalik kod -> co_owner cookie, egasi sahifasi, WS, /auth/status,
+// mehmon rejimi va standart (flag yo'q) holat
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -119,7 +120,7 @@ test("token fayli: 0644, symlink yoki buzilgan format rad etiladi; index.js exit
     fs.chmodSync(file, 0o640);
     // server o'zi ishga tushmaydi (listen'dan oldin chiqadi); port faqat 7804 (ruxsat etilgan dev port)
     const r = spawnSync(process.execPath, [path.join(__dirname, "../../server/index.js")], {
-      env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "", OFFICE_OWNER_TOKEN: "", OFFICE_OWNER_TOKEN_FILE: file },
+      env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "", OFFICE_OWNER_TOKEN: "on", OFFICE_OWNER_TOKEN_FILE: file },
       timeout: 10000, encoding: "utf8",
     });
     assert.strictEqual(r.status, 1, r.stderr);
@@ -131,13 +132,13 @@ test("config: token fayli yo'li HOME/XDG_CONFIG_HOME'dan ishga tushganda olinadi
   const cfg = (extra) => {
     const env = { ...process.env, OFFICE_GUEST: "", ...extra };
     for (const k of ["XDG_CONFIG_HOME", "OFFICE_OWNER_TOKEN_FILE", "OFFICE_OWNER_TOKEN"]) if (!(k in extra)) delete env[k];
-    const out = execFileSync(process.execPath, ["-p", `const c = require(${JSON.stringify(path.join(__dirname, "../../server/config"))}); JSON.stringify([c.OWNER_TOKEN_FILE, c.OWNER_TOKEN_OFF])`], { env });
+    const out = execFileSync(process.execPath, ["-p", `const c = require(${JSON.stringify(path.join(__dirname, "../../server/config"))}); JSON.stringify([c.OWNER_TOKEN_FILE, c.OWNER_TOKEN_ON])`], { env });
     return JSON.parse(out.toString());
   };
   assert.deepStrictEqual(cfg({ HOME: "/tmp/qa-co/home" }), ["/tmp/qa-co/home/.config/cpanel/office-owner.token", false]);
   assert.deepStrictEqual(cfg({ HOME: "/tmp/qa-co/home", XDG_CONFIG_HOME: "/tmp/x" }), ["/tmp/x/cpanel/office-owner.token", false]);
-  assert.deepStrictEqual(cfg({ OFFICE_OWNER_TOKEN_FILE: "/tmp/t.token", OFFICE_OWNER_TOKEN: "off" }), ["/tmp/t.token", true]);
-  assert.strictEqual(cfg({ OFFICE_OWNER_TOKEN: "1" })[1], false, "faqat aniq 'off'");
+  assert.deepStrictEqual(cfg({ OFFICE_OWNER_TOKEN_FILE: "/tmp/t.token", OFFICE_OWNER_TOKEN: "on" }), ["/tmp/t.token", true]);
+  for (const v of ["off", "1", "true", "ON", ""]) assert.strictEqual(cfg({ OFFICE_OWNER_TOKEN: v })[1], false, `faqat aniq 'on': ${v}`);
 });
 
 test("kod -> cookie: 200 JSON kod, 204 + Set-Cookie atributlari; cookie bilan ilova va WS", async () => {
@@ -347,24 +348,53 @@ test("mehmon rejimi: egasi tokeni ishlamaydi, co_owner qabul qilinmaydi va logga
   } finally { g.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("OFFICE_OWNER_TOKEN=off: ogohlantirish va ruxsat; mehmon bilan birga ishga tushmaydi; owner majburiy", async () => {
-  const warns = [];
-  assert.strictEqual(setupOwner({ off: true, warn: (m) => warns.push(m), file: "/nonexistent/x" }), false);
-  assert.ok(warns.some((m) => /OFFICE_OWNER_TOKEN=off/.test(m)));
-  assert.throws(() => setupOwner({ guest: true, off: true }), /OFFICE_GUEST/);
-  const r = spawnSync(process.execPath, [path.join(__dirname, "../../server/index.js")], {
-    env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "1", OFFICE_PASSWORD: "parol-1234567", OFFICE_OWNER_TOKEN: "off" },
-    timeout: 10000, encoding: "utf8",
-  });
-  assert.strictEqual(r.status, 1, r.stderr);
-  assert.match(r.stderr, /OFFICE_OWNER_TOKEN=off/);
-  assert.throws(() => createHttpHandler({ publicDir: "/x", xtermDir: "/x", threeDir: "/x", threeFiles: {} }), /owner/);
-  assert.throws(() => attachWs({ server: http.createServer(), guest: false }), /owner/);
+test("standart (OFFICE_OWNER_TOKEN=on emas): token fayli yaratilmaydi, ilova va WS tokensiz, /owner* 404", async () => {
+  const dir = tmp();
+  try {
+    const logs = [];
+    for (const on of [undefined, false]) {
+      assert.strictEqual(setupOwner({ on, file: path.join(dir, "x", "office-owner.token"), warn: (m) => logs.push(m), info: (m) => logs.push(m) }), false);
+    }
+    assert.ok(!fs.existsSync(path.join(dir, "x")), "token fayli (va papkasi) yaratilmaydi");
+    assert.deepStrictEqual(logs, [], "standartda hech narsa chiqarilmaydi");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const s = await start({ owner: false });
   try {
     assert.strictEqual((await s.req("/")).body, "<h1>ofis</h1>");
-    assert.strictEqual(await s.upgrade(), 101);
-    assert.strictEqual((await s.json("/owner/code", {})).status, 404, "kod yo'li yo'q — cpanel-office oddiy URL ochadi");
+    assert.strictEqual((await s.req("/index.html")).body, "<h1>ofis</h1>");
+    assert.strictEqual(await s.upgrade(), 101, "WS tokensiz");
+    assert.strictEqual(await s.upgrade({ Origin: `http://127.0.0.1:${s.port}` }), 101);
+    assert.notStrictEqual(await s.upgrade({ Origin: "http://localhost:5173" }), 101, "lokal guard saqlanadi");
+    assert.notStrictEqual(await s.upgrade({ "X-Forwarded-For": "1.2.3.4" }), 101, "lokal guard saqlanadi");
+    for (const p of ["/owner/code", "/owner"]) {
+      assert.strictEqual((await s.json(p, {})).status, 404, `POST ${p} — cpanel-office oddiy URL ochadi`);
+      assert.strictEqual((await s.req(p)).status, 404, `GET ${p}`);
+    }
     assert.deepStrictEqual(JSON.parse((await s.req("/auth/status")).body), { mode: "owner", ok: true });
   } finally { s.close(); }
+});
+
+test("OFFICE_OWNER_TOKEN=on: bitta info qatori; mehmon bilan birga ishga tushmaydi; owner majburiy", () => {
+  const dir = tmp();
+  try {
+    const info = [];
+    const file = path.join(dir, "office-owner.token");
+    assert.ok(setupOwner({ on: true, file, info: (m) => info.push(m), warn: () => {} }));
+    assert.strictEqual(info.length, 1);
+    assert.match(info[0], /OFFICE_OWNER_TOKEN=on/);
+    assert.ok(!info[0].includes(fs.readFileSync(file, "utf8").trim()), "token chiqarilmaydi");
+    assert.throws(() => setupOwner({ guest: true, on: true, file: path.join(dir, "g") }), /OFFICE_GUEST=1/);
+    assert.ok(!fs.existsSync(path.join(dir, "g")));
+    assert.strictEqual(setupOwner({ guest: true, on: false }), false, "mehmon, flag yo'q — avvalgidek");
+    // listen'dan oldin chiqadi; port faqat 7804
+    const r = spawnSync(process.execPath, [path.join(__dirname, "../../server/index.js")], {
+      env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "1", OFFICE_PASSWORD: "parol-1234567", OFFICE_OWNER_TOKEN: "on", OFFICE_OWNER_TOKEN_FILE: path.join(dir, "g") },
+      timeout: 10000, encoding: "utf8",
+    });
+    assert.strictEqual(r.status, 1, r.stderr);
+    assert.match(r.stderr, /egasi rejimi yo'q/);
+    assert.ok(!fs.existsSync(path.join(dir, "g")));
+    assert.throws(() => createHttpHandler({ publicDir: "/x", xtermDir: "/x", threeDir: "/x", threeFiles: {} }), /owner/);
+    assert.throws(() => attachWs({ server: http.createServer(), guest: false }), /owner/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

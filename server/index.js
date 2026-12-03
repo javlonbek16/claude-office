@@ -34,10 +34,10 @@ if (!process.listenerCount("uncaughtException")) {
 }
 
 const auth = GUEST ? createAuth() : null;
-// Egasi tokeni (mehmon emas rejim); fayl huquqlari noto'g'ri bo'lsa yoki off+mehmon — ishga tushmaydi
+// Egasi tokeni (OFFICE_OWNER_TOKEN=on bo'lsa); fayl huquqlari noto'g'ri bo'lsa yoki on+mehmon — ishga tushmaydi
 let owner;
 try {
-  owner = setupOwner({ guest: GUEST, off: config.OWNER_TOKEN_OFF, file: config.OWNER_TOKEN_FILE, port: PORT });
+  owner = setupOwner({ guest: GUEST, on: config.OWNER_TOKEN_ON, file: config.OWNER_TOKEN_FILE, port: PORT });
 } catch (e) {
   console.error(`egasi tokeni: ${e.message}`);
   process.exit(1);
