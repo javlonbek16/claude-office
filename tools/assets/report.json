@@ -116,5 +116,513 @@
     "clips": []
    }
   }
+ },
+ "furniture": {
+  "count": 62,
+  "bytes": 250876,
+  "files": {
+   "desk.glb": {
+    "bytes": 4268,
+    "tris": {
+     "desk_deskTop": 188,
+     "desk_graphite": 10
+    },
+    "clips": []
+   },
+   "chairDesk.glb": {
+    "bytes": 6688,
+    "tris": {
+     "chairDesk_fabric": 92,
+     "chairDesk_graphite": 496
+    },
+    "clips": []
+   },
+   "computerScreen.glb": {
+    "bytes": 3344,
+    "tris": {
+     "computerScreen_graphite": 70,
+     "computerScreen_screen": 2
+    },
+    "clips": []
+   },
+   "computerKeyboard.glb": {
+    "bytes": 2900,
+    "tris": {
+     "computerKeyboard_graphite": 4,
+     "computerKeyboard_metalDark": 28
+    },
+    "clips": []
+   },
+   "computerMouse.glb": {
+    "bytes": 2484,
+    "tris": {
+     "computerMouse_metalDark": 71
+    },
+    "clips": []
+   },
+   "laptop.glb": {
+    "bytes": 3892,
+    "tris": {
+     "laptop_aluminium": 2,
+     "laptop_graphite": 6,
+     "laptop_metalDark": 60
+    },
+    "clips": []
+   },
+   "pottedPlant.glb": {
+    "bytes": 4096,
+    "tris": {
+     "pottedPlant_plantDark": 16,
+     "pottedPlant_pot": 40,
+     "pottedPlant_soil": 4
+    },
+    "clips": []
+   },
+   "plantSmall1.glb": {
+    "bytes": 3680,
+    "tris": {
+     "plantSmall1_plant": 44,
+     "plantSmall1_white": 58
+    },
+    "clips": []
+   },
+   "plantSmall2.glb": {
+    "bytes": 4444,
+    "tris": {
+     "plantSmall2_plant": 100,
+     "plantSmall2_white": 58
+    },
+    "clips": []
+   },
+   "plantSmall3.glb": {
+    "bytes": 3736,
+    "tris": {
+     "plantSmall3_plant": 40,
+     "plantSmall3_pot": 58
+    },
+    "clips": []
+   },
+   "bookcaseOpen.glb": {
+    "bytes": 3992,
+    "tris": {
+     "bookcaseOpen_walnut": 320
+    },
+    "clips": []
+   },
+   "bookcaseClosedWide.glb": {
+    "bytes": 4764,
+    "tris": {
+     "bookcaseClosedWide_walnut": 372
+    },
+    "clips": []
+   },
+   "loungeSofa.glb": {
+    "bytes": 3780,
+    "tris": {
+     "loungeSofa_graphite": 40,
+     "loungeSofa_sofa": 88
+    },
+    "clips": []
+   },
+   "loungeChair.glb": {
+    "bytes": 3808,
+    "tris": {
+     "loungeChair_graphite": 40,
+     "loungeChair_sofa": 88
+    },
+    "clips": []
+   },
+   "tableCoffee.glb": {
+    "bytes": 2860,
+    "tris": {
+     "tableCoffee_deskTop": 124
+    },
+    "clips": []
+   },
+   "kitchenCoffeeMachine.glb": {
+    "bytes": 4996,
+    "tris": {
+     "kitchenCoffeeMachine_aluminium": 18,
+     "kitchenCoffeeMachine_graphite": 88,
+     "kitchenCoffeeMachine_white": 60
+    },
+    "clips": []
+   },
+   "kitchenFridge.glb": {
+    "bytes": 6104,
+    "tris": {
+     "kitchenFridge_aluminium": 20,
+     "kitchenFridge_glass": 60,
+     "kitchenFridge_metalDark": 2,
+     "kitchenFridge_metalLight": 168
+    },
+    "clips": []
+   },
+   "lampRoundFloor.glb": {
+    "bytes": 3352,
+    "tris": {
+     "lampRoundFloor_aluminium": 28,
+     "lampRoundFloor_lamp": 48
+    },
+    "clips": []
+   },
+   "lampRoundTable.glb": {
+    "bytes": 3416,
+    "tris": {
+     "lampRoundTable_aluminium": 28,
+     "lampRoundTable_lamp": 48
+    },
+    "clips": []
+   },
+   "trashcan.glb": {
+    "bytes": 3392,
+    "tris": {
+     "trashcan_aluminium": 22,
+     "trashcan_metalDark": 46
+    },
+    "clips": []
+   },
+   "cardboardBoxClosed.glb": {
+    "bytes": 3172,
+    "tris": {
+     "cardboardBoxClosed_cardboard": 54,
+     "cardboardBoxClosed_cardboardDark": 6
+    },
+    "clips": []
+   },
+   "speaker.glb": {
+    "bytes": 4000,
+    "tris": {
+     "speaker_deskTop": 20,
+     "speaker_graphite": 208
+    },
+    "clips": []
+   },
+   "coatRackStanding.glb": {
+    "bytes": 3596,
+    "tris": {
+     "coatRackStanding_deskTop": 190
+    },
+    "clips": []
+   },
+   "books.glb": {
+    "bytes": 4588,
+    "tris": {
+     "books_accent": 4,
+     "books_bookLav": 11,
+     "books_bookTeal": 37,
+     "books_white": 10
+    },
+    "clips": []
+   },
+   "sideTableDrawers.glb": {
+    "bytes": 5368,
+    "tris": {
+     "sideTableDrawers_aluminium": 20,
+     "sideTableDrawers_deskTop": 216,
+     "sideTableDrawers_graphite": 2
+    },
+    "clips": []
+   },
+   "stoolBar.glb": {
+    "bytes": 4076,
+    "tris": {
+     "stoolBar_accent": 68,
+     "stoolBar_graphite": 108
+    },
+    "clips": []
+   },
+   "tableRound.glb": {
+    "bytes": 2588,
+    "tris": {
+     "tableRound_deskTop": 80
+    },
+    "clips": []
+   },
+   "kitchenBar.glb": {
+    "bytes": 3884,
+    "tris": {
+     "kitchenBar_deskTop": 18,
+     "kitchenBar_graphite": 16,
+     "kitchenBar_white": 42
+    },
+    "clips": []
+   },
+   "kitchenCabinet.glb": {
+    "bytes": 4448,
+    "tris": {
+     "kitchenCabinet_deskTop": 36,
+     "kitchenCabinet_graphite": 8,
+     "kitchenCabinet_white": 70
+    },
+    "clips": []
+   },
+   "deskCorner.glb": {
+    "bytes": 4760,
+    "tris": {
+     "deskCorner_deskTop": 240,
+     "deskCorner_graphite": 10
+    },
+    "clips": []
+   },
+   "table.glb": {
+    "bytes": 2860,
+    "tris": {
+     "table_deskTop": 120
+    },
+    "clips": []
+   },
+   "tableCross.glb": {
+    "bytes": 3412,
+    "tris": {
+     "tableCross_deskTop": 178
+    },
+    "clips": []
+   },
+   "tableCoffeeGlass.glb": {
+    "bytes": 3720,
+    "tris": {
+     "tableCoffeeGlass_aluminium": 136,
+     "tableCoffeeGlass_glass": 4
+    },
+    "clips": []
+   },
+   "sideTable.glb": {
+    "bytes": 3576,
+    "tris": {
+     "sideTable_deskTop": 116,
+     "sideTable_graphite": 2
+    },
+    "clips": []
+   },
+   "chair.glb": {
+    "bytes": 3188,
+    "tris": {
+     "chair_deskTop": 168
+    },
+    "clips": []
+   },
+   "chairCushion.glb": {
+    "bytes": 4080,
+    "tris": {
+     "chairCushion_deskTop": 182,
+     "chairCushion_sofa": 14
+    },
+    "clips": []
+   },
+   "chairRounded.glb": {
+    "bytes": 3704,
+    "tris": {
+     "chairRounded_deskTop": 260
+    },
+    "clips": []
+   },
+   "loungeSofaLong.glb": {
+    "bytes": 4276,
+    "tris": {
+     "loungeSofaLong_graphite": 60,
+     "loungeSofaLong_sofa": 126
+    },
+    "clips": []
+   },
+   "loungeSofaCorner.glb": {
+    "bytes": 4332,
+    "tris": {
+     "loungeSofaCorner_graphite": 70,
+     "loungeSofaCorner_sofa": 120
+    },
+    "clips": []
+   },
+   "loungeSofaOttoman.glb": {
+    "bytes": 3396,
+    "tris": {
+     "loungeSofaOttoman_graphite": 40,
+     "loungeSofaOttoman_sofa": 44
+    },
+    "clips": []
+   },
+   "loungeChairRelax.glb": {
+    "bytes": 5180,
+    "tris": {
+     "loungeChairRelax_aluminium": 20,
+     "loungeChairRelax_graphite": 40,
+     "loungeChairRelax_sofa": 128
+    },
+    "clips": []
+   },
+   "benchCushion.glb": {
+    "bytes": 4076,
+    "tris": {
+     "benchCushion_deskTop": 182,
+     "benchCushion_sofa": 14
+    },
+    "clips": []
+   },
+   "pillow.glb": {
+    "bytes": 2568,
+    "tris": {
+     "pillow_accent": 50
+    },
+    "clips": []
+   },
+   "pillowLong.glb": {
+    "bytes": 2524,
+    "tris": {
+     "pillowLong_bookTeal": 50
+    },
+    "clips": []
+   },
+   "bookcaseClosed.glb": {
+    "bytes": 4752,
+    "tris": {
+     "bookcaseClosed_walnut": 372
+    },
+    "clips": []
+   },
+   "bookcaseClosedDoors.glb": {
+    "bytes": 5140,
+    "tris": {
+     "bookcaseClosedDoors_aluminium": 20,
+     "bookcaseClosedDoors_walnut": 276
+    },
+    "clips": []
+   },
+   "bookcaseOpenLow.glb": {
+    "bytes": 3260,
+    "tris": {
+     "bookcaseOpenLow_walnut": 184
+    },
+    "clips": []
+   },
+   "cardboardBoxOpen.glb": {
+    "bytes": 3184,
+    "tris": {
+     "cardboardBoxOpen_cardboard": 54,
+     "cardboardBoxOpen_cardboardDark": 6
+    },
+    "clips": []
+   },
+   "kitchenBarEnd.glb": {
+    "bytes": 3632,
+    "tris": {
+     "kitchenBarEnd_deskTop": 59,
+     "kitchenBarEnd_white": 93
+    },
+    "clips": []
+   },
+   "kitchenCabinetUpper.glb": {
+    "bytes": 4068,
+    "tris": {
+     "kitchenCabinetUpper_deskTop": 10,
+     "kitchenCabinetUpper_graphite": 8,
+     "kitchenCabinetUpper_white": 62
+    },
+    "clips": []
+   },
+   "kitchenCabinetDrawer.glb": {
+    "bytes": 7028,
+    "tris": {
+     "kitchenCabinetDrawer_metalDark": 22,
+     "kitchenCabinetDrawer_metalLight": 182,
+     "kitchenCabinetDrawer_white": 304
+    },
+    "clips": []
+   },
+   "kitchenSink.glb": {
+    "bytes": 7212,
+    "tris": {
+     "kitchenSink_deskTop": 96,
+     "kitchenSink_graphite": 10,
+     "kitchenSink_metalDark": 4,
+     "kitchenSink_metalLight": 134,
+     "kitchenSink_white": 74
+    },
+    "clips": []
+   },
+   "kitchenMicrowave.glb": {
+    "bytes": 5308,
+    "tris": {
+     "kitchenMicrowave_glass": 4,
+     "kitchenMicrowave_graphite": 63,
+     "kitchenMicrowave_metalDark": 24,
+     "kitchenMicrowave_white": 61
+    },
+    "clips": []
+   },
+   "kitchenFridgeSmall.glb": {
+    "bytes": 5428,
+    "tris": {
+     "kitchenFridgeSmall_aluminium": 10,
+     "kitchenFridgeSmall_glass": 40,
+     "kitchenFridgeSmall_metalDark": 2,
+     "kitchenFridgeSmall_metalLight": 100
+    },
+    "clips": []
+   },
+   "stoolBarSquare.glb": {
+    "bytes": 3740,
+    "tris": {
+     "stoolBarSquare_accent": 38,
+     "stoolBarSquare_graphite": 104
+    },
+    "clips": []
+   },
+   "lampSquareFloor.glb": {
+    "bytes": 3192,
+    "tris": {
+     "lampSquareFloor_aluminium": 28,
+     "lampSquareFloor_lamp": 32
+    },
+    "clips": []
+   },
+   "lampSquareTable.glb": {
+    "bytes": 3208,
+    "tris": {
+     "lampSquareTable_aluminium": 28,
+     "lampSquareTable_lamp": 32
+    },
+    "clips": []
+   },
+   "speakerSmall.glb": {
+    "bytes": 4076,
+    "tris": {
+     "speakerSmall_deskTop": 14,
+     "speakerSmall_graphite": 206
+    },
+    "clips": []
+   },
+   "radio.glb": {
+    "bytes": 6128,
+    "tris": {
+     "radio_aluminium": 26,
+     "radio_deskTop": 312,
+     "radio_graphite": 94
+    },
+    "clips": []
+   },
+   "televisionModern.glb": {
+    "bytes": 3296,
+    "tris": {
+     "televisionModern_graphite": 70,
+     "televisionModern_screen": 2
+    },
+    "clips": []
+   },
+   "cabinetTelevision.glb": {
+    "bytes": 3148,
+    "tris": {
+     "cabinetTelevision_walnut": 154
+    },
+    "clips": []
+   },
+   "coatRack.glb": {
+    "bytes": 3708,
+    "tris": {
+     "coatRack_deskTop": 74,
+     "coatRack_graphite": 58
+    },
+    "clips": []
+   }
+  }
  }
 }

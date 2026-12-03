@@ -36,7 +36,9 @@ async function stats(file) {
   for (const n of doc.getRoot().listNodes()) {
     const m = n.getMesh();
     if (!m) continue;
-    meshes[n.getName()] = m.listPrimitives().reduce((t, p) => t + p.getIndices().getCount() / 3, 0);
+    // gltfpack -kn: nomli node ichida nomsiz mesh node'i bo'lishi mumkin (kvantlash transformi bilan)
+    const key = n.getName() || n.getParentNode()?.getName() || `#${Object.keys(meshes).length}`;
+    meshes[key] = (meshes[key] || 0) + m.listPrimitives().reduce((t, p) => t + p.getIndices().getCount() / 3, 0);
   }
   return { bytes: statSync(file).size, tris: meshes, clips: doc.getRoot().listAnimations().map((a) => a.getName()) };
 }
