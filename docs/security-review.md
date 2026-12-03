@@ -410,3 +410,21 @@ Qoldiq:
 - **O1 — yopildi (f83f294):** limiter endi faqat xatolarni sanaydi, to'g'ri token va yaroqli kod o'tadi. Avval: noto'g'ri urinishlar limiti umumiy va `/owner/code` dan oldin tekshiriladi. 10 ta noto'g'ri koddan keyin to'g'ri token bilan ham 429 qaytadi. Lokal foydalanuvchi egasining kirishini to'sib turishi mumkin. Fix: to'g'ri `X-Office-Token` limiter'dan o'tsin.
 - **O2 (Low):** cookie allaqachon bo'lsa `#c=` URL'da qoladi. Klient yuklanishda uni `replaceState` bilan o'chirsin.
 - **O3 (qabul qilingan):** `xdg-open` argv'idagi bir martalik kodni 60 s ichida `ps` dan o'g'irlash mumkin.
+
+### Holat: main 9345029 (2026-12-03 kech) — ochiq ro'yxat yangilandi
+
+Qo'shimcha ko'rildi, muammo yo'q:
+- `guestShare` (49147fe, ad10ad4): fayl ~/.cache'dan o'qiladi, normallashtiriladi, ≤64 KB. Faqat egasi klientlariga yuboriladi, mehmon xabarida maydon yo'q.
+- `cpanel-state --serve` adapteri (9d12b11): bola jarayon bilan stdin/stdout orqali ishlaydi, tarmoq yo'q, qator ≤8 MB, bo'sh turganda yopiladi.
+- G5 (519cc01): login `Location` doim `./`, ochiq redirect yo'q.
+
+| # | Band | Egasi | Holat |
+|---|---|---|---|
+| R1 | Egasi tokeni (relb-owner-token, f83f294) main'ga | backend-developer + SA | Ko'rildi, tasdiqlangan. Merge sharti: R2 va R3 tayyor bo'lishi kerak, aks holda egasi deploy'dan keyin kira olmaydi |
+| R2 | `cpanel-office` brauzerni `#c=<kod>` bilan ochishi, `owner-token new` | javlonbek-team-lead (repo'dan tashqari) | Ochiq |
+| R3 | Klient: `#c=` ni `replaceState` bilan tozalash (O2). WS 403 bo'lsa "cpanel-office bilan qayta oching" | frontend | Ochiq |
+| R4 | CSP enforce (L4 qoldig'i) | backend-developer-2 | fe-1 ning lokal TLS (https/wss) bilan mehmon sahifasi tekshiruvi 0 buzilish bersa — standart `enforce` |
+| R5 | `cpanel-office guest start <ofis>… [--show-branch]` env'ni beradi. `~/.cache/claude-office-guest.json` (guestShare) shu argumentlardan atomar yoziladi, `guest stop` va o'rovchi chiqishida `enabled:false` bo'ladi | javlonbek-team-lead (repo'dan tashqari) | Ochiq. Busiz mehmon hech narsa ko'rmaydi (fail closed) yoki egasi UI'si eskirgan "ulashilgan" holatini ko'rsatadi |
+| R6 | B7: ruxsat panelida `truncated` / plan → "terminalda ko'rish", `allow_always` inline tasdiq shartlari | frontend-developer-2 | Holati tekshiriladi |
+| R7 | B8: SEC-09..15, B1–B4, egasi tokeni va B9 testlari test-plan'da | QA | Ochiq |
+| R8 | B9 vaqt signali uchun mehmon kesh kaliti (ixtiyoriy) | backend | Ixtiyoriy |
