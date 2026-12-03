@@ -157,3 +157,36 @@ QA_SANDBOX_ROOT=/tmp/ta-sb QA_TMUX_SOCK=ta tools/qa/sandbox.sh up 12   # o'z san
 node tools/qa/measure.js --port 7785 --sandbox --path '/?debug' --office cp-qa-sandbox --scenarios load,active,quiet,drawer --secs 10
 # harness: python3 -m http.server 7786 --bind 127.0.0.1 (repo ildizidan), keyin /prototype/scene-dev.html?n=20&q=high&hud=0
 ```
+
+## 4. Sahna: startup va real GPU (technical-artist, 2026-12-03)
+
+Sharoit: Intel ARL iGPU (ANGLE / Mesa, OpenGL ES 3.2), headed Chrome, 1440×900, harness `prototype/scene-dev.html?n=12` (12 xodim, 2 pod), med. Bosqich vaqtlari `scene.stats().startup` dan olingan, long task'lar PerformanceObserver orqali. Skript: `/tmp/ta-s4/startup.cjs` (harness, server kerak emas).
+
+### Real GPU fps (kamera doim aylanadi — interactive, vsync o'chiq)
+
+| Sifat | fps min / o'rtacha | Draw call | Uchburchak |
+|---|---|---|---|
+| low | 141 / 198 | 76 | 107 k |
+| med | 133 / 156 | 89 | 107 k |
+| high | 121 / 141 | 144 | 213 k |
+
+- Yaqin kadr (zoom 2.2, LOD0 odamlar), ambient rejim: 25–30 fps (cheklov 30), 109 call, 278 k tri.
+- Jim holat (sandbox, 12 xodim off, `measure.js --sandbox`): active/quiet/drawer/hidden — 0 fps, mode `idle`.
+
+### Startup long task'lari (ms)
+
+| Holat | Sovuq kesh | Iliq kesh |
+|---|---|---|
+| Boshlang'ich (shader'lar bir task'da, 9157396) | 3570 (bitta task) | 441 |
+| Material bo'yicha bo'laklash + HDR RT varianti (b932188) | 1685 (birinchi kadr), 461, 433 (PMREM) | **144** (eng uzuni) |
+
+Topilmalar:
+- Long task'ning aybdori — shader kompilyatsiyasi. Pol AO bake'i 2–6 ms (`floorAO`), odamlarni bo'laklab qurish (2 tadan) 26–200 ms ni bir necha task'ga taqsimlaydi.
+- Oldingi precompile shader'larni ekran varianti (sRGB + tone mapping) uchun kompilyatsiya qilardi. Haqiqiy render esa HDR render target'ga (linear, tone mapping'siz) bo'ladi, shuning uchun dasturlar birinchi kadrda qayta kompilyatsiya bo'lardi. Tuzatildi: `pipeline.compileFor` RT bilan kompilyatsiya qiladi.
+- Bu drayverda (Mesa/ANGLE) `KHR_parallel_shader_compile` amalda sinxron, shader esa birinchi chizilganda yakunlanadi. Shu sabab sovuq keshda birinchi kadr 1.7 s, iliq keshda (Chrome shader keshi) 140 ms.
+
+Keyingi qadamlar (Reliz B, technical-artist):
+1. Birinchi kadrdan oldin har bir dastur alohida task'da 1×1 RT'ga chizilib "isitiladi".
+2. PMREM birinchi kadrdan keyinga suriladi (433 ms).
+3. Variantlar soni kamaytiriladi (receiveShadow/instancing/map kombinatsiyalari).
+Maqsad: sovuq keshda ham eng uzun task < 200 ms.
