@@ -286,3 +286,38 @@ Reliz B ga qoldi:
 - K1 (system-architect).
 
 Diqqat (L2): umumiy ≤20 limit tufayli bitta kirgan mehmon 20 ta ulanish ochib qolganlarni kirita olmaydi. Parol bilan cheklangan, shuning uchun Low. IP bo'yicha limit Reliz B'da.
+
+## 4-tur: main a991288 — Reliz A sign-off (2026-12-03)
+
+**Kim uchun:** team-lead, system-architect, backend-developer, backend-developer-2, QA.
+
+**Qanday tekshirildi:** `git archive a991288` nusxasi QA sandbox env'i bilan (`tmux -L qa-co`) 127.0.0.1:7803 (egasi) va :7804 (mehmon) portlarida ishga tushirildi. Sandbox'ni boshqa sessiya ko'targan edi, uning pane'lariga yozilmadi. Begona pane sifatida qa-co'da o'zim ochgan sessiya ishlatildi, keyin yopildi.
+
+**Natija:**
+- **Egasi rejimi:** `X-Forwarded-For`, `Tailscale-Funnel-Request` va `Host: evil.test` bilan kelgan so'rovlar 403 oldi. WS'da `Origin: http://localhost:5173` 401 oldi, faqat `http://127.0.0.1:7803` ulandi. Begona pane'ga input bormadi (`pane rad etildi: %15`, marker 0).
+- **Mehmon rejimi:**
+  - `Origin: null`, `Origin: %%%` va `null` xabari server'ni yiqitmadi.
+  - Pre-auth: faqat aniq fayllar ochiq (`/styles/tokens.css`, `/icons.svg`, `?query` bilan ham) → 200.
+  - `/styles/../`, `%2e%2e`, `%2f`, `%00`, `//`, katta harf, `/index.html`, `/src/*`, `/vendor/three/*` → 401. POST → 401.
+- **Ruxsat (M6/M7, stage1b-perm2):**
+  - `id` = sha1(pane, type, to'liq raw dialog bloki).
+  - `trust` va auto-mode/accept-edits variantlari `terminal: true` bilan belgilanadi, ochiq ro'yxatga chiqmaydi va `choiceAllowed` ularni rad etadi.
+  - `allow_always` faqat `confirm:"always"` bilan o'tadi.
+  - Kesilgan label yoki plan bo'lsa `truncated` keladi.
+  - Audit: `~/.cache/cpanel/permission-audit.jsonl` ga ts/who/office/pane/role/id/type/choice/kind/confirm/ok/err yoziladi, pane matni va label yozilmaydi. ws darajasida rad etilganlar ham yoziladi.
+- `node --test test/server`: 125/125 o'tdi.
+
+**Xulosa:** Reliz A server qismi uchun xavfsizlik bo'yicha **to'siq yo'q**. Critical va High topilmalar hammasi yopildi, M1–M9 ham yopildi.
+
+### Ochiq ro'yxat (Reliz B)
+
+| ID | Joy (main a991288) | Kutilgan fix | Egasi |
+|---|---|---|---|
+| B1 (M4 qoldig'i) | `server/auth.js:83-154` | Global login sekinlatish: hamma IP bo'yicha daqiqasiga N (masalan 30) urinishdan keyin har urinishga qo'shimcha kechikish yoki 429. To'g'ri parol bilan kirish bloklanmasin: lock faqat noto'g'ri urinishlarni sanaydi | backend |
+| B2 (L3 qoldig'i) | `server/auth.js:86-88` | `loginFails` ≤ 10 000 (eng eskisini o'chirish), `guestTokens` ≤ 1 000 (eng eski token o'chadi) | backend |
+| B3 (L2 qoldig'i) | `server/ws.js:167-180` | Mehmon WS: IP bo'yicha ≤ 3 ulanish (IP `security.clientIp` orqali), umumiy limit (20) qoladi | backend |
+| B4 (L2 qoldig'i) | `server/ws.js:194` | Mehmon xabar tezligi: ulanish boshiga ≤ 10 xabar/s, oshsa ulanish 1008 bilan yopiladi. Egasi rejimi cheklanmaydi | backend |
+| B5 (L4 qoldig'i) | `server/http.js:52-57` | Asosiy ilova uchun CSP: `default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'`. Avval `Content-Security-Policy-Report-Only` bilan 3D klientda sinalsin, keyin majburiy | backend + frontend |
+| B6 (K1) | `~/.local/bin/cpanel-office` | Mehmon server o'lganda Funnel `/office` avtomatik o'chsin | system-architect |
+| B7 (M6 UI) | `public/src/ui3/*` (ruxsat paneli) | `truncated:true` va plan'da tasdiq tugmasi o'rniga "terminalda ko'rish". `allow_always` inline tasdiq shartlari (2-tur) | frontend-developer-2 |
+| B8 (QA) | `docs/qa/test-plan.md` | SEC-09..15 test-plan'ga qo'shilsin, B1–B4 uchun testlar yozilsin | QA |
