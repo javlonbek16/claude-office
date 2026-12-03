@@ -4,6 +4,7 @@
 /* designer components.css (2026-12-03) dagi yangi qoida — public components.css ga hali kirmagan */
 .co-permit__confirm { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--co-space-4); overflow-wrap: anywhere; }
 .co-permit__confirm > .co-btn { flex: none; margin-top: var(--co-space-2); }
+.co-permit__confirm > .co-btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
 
 /* 3-qator: prompt (detail bo'lsa), caption, muted */
 .co-permit__ask { grid-column: 2; font: var(--co-text-caption); color: var(--co-text-muted); overflow-wrap: anywhere; }
@@ -18,7 +19,10 @@
 .co-permit__btn { gap: var(--co-space-2); }
 .co-permit__btn .co-permit__label { min-width: 0; }
 .co-permit--column .co-permit__btn .co-permit__label { flex: 1; }
-.co-permit__btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+/* qurollangan: ⚠ kbd ichida, kbd o'lchami saqlanadi — tugma kengligi o'zgarmaydi */
+.co-permit__btn .co-kbd { position: relative; }
+.co-permit__btn .co-kbd > .co-icon { position: absolute; inset: 0; margin: auto; color: var(--co-error); }
+.co-permit__btn.is-armed .co-kbd { color: transparent; }
 .co-permit__btn.is-sending:disabled { opacity: 1; }
 
 /* yuborilmoqda: spinner */

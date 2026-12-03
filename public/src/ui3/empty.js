@@ -1,9 +1,11 @@
 // Bo'sh holat (design-system §7.10, §7.11, screens S6):
 // - ochiq ofis yo'q → markazda karta "Ofis hali bo'sh" + "Ofis ochish" (faqat egasi) + `cpanel ~/loyiha` nusxa tugmasi;
 // - ofis bor, xodim yo'q → "Ofisda hali xodim yo'q" (CTA'siz);
-// - aloqa uzilib tiklansa → toast "Aloqa tiklandi" (pill — topbar.js).
+// - aloqa uzilib tiklansa → toast "Aloqa tiklandi" (pill — topbar.js);
+// - conn === "denied" (token/sessiya eskirgan, qayta ulanish to'xtagan) → doimiy banner: authMode "owner" —
+//   `cpanel-office` buyrug'i + nusxa, "guest" — login sahifasiga havola ("./"). Bo'sh karta bu holatda yashirin.
 // el ga data-empty="none|office|agents" qo'yiladi (sahna xiralashtirish/attract uchun main.js shunga qaraydi).
-import { h, icon, setText } from "./dom.js";
+import { h, icon, setText, setAttr } from "./dom.js";
 import { S } from "./strings.js";
 
 export function mount(el, { store, actions }) {
@@ -18,7 +20,7 @@ export function mount(el, { store, actions }) {
     onclick: () => actions.setUi({ modal: "open-office" }),
   }, icon("plus"), S.openOffice);
   const copyBtn = h("button", {
-    type: "button", class: "co-iconbtn co-iconbtn--sm", title: S.empty.copy, "aria-label": S.empty.copy, onclick: () => copy(),
+    type: "button", class: "co-iconbtn co-iconbtn--sm", title: S.empty.copy, "aria-label": S.empty.copy, onclick: () => copy(S.modal.cmd),
   }, icon("copy", "co-icon--sm"));
   const cmd = h("div", { class: "co-empty__cmd co-owner-only" },
     h("div", { class: "co-empty__or" }, S.empty.or),
@@ -26,11 +28,24 @@ export function mount(el, { store, actions }) {
   const root = h("section", { class: "co-empty co-glass", role: "region", "aria-label": S.empty.region, hidden: true },
     h("span", { class: "co-empty__art", "aria-hidden": "true" }, icon("users")),
     title, text, cta, cmd);
-  el.append(root);
 
-  async function copy() {
+  // sessiya eskirgan banneri (DS §7.11 + store-api conn "denied")
+  const deniedOwner = h("span", { class: "co-authbar__msg" }, `${S.denied.ownerPre} `,
+    h("code", null, S.denied.cmd),
+    h("button", {
+      type: "button", class: "co-iconbtn co-iconbtn--sm", title: S.empty.copy, "aria-label": `${S.empty.copy}: ${S.denied.cmd}`,
+      onclick: () => copy(S.denied.cmd),
+    }, icon("copy", "co-icon--sm")),
+    ` ${S.denied.ownerPost}`);
+  const deniedGuest = h("span", { class: "co-authbar__msg" }, S.denied.guest,
+    h("a", { class: "co-btn co-btn--sm co-authbar__login", href: "./" }, S.denied.login));
+  const banner = h("div", { class: "co-attention co-attention--error co-authbar", role: "alert", hidden: true },
+    icon("lock"), deniedOwner, deniedGuest);
+  el.append(root, banner);
+
+  async function copy(textToCopy) {
     try {
-      await navigator.clipboard.writeText(S.modal.cmd);
+      await navigator.clipboard.writeText(textToCopy);
       actions.toast(S.empty.copied);
     } catch {
       actions.toast(S.empty.copyFail, { warn: true });
@@ -48,8 +63,8 @@ export function mount(el, { store, actions }) {
     const k = kind();
     const guest = !!store.get().guest;
     el.dataset.empty = k;
-    root.hidden = k === "none";
-    if (k === "none") return;
+    root.hidden = k === "none" || store.get().conn === "denied";
+    if (root.hidden) return;
     root.dataset.kind = k;
     setText(title, k === "office" ? S.empty.title : S.empty.noAgentsTitle);
     setText(text, k === "agents" ? S.empty.noAgentsText : guest ? S.empty.guestText : S.empty.text);
@@ -67,19 +82,35 @@ export function mount(el, { store, actions }) {
       wasOpen = true;
       lost = false;
     } else if (wasOpen) lost = true;
+    renderDenied();
+  }
+
+  function renderDenied() {
+    const { conn, authMode, guest } = store.get();
+    const denied = conn === "denied";
+    banner.hidden = !denied;
+    el.dataset.denied = denied ? "1" : "0";
+    const asGuest = authMode ? authMode === "guest" : !!guest;
+    deniedOwner.hidden = !denied || asGuest;
+    deniedGuest.hidden = !denied || !asGuest;
+    setAttr(banner, "data-auth", denied ? (asGuest ? "guest" : "owner") : null);
+    render();
   }
 
   // ---------- boshlang'ich chizish va obunalar ----------
-  render();
+  renderDenied();
   sub(kind, render);
-  sub((s) => s.guest, render);
+  sub((s) => s.guest, renderDenied);
+  sub((s) => s.authMode, renderDenied);
   sub((s) => s.conn, renderConn);
 
   return {
     destroy() {
       for (const off of offs) off();
       root.remove();
+      banner.remove();
       delete el.dataset.empty;
+      delete el.dataset.denied;
     },
   };
 }

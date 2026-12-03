@@ -1,9 +1,12 @@
 // Xodimlar paneli — rail (design-system §7.3). Guruhlar: Sizni kutyapti → (To'xtagan) → Ishlayapti → Bo'sh → Servislar.
 // Qator DOM'i role bo'yicha saqlanadi va faqat o'zgargan agent obyekti qayta chiziladi.
-// Hover → actions.highlight(target|null); bosish → actions.openAgent(role); 1–9 → n-xodim; [ → yig'ish.
+// Hover/fokus → actions.highlight(target|null); bosish → actions.openAgent(role); 1–9 → n-xodim; [ → yig'ish;
+// / → qidiruv (FILTER_MIN+ xodimda filter input; Esc tozalaydi, Enter birinchisini ochadi).
 import { h, icon, setText, setAttr, plainKey } from "./dom.js";
 import { S, STATE_LABEL } from "./strings.js";
-import { officeName, initials, personVar, groupOf, GROUP_ORDER, agentWhat } from "./util.js";
+import { officeName, initialsFor, personVar, groupOf, GROUP_ORDER, agentWhat } from "./util.js";
+
+const FILTER_MIN = 10;   // DS §7.3: 10+ xodimda qidiruv
 
 export function mount(el, { store, actions }) {
   const offs = [];
@@ -13,13 +16,23 @@ export function mount(el, { store, actions }) {
   const title = h("div", { class: "co-rail__title" }, S.staff);
   const subT = h("div", { class: "co-rail__sub" });
   const toggleBtn = h("button", { type: "button", class: "co-iconbtn co-iconbtn--sm", onclick: () => toggle() }, icon("panel"));
-  const pillWaiting = h("span", { class: "co-pill", "data-state": "waiting" }, h("span", { class: "co-dot" }), h("span", { class: "co-num" }));
-  const pillBusy = h("span", { class: "co-pill", "data-state": "busy" }, h("span", { class: "co-dot" }), h("span"));
-  const pillIdle = h("span", { class: "co-pill", "data-state": "idle" }, h("span", { class: "co-dot" }), h("span"));
+  const pill = (state) => h("span", { class: "co-pill", "data-state": state }, h("span", { class: "co-dot" }), h("span", { class: "co-num" }));
+  const pillWaiting = pill("waiting");
+  const pillError = pill("error");
+  const pillBusy = pill("busy");
+  const pillIdle = pill("idle");
+  const filterIn = h("input", {
+    class: "co-input", type: "search", placeholder: S.filterPh, "aria-label": S.filterLabel,
+    autocomplete: "off", spellcheck: "false", "aria-keyshortcuts": "/",
+  });
+  const filterBox = h("div", { class: "co-rail__filter", hidden: true },
+    h("label", { class: "co-input-wrap co-input-wrap--sm" }, icon("search", "co-icon--sm"), filterIn, h("span", { class: "co-kbd", "aria-hidden": "true" }, "/")));
+  const noMatch = h("div", { class: "co-rail__nomatch", role: "status", hidden: true }, S.filterEmpty);
   const list = h("div", { class: "co-rail__list" });
   const root = h("aside", { class: "co-rail co-glass", "aria-label": S.staff },
     h("div", { class: "co-rail__head" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn),
-    h("div", { class: "co-rail__summary" }, pillWaiting, pillBusy, pillIdle),
+    h("div", { class: "co-rail__summary" }, pillWaiting, pillError, pillBusy, pillIdle),
+    filterBox,
     list,
     h("div", { class: "co-rail__foot" }, icon("keyboard", "co-icon--sm"),
       h("span", null, h("span", { class: "co-kbd" }, "1"), "–", h("span", { class: "co-kbd" }, "9"), ` ${S.railHint} · `,
@@ -46,6 +59,8 @@ export function mount(el, { store, actions }) {
     const helpers = h("span", { class: "co-agent__helpers", hidden: true });
     const when = h("span", { class: "co-num" });
     const model = h("span");
+    // "Javob berish" faqat o'ng ustun joyida chiqadi: ustun tugma kengligini shu ko'rinmas nusxadan oladi (M3)
+    const sizer = h("span", { class: "co-btn co-btn--sm co-agent__sizer", "aria-hidden": "true", hidden: true }, S.answer);
     const btn = h("button", {
       type: "button", class: "co-agent",
       onclick: () => actions.openAgent(role),
@@ -56,24 +71,24 @@ export function mount(el, { store, actions }) {
     },
       h("span", { class: "co-avatar", "aria-hidden": "true" }, ini, dot),
       h("span", { class: "co-agent__body" }, h("span", { class: "co-agent__role" }, num, name), what, helpers),
-      h("span", { class: "co-agent__side" }, when, model),
+      h("span", { class: "co-agent__side" }, when, model, sizer),
     );
     const answer = h("button", {
       type: "button", class: "co-btn co-btn--ghost co-btn--sm co-agent__answer co-owner-only", hidden: true,
       onclick: () => actions.openAgent(role),
     }, S.answer);
     const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, answer);
-    return { wrap, btn, ini, num, name, what, helpers, when, model, answer, agent: null, n: 0, guest: null };
+    return { wrap, btn, ini, num, name, what, helpers, when, model, answer, sizer, agent: null, n: 0, guest: null, iniTxt: "" };
   }
 
-  function updateRec(r, a, n, guest) {
-    if (r.agent === a && r.n === n && r.guest === guest) return;
-    r.agent = a; r.n = n; r.guest = guest;
+  function updateRec(r, a, n, guest, ini) {
+    if (r.agent === a && r.n === n && r.guest === guest && r.iniTxt === ini) return;
+    r.agent = a; r.n = n; r.guest = guest; r.iniTxt = ini;
     const st = STATE_LABEL[a.state] ? a.state : "off";
     setAttr(r.btn, "data-state", st);
     const pv = personVar(a.color);
     if (pv) r.btn.style.setProperty("--person", pv); else r.btn.style.removeProperty("--person");
-    setText(r.ini, initials(a.role));
+    setText(r.ini, ini);
     setText(r.num, n <= 9 ? String(n) : "");
     r.num.hidden = n > 9;
     setText(r.name, a.role);
@@ -86,6 +101,8 @@ export function mount(el, { store, actions }) {
     r.helpers.hidden = !hs.length;
     r.helpers.replaceChildren(...hs.map((x) => h("span", { class: "co-helper", title: x.desc || null }, icon("robot"), x.type || "")));
     r.answer.hidden = guest || !(st === "waiting" && a.permission);
+    r.sizer.hidden = r.answer.hidden;
+    r.wrap.classList.toggle("has-answer", !r.answer.hidden);
   }
 
   function createSvcRec(name) {
@@ -95,6 +112,8 @@ export function mount(el, { store, actions }) {
       onclick: () => actions.openService(name),
       onpointerenter: () => actions.highlight({ kind: "rack" }),
       onpointerleave: () => actions.highlight(null),
+      onfocus: () => actions.highlight({ kind: "rack" }),
+      onblur: () => actions.highlight(null),
     },
       h("span", { class: "co-avatar", "aria-hidden": "true" }, icon("server"), h("span", { class: "co-dot" })),
       h("span", { class: "co-agent__body" }, h("span", { class: "co-agent__role" }, h("span", { class: "co-agent__name" }, name)), what),
@@ -128,25 +147,34 @@ export function mount(el, { store, actions }) {
     const services = office ? office.services || [] : [];
     root.hidden = !office || (!agents.length && !services.length);
 
+    // qidiruv: FILTER_MIN+ xodimda; kamaysa filtr tozalanadi
+    const canFilter = agents.length >= FILTER_MIN;
+    if (!canFilter && filterIn.value) filterIn.value = "";
+    filterBox.hidden = !canFilter;
+    const fq = filterIn.value.trim().toLowerCase();
+    const match = (name) => !fq || String(name).toLowerCase().includes(fq);
+
     const seen = new Set();
     const groups = { waiting: [], error: [], busy: [], idle: [] };
+    const inis = initialsFor(agents.map((a) => a.role));
     agents.forEach((a, i) => {
       seen.add(a.role);
       let r = recs.get(a.role);
       if (!r) { r = createRec(a.role); recs.set(a.role, r); }
-      updateRec(r, a, i + 1, !!guest);
-      groups[groupOf(a.state)].push(r.wrap);
+      updateRec(r, a, i + 1, !!guest, inis.get(a.role));
+      if (match(a.role)) groups[groupOf(a.state)].push(r.wrap);
     });
     for (const role of [...recs.keys()]) if (!seen.has(role)) { recs.get(role).wrap.remove(); recs.delete(role); }
 
     const sseen = new Set();
-    const svcNodes = services.map((s) => {
+    const svcNodes = [];
+    for (const s of services) {
       sseen.add(s.name);
       let r = svcRecs.get(s.name);
       if (!r) { r = createSvcRec(s.name); svcRecs.set(s.name, r); }
       updateSvcRec(r, s);
-      return r.wrap;
-    });
+      if (match(s.name)) svcNodes.push(r.wrap);
+    }
     for (const n of [...svcRecs.keys()]) if (!sseen.has(n)) { svcRecs.get(n).wrap.remove(); svcRecs.delete(n); }
 
     const nodes = [];
@@ -158,21 +186,32 @@ export function mount(el, { store, actions }) {
     }
     if (svcNodes.length) {
       const hd = header("services");
-      const up = services.filter((s) => s.running).length;
-      setText(hd, `${S.groups.services} · ${up}/${services.length}`);
+      const shown = services.filter((s) => match(s.name));
+      setText(hd, `${S.groups.services} · ${shown.filter((s) => s.running).length}/${shown.length}`);
       nodes.push(hd, ...svcNodes);
     }
     order(nodes);
+    noMatch.hidden = !fq || nodes.length > 0;
+    if (!noMatch.hidden) list.append(noMatch);
 
     // sarlavha va xulosa
     setText(subT, office ? S.staffSub(agents.length, officeName(office.sess)) : "");
     const cnt = (f) => agents.filter(f).length;
     const w = cnt((a) => a.state === "waiting");
+    const err = cnt((a) => a.state === "error");
+    const busy = cnt((a) => a.state === "busy" || a.state === "talk");
+    const idle = cnt((a) => a.state === "idle" || a.state === "off");
+    // 0 bo'lgan pill yashirin (DS §7.3)
     pillWaiting.hidden = !w;
+    pillError.hidden = !err;
+    pillBusy.hidden = !busy;
+    pillIdle.hidden = !idle;
     setText(pillWaiting.lastChild, S.sumWaitingPill(w));
     setAttr(pillWaiting, "title", S.sumWaiting(w));
-    setText(pillBusy.lastChild, S.sumBusy(cnt((a) => a.state === "busy" || a.state === "talk")));
-    setText(pillIdle.lastChild, S.sumIdle(cnt((a) => a.state === "idle" || a.state === "off")));
+    setText(pillError.lastChild, S.sumError(err));
+    setAttr(pillError, "title", S.sumErrorTitle(err));
+    setText(pillBusy.lastChild, S.sumBusy(busy));
+    setText(pillIdle.lastChild, S.sumIdle(idle));
     renderSelection();
   }
 
@@ -219,11 +258,37 @@ export function mount(el, { store, actions }) {
     renderCollapse();
   }
 
+  // ---------- qidiruv ----------
+  filterIn.addEventListener("input", renderList);
+  filterIn.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();   // sheet Esc'i ishlamasin
+      if (filterIn.value) { filterIn.value = ""; renderList(); return; }
+      filterIn.blur();
+      if (peek) { peek = false; renderCollapse(); }
+    } else if (e.key === "Enter" && !e.isComposing) {
+      const first = list.querySelector(".co-agent");
+      if (!first) return;
+      e.preventDefault();
+      first.click();
+    }
+  });
+
+  function focusFilter() {
+    if (root.classList.contains("is-collapsed") || looksCollapsed()) { peek = true; renderCollapse(); }
+    filterIn.focus();
+    filterIn.select();
+  }
+
   // ---------- klaviatura ----------
   function onKey(e) {
     if (!plainKey(e) || root.hidden) return;
     const st = store.get();
     if (st.ui.modal) return;
+    if ((e.key === "/" || e.code === "Slash") && !e.shiftKey && !filterBox.hidden) {
+      e.preventDefault();
+      return focusFilter();
+    }
     const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (m) {
       const a = st.office && st.office.agents[Number(m[1]) - 1];

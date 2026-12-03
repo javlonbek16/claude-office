@@ -22,7 +22,7 @@
       content: "3D sahna (stand-in)"; position: absolute; left: 58%; top: 46%; transform: translate(-50%, -50%);
       font: var(--co-text-micro); letter-spacing: var(--co-tracking-micro); text-transform: uppercase; color: var(--co-text-subtle);
     }
-    body[data-conn="closed"] .dev-scene, body[data-conn="connecting"] .dev-scene { opacity: .6; }
+    body[data-conn="closed"] .dev-scene, body[data-conn="connecting"] .dev-scene, body[data-conn="denied"] .dev-scene { opacity: .6; }
     body[data-office="0"] .dev-scene { filter: saturate(.7) brightness(.55); }
 
     .dev-panel {
@@ -72,6 +72,7 @@
   <div id="co-modal"></div>
   <div id="co-empty"></div>
   <div id="co-guestcard"></div>
+  <div id="co-hud"></div>
   <div id="co-toasts"></div>
 
   <script type="module" src="src/ui3/dev/harness.js"></script>

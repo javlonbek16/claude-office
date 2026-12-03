@@ -3,9 +3,9 @@
 // Terminal joyi: `.co-sheet__body[data-slot="terminal"]` — xterm'ni boshqa modul (ui/terminal.js) joylaydi.
 // el ga data-sheet="open|closed" va data-snap qo'yiladi (rail/HUD/kamera shunga qarab moslashadi).
 // Mehmonda sheet ochilmaydi — o'rniga guestcard.js (S5).
-import { h, icon, setIcon, setText, setAttr, isEditable } from "./dom.js";
+import { h, icon, setIcon, setText, setAttr, isEditable, plainKey } from "./dom.js";
 import { S, STATE_LABEL } from "./strings.js";
-import { fmtTok, fmtInt, initials, personVar, ctxInfo, tokensOf, agentWhat, MODEL_LIST } from "./util.js";
+import { fmtTok, fmtInt, agentInitials, personVar, ctxInfo, tokensOf, agentWhat, MODEL_LIST } from "./util.js";
 import { richTip } from "./tooltip.js";
 
 const SNAPS = [40, 64, 92];
@@ -76,11 +76,11 @@ export function mount(el, { store, actions }) {
     return [
       S.tip.title,
       [S.tip.today, fmtInt(t.today)],
-      [S.tip.helpers, fmtInt(t.helpers)],
-      [S.tip.in, fmtInt(tin)],
-      [S.tip.cacheWrite, fmtInt(tcw)],
-      [S.tip.cacheRead, fmtInt(tcr)],
-      [S.tip.out, fmtInt(tout)],
+      [S.tip.helpers, fmtInt(t.helpers), true],
+      [S.tip.in, fmtInt(tin), true],
+      [S.tip.cacheWrite, fmtInt(tcw), true],
+      [S.tip.cacheRead, fmtInt(tcr), true],
+      [S.tip.out, fmtInt(tout), true],
       [S.tip.total, fmtInt(t.total)],
       [S.tip.ctx, fmtInt(t.ctx)],
     ];
@@ -128,7 +128,7 @@ export function mount(el, { store, actions }) {
     setAttr(root, "aria-label", S.sheetLabel(title));
     avIni.hidden = !isAgent;
     setAttr(avIcon, "hidden", isAgent);
-    setText(avIni, isAgent ? initials(d.role) : "");
+    setText(avIni, isAgent ? agentInitials(store.get().office, d.role) : "");
 
     setText(pillT, isAgent ? STATE_LABEL[st] : d.running ? S.serviceRunning : S.serviceStopped(d.code));
     setText(pillTime, isAgent && d.when && st !== "off" ? ` · ${d.when}` : "");
@@ -142,18 +142,22 @@ export function mount(el, { store, actions }) {
     // agentga xos qismlar
     meter.hidden = tokWrap.hidden = !isAgent;
     modelSel.hidden = !isAgent || !!store.get().guest;
+    sep.hidden = modelSel.hidden;   // servisda ⤢ oldidagi ajratgich ham yo'q (DS §7.6)
     composer.hidden = !isAgent || !!store.get().guest;
     if (isAgent) {
       const t = tokensOf(d);
       const ci = ctxInfo(t, d.model);
       setText(meterVal, fmtTok(ci.ctx));
-      setText(meterLim, ` / ${ci.limit >= 1e6 ? "1M" : fmtTok(ci.limit)}`);
+      const limTxt = ci.limit >= 1e6 ? "1M" : fmtTok(ci.limit);
+      setText(meterLim, ` / ${limTxt}`);
       meterFill.style.setProperty("--v", `${ci.pct}%`);
       setAttr(meter, "data-level", ci.level);
       setAttr(meter, "aria-valuenow", String(ci.pct));
+      setAttr(meter, "aria-valuetext", `${fmtTok(ci.ctx)} / ${limTxt}, ${ci.pct}%`);
       setAttr(meter, "title", ci.level === "ok" ? S.ctxTitle : `${S.ctxTitle} · ${S.ctxCompact}`);
       setText(tokB, fmtTok(t.today));
       renderModel(d);
+      tip.refresh();
     }
 
     const hs = isAgent && st === "busy" && Array.isArray(d.helpers) ? d.helpers : [];
@@ -171,7 +175,8 @@ export function mount(el, { store, actions }) {
     if (document.activeElement !== select && a.model) select.value = a.model;
     const busy = a.state === "busy";
     select.disabled = busy || store.get().conn !== "open";
-    setAttr(modelSel, "title", store.get().conn !== "open" ? S.connOffTitle : busy ? S.modelBusy : S.modelTitle);
+    const conn = store.get().conn;
+    setAttr(modelSel, "title", conn !== "open" ? S.connTitle(conn) : busy ? S.modelBusy : S.modelTitle);
   }
 
   function renderSnap() {
@@ -191,10 +196,11 @@ export function mount(el, { store, actions }) {
   function renderConn() {
     const off = store.get().conn !== "open";
     ta.disabled = off;
-    setAttr(ta, "title", off ? S.connOffTitle : null);
+    const conn = store.get().conn;
+    setAttr(ta, "title", off ? S.connTitle(conn) : null);
     const c = store.get().current;
-    ta.placeholder = off ? S.connOffPh : c && c.kind === "agent" ? S.placeholder(c.role) : "";
-    setAttr(send, "title", off ? S.connOffTitle : S.send);
+    ta.placeholder = off ? S.connPh(conn) : c && c.kind === "agent" ? S.placeholder(c.role) : "";
+    setAttr(send, "title", off ? S.connTitle(conn) : S.send);
     renderSend();
   }
 
@@ -267,11 +273,13 @@ export function mount(el, { store, actions }) {
   grip.addEventListener("pointerup", endDrag);
   grip.addEventListener("pointercancel", endDrag);
 
-  // Esc → yopish (terminal fokusda bo'lmasa; modal/popover ochiq bo'lsa ular o'zi yopiladi)
+  // Esc → yopish (terminal fokusda bo'lmasa; modal/popover ochiq bo'lsa ular o'zi yopiladi); F → kattalashtirish
   function onKey(e) {
-    if (e.key !== "Escape" || e.defaultPrevented || root.hidden) return;
+    if (e.defaultPrevented || root.hidden) return;
     const st = store.get();
     if (st.ui.modal || st.ui.notifOpen) return;
+    if (e.code === "KeyF" && plainKey(e) && !e.shiftKey) { e.preventDefault(); return toggleMax(); }
+    if (e.key !== "Escape") return;
     if (e.target instanceof Element && e.target.closest(".xterm")) return;
     if (isEditable(e.target) && e.target !== ta) return;
     actions.closeSheet();
