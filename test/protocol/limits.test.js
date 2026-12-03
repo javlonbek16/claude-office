@@ -12,10 +12,10 @@ const conforms = (c, opts) => {
   for (const m of c.msgs) assert.deepStrictEqual(check("server", m, opts).errors, [], JSON.stringify(m).slice(0, 200));
 };
 const closed = (c) => until(() => c.closeCode != null, "close").then(() => c.closeCode);
-// aynan `size` baytlik to'g'ri JSON hello
+// aynan `size` baytlik to'g'ri JSON hello (JSON bo'shliqlari bilan: noma'lum maydon kadr tekshiruvida rad etiladi)
 const helloOfSize = (size) => {
-  const head = JSON.stringify({ t: "hello", v: 2, pad: "" });
-  return head.slice(0, -2) + "x".repeat(size - head.length) + '"}';
+  const head = JSON.stringify({ t: "hello", v: 2 });
+  return head + " ".repeat(size - head.length);
 };
 
 test("maxPayload: aynan 64 KiB o'tadi, 64 KiB + 1 — 1009 (egasi va mehmon)", async () => {
