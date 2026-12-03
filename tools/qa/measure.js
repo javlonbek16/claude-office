@@ -15,6 +15,7 @@ const fs = require("fs");
 const PW = "/home/everlast/.npm/_npx/9833c18b2d85bc59/node_modules/playwright-core";
 const { chromium, firefox } = require(PW);
 const { guardWs } = require("./ws-guard.js");
+const { ownerGoto } = require("./owner.js");
 
 const a = process.argv.slice(2);
 const opt = { port: 7781, path: "/?debug", browser: "chrome", scenarios: "load,active,quiet,drawer,hidden", secs: 15 };
@@ -124,7 +125,7 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
     page.on("response", (r) => { const u = new URL(r.url()); if (u.hostname !== "127.0.0.1" && u.protocol.startsWith("http")) external.push(r.url()); if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
 
     const T = Date.now();
-    await page.goto(URL0, { waitUntil: "load" });
+    const auth = await ownerGoto(page, URL0, { sandbox: !!opt.sandbox });   // egasi tokeni (Reliz B) yoki oddiy ochish
     const loadWallMs = Date.now() - T;
     await page.waitForFunction(() => window.__qa.firstDrawAt !== null, null, { timeout: 30000 });
     await sleep(6000);
@@ -137,7 +138,7 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
         startupLongTasks: window.__qa.long.length, startupLongestMs: Math.round(Math.max(0, ...window.__qa.long)), startupLongSumMs: Math.round(window.__qa.long.reduce((s, x) => s + x, 0)) };
     });
     const sc = opt.scenarios.split(",");
-    if (sc.includes("load")) console.log(JSON.stringify({ label: "load", loadWallMs, ...nav }));
+    if (sc.includes("load")) console.log(JSON.stringify({ label: "load", auth: auth.mode, loadWallMs, ...nav }));
 
     if (opt.office) {
       await page.evaluate((name) => {
