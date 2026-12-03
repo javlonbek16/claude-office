@@ -55,8 +55,9 @@ Har bir javob urinishi audit logiga yoziladi (ekran matnisiz).
 |---|---|
 | yashil | ishlayapti |
 | amber | sizni kutyapti (ruxsat yoki savol) |
-| ko'k | tugatdi, tayyor |
-| yo'q | uxlayapti / bo'sh |
+| ko'k (xira) | bo'sh: tugatdi, keyingi vazifaga tayyor |
+| qizil | ofisdagi servis to'xtagan |
+| yo'q | uxlayapti |
 
 ## Imkoniyatlar
 
@@ -72,7 +73,7 @@ Har bir javob urinishi audit logiga yoziladi (ekran matnisiz).
 ## Talablar
 
 - Linux (faqat shu platformada sinalgan), WebGL 2 qo'llaydigan brauzer.
-- Node.js 18+ (22 da ishlab chiqilgan), npm.
+- Node.js 22 (22 da ishlab chiqilgan va sinalgan; eski versiyalar sinalmagan), npm.
 - tmux 3.x, Python 3.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI, akkauntga kirilgan.
 - **Panel CLI** (`cpanel`, `cpanel-state`, `cpanel-office` va uxlatish/uyg'otish/ishga olish yordamchilari) hamda agentlarning rol ta'riflari.
@@ -120,6 +121,7 @@ OFFICE_PORT=7801 node /tmp/claude-office-build/server.js
 ```bash
 timeout 60 node --test test/server      # server
 timeout 60 node --test test/protocol    # WebSocket protokoli sxemalari
+node --test test/client                 # brauzer tomoni: store, tarmoq va sahna yordamchilari
 ```
 
 QA vositalari (soxta ofisli sandbox, WebSocket zondi, CPU va FPS o'lchovlari) `tools/qa/` da.
@@ -150,7 +152,7 @@ Brauzer                                  Node.js server (frameworksiz)          
 Ofis kompyuteringizga kirish huquqi bor AI agent ishlayotgan terminallarga yoza oladi. Unga shell kabi munosabatda bo'ling.
 
 - **Egasi rejimi faqat lokal.** Server `127.0.0.1` da ishlaydi va proxy sarlavhalari, begona `Host` yoki begona `Origin` bilan kelgan so'rovlarni rad etadi. **Egasi serverining oldiga hech qachon proxy, tunnel yoki port forward qo'ymang.**
-- **Egasi tokeni (ixtiyoriy):** `OFFICE_OWNER_TOKEN=on` bo'lsa, brauzerga bir martalik kod orqali olinadigan cookie kerak — localhost'dagi boshqa sayt yoki jarayon ulana olmaydi.
+- **Egasi tokeni (hozircha ixtiyoriy, standart yoqilgan bo'lishi rejalashtirilgan):** `OFFICE_OWNER_TOKEN=on` bo'lsa, brauzerga bir martalik kod orqali olinadigan cookie kerak — localhost'dagi boshqa sayt yoki jarayon ulana olmaydi.
 - **Mehmon rejimi** — alohida, faqat ko'rish uchun server: limitli parol bilan kirish, faqat siz ulashgan ofislar, terminal, yo'llar, buyruqlar va ruxsat dialoglari yo'q; har kirish va rad etish audit qilinadi.
 - **Ruxsat javoblari** biror tugma yuborilishidan oldin serverda qayta tekshiriladi; ishonch dialoglari faqat terminal orqali.
 - **Loglarga** token, cookie, parol, terminal matni, topshiriq matni va ruxsat prompt'i yozilmaydi.
@@ -169,7 +171,7 @@ Loyiha hali tashqi hissalar uchun ochiq emas. Ommaviy relizgacha:
 - Ish feature branch'larda olib boriladi; `main` ga system architect merge qiladi.
 - Kichik qadamlar, testlar bilan; refaktorda xulq o'zgarmaydi.
 - Repoda sirlar, shaxsiy yo'llar, haqiqiy sessiya yoki kompaniya nomlari bo'lmasin.
-- Merge so'rashdan oldin `node --test test/server` va `node --test test/protocol` ni ishga tushiring.
+- Merge so'rashdan oldin `node --test test/server`, `node --test test/protocol` va `node --test test/client` ni ishga tushiring.
 
 `CONTRIBUTING.md` open source relizi bilan qo'shiladi.
 

@@ -55,8 +55,9 @@ Each answer attempt is written to an audit log (without screen text).
 |---|---|
 | green | working |
 | amber | waiting for you (permission or question) |
-| blue | done, ready |
-| none | asleep / idle |
+| blue (faint) | idle: done, ready for the next task |
+| red | a service in the office has stopped |
+| none | asleep |
 
 ## Features
 
@@ -72,7 +73,7 @@ Each answer attempt is written to an audit log (without screen text).
 ## Requirements
 
 - Linux (the only tested platform), a desktop browser with WebGL 2.
-- Node.js 18+ (developed on 22), npm.
+- Node.js 22 (developed and tested on 22; older versions are untested), npm.
 - tmux 3.x, Python 3.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI, signed in.
 - **The panel CLI** (`cpanel`, `cpanel-state`, `cpanel-office` and the sleep/wake/hire helpers) and the role definitions for the agents.
@@ -120,6 +121,7 @@ OFFICE_PORT=7801 node /tmp/claude-office-build/server.js
 ```bash
 timeout 60 node --test test/server      # server
 timeout 60 node --test test/protocol    # WebSocket protocol schemas
+node --test test/client                 # browser-side store, network and scene helpers
 ```
 
 QA tools (sandbox with fake offices, WebSocket probe, CPU and FPS measurements) live in `tools/qa/`.
@@ -150,7 +152,7 @@ Browser                                  Node.js server (no framework)          
 The office can type into terminals that run an AI agent with access to your machine. Treat it like a shell.
 
 - **Owner mode is local-only.** The server binds to `127.0.0.1` and refuses requests with proxy headers, a foreign `Host` or a foreign `Origin`. **Never put a proxy, tunnel or port forward in front of the owner server.**
-- **Owner token (opt-in):** with `OFFICE_OWNER_TOKEN=on` the browser needs a cookie obtained with a one-time code, so other local sites or processes cannot connect.
+- **Owner token (opt-in today, planned to become the default):** with `OFFICE_OWNER_TOKEN=on` the browser needs a cookie obtained with a one-time code, so other local sites or processes cannot connect.
 - **Guest mode** is a separate, read-only server: password login with rate limits, only the offices you share, no terminals, no paths, no commands, no permission dialogs; every login and rejection is audited.
 - **Permission answers** are re-checked on the server before any key is sent; trust dialogs are terminal-only.
 - **Logs** never contain tokens, cookies, passwords, terminal text, task text or permission prompts.
@@ -169,7 +171,7 @@ The project is not open for outside contributions yet. Until the public release:
 - Work happens on feature branches; the system architect merges to `main`.
 - Small steps, covered by tests, no behaviour change in refactors.
 - Keep the repo free of secrets, personal paths and real session or company names.
-- Run `node --test test/server` and `node --test test/protocol` before asking for a merge.
+- Run `node --test test/server`, `node --test test/protocol` and `node --test test/client` before asking for a merge.
 
 A `CONTRIBUTING.md` will follow with the open-source release.
 
