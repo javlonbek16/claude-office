@@ -20,6 +20,17 @@ import { isLead } from "./characters/looks.js";
 import { createRings, createDiamonds, createSleepZ, createBlobs, createSelection, createScreens, createRackLeds, createHelpers, createEnvelopes } from "./fx/indicators.js";
 import { clearCache } from "./assets.js";
 
+/** WebGL ishlamasa: kontrakt metodlari bo'sh, `error {stage:'webgl'}` chiqadi (UI terminal/boshqaruv ishlayveradi). */
+function deadScene(err) {
+  const ls = {};
+  queueMicrotask(() => (ls.error || []).forEach((f) => f({ stage: "webgl", err })));
+  const noop = () => {};
+  return { setOffice: noop, focus: noop, setHighlight: noop, setViewportInsets: noop, resize: noop, setQuality: noop, invalidate: noop, setTimeOfDay: noop,
+    cameraCommand: noop, attachLabel: noop, detachLabel: noop, projectToScreen: () => null, dispose: noop,
+    on(n, cb) { (ls[n] ||= []).push(cb); return () => { ls[n] = ls[n].filter((f) => f !== cb); }; },
+    stats: () => ({ fps: 0, calls: 0, tris: 0, frameMs: 0, mode: "idle" }) };
+}
+
 const STATES = new Set(["busy", "waiting", "idle", "off"]);
 const HUMAN_LOD_PX = PX_PER_M_REF * 1.6;               // shundan kichik masshtabda odamlar LOD1 da (umumiy kadr)
 
@@ -39,10 +50,13 @@ export function createScene(container, opts = {}) {
   const emit = (ev, data) => (listeners[ev] || []).slice().forEach((f) => { try { f(data); } catch (e) { console.error(e); } });
 
   const canvas = document.createElement("canvas");
+  canvas.id = "scene3d";
   canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
   container.appendChild(canvas);
 
-  const pipe = createPipeline(canvas, opts.quality || "med");
+  let pipe;
+  try { pipe = createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion }); }
+  catch (err) { canvas.remove(); return deadScene(err); }
   const { scene } = pipe;
   const rig = createCameraRig(canvas);
   const camera = rig.camera;
@@ -62,7 +76,8 @@ export function createScene(container, opts = {}) {
   const world = new THREE.Group(), people = new THREE.Group();
   world.name = "world"; people.name = "people";
   scene.add(world, people, fxGroup);
-  const agents = createAgents(people, fx, { onActivity: (a) => emit("activity", a) });
+  const roles = opts.roles || {};
+  const agents = createAgents(people, fx, { onActivity: (a) => emit("activity", a), alias: roles.ALIAS || {}, helperColors: roles.HELPER_COLORS || {} });
   agents.setShadows(pipe.Q.humanShadow);
 
   // ---------------------------------------------------------------- holat
@@ -122,7 +137,7 @@ export function createScene(container, opts = {}) {
       await precompile(world);
       holdRender--;
       invalid = true; wake();
-    } catch (err) { emit("error", { stage: "furniture", err }); }
+    } catch (err) { emit("error", { stage: "assets", err }); }
     try {
       if (opts.debug) console.log("[scene] humans…");
       const kit = await loadHumanKit(humansBase);
@@ -133,7 +148,7 @@ export function createScene(container, opts = {}) {
       await precompile(people);
       holdRender--;
       invalid = true; wake();
-    } catch (err) { holdRender = 0; emit("error", { stage: "humans", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
+    } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
     if (!disposed) emit("ready");
   })();
 
@@ -354,7 +369,7 @@ export function createScene(container, opts = {}) {
     invalid = false;
     updateLabels();
     const zoom = Math.round((rig.pxPerMeter() / PX_PER_M_REF) * 100) / 100, az = Math.round(rig.azimuth() * 100) / 100;
-    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az }; emit("view", { ...lastView }); }
+    if (!lastView || lastView.zoom !== zoom || lastView.azimuth !== az) { lastView = { zoom, azimuth: az, pxPerUnit: Math.round(rig.pxPerMeter() * 10) / 10 }; emit("view", { ...lastView }); }
     fpsN++; fpsT += dt;
     if (fpsT >= 0.5) {
       stats.fps = fpsN / fpsT; fpsN = 0; fpsT = 0;
@@ -403,23 +418,26 @@ export function createScene(container, opts = {}) {
     setQuality,
     invalidate() { invalid = true; wake(); },
     setTimeOfDay,
-    cameraCommand(action) {
+    cameraCommand(action, arg = {}) {
       atHome = action === "home";
-      if (action === "rotate-left") rig.rotate(-1);
-      else if (action === "rotate-right") rig.rotate(1);
-      else if (action === "zoom-in") rig.zoomBy(1.35);
-      else if (action === "zoom-out") rig.zoomBy(1 / 1.35);
-      else if (action === "home") rig.home();
+      const k = arg.k || 1.35;
+      if (action === "rotate-left") rig.rotate(-1, arg.dur);
+      else if (action === "rotate-right") rig.rotate(1, arg.dur);
+      else if (action === "zoom-in") rig.zoomBy(k, arg.dur);
+      else if (action === "zoom-out") rig.zoomBy(1 / k, arg.dur);
+      else if (action === "pan") rig.pan(arg.dx || 0, arg.dy || 0, arg.dur);
+      else if (action === "home") rig.home(arg.dur);
       wake();
     },
     attachLabel(key, el, o = {}) {
       labels.set(key, { el, anchor: o.anchor || "head", offsetY: o.offsetY || 0, x: NaN, y: NaN, vis: null, depth: NaN });
-      el.style.position = el.style.position || "absolute";
+      if (labelLayer && el.parentNode !== labelLayer) labelLayer.appendChild(el);
+      el.style.position = "absolute";
       el.style.left = "0px"; el.style.top = "0px";
       el.style.willChange = "transform";
       invalid = true; wake();
     },
-    detachLabel(key) { labels.delete(key); },
+    detachLabel(key) { const L = labels.get(key); if (L) { L.el.remove(); labels.delete(key); } },
     projectToScreen(key) {
       const L = labels.get(key);
       const w = anchorWorld(key, L ? L.anchor : "head", L ? L.offsetY : 0, new THREE.Vector3());

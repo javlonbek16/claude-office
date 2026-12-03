@@ -113,14 +113,23 @@ export function createCameraRig(canvas) {
       startTween(saved);
       saved = null;
     },
-    rotate(dir) {
+    rotate(dir, dur = 0.5) {
       const cur = tween ? tween.to.az : azimuth();
       const snapped = Math.round((cur - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4;
-      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, 0.5);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
     },
-    zoomBy(f) {
+    zoomBy(f, dur = 0.3) {
       const z = THREE.MathUtils.clamp((tween ? tween.to.zoom : camera.zoom) * f, controls.minZoom, controls.maxZoom);
-      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, 0.3);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, dur);
+    },
+    /** Ekran piksellarida surish: dx > 0 — sahna o'ngga siljiydi (kamera chapga) */
+    pan(dx, dy, dur = 0.2) {
+      const ppm = (H / VIEW) * (tween ? tween.to.zoom : camera.zoom);
+      camera.updateMatrixWorld();
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const to = (tween ? tween.to.target : controls.target).clone().addScaledVector(right, -dx / ppm).addScaledVector(up, dy / ppm);
+      to.x = THREE.MathUtils.clamp(to.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z, bounds.z0, bounds.z1); to.y = THREE.MathUtils.clamp(to.y, 0, 2.5);
+      startTween({ target: to, az: tween ? tween.to.az : azimuth(), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
     },
     cancelTween() { tween = null; },
     dispose() { controls.dispose(); },
