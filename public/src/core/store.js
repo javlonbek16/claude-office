@@ -53,6 +53,7 @@ export function initialState(prefs) {
     ui: {
       quality: prefs ? prefs.quality() : "med",
       sheetMax: false,
+      sceneState: "loading",   // 'loading' | 'ready' | 'error' | 'off' (sahnasiz davom etish)
       notifOpen: false,
       modal: null,
       ...(prefs ? prefs.ui() : { sheetSnap: 64, railCollapsed: false, timeOfDay: "auto" }),

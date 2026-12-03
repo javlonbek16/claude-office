@@ -50,6 +50,7 @@ export function mount(layer, { store, bus, actions, scene }) {
   function create(role) {
     const anchor = el("div", "co-label-anchor");
     const root = el("div", "co-label");
+    root.dataset.collide = "";   // sahna to'qnashuv qutisi: chip + ko'rinib turgan bubble
     const bubble = el("div", "co-bubble");
     const bubbleT = el("span", "co-bubble__t");
     const bubbleX = document.createTextNode("");
