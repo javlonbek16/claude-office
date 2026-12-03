@@ -246,7 +246,7 @@ test("router.handle: buzilgan JSON, obyekt bo'lmagan xabarlar va noto'g'ri turda
   ];
   for (const m of msgs) await router.handle(client, JSON.stringify(m));
   assert.deepStrictEqual(calls, [
-    ["subscribe", null], ["subscribe", null], ["pause"], ["visible", false], ["convos", 42], ["convos", "   "],
+    ["subscribe", null], ["subscribe", null], ["pause"], ["visible", false], ["convos", "."],
   ]);
   assert.strictEqual(client.v, 1);
   assert.ok(warns.every((w) => w.length < 200), "log qisqa");

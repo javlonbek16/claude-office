@@ -148,11 +148,10 @@ test("klient maydon chegaralari: chegaradan tashqari qiymatlar tmux'ga yetmaydi,
   }
 });
 
-// Server kodida topilgan kamchiliklar (server/* boshqa dasturchida — tuzatilgach todo olib tashlanadi)
+// Server kodida topilgan kamchiliklar — fix-ws-input'da tuzatilgan, regress testlari
 
-// ws.js `fit`: Number(cols) butunligi tekshirilmaydi — 80.5 tmux resize-window'ga "80.5" bo'lib boradi (tmux rad etadi,
-// xavfsizlik muammosi emas, lekin protocol.js "fit cols 40–400" butun son deb yozadi)
-test.todo("fit: butun bo'lmagan cols/rows tmux'ga yetmasligi kerak", async () => {
+// ws.js `fit`: cols/rows butun son va 40–400 × 10–200 bo'lmasa tmux'ga yetmaydi
+test("fit: butun bo'lmagan cols/rows tmux'ga yetmasligi kerak", async () => {
   const s = await startServer();
   try {
     const c = s.connect();
@@ -168,9 +167,8 @@ test.todo("fit: butun bo'lmagan cols/rows tmux'ga yetmasligi kerak", async () =>
   }
 });
 
-// actions.convos: javobda `dir: m.dir` — so'rovda dir bo'lmasa maydon tushib qoladi, satr bo'lmasa (42) o'sha qiymat
-// qaytadi (sxema: dir — satr). cpanel-sessions'ga ham satr bo'lmagan argument ketadi
-test.todo("convos: javobdagi dir har doim satr", async () => {
+// ws.js `convos`: dir satr bo'lmasa so'rov e'tiborsiz, berilmasa "." — javobdagi dir har doim satr
+test("convos: javobdagi dir har doim satr, satr bo'lmagan dir e'tiborsiz", async () => {
   const s = await startServer();
   try {
     const c = s.connect();
@@ -178,7 +176,11 @@ test.todo("convos: javobdagi dir har doim satr", async () => {
     await c.wait("state", (m) => m.office);
     c.send({ t: "convos" });
     c.send({ t: "convos", dir: 42 });
+    c.send({ t: "convos", dir: "/tmp" });
     await until(() => c.of("convos").length === 2, "convos");
+    await tick(30);
+    assert.strictEqual(c.of("convos").length, 2, "dir: 42 — javobsiz");
+    assert.deepStrictEqual(c.of("convos").map((m) => m.dir), [".", "/tmp"]);
     conforms(c);
   } finally {
     await s.close();

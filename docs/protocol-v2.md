@@ -24,12 +24,12 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 | `visibility` | `hidden`: boolean | ha | — | `hidden:true` — ko'zgu to'xtaydi, poller klientni hisobga olmaydi; `false` — oxirgi `state` darhol | truthy/falsy deb o'qiladi |
 | `office` | `sess`: `cp-*` satr \| `null` | ha | — | `state` | noma'lum yoki mehmonga ulashilmagan ofis — birinchi ruxsat etilgan ofis |
 | `watch` | `pane`: satr \| `null` \| `""` (drawer yopildi) | yo'q | bor (bo'sh pane tekshirilmaydi) | `screen` | begona pane — javobsiz. Ofis hali tanlanmagan va pane boshqa ofisda bo'lsa, klient o'sha ofisga o'tadi (qayta ulanish) |
-| `fit` | `pane`, `cols`: 40–400, `rows`: 10–200 (butun) | yo'q | bor; faqat kuzatilayotgan pane | `screen` | o'lcham oraliqdan tashqarida yoki pane kuzatilmayotgan bo'lsa — e'tiborsiz (butunligi tekshirilmaydi, §6) |
+| `fit` | `pane`, `cols`: 40–400, `rows`: 10–200 (butun) | yo'q | bor; faqat kuzatilayotgan pane | `screen` | o'lcham butun son emas, oraliqdan tashqarida yoki pane kuzatilmayotgan bo'lsa — e'tiborsiz |
 | `scroll` | `pane`, `up`: boolean, `n?`, `x?`, `y?`: son ≥ 1 | yo'q | bor; faqat kuzatilayotgan pane | `screen` (`back` > 0 — tarix, `cursor: 0`) | `n` ≤ 10 hodisa (sichqoncha) yoki `back` ≤ tmux `history_size` |
 | `input` | `pane`, `data`: satr | yo'q | bor | `screen` (tezlashgan capture) | `data` satr bo'lmasa — e'tiborsiz; uzunligi faqat kadr chegarasi bilan cheklangan |
 | `task` | `pane`, `text`: bo'sh bo'lmagan satr | yo'q | agentsOnly | `toast` (uyg'otish yoki xato) | bo'sh `text` — e'tiborsiz |
 | `model` | `pane`, `model`: `opus` \| `sonnet` \| `haiku` \| `fable` | yo'q | agentsOnly | `model-result` | noma'lum model — `model-result {ok:false, err:"noma'lum model"}` |
-| `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa `.` ishlatiladi (javobdagi `dir` haqida §6) |
+| `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa `.` ishlatiladi; satr bo'lmasa so'rov e'tiborsiz |
 | `open` | `dir`: satr, `resume?`: suhbat UUID'si | yo'q | — | `opened`, keyin shu ofisga obuna va `state` | `resume` UUID bo'lmasa — `opened {ok:false}`; papka topilmasa — `opened {ok:false}` |
 | `answer_permission` | `pane`, `id`: 1–64 belgi, `choice`: 1–8 belgi (`options[].key`), `confirm?`: `"always"` | yo'q → `err:"guest"` | agentsOnly | `permission-result` | `id` noto'g'ri bo'lsa `stale`, `choice` noto'g'ri bo'lsa `choice`; `confirm` faqat aynan `"always"` bo'lsa uzatiladi |
 
@@ -114,13 +114,10 @@ Brauzer upgrade rad kodini ko'rmaydi, unga `1006` keladi. Klient ketma-ket 2 ta 
 
 ## 6. Ma'lum farqlar
 
-Ochiq (server kamchiliklari testlarda `test.todo` sifatida yozilgan, tuzatilgach todo olib tashlanadi):
-
-- `fit`: `cols`/`rows` butun son ekani tekshirilmaydi, masalan `80.5` tmux'ga boradi va tmux uni rad etadi. Xavfsizlikka ta'siri yo'q.
-- `convos`: javobdagi `dir` — so'rovdagi qiymatning o'zi. `dir` yuborilmasa javobda bu maydon bo'lmaydi, satr bo'lmasa o'sha qiymat qaytadi.
-
 Tuzatilganlar:
 
+- `fit`: `cols`/`rows` butun son va 40–400 × 10–200 bo'lmasa e'tiborsiz (fix-ws-input).
+- `convos`: satr bo'lmagan `dir` — so'rov e'tiborsiz; `dir` berilmasa `.`; javobdagi `dir` har doim satr (fix-ws-input).
 - `state.guestShare` endi yuboriladi (`server/guest-share.js`, faqat egasiga).
 - Notif yozuvlarida `office`/`kind`/`key`, "servis to'xtadi" hodisasi va `permission.since` qo'shildi (feat-notifs-kind).
 - Noma'lum model endi javobsiz qolmaydi: `model-result {ok:false, err:"noma'lum model"}` qaytadi.
