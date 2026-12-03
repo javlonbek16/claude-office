@@ -4,11 +4,11 @@
 const fs = require("fs");
 const crypto = require("crypto");
 const config = require("./config");
+const security = require("./security");
 
 const TOKEN_TTL = 12 * 3600 * 1000;
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const normIp = (ip) => String(ip || "").trim().replace(/^::ffff:/, "");
 
 // Login sahifasi kirishdan oldin ham so'raydigan fayllar (faqat shular, GET/HEAD) — boshqa hamma narsa gate ortida
 const PREAUTH = {
@@ -62,19 +62,12 @@ function createAuth({
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until}
-  const trusted = new Set(trustedProxies.map(normIp));
   let template = "";
   try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
 
-  // X-Forwarded-For faqat ishonchli proxy'dan kelgan so'rovda; o'ngdan birinchi ishonchli bo'lmagan manzil
-  function clientIp(req) {
-    const remote = normIp(req.socket && req.socket.remoteAddress);
-    if (!trusted.has(remote)) return remote;
-    const xff = String(req.headers["x-forwarded-for"] || "").split(",").map(normIp).filter(Boolean);
-    for (let i = xff.length - 1; i >= 0; i--) if (!trusted.has(xff[i])) return xff[i];
-    return remote;
-  }
+  // X-Forwarded-For faqat ishonchli proxy'dan kelgan so'rovda (security.clientIp)
+  const clientIp = (req) => security.clientIp(req, { trustProxy: trustedProxies });
 
   function guestAuthed(req) {
     const m = /(?:^|;\s*)co_guest=([a-f0-9]{64})/.exec(req.headers.cookie || "");
