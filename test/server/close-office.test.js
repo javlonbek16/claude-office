@@ -13,6 +13,11 @@ const { createOfficeCloser, parseRefusal } = require("../../server/office-close"
 const { createGuestAudit } = require("../../server/guest-audit");
 const { fakeClient, sleep } = require("./helpers");
 
+// shart bajarilguncha kutish (ko'pi bilan 5 s) — qat'iy sleep o'rniga
+async function until(cond, what) {
+  for (const end = Date.now() + 5000; !cond(); await sleep(5)) if (Date.now() > end) throw new Error(`until: ${what}`);
+}
+
 // Ofis nomi xulqni belgilaydi. Har chaqiruv: "<CPANEL_CLOSE_BY>\t<arg>\t<arg>..." qatori calls fayliga
 function fakeCloseCmd() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-close-"));
@@ -50,8 +55,10 @@ const STATES = {
   "cp-ok": { sess: "cp-ok", agents: [{ pane: "%1", state: "idle" }], services: [] },
 };
 
-// Router: soxta poller, haqiqiy closer (soxta CLOSE_CMD), klientlar to'plami (broadcast va mirror'lar)
-function setup({ guest = false, timeout, audit } = {}) {
+// Router: soxta poller, haqiqiy closer (soxta CLOSE_CMD), klientlar to'plami (broadcast va mirror'lar).
+// Qisqa timeout faqat cp-slow ga (doim uxlaydi); qolganlari standart 20 s — yuklangan mashinada sh ishga tushishi
+// sekinlashsa ham kutilmagan "timeout" bo'lmaydi
+function setup({ guest = false, slowTimeout = 150, audit } = {}) {
   const fake = fakeCloseCmd();
   const warns = [], infos = [], kicks = [], calls = [];
   const poller = {
@@ -66,7 +73,9 @@ function setup({ guest = false, timeout, audit } = {}) {
     model: async (c, m) => calls.push(["model", m.pane]),
   };
   const clients = new Set();
-  const closeOffice = createOfficeCloser({ cmd: fake.cmd, ...(timeout ? { timeout } : {}) });
+  const normal = createOfficeCloser({ cmd: fake.cmd });
+  const slow = createOfficeCloser({ cmd: fake.cmd, timeout: slowTimeout });
+  const closeOffice = (office, force) => (office === "cp-slow" ? slow : normal)(office, force);
   const router = createRouter({
     guest, home: "/h", poller, actions, clients, closeOffice, audit,
     warn: (w) => warns.push(w), info: (w) => infos.push(w),
@@ -238,7 +247,7 @@ test("egasi: muvaffaqiyat — office-closing closing -> close-result ok -> close
 });
 
 test("egasi: busy (rollar bilan), keyin force — --force uzatiladi; failed/timeout — chiqish matni klientga ketmaydi", async () => {
-  const s = setup({ timeout: 150 });
+  const s = setup();
   try {
     const a = s.client(), b = s.client();
     await s.close(a, "cp-busy");
@@ -308,7 +317,7 @@ test("yopilish davomida: shu ofis pane'lariga amallar rad etiladi, ko'zgular to'
     const on = s.client("cp-gated", { watched: "%7" });
     const other = s.client("cp-ok", { watched: "%1" });
     const pending = s.close(req, "cp-gated");
-    await sleep(30);
+    await until(() => on.mirror.watched === null, "cp-gated ko'zgusi to'xtashi");
     assert.deepStrictEqual(on.mirror.watched, null, "cp-gated ko'zgusi to'xtadi");
     assert.strictEqual(other.mirror.watched, "%1", "boshqa ofis ko'zgusi tegilmadi");
     assert.deepStrictEqual(s.calls, [["watch", null]]);
