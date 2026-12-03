@@ -23,6 +23,16 @@ if (GUEST && GUEST_PASSWORD.length < 10) {
 }
 // X-Forwarded-For faqat shu manzillardan kelgan so'rovda hisobga olinadi (masalan "127.0.0.1,::1")
 const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
+// Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): report (standart) — Report-Only sarlavha, enforce — majburiy, off — yo'q
+const CSP_MODES = ["report", "enforce", "off"];
+function parseCspMode(v, warn = console.warn) {
+  const m = String(v || "").trim().toLowerCase();
+  if (!m) return "report";
+  if (CSP_MODES.includes(m)) return m;
+  warn(`OFFICE_CSP="${v}" noma'lum (report|enforce|off) — report ishlatiladi`);
+  return "report";
+}
+const CSP_MODE = parseCspMode(process.env.OFFICE_CSP);
 
 const PUBLIC = path.join(ROOT, "public");
 const XTERM = path.join(ROOT, "node_modules", "@xterm", "xterm");
@@ -67,7 +77,30 @@ const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(HOME, ".cache", "c
 const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
 
 module.exports = {
-  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES,
+  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD,
 };
+
+// Mehmon rejimi limitlari (Reliz B). Musbat butun son env'dan, aks holda standart qiymat
+const envInt = (name, def) => {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n > 0 ? n : def;
+};
+Object.assign(module.exports, {
+  // /login: barcha IP'lar uchun umumiy limit — daqiqasiga urinishlar (to'g'ri parol ham sanaladi); tugasa sekinlashadi
+  LOGIN_GLOBAL_PER_MIN: envInt("OFFICE_LOGIN_GLOBAL_PER_MIN", 30),
+  // Umumiy limit tugaganda parol tekshiruvidan oldingi qo'shimcha kutish (ms); so'rov rad etilmaydi
+  LOGIN_GLOBAL_DELAY_MS: envInt("OFFICE_LOGIN_GLOBAL_DELAY_MS", 3000),
+  // Xotira chegarasi: mehmon tokenlari va noto'g'ri urinishlar (IP) xaritalari; to'lsa eng eskisi o'chiriladi
+  GUEST_TOKENS_MAX: 1000,
+  LOGIN_FAILS_MAX: 5000,
+  // Mehmon WS: bitta klient IP'sidan bir vaqtdagi ulanishlar (umumiy limit ws.js MAX_GUESTS)
+  GUEST_MAX_PER_IP: envInt("OFFICE_GUEST_MAX_PER_IP", 3),
+  // Mehmon WS xabar tezligi (har ulanishga token bucket): sekundiga 10, zaxira 20; ortiqchasi jim tashlanadi,
+  // 10 s ichida 200 dan ko'p tashlansa ulanish 1008 bilan yopiladi
+  GUEST_MSG_PER_SEC: 10,
+  GUEST_MSG_BURST: 20,
+  GUEST_MSG_DROP_CLOSE: 200,
+  GUEST_MSG_DROP_WINDOW_MS: 10 * 1000,
+});
