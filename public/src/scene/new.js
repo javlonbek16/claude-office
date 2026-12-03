@@ -317,6 +317,7 @@ export function createScene(container, opts = {}) {
     M.sky.map = k > 0.5 ? M.skyEve : M.skyDay;
     kmat.lamp.emissiveIntensity = 1.5 * k;          // bloom threshold 1.1 — lampa porlaydi, lekin kuydirmaydi
     fx.screens.uniforms.uBright.value = THREE.MathUtils.lerp(1.05, 1.5, k);
+    fx.screens.setEvening(k);
     fx.rings.uniforms.uDay.value = 0.2 * (1 - k);       // kunduz yorug' polda halqa +0.2 opacity
   }
   function setTimeOfDay(mode) {
@@ -381,7 +382,7 @@ export function createScene(container, opts = {}) {
     fx.rings.uniforms.uTime.value = t;
     fx.screens.uniforms.uTime.value = t;
     const lod = rig.pxPerMeter() < HUMAN_LOD_PX ? 1 : 0;
-    animating = agents.step(dt, t, camera, lod, motion);
+    animating = agents.step(dt, t, camera, lod, motion, rig.pxPerMeter());
     animating = (fx.rings.animated() && motion > 0) || animating;
     fx.envelopes.update(dt);
     if (fx.select.update(dt)) animating = true;

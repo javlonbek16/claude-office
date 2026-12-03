@@ -10,8 +10,28 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { radialBg } from "../world/textures.js";
 import { C } from "../world/palette.js";
+
+// Fon (art-direction §2: radial #161A23 → #0B0D12). Fon HDR render target'da chiziladi va OutputPass'da ACES'dan
+// o'tadi — ACES qorong'i ranglarni ~3× to'qlashtiradi (natija deyarli #000). Shu sabab rang ACES'ning teskarisi bilan
+// oldindan "ko'tariladi": ekranda aynan dizayndagi hex chiqadi.
+export function acesInv(target, exposure = 0.96) {
+  const fit = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+  let lo = 0, hi = 4;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fit((m * exposure) / 0.6) < target) lo = m; else hi = m; }
+  return lo;
+}
+function backgroundTexture(exposure = 0.95) {
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const g = c.getContext("2d");
+  const lift = (hex) => { const col = new THREE.Color(hex); return new THREE.Color(acesInv(col.r, exposure), acesInv(col.g, exposure), acesInv(col.b, exposure)).getStyle(); };
+  const gr = g.createRadialGradient(256, 230, 10, 256, 256, 360);
+  gr.addColorStop(0, lift(C.bg0)); gr.addColorStop(1, lift(C.bg1));
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 export const QUALITY = {
   low: { pr: 1, samples: 2, bloom: false, shadow: 1024, humanShadow: false },
@@ -33,7 +53,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   renderer.info.autoReset = false;                     // composer bir kadrda bir necha marta chizadi
 
   const scene = new THREE.Scene();
-  const bg = radialBg();
+  const bg = backgroundTexture();
   scene.background = bg;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
