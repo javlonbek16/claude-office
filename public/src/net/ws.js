@@ -5,11 +5,13 @@ import { normalizeOffice, reuseStrings } from "../core/store.js";
 /**
  * @param {{store, url?:string, WebSocketImpl?:any, doc?:Document, transformOffice?:(o:any)=>any, setTimer?:Function, clearTimer?:Function}} opts
  */
-export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc = globalThis.document, transformOffice, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc = globalThis.document, transformOffice, setTimer = setTimeout, clearTimer = clearTimeout, now = () => Date.now() }) {
   const handlers = new Map();
   let sock = null, delay = 1500, timer = null, stopped = false;
   let pendingSess = null;   // so'ralgan ofis: kelguncha boshqa ofis holati store'ga yozilmaydi
   let visSent = null;       // oxirgi yuborilgan visibility (takrorlanmasin)
+  let openedAt = 0;         // ulanish vaqti: server poller'i "isimaguncha" bo'sh holat kelishi mumkin
+  const WARMUP_MS = 5000;
 
   function send(obj) {
     if (sock && sock.readyState === 1) {
@@ -43,6 +45,9 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
         break;
       case "state": {
         const offices = m.offices || [];
+        // defensiv: (qayta) ulangandan keyingi birinchi soniyalarda bo'sh holat (offices=[], office=null) kelsa —
+        // joriy ofis va ochiq sheet saqlanadi (server poller'i hali ma'lumot yig'magan bo'lishi mumkin)
+        if (!offices.length && !m.office && s.office && now() - openedAt < WARMUP_MS) break;
         if (pendingSess) {
           const sess = m.office ? m.office.sess : null;
           if (sess === pendingSess || !offices.includes(pendingSess)) pendingSess = null;
@@ -82,6 +87,7 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
       store.set({ proto: 1 });   // server hello'si kelguncha v1 deb hisoblaymiz
       visSent = null;
       pendingSess = null;
+      openedAt = now();
       send({ t: "hello", v: PROTOCOL_VERSION });
       // qayta ulanish: avval ofis (server aks holda offices[0] ni beradi va begona pane'ga watch'ni rad etadi), keyin watch
       const st = store.get();

@@ -300,3 +300,63 @@ test("visibility takrorlanmaydi", () => {
   doc.fire("visibilitychange");
   assert.deepEqual(last().sent.filter((m) => m.t === "visibility"), [{ t: "visibility", hidden: true }, { t: "visibility", hidden: false }]);
 });
+
+// --- defensiv: bo'sh holat (offices=[]) ulanishdan keyin darhol kelsa ---
+function setupClock() {
+  let t = 1000;
+  const socks = [];
+  class FakeWS {
+    constructor() { this.readyState = 0; this.sent = []; socks.push(this); }
+    send(s) { this.sent.push(JSON.parse(s)); }
+    close() {}
+    open() { this.readyState = 1; this.onopen(); }
+    msg(o) { this.onmessage({ data: JSON.stringify(o) }); }
+    drop() { this.readyState = 3; this.onclose(); }
+  }
+  const doc = { hidden: false, addEventListener() {}, removeEventListener() {} };
+  const store = createStore({ ...initialState(), current: { kind: "agent", role: "qa", pane: "%3" } });
+  const ws = createWs({ store, url: "ws://x", WebSocketImpl: FakeWS, doc, setTimer: () => ({}), clearTimer() {}, now: () => t });
+  return { ws, store, last: () => socks[socks.length - 1], tick: (ms) => { t += ms; } };
+}
+
+test("defensiv: qayta ulangach 5 s ichida offices=[] kelsa ofis va current saqlanadi", () => {
+  const { ws, store, last, tick } = setupClock();
+  ws.connect();
+  last().open();
+  last().msg({ t: "state", offices: ["cp-a"], office: office([{ role: "qa", state: "idle", pane: "%3" }]) });
+  last().drop();
+  ws.connect();
+  last().open();
+  tick(1000);
+  last().msg({ t: "state", offices: [], office: null });
+  assert.equal(store.get().office.sess, "cp-a");
+  assert.equal(store.get().current.pane, "%3");
+});
+
+test("defensiv: isish vaqtidan keyin offices=[] — haqiqiy bo'sh holat qabul qilinadi", () => {
+  const { ws, store, last, tick } = setupClock();
+  ws.connect();
+  last().open();
+  last().msg({ t: "state", offices: ["cp-a"], office: office([]) });
+  tick(6000);
+  last().msg({ t: "state", offices: [], office: null });
+  assert.equal(store.get().office, null);
+  assert.deepEqual(store.get().offices, []);
+});
+
+test("20 xodim: bir xil holat ikki marta — barcha agent obyektlari va massiv o'sha nusxa", () => {
+  const { ws, store, last } = setupClock();
+  ws.connect();
+  last().open();
+  const agents = Array.from({ length: 20 }, (_, i) => ({ role: `r${i}`, state: i % 3 ? "idle" : "busy", pane: `%${i}`, tokens: { today: i } }));
+  last().msg({ t: "state", offices: ["cp-a"], office: office(agents) });
+  const a1 = store.get().office.agents;
+  last().msg({ t: "state", offices: ["cp-a"], office: office(JSON.parse(JSON.stringify(agents))) });
+  assert.equal(store.get().office.agents, a1);
+  const changed = JSON.parse(JSON.stringify(agents));
+  changed[7].state = "waiting";
+  last().msg({ t: "state", offices: ["cp-a"], office: office(changed) });
+  const a2 = store.get().office.agents;
+  assert.notEqual(a2, a1);
+  assert.equal(a2.filter((x, i) => x === a1[i]).length, 19);
+});
