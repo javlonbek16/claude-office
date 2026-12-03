@@ -5,6 +5,7 @@
 const path = require("path");
 const { WebSocketServer } = require("ws");
 const { paneAllowed } = require("./actions");
+const { isLocalRequest } = require("./http");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -108,15 +109,17 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
   return { handle, authorizePane };
 }
 
-function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, makeMirror, warn = console.warn }) {
+function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, makeMirror, warn = console.warn, port }) {
   const clients = new Set();
   const router = createRouter({ guest, home, poller, actions, warn });
   const wss = new WebSocketServer({
     server,
-    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin
-    verifyClient: ({ origin, req }) => guest
-      ? guestAuthed(req) && !!origin && new URL(origin).host === req.headers.host
-      : !origin || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin),
+    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
+    verifyClient: ({ origin, req }) => {
+      if (guest) return guestAuthed(req) && !!origin && new URL(origin).host === req.headers.host;
+      const p = port || req.socket.localPort;
+      return isLocalRequest(req, p) && (!origin || ["127.0.0.1", "localhost", "[::1]"].some((h) => origin === `http://${h}:${p}`));
+    },
   });
 
   wss.on("connection", (ws) => {

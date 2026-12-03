@@ -47,9 +47,24 @@ function serveFile(req, res, file, type) {
   });
 }
 
+// So'rov to'g'ridan-to'g'ri shu kompyuterdan: proxy sarlavhalari yo'q va Host aynan 127.0.0.1/localhost/[::1]:<port>.
+// Lokal reverse proxy (Tailscale Funnel va h.k.) orqali kelgan so'rov terminalga yetmasin.
+// port — server porti (berilmasa so'rov kelgan lokal port)
+const PROXY_HEADERS = new Set(["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip", "via"]);
+function isLocalRequest(req, port = req.socket && req.socket.localPort) {
+  if (Object.keys(req.headers).some((h) => PROXY_HEADERS.has(h) || h.startsWith("tailscale-"))) return false;
+  const m = /^(127\.0\.0\.1|localhost|\[::1\]):(\d+)$/.exec(typeof req.headers.host === "string" ? req.headers.host : "");
+  return !!m && port != null && m[2] === String(port);
+}
+
 // auth — mehmon rejimida { guestGate, preauthFile }
-function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null }) {
+function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, port }) {
   return (req, res) => {
+    // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham
+    if (!guest && !isLocalRequest(req, port)) {
+      res.writeHead(403);
+      return res.end();
+    }
     let url;
     // "//x" kabi yo'l protokolsiz URL deb o'qilmasin — yo'l har doim host'dan keyin qo'shiladi
     try { url = new URL(`http://localhost${req.url}`); } catch {
@@ -81,4 +96,4 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
   };
 }
 
-module.exports = { createHttpHandler, resolvePublic, serveFile, notModified, TYPES };
+module.exports = { createHttpHandler, resolvePublic, serveFile, notModified, isLocalRequest, TYPES };

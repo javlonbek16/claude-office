@@ -1,0 +1,134 @@
+"use strict";
+// Mehmon emas rejimi faqat lokal so'rovga ochiq: proxy sarlavhalari, begona Host/port va Origin rad etiladi
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const crypto = require("crypto");
+const { createHttpHandler, isLocalRequest } = require("../../server/http");
+const { attachWs } = require("../../server/ws");
+
+async function start({ guest = false, guestAuthed = () => false } = {}) {
+  const pub = fs.mkdtempSync(path.join(os.tmpdir(), "co-local-"));
+  fs.writeFileSync(path.join(pub, "index.html"), "<h1>ofis</h1>");
+  const handler = createHttpHandler({ publicDir: pub, xtermDir: pub, threeDir: pub, threeFiles: {}, guest });
+  const server = http.createServer(handler);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const poller = { subscribe() {}, unsubscribe() {} };
+  const ws = attachWs({
+    server, guest, guestAuthed, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
+    makeMirror: () => ({ close: async () => {} }), warn: () => {}, port,
+  });
+  const close = () => {
+    for (const c of ws.clients) c.ws.terminate();
+    ws.wss.close();
+    server.close();
+    fs.rmSync(pub, { recursive: true, force: true });
+  };
+  return { port, close };
+}
+
+// headers.Host berilmasa 127.0.0.1:<port>
+function get(port, p, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: "127.0.0.1", port, path: p, headers: { Host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+      let data = "";
+      res.on("data", (d) => (data += d));
+      res.on("end", () => resolve({ status: res.statusCode, body: data }));
+    });
+    r.on("error", reject);
+    r.end();
+  });
+}
+
+// WS upgrade: 101 — qabul, aks holda status kodi
+function upgrade(port, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({
+      host: "127.0.0.1", port, path: "/",
+      headers: {
+        Host: `127.0.0.1:${port}`, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Key": crypto.randomBytes(16).toString("base64"), ...headers,
+      },
+    });
+    r.on("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
+    r.on("response", (res) => { res.resume(); resolve(res.statusCode); });
+    r.on("error", reject);
+    r.end();
+  });
+}
+
+test("isLocalRequest: Host aynan lokal:<port>, proxy sarlavhalari yo'q", () => {
+  const mk = (headers) => ({ headers, socket: { localPort: 7801 } });
+  for (const h of ["127.0.0.1:7801", "localhost:7801", "[::1]:7801"]) assert.ok(isLocalRequest(mk({ host: h }), 7801), h);
+  assert.ok(isLocalRequest(mk({ host: "localhost:7801" })), "port berilmasa lokal port");
+  for (const h of [undefined, "", "127.0.0.1", "localhost", "[::1]", "127.0.0.1:7799", "localhost:", "matrix.example.ts.net",
+    "matrix.example.ts.net:7801", "evil:7801", "127.0.0.1.evil.com:7801", "localhost.evil:7801", "::1:7801", "127.0.0.1:7801 ", "LOCALHOST:78010"]) {
+    assert.ok(!isLocalRequest(mk(h === undefined ? {} : { host: h }), 7801), String(h));
+  }
+  for (const h of ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request"]) {
+    assert.ok(!isLocalRequest(mk({ host: "127.0.0.1:7801", [h]: "1" }), 7801), h);
+  }
+});
+
+test("HTTP (mehmon emas): proxy/begona Host 403, lokal so'rov ochiq", async () => {
+  const { port, close } = await start();
+  try {
+    assert.strictEqual((await get(port, "/health")).body, "ok");
+    assert.strictEqual((await get(port, "/", { Host: `localhost:${port}` })).status, 200);
+    for (const [name, h] of [
+      ["ts.net Host", { Host: "matrix.example.ts.net" }],
+      ["begona Host", { Host: "evil:7788" }],
+      ["boshqa port", { Host: `127.0.0.1:${port + 1}` }],
+      ["portsiz Host", { Host: "127.0.0.1" }],
+      ["X-Forwarded-For", { "X-Forwarded-For": "1.2.3.4" }],
+      ["Forwarded", { Forwarded: "for=1.2.3.4" }],
+      ["X-Real-IP", { "X-Real-IP": "1.2.3.4" }],
+      ["Via", { Via: "1.1 proxy" }],
+      ["Tailscale-User-Login", { "Tailscale-User-Login": "a@b.c" }],
+      ["Tailscale-Funnel-Request", { "Tailscale-Funnel-Request": "?1" }],
+    ]) {
+      for (const p of ["/", "/health"]) {
+        const r = await get(port, p, h);
+        assert.strictEqual(r.status, 403, `${name} ${p}`);
+        assert.strictEqual(r.body, "", `${name} ${p}`);
+      }
+    }
+  } finally { close(); }
+});
+
+test("WS (mehmon emas): faqat lokal Host va lokal Origin (aynan shu port)", async () => {
+  const { port, close } = await start();
+  try {
+    assert.strictEqual(await upgrade(port), 101, "Origin'siz lokal");
+    assert.strictEqual(await upgrade(port, { Origin: `http://127.0.0.1:${port}` }), 101);
+    assert.strictEqual(await upgrade(port, { Host: `localhost:${port}`, Origin: `http://localhost:${port}` }), 101);
+    for (const [name, h] of [
+      ["ts.net Host", { Host: "matrix.example.ts.net" }],
+      ["ts.net Host + lokal Origin", { Host: "matrix.example.ts.net", Origin: `http://127.0.0.1:${port}` }],
+      ["boshqa port Host", { Host: `127.0.0.1:${port + 1}` }],
+      ["X-Forwarded-For", { "X-Forwarded-For": "1.2.3.4" }],
+      ["Tailscale-User-Login", { "Tailscale-User-Login": "a@b.c" }],
+      ["Tailscale-Funnel-Request", { "Tailscale-Funnel-Request": "?1" }],
+      ["begona Origin", { Origin: "http://evil.com" }],
+      ["boshqa port Origin", { Origin: "http://localhost:5173" }],
+      ["https Origin", { Origin: `https://127.0.0.1:${port}` }],
+      ["portsiz Origin", { Origin: "http://127.0.0.1" }],
+    ]) {
+      assert.notStrictEqual(await upgrade(port, h), 101, name);
+    }
+  } finally { close(); }
+});
+
+test("mehmon rejimi: lokal cheklov qo'llanmaydi, avvalgi Origin/Host tekshiruvi", async () => {
+  const { port, close } = await start({ guest: true, guestAuthed: () => true });
+  try {
+    const host = "matrix.example.ts.net";
+    assert.strictEqual(await upgrade(port, { Host: host, Origin: `https://${host}`, "X-Forwarded-For": "1.2.3.4" }), 101);
+    assert.notStrictEqual(await upgrade(port, { Host: host }), 101, "Origin'siz rad");
+    assert.notStrictEqual(await upgrade(port, { Host: host, Origin: "https://evil.com" }), 101);
+  } finally { close(); }
+});

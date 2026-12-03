@@ -28,14 +28,14 @@ const paneOps = createPaneOps();
 
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
-  guest: GUEST, auth,
+  guest: GUEST, auth, port: PORT,
 }));
 
 let notifs = null;
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, home: config.HOME,
   poller, actions, notifs: { items: () => (notifs ? notifs.items() : []) },
-  makeMirror: (send) => createMirror({ send, ops: paneOps }),
+  makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT,
 });
 
 // Bildirishnomalar mehmonga yuborilmaydi — mehmon rejimida umuman kuzatilmaydi
