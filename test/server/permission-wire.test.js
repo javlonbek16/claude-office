@@ -1,0 +1,131 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const path = require("path");
+const { createPermissionEnricher, createAnswerHandler, answerDeps } = require("../../server/permission-wire");
+const { detectWithId } = require("../../server/permission");
+const { guestView } = require("../../server/auth");
+
+const fx = (name) => fs.readFileSync(path.join(__dirname, "..", "fixtures", "permission", name), "utf8");
+const PERM = { id: "abc123abc123", type: "tool", prompt: "Do you want to proceed?", detail: "", options: [{ key: "1", label: "Yes", kind: "allow" }] };
+
+test("enricher: permission faqat dialogi bor waiting agentga; qolganlar o'zgarmaydi", async () => {
+  const captured = [];
+  const enrich = createPermissionEnricher({
+    capture: async (p) => { captured.push(p); return p === "%1" ? "DIALOG" : "oddiy matn"; },
+    detect: (p, text) => (text === "DIALOG" ? { ...PERM, pane: p } : null),
+  });
+  const busy = { role: "dev", pane: "%3", state: "busy", what: "x", tokens: { today: 1 } };
+  const st = {
+    agents: [
+      { role: "lead", pane: "%1", state: "waiting", what: "w" },
+      { role: "qa", pane: "%2", state: "waiting", what: "w", permission: PERM }, // eski dialog yopilgan
+      busy,
+      { role: "bad", pane: "x; rm", state: "waiting" },
+    ],
+    services: [{ name: "app", pane: "%9" }],
+  };
+  const busyCopy = structuredClone(busy);
+  await enrich(st, "cp-a");
+  assert.deepStrictEqual(captured.sort(), ["%1", "%2"], "faqat to'g'ri pane'li waiting agentlar");
+  assert.deepStrictEqual(st.agents[0].permission, { ...PERM, pane: "%1" });
+  assert.strictEqual(st.agents[0].what, "w");
+  assert.ok(!("permission" in st.agents[1]), "dialog yo'q — maydon ham yo'q");
+  assert.deepStrictEqual(st.agents[2], busyCopy);
+  assert.ok(!("permission" in st.agents[3]));
+  assert.deepStrictEqual(st.services, [{ name: "app", pane: "%9" }]);
+});
+
+test("enricher: capture'lar parallel; capture xatosi — permission yo'q", async () => {
+  const started = [];
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const enrich = createPermissionEnricher({
+    capture: async (p) => {
+      started.push(p);
+      await gate;
+      if (p === "%2") throw new Error("tmux");
+      return "D";
+    },
+    detect: () => PERM,
+  });
+  const st = { agents: [{ pane: "%1", state: "waiting" }, { pane: "%2", state: "waiting" }] };
+  const done = enrich(st);
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(started, ["%1", "%2"], "ikkalasi birinchisi tugashini kutmay boshlandi");
+  release();
+  await done;
+  assert.deepStrictEqual(st.agents[0].permission, PERM);
+  assert.ok(!("permission" in st.agents[1]));
+});
+
+test("enricher: standart detect haqiqiy dialogni taniydi (ANSI bilan)", async () => {
+  const enrich = createPermissionEnricher({ capture: async () => fx("write-create.ansi") });
+  const st = { agents: [{ pane: "%4", state: "waiting" }] };
+  await enrich(st);
+  assert.strictEqual(st.agents[0].permission.type, "tool");
+  assert.match(st.agents[0].permission.id, /^[0-9a-f]{12}$/);
+});
+
+test("guestView: permission har bir agentdan olib tashlanadi", () => {
+  const st = { sess: "cp-a", dir: "/x", agents: [{ pane: "%1", state: "waiting", what: "Bash", permission: PERM }, { pane: "%2", state: "idle", what: "" }], services: [] };
+  const g = guestView(st);
+  for (const a of g.agents) assert.ok(!("permission" in a));
+  assert.strictEqual(g.agents[0].what, "ruxsat kutyapti");
+  assert.ok("permission" in st.agents[0], "asl holat o'zgarmaydi");
+});
+
+function fakeExec(text, { now = true } = {}) {
+  const calls = [];
+  const x = {
+    capture: async (p, n) => { calls.push(["capture", p, n]); return text; },
+    sendKeysLiteral: async (p, k) => { calls.push(["literal", p, k]); return ""; },
+    sendKeys: async (p, keys, { tmuxFn } = {}) => {
+      calls.push(["sendKeys", p, keys, !!tmuxFn]);
+      if (tmuxFn) await tmuxFn("send-keys", "-t", p, ...keys);
+      return true;
+    },
+  };
+  if (now) x.tmuxNow = async (...args) => { calls.push(["now", ...args]); return args[0] === "capture-pane" ? text : ""; };
+  return { x, calls };
+}
+
+test("answer handler: raqam tmuxNow bilan literal yuboriladi, kick chaqiriladi", async () => {
+  const text = fx("bash-mkdir.txt");
+  const perm = detectWithId("%3", text);
+  const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
+  const { x, calls } = fakeExec(text);
+  let kicks = 0;
+  const h = createAnswerHandler({ exec: x });
+  const r = await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state, kick: () => kicks++ });
+  assert.deepStrictEqual(r, { ok: true });
+  assert.strictEqual(kicks, 1);
+  assert.deepStrictEqual(calls, [
+    ["now", "capture-pane", "-p", "-e", "-t", "%3", "-S", "-40"],
+    ["now", "send-keys", "-t", "%3", "-l", "--", "1"],
+  ]);
+});
+
+test("answer handler: guest belgilanmagan — rad (fail closed); tmuxNow yo'q bo'lsa exec.capture", async () => {
+  const text = fx("bash-mkdir.txt");
+  const perm = detectWithId("%3", text);
+  const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
+  const { x, calls } = fakeExec(text, { now: false });
+  const h = createAnswerHandler({ exec: x });
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { state }), { ok: false, err: "guest" });
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state }), { ok: true });
+  assert.deepStrictEqual(calls, [["capture", "%3", 40], ["literal", "%3", "1"]]);
+});
+
+test("answerDeps: bo'sh capture — xato; literal faqat 1-9/y/n; nomli tugmalar tmuxNow orqali", async () => {
+  const { x, calls } = fakeExec("");
+  const d = answerDeps(x);
+  await assert.rejects(d.capture("%1"));
+  assert.strictEqual(await d.sendKeys("%1", ["rm -rf ~"], { literal: true }), false);
+  assert.strictEqual(await d.sendKeys("%1", [], { literal: true }), false);
+  assert.strictEqual(calls.filter((c) => c[1] === "send-keys").length, 0);
+  assert.strictEqual(await d.sendKeys("%1", ["Down", "Enter"], { literal: false }), true);
+  assert.deepStrictEqual(calls.at(-1), ["now", "send-keys", "-t", "%1", "Down", "Enter"]);
+});
