@@ -61,5 +61,10 @@ export function mount(panel, { store, bus, ws, actions }) {
   panel.hidden = !store.get().ui.notifOpen;
   panel.querySelector("#notif-readall").onclick = () => actions.markAllRead();
   panel.onclick = (ev) => ev.stopPropagation();
-  document.addEventListener("click", () => { if (store.get().ui.notifOpen) actions.setUi({ notifOpen: false }); });
+  // tashqariga bosilsa yopiladi (qo'ng'iroqcha tugmasining o'zi — topbar'da toggle qiladi)
+  document.addEventListener("click", (ev) => {
+    if (!store.get().ui.notifOpen) return;
+    if (ev.target instanceof Element && ev.target.closest('.co-topbar [aria-haspopup="dialog"]')) return;
+    actions.setUi({ notifOpen: false });
+  });
 }

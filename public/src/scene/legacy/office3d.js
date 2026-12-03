@@ -1269,12 +1269,12 @@ export function createOffice3D(container, opts = {}) {
     person.root.rotation.y = Math.PI;
     e.blob = contactShadow(scene, 0.9, 0.9, 0.3, e.seatPos.x, e.seatPos.z);
     e.labelY = 1.5;   // yorliq (UI bergan el) shu balandlikda; odam o'tirgan/turganiga qarab stepHuman o'zgartiradi
-    placeLabel(a.role);
     const pick = (o) => { if (o.isMesh && (!person.human || o.userData.pickProxy)) { o.userData.role = a.role; pickables.push(o); } };
     person.root.traverse(pick);
     desk.parts.forEach(pick);
     desk.occupant = e;
     ents.set(a.role, e);
+    placeLabel(a.role);   // ents'ga qo'shilgandan keyin (aks holda yorliq topilmaydi)
     return e;
   }
 
