@@ -73,3 +73,17 @@ Skrinshotlar: `/tmp/ux-permit/`. Konsolda xato yo'q. M7 asosiy qoidalari bajaril
 **Low**
 - **R4.** Dialog yopilgandan keyin `co-sr` live-region'da eski matn ("… ruxsat so'rayapti: …") qolib ketadi. `permission` yo'qolganda tozalansin.
 - **R5.** Tasdiq tugmasining xira holati uchun CSS `design/components.css` ga qo'shildi (`.co-permit__confirm > .co-btn[aria-disabled]`). Hozir u inline'da ishlayapti — stage3 CSS'ga ko'chirilsin.
+
+## Chekka holatlar auditi — stage3-ui `0e4b053` (harness, Chrome, 1920 va ~1366)
+
+Tekshirilgan holatlar: 0 ofis (`empty`), 1 ofis, 20 xodim, juda uzun ofis nomi (`cp-ishonch-savdo-warehouse-backend-integration-service-v2`), 9 ta tab ~1366 kenglikda + aloqa uzilgan, bildirishnomalar 0 / 100.
+Yaxshi chiqqanlar: bo'sh ofis kartasi, 0 bildirishnomada bo'sh holat, 100 tasida "99+" belgisi, "Oldingilarini ko'rsatish (50)", kun bo'yicha guruhlash, 20 xodimda `/` qidiruv, tablar scroll bo'lganda fade. 1366 kenglikda topbar sig'adi: hamma tugma ko'rinadi, gorizontal scroll yo'q.
+
+**Medium**
+- **E1. Bildirishnomadagi ofis chipi uzun nomda popover'dan chiqib ketadi.** Natijada gorizontal scrollbar paydo bo'ladi va o'qilmagan nuqtasi matn ustiga tushadi. Tuzatish: `.co-notif` meta chipiga `max-width: 180px` va ellipsis, to'liq nom `title` da. Popover'da `overflow-x: hidden`. Qabul: 60 belgili ofis nomida gorizontal scroll yo'q, nuqta o'z joyida.
+- **E2. Waiting qatorida qisqa nom ham kesiladi** ("qa-engin…"). `.co-agent__side` "Javob berish" uchun doim 100px egallaydi, natijada body uchun 90px qoladi. Tuzatish: side ustuni tabiiy kengligida qoladi. Hover/fokusda tugma side ustuni ustiga chiqadi (absolute, o'ngdan), nomning oxiri shu paytda `mask-image` bilan xiralashadi. Qator balandligi o'zgarmaydi. Qabul: hover'siz holatda waiting qatoridagi nom boshqa qatorlardagidek kesiladi; "qa-engineer" to'liq ko'rinadi.
+- **E3. Uzun nomli tab boshqa tablarni siqib chiqaradi.** ~1366 kenglikda 9 ta tabdan 2–3 tasigina ko'rinadi. Tuzatish: `.co-tab { max-width: 200px }`, nom ellipsis bilan, to'liq nom `title` da. Faol tab ham shunday. Qabul: 60 belgili nom ~200px egallaydi.
+
+**Low**
+- **E4.** Rail sarlavhasi ostida uzun ofis nomi 2 qatorga o'raladi ("20 ta · ishonch-savdo-…"). U 1 qatorda ellipsis bilan, to'liq nomi `title` da bo'lsin.
+- **E5.** Bo'sh ofisda HUD (kun/kech va kamera) ko'rinadi. Bu ma'qul, chunki sahna bor — o'zgarish kerak emas, faqat qayd uchun.
