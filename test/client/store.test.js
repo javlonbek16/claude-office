@@ -187,6 +187,7 @@ test("initialState: prefs'siz standart qiymatlar", () => {
   assert.equal(s.current, null);
   assert.ok(s.readIds instanceof Set);
   assert.deepEqual(s.permPending, {});
+  assert.equal(s.guestShare, null);
   assert.deepEqual(s.ui, { quality: "med", sheetMax: false, sceneState: "loading", notifOpen: false, modal: null, sheetSnap: 64, railCollapsed: false, timeOfDay: "auto" });
 });
 

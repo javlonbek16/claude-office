@@ -48,6 +48,9 @@ State = {
   notifs:  Notif[],               // eskidan yangiga, ≤ 200
   readIds: Set<string>,           // o'zgarganda yangi Set
   permPending: { [pane]: id },    // answerPermission yuborilgan, javob kutilyapti
+  guestShare: null | { enabled: boolean, offices: string[], showBranch: boolean },
+           // mehmonga ulashish (arch §3.6.2): faqat egasi klientida state.guestShare dan; mehmon rejimida doim null.
+           // UI: ulashilgan ofis tabida eye belgisi, topbar'da "Mehmon · N ofis" pill. Toggle yo'q (C bosqichi).
   ui: {
     quality: 'low' | 'med' | 'high',   // prefs, standart 'med'
     sheetMax: boolean,                 // 2-bosqich: ⤢ tugmasi
