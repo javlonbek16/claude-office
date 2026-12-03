@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { isLocalRequest, isLocalOrigin } = require("./security");
+const log = require("./log").createLogger("owner");
 
 const PAGE_FILE = path.join(__dirname, "owner.html");
 const TOKEN_RE = /^[0-9a-f]{64}$/;          // 32 bayt hex
@@ -90,7 +91,7 @@ function readBody(req, res, done) {
 }
 
 // file — token fayli; port — server porti (lokal Host/Origin tekshiruvi uchun)
-function createOwner({ file, port, now = Date.now, warn = console.warn, pageFile = PAGE_FILE, statEveryMs = STAT_EVERY }) {
+function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = PAGE_FILE, statEveryMs = STAT_EVERY }) {
   let cur = ensureToken(file);
   let cookie = cookieFor(cur.token);
   let seen = cur.sig, checkedAt = now();
@@ -225,7 +226,7 @@ function createOwner({ file, port, now = Date.now, warn = console.warn, pageFile
 
 // index.js uchun. Feature flag: on=false (standart) — egasi tokeni yo'q (false, fayl yaratilmaydi, avvalgi xatti-harakat).
 // on + mehmon — throw (mehmon serverida egasi rejimi yo'q). Xatoda throw — index.js chiqib ketadi
-function setupOwner({ guest = false, on = false, warn = console.warn, info = console.info, ...opts }) {
+function setupOwner({ guest = false, on = false, warn = log.warn, info = log.info, ...opts }) {
   if (!on) return false;
   if (guest) throw new Error("OFFICE_OWNER_TOKEN=on mehmon serveri (OFFICE_GUEST=1) bilan ishlatilmaydi — mehmon serverida egasi rejimi yo'q");
   const owner = createOwner({ warn, ...opts });

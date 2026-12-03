@@ -25,6 +25,14 @@ const isFetched = (st) => !!st && typeof st === "object" && Array.isArray(st.age
 
 const errText = (err) => (err && err.message) || String(err);
 
+// /health: oxirgi shuncha muvaffaqiyatli poll davomiyligidan p95
+const POLL_WINDOW = 60;
+function p95(xs) {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.ceil(0.95 * s.length) - 1];
+}
+
 function createPoller({
   source,                     // { listOffices(), fetchStates(sessList) }
   interval = 1000,            // tez tik (band agent yoki tez rejim)
@@ -70,6 +78,7 @@ function createPoller({
   let pollFails = 0;           // kutilmagan poll xatolari (ketma-ket)
   let lastOkAt = null;         // oxirgi muvaffaqiyatli poll vaqti (/health); null — hali bo'lmagan
   let okFails = 0;             // ketma-ket muvaffaqiyatsiz poll'lar (/health)
+  const pollMs = [];           // oxirgi POLL_WINDOW ta muvaffaqiyatli poll davomiyligi, ms (/health: lastPollMs, p95)
   let runningSince = 0;        // tik sikli ishga tushgan vaqt (/health: eskirish shundan hisoblanadi)
   let tickAt = 0;              // joriy tik boshlangan vaqt (taymerni qayta rejalash uchun)
   let tickDelay = interval;    // rejalangan taymerning oralig'i
@@ -85,7 +94,7 @@ function createPoller({
 
   function failed(e, sess, why) {
     e.fails++;
-    if (e.fails === 3) warn(`state-poller: ${sess} holati ketma-ket 3 marta olinmadi${why ? ` (${errText(why)})` : ""} — oxirgi holat saqlanmoqda`);
+    if (e.fails === 3) warn(`state-poller: ${sess} holati ketma-ket 3 marta olinmadi${why ? ` (${errText(why)})` : ""} — oxirgi holat saqlanmoqda`, { office: sess });
   }
 
   function entry(sess) {
@@ -213,7 +222,7 @@ function createPoller({
         if (isFetched(st)) got++;
         if (isState(st)) {
           if (!Array.isArray(st.services)) st.services = [];
-          try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`); }
+          try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`, { office: s }); }
           try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
         }
         if (j == null) return failed(e, s, err2);
@@ -253,18 +262,24 @@ function createPoller({
     return want.size ? got > 0 : listOk;
   }
 
-  function record(ok) {
+  function record(ok, ms) {
     if (ok) {
       lastOkAt = now();
       okFails = 0;
+      pollMs.push(ms);
+      if (pollMs.length > POLL_WINDOW) pollMs.shift();
     } else okFails++;
   }
 
   // Poll'lar navbat bilan (bir vaqtda bittadan). Kutilmagan xato — ketma-ket 3-sida bitta warn
   function enqueue(opts) {
-    const p = chain.then(() => poll(opts)).then((ok) => {
+    let t0 = 0;
+    const p = chain.then(() => {
+      t0 = now();
+      return poll(opts);
+    }).then((ok) => {
       pollFails = 0;
-      record(ok);
+      record(ok, now() - t0);
     }, (err) => {
       record(false);
       if (++pollFails === 3) warn(`state-poller: ${errText(err)}`);
@@ -438,11 +453,12 @@ function createPoller({
       for (const c of clients) if (c.visible) subscribers++;
       return {
         running, subscribers, lastOkAgoMs: lastOkAt == null ? null : t - lastOkAt, consecutiveFails: okFails,
-        intervalMs: tickDelay || interval, staleMs: running ? t - Math.max(lastOkAt == null ? -Infinity : lastOkAt, runningSince) : 0,
+        intervalMs: tickDelay || interval, lastPollMs: pollMs.length ? pollMs[pollMs.length - 1] : null,
+        pollMsP95: p95(pollMs), staleMs: running ? t - Math.max(lastOkAt == null ? -Infinity : lastOkAt, runningSince) : 0,
       };
     },
     stop: stopLoop,
   };
 }
 
-module.exports = { createPoller, panesOf, isState };
+module.exports = { createPoller, panesOf, isState, p95, POLL_WINDOW };

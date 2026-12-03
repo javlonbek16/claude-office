@@ -5,6 +5,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const config = require("./config");
 const security = require("./security");
+const logger = require("./log").createLogger("auth");
 
 const TOKEN_TTL = 12 * 3600 * 1000;
 const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
@@ -95,7 +96,7 @@ function createAuth({
   password = config.GUEST_PASSWORD,
   trustedProxies = config.TRUSTED_PROXIES,
   loginFile = config.LOGIN_FILE,
-  log = console.log,
+  log = logger.info,
   delayMs = 400,
   now = Date.now,
   globalPerMin = config.LOGIN_GLOBAL_PER_MIN,
@@ -119,7 +120,7 @@ function createAuth({
     return true;
   }
   let template = "";
-  try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { console.error(`login sahifasi o'qilmadi: ${loginFile}`); }
+  try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { logger.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
 
   // Muddati o'tgan tokenlar va eski urinishlar o'chiriladi (xaritalar cheksiz o'smasin); so'rov kelganda chaqiriladi

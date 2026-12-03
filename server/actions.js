@@ -6,6 +6,7 @@ const path = require("path");
 const childProcess = require("child_process");
 const exec = require("./exec");
 const config = require("./config");
+const log = require("./log").createLogger("actions");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,7 +79,7 @@ function createActions({
     await tmux("set", "-p", "-t", pane, "@model", m.model);
     await tmux("set", "-p", "-t", pane, "@label", label.replace(/\([^)]*\)$/, `(${m.model})`));
     // model almashdi — faylga saqlash xatosi natijani buzmasin
-    if (role) try { saveModel(role, m.model); } catch (err) { console.warn(`actions: models faylga yozilmadi: ${err.message}`); }
+    if (role) try { saveModel(role, m.model); } catch (err) { log.warn(`actions: models faylga yozilmadi: ${err.message}`); }
     client.send({ t: "model-result", ok: true, role, model: m.model });
     poller.activity(office);
   }

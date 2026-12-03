@@ -8,6 +8,8 @@ const path = require("path");
 const exec = require("./exec");
 const permission = require("./permission");
 const { isOfficePane } = require("./security");
+const log = require("./log").createLogger("permission-wire");
+const permLog = require("./log").createLogger("permission");
 
 const PANE_RE = /^%\d+$/;
 const LINES = 80; // permission.js WINDOW bilan bir xil: odatiy Edit diff'i sig'sin
@@ -80,7 +82,7 @@ function answerDeps(x = exec) {
 const AUDIT_FILE = process.env.OFFICE_PERMISSION_AUDIT
   || path.join(os.homedir(), ".cache", "cpanel", "permission-audit.jsonl");
 const AUDIT_MAX = 1 << 20;
-function createAuditWriter(file = AUDIT_FILE, { warn = console.warn } = {}) {
+function createAuditWriter(file = AUDIT_FILE, { warn = log.warn } = {}) {
   let failed = false;
   return (rec) => {
     try {
@@ -99,7 +101,7 @@ const str = (x, n) => (typeof x === "string" && x.length <= n ? x : null);
 
 // ws `answer_permission` uchun: ({pane, id, choice, confirm?}, {guest, state, kick, office, who}) -> {ok, err?}
 // isOfficePane har doim beriladi (permission.answer usiz rad etadi); har urinish `log` va `audit` ga yoziladi
-function createAnswerHandler({ exec: x = exec, answer = permission.answer, log = console.warn, audit = null, now = () => new Date() } = {}) {
+function createAnswerHandler({ exec: x = exec, answer = permission.answer, log = permLog.warn, audit = null, now = () => new Date() } = {}) {
   const deps = answerDeps(x);
   const record = (msg, { state, office, who, r }) => {
     if (!audit) return;

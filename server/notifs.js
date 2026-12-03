@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const { NOTIF_FILE } = require("./config");
+const log = require("./log").createLogger("notifs");
 
 const MAX = 200;
 const TAIL_BYTES = 512 * 1024; // birinchi o'qishda faqat oxiri (200 yozuvga yetarli)
@@ -27,7 +28,7 @@ function normalize(x) {
 }
 
 // onChange({ added, reset }) — added: yangi yozuvlar; reset: ro'yxat butunlay almashdi (rotate)
-function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {}, maxPartial = MAX_PARTIAL, warn = console.warn } = {}) {
+function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {}, maxPartial = MAX_PARTIAL, warn = log.warn } = {}) {
   let items = [];
   let offset = 0;
   let ino = null;
