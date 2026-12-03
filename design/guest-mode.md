@@ -1,0 +1,63 @@
+# Mehmon rejimi — UX audit va spec
+
+> 2026-12-03 · ui-ux-designer · Manba: `server/auth.js` (`guestView`), `server/ws.js`, ui3 mehmon variantlari (harness `?scenario=guest`), main'dagi login (7809). Egasi: fe-2 (UI), backend (matnlar/server).
+> Kim: Funnel (`https://<host>.ts.net/office/`) orqali parol bilan kiradigan tashqi kuzatuvchi — ko'pincha **telefonda**, birinchi marta, kontekstsiz.
+
+## 1. Mehmon nimani ko'radi / ko'rmaydi
+
+| Ko'radi | Ko'rmaydi |
+|---|---|
+| Ofis tablari (sess nomi), branch, bugungi tokenlar | loyiha papkasi (`dir`), pane id'lari |
+| Xodimlar: rol, holat, vaqt, model, shaxsiy rang | joriy ishning to'liq matni — faqat birinchi so'z (`Bash`, `SendMessage X`) |
+| Waiting: `ruxsat kutyapti` (buyruqsiz) | ruxsat dialogi, prompt, variantlar (server `permission` ni olib tashlaydi) |
+| Yordamchi turlari (`coder`, `runner`) | yordamchi tavsifi |
+| Servislar: nom, ishlayapti / to'xtagan · kod | servis loglari |
+| 3D sahna (bir xil), yorliqlar | terminal, composer, model select, "Ofis ochish", bildirishnomalar (server yubormaydi) |
+
+Bu matritsa to'g'ri: buyruq va papka matnlari internetga chiqmaydi. Bitta savol security/BA uchun (UX emas): **barcha ofis nomlari va branch'lar** mehmonga ko'rinadi. Bu ochiq qolsinmi yoki mehmon faqat bitta tanlangan ofisni ko'rsinmi — qarorni ular qabul qilsin.
+
+## 2. Topilmalar
+
+**G1 — High (mehmon uchun). Telefonda tepa panel sig'maydi va sheet header buziladi** — bu `qa-fe2-harness.md` dagi H1. Funnel'dan keladigan mehmon odatda telefonda bo'ladi, shuning uchun uning birinchi taassuroti shu buzilgan ekran. **Ustuvorlik:** Reliz B'dagi responsive o'tish mehmon ko'rinishidan boshlansin.
+
+**G2 — Medium. Sahna yuklanayotganda hech qanday holat ko'rsatilmaydi.** Modellar ~9.5 MB, internet va telefon orqali bir necha soniya yuklanadi. Shu vaqt ichida qorong'i bo'sh ekran turadi, "buzilgan" degan taassurot qoladi. UI sahnaning `ready` hodisasini kutmaydi.
+- Spec: sahna markazida glass karta `.co-empty` uslubida ko'rsatiladi: logo, "Ofis yuklanmoqda…" va progress chizig'i (sahna `progress` beradi, bermasa — noaniq shimmer). Rail va topbar darhol ishlaydi.
+- `ready` kelganda karta 320 ms ichida yo'qoladi.
+- 15 s dan keyin ham `ready` kelmasa: "Sahna sekin yuklanmoqda — xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin" + "Sahnasiz davom etish" (ghost). Bosilsa sahna yuklanishi to'xtaydi, ro'yxat qoladi.
+- Mehmon va `pointer: coarse` uchun sahna sifati boshidanoq `low`.
+- Qabul: DevTools'da Network "Slow 4G" bilan ochilganda karta va progress ko'rinadi, rail ishlaydi; 15 s da sekin yuklanish matni chiqadi.
+
+**G3 — Medium. "Sizni kutyapti" mehmonga noto'g'ri gapiradi.** Ruxsatni mehmon emas, ofis egasi beradi. Hozir mehmon rail'da `SIZNI KUTYAPTI`, pill'da `sizni kutyapti`, bannerda `{rol} ruxsat kutyapti` + `Ochish` ni ko'radi. Natijada u o'zidan biror harakat kutilyapti deb o'ylaydi.
+- Spec: `body.is-guest` da (yoki `store.guest`) matnlar quyidagicha almashadi:
+
+| Joy | Egasi | Mehmon |
+|---|---|---|
+| holat (pill, rail, chip aria-label) | `sizni kutyapti` | `ruxsat kutyapti` |
+| rail guruhi | `Sizni kutyapti · N` | `Ruxsat kutyapti · N` |
+| xulosa pill | `N kutyapti` | `N kutyapti` (o'zgarmaydi) |
+| banner | `{rol} ruxsat kutyapti: {buyruq}` + `Ochish` | `{rol} ofis egasining javobini kutyapti` + `Ko'rish` |
+
+  Rang va ikonka (amber) o'zgarmaydi — holat bir xil, faqat kimga tegishli ekani aniqroq aytiladi. DS §6 ga izoh qo'shiladi.
+- Qabul: `?scenario=guest` da "sizni" so'zi hech qayerda yo'q.
+
+**G4 — Low. "Faqat ko'rish" belgilarining izchilligi.** Hozir mazmun bir xil, lekin har joyda boshqacha yozilgan:
+- login: "Faqat ko'rish rejimi — terminal va boshqaruv yopiq";
+- topbar chipi: "Mehmon · faqat ko'rish", title "Terminal va boshqaruv faqat ofis egasiga ochiq";
+- mehmon kartasi: "Terminal va boshqaruv faqat ofis egasiga ochiq. Siz holat va jarayonni kuzatishingiz mumkin."
+
+Bu qabul qilinadi. Shart: yangi joylarda ham faqat shu ikki ibora ishlatilsin — "faqat ko'rish" (qisqa) va "Terminal va boshqaruv faqat ofis egasiga ochiq" (to'liq). Ikonka hamma joyda `eye` (chip) yoki `lock` (karta), boshqasi emas.
+
+**G5 — Low. Sessiya eskirganda** (12 soatlik token): bannerda "Sessiya eskirgan. Parol bilan qayta kiring" chiqadi, bu login'ga havola — to'g'ri. Shart: havola joriy URL'ni saqlasin (`/office/` ichida qolsin) va login'dan keyin mehmon o'sha ofisga qaytsin.
+
+**G6 — info. Login sahifasi kontekstsiz** ("Claude Office" + parol). Bu ataylab shunday: autentifikatsiyadan oldin egasining ismi yoki loyiha nomi chiqmasin. O'zgartirilmaydi.
+
+**G7 — info. Birinchi ochilish maslahatlari** mehmonga faqat 1 (rail) va 4 (kamera) ko'rsatiladi (DS §7.13).
+
+## 3. Birinchi taassurot — maqsadli oqim (Funnel, telefon)
+
+1. Link → login: logo, bitta maydon, katta "Kirish" tugmasi, faqat ko'rish izohi. Klaviatura avtomatik ochiladi (`autofocus`).
+2. Kirish → darhol topbar (mehmon chipi bilan) va markazda "Ofis yuklanmoqda…" kartasi (G2). Xodimlar ro'yxati telefonda "Xodimlar" tugmasi orqali ochiladi (H1).
+3. Sahna tayyor → kamera ofisni ko'rsatadi, amber romb va yorliqlar ko'rinadi, 1-maslahat chiqadi.
+4. Xodimni bosish → mehmon kartasi (terminalsiz), qulf izohi bilan.
+
+Qabul: 390×844, Slow 4G — 3 soniya ichida mehmon "nimadir yuklanyapti" deb tushunadi (karta), hech bir ekranda gorizontal scroll yo'q, "sizni kutyapti" matni yo'q.
