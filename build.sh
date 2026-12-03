@@ -9,18 +9,27 @@ mkdir -p "$out/node_modules/@xterm/xterm/lib" "$out/node_modules/@xterm/xterm/cs
 cp "$src/server.js" "$src/package.json" "$out/"
 cp -r "$src/server" "$out/server"
 cp -r "$src/public" "$out/public"
+# Dev sahifalar tarqatilmaydi (ichida lokal yo'llar bor, mehmon ko'ra oladi)
+rm -rf "$out/public/ui-dev.html" "$out/public/ui-dev-permit.html" "$out/public/src/ui3/dev"
 cp -r "$src/node_modules/ws" "$out/node_modules/ws"
 x="$src/node_modules/@xterm/xterm"
 cp "$x/package.json" "$x/LICENSE" "$out/node_modules/@xterm/xterm/"
 cp "$x/lib/xterm.js" "$out/node_modules/@xterm/xterm/lib/"
 cp "$x/css/xterm.css" "$out/node_modules/@xterm/xterm/css/"
 t="$src/node_modules/three"
-for f in build/three.module.js build/three.core.js examples/jsm/controls/OrbitControls.js examples/jsm/renderers/CSS2DRenderer.js \
-  examples/jsm/loaders/GLTFLoader.js examples/jsm/utils/SkeletonUtils.js examples/jsm/utils/BufferGeometryUtils.js \
-  examples/jsm/postprocessing/EffectComposer.js examples/jsm/postprocessing/Pass.js examples/jsm/postprocessing/ShaderPass.js examples/jsm/postprocessing/MaskPass.js examples/jsm/postprocessing/RenderPass.js examples/jsm/postprocessing/GTAOPass.js examples/jsm/postprocessing/OutputPass.js examples/jsm/shaders/CopyShader.js examples/jsm/shaders/GTAOShader.js examples/jsm/shaders/PoissonDenoiseShader.js examples/jsm/shaders/OutputShader.js examples/jsm/math/SimplexNoise.js \
-         examples/jsm/environments/RoomEnvironment.js examples/jsm/geometries/RoundedBoxGeometry.js; do
+# three.js fayllari ro'yxati bitta manbadan — server/config.js THREE_FILES (server shu ro'yxat bo'yicha xizmat qiladi)
+three_files="$(cd "$src" && OFFICE_GUEST= node -e 'for (const f of Object.values(require("./server/config.js").THREE_FILES)) console.log(f)')"
+[ -n "$three_files" ] || { echo "THREE_FILES ro'yxati bo'sh" >&2; exit 1; }
+for f in $three_files; do
   mkdir -p "$out/node_modules/three/$(dirname "$f")"
   cp "$t/$f" "$out/node_modules/three/$f"
 done
 cp "$t/package.json" "$t/LICENSE" "$out/node_modules/three/"
+# Tekshiruv: server whitelist'idagi har bir fayl natijada bo'lsin
+missing=0
+for f in $three_files; do [ -f "$out/node_modules/three/$f" ] || { echo "yo'q: node_modules/three/$f" >&2; missing=1; }; done
+for f in node_modules/@xterm/xterm/lib/xterm.js node_modules/@xterm/xterm/css/xterm.css server.js server/index.js server/login.html public/index.html; do
+  [ -f "$out/$f" ] || { echo "yo'q: $f" >&2; missing=1; }
+done
+[ "$missing" = 0 ] || { echo "Build to'liq emas" >&2; exit 1; }
 echo "Yig'ildi: $out ($(du -sh "$out" | cut -f1))"
