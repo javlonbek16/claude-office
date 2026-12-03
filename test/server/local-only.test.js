@@ -7,7 +7,8 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
-const { createHttpHandler, isLocalRequest } = require("../../server/http");
+const { createHttpHandler } = require("../../server/http");
+const { isLocalRequest, isLocalOrigin } = require("../../server/security");
 const { attachWs } = require("../../server/ws");
 
 async function start({ guest = false, guestAuthed = () => false } = {}) {
@@ -131,4 +132,11 @@ test("mehmon rejimi: lokal cheklov qo'llanmaydi, avvalgi Origin/Host tekshiruvi"
     assert.notStrictEqual(await upgrade(port, { Host: host }), 101, "Origin'siz rad");
     assert.notStrictEqual(await upgrade(port, { Host: host, Origin: "https://evil.com" }), 101);
   } finally { close(); }
+});
+
+test("isLocalOrigin: yo'q yoki aynan http://<lokal>:<port>", () => {
+  assert.ok(isLocalOrigin(undefined, 7801));
+  for (const h of ["127.0.0.1", "localhost", "[::1]"]) assert.ok(isLocalOrigin(`http://${h}:7801`, 7801), h);
+  for (const o of ["http://127.0.0.1:7802", "https://localhost:7801", "http://evil.example:7801", "http://localhost:7801.evil.example", "null"])
+    assert.ok(!isLocalOrigin(o, 7801), o);
 });

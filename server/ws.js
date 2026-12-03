@@ -4,8 +4,7 @@
 
 const path = require("path");
 const { WebSocketServer } = require("ws");
-const { isLocalRequest } = require("./http");
-const { isOfficePane } = require("./security");
+const { isOfficePane, isLocalRequest, isLocalOrigin } = require("./security");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -117,7 +116,7 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, m
     verifyClient: ({ origin, req }) => {
       if (guest) return guestAuthed(req) && !!origin && new URL(origin).host === req.headers.host;
       const p = port || req.socket.localPort;
-      return isLocalRequest(req, p) && (!origin || ["127.0.0.1", "localhost", "[::1]"].some((h) => origin === `http://${h}:${p}`));
+      return isLocalRequest(req, p) && isLocalOrigin(origin, p);
     },
   });
 
