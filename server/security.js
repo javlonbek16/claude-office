@@ -53,14 +53,18 @@ function clientIp(req, opts = {}) {
   if (Array.isArray(xff)) xff = xff.join(',');
   if (typeof xff !== 'string' || !xff.trim()) return remote;
 
+  // O'ngdan chapga: ishonchli yozuvlar o'tkaziladi, birinchi ishonchsiz to'g'ri IP — klient.
+  // Undan oldin buzilgan yozuv chiqsa — o'ngdagi oxirgi ko'rilgan yozuv (yoki remote). Chapdagi qism
+  // hujumchi nazoratida, shuning uchun u yerdagi axlat natijani umumiy proxy IP'siga tushira olmaydi.
   const entries = xff.split(',').map(normalizeIp);
-  for (const e of entries) {
-    if (!e || !net.isIP(e)) return remote; // buzilgan yozuv
-  }
+  let last = remote;
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (!trusted.has(entries[i])) return entries[i];
+    const e = entries[i];
+    if (!e || !net.isIP(e)) return last;
+    if (!trusted.has(e)) return e;
+    last = e;
   }
-  return entries[0];
+  return last;
 }
 
 // So'rov to'g'ridan-to'g'ri shu kompyuterdan: proxy sarlavhalari yo'q va Host aynan 127.0.0.1/localhost/[::1]:<port>.
