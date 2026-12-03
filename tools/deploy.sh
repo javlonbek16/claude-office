@@ -31,18 +31,23 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
-LIVE="${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}"
-LIVE_PORT="${OFFICE_PORT:-7788}"
-GUEST_PORT="${OFFICE_GUEST_PORT:-7799}"
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
-LOG="$CACHE/claude-office.log"
+# DEPLOY_* — faqat test/deploy (soxta jonli nusxa) uchun; berilmasa qiymatlar avvalgidek.
+# cpanel-office o'z yo'llarini o'zi hisoblaydi, shuning uchun DEPLOY_* yo'l/port berilsa DEPLOY_CPANEL_OFFICE ham shart.
+LIVE="${DEPLOY_LIVE_DIR:-${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}}"
+LIVE_PORT="${DEPLOY_LIVE_PORT:-${OFFICE_PORT:-7788}}"
+GUEST_PORT="${DEPLOY_GUEST_PORT:-${OFFICE_GUEST_PORT:-7799}}"
+CACHE="${DEPLOY_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}"
+# Jonli loglar (restartdan keyingi qatorlar tekshiriladi): stdout/stderr — "Error" (eski relizlar, stack trace),
+# serverning JSON logi (o'zi aylantiradi) — "level":"error". Yo'q fayl jim o'tkaziladi (eski reliz / rollback).
+LOG="${DEPLOY_LIVE_LOG:-$CACHE/claude-office.log}"
+SERVER_LOG="${DEPLOY_LIVE_SERVER_LOG:-$CACHE/claude-office.server.log}"
 PIDF="$CACHE/claude-office-$LIVE_PORT.pid"
 GUEST_PIDF="$CACHE/claude-office-guest.pid"
 GUEST_SHAREF="$CACHE/claude-office-guest.json"
-CPANEL="$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")"
+CPANEL="${DEPLOY_CPANEL_OFFICE:-$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")}"
 SANDBOX="$SRC/tools/qa/sandbox.sh"
 SMOKE_PORT="${DEPLOY_SMOKE_PORT:-}"
-MAX_LOAD=14
+MAX_LOAD="${DEPLOY_MAX_LOAD:-14}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
 APPLY=0 YES=0 WITH_SMOKE=0 WITH_GUEST=0 ACTION=deploy ROLLBACK_DIR=""
@@ -74,13 +79,15 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
                                        (yangi pid, faqat 127.0.0.1, GET / → 200, /health); ishlamayotgan bo'lsa — tegilmaydi
 
 Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; testlar, load < $MAX_LOAD) → staging build →
-buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → zaxira + almashtirish →
-cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → cpanel-office stop (eski pid chiqmasa — to'xtaydi,
+almashtirishsiz) → zaxira + almashtirish → cpanel-office start → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
 --ref berilmasa ishchi daraxt (HEAD) ishlatiladi — ogohlantirish chiqadi.
 /tmp dagi eksport va staging papkalari chiqishda (har qanday rejimda) o'chiriladi.
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
+Faqat testlar uchun (test/deploy): DEPLOY_LIVE_DIR, DEPLOY_LIVE_PORT, DEPLOY_GUEST_PORT, DEPLOY_CACHE_DIR,
+DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD, DEPLOY_LIVE_LOG, DEPLOY_LIVE_SERVER_LOG. tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
 EOF
 }
 
@@ -105,6 +112,7 @@ bad() {
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --print-config) ACTION=print-config ;;
     --dry-run) APPLY=0 ;;
     --apply) APPLY=1 ;;
     -y|--yes) YES=1 ;;
@@ -121,6 +129,16 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -z "$REF" ] || [ "$ACTION" = deploy ] || die "--ref faqat yangilash uchun (--rollback bilan emas)"
+
+if [ "$ACTION" = print-config ]; then
+  printf '%s=%s\n' SRC "$SRC" LIVE "$LIVE" LIVE_PORT "$LIVE_PORT" GUEST_PORT "$GUEST_PORT" CACHE "$CACHE" LOG "$LOG" SERVER_LOG "$SERVER_LOG" \
+    PIDF "$PIDF" GUEST_PIDF "$GUEST_PIDF" GUEST_SHAREF "$GUEST_SHAREF" CPANEL "$CPANEL" SANDBOX "$SANDBOX" MAX_LOAD "$MAX_LOAD"
+  exit 0
+fi
+# DEPLOY_* yo'l/port berilib, cpanel-office berilmasa — haqiqiy cpanel-office boshqa (jonli) nusxani restart qilardi
+if [ -n "${DEPLOY_LIVE_DIR:-}${DEPLOY_LIVE_PORT:-}${DEPLOY_GUEST_PORT:-}${DEPLOY_CACHE_DIR:-}" ] && [ -z "${DEPLOY_CPANEL_OFFICE:-}" ]; then
+  die "DEPLOY_LIVE_DIR/DEPLOY_LIVE_PORT/DEPLOY_GUEST_PORT/DEPLOY_CACHE_DIR bilan DEPLOY_CPANEL_OFFICE ham bering"
+fi
 
 # Smoke porti: DEPLOY_SMOKE_PORT yoki 7803..7809 dagi birinchi bo'sh port (7788/7799 hech qachon)
 if [ -z "$SMOKE_PORT" ]; then
@@ -256,6 +274,19 @@ wait_down() {
   local i
   for i in $(seq 1 20); do curl -fs --max-time 1 "http://127.0.0.1:$LIVE_PORT/health" >/dev/null 2>&1 || return 0; sleep 0.25; done
   return 1
+}
+
+# Log belgisi: "inode hajm" (fayl yo'q — bo'sh)
+log_mark() { stat -c '%i %s' "$1" 2>/dev/null || true; }
+# Belgidan ($2) keyin yozilgan, $3 (awk ERE) ga mos qatorlar (ko'pi bilan 5). Fayl yo'q — hech narsa. Fayl aylantirilgan
+# bo'lsa (boshqa inode yoki kichraygan) — yangi fayl boshidan. awk kirishni oxirigacha o'qiydi: `| grep -q` pipefail
+# bilan xatoni yo'qotardi (grep birinchi moslikda chiqadi → 64 KiB dan ko'p qolgan bo'lsa tail SIGPIPE, 141)
+log_errors() {
+  local f="$1" mark="$2" cur from=0
+  [ -f "$f" ] || return 0
+  cur="$(log_mark "$f")"
+  if [ -n "$mark" ] && [ "${cur%% *}" = "${mark%% *}" ] && [ "${cur##* }" -ge "${mark##* }" ]; then from="${mark##* }"; fi
+  tail -c +"$((from + 1))" "$f" 2>/dev/null | awk -v re="$3" '$0 ~ re && n < 5 { print; n++ }' || true
 }
 
 latest_backup() { ls -1d "$LIVE".bak-* 2>/dev/null | sort | tail -1 || true; }
@@ -438,9 +469,34 @@ stage_smoke() {
 
 # --- jonli -----------------------------------------------------------------------
 
+# Serverni to'xtatish: cpanel-office stop, keyin $1 dagi pid(lar) chiqishini kutish (10 s). Chiqmasa — 1
+# (cpanel-office stop pid faylini kill muvaffaqiyatli bo'lgach o'chiradi — jarayon esa SIGTERM'ni e'tiborsiz qoldirgan)
+stop_live() {
+  local pids="$1" p i alive
+  run "$CPANEL" stop || true
+  [ "$APPLY" = 1 ] && [ -n "$pids" ] || return 0
+  for i in $(seq 1 40); do
+    alive=0
+    for p in $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ "$alive" = 1 ] || return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+# stop_live 1 qaytarganda: sabab, pid fayli holati va qo'lda tiklash buyrug'i ($3)
+stuck_help() {
+  warn "$1 SIGTERM'ga javob bermadi: pid $2 — qo'lda to'xtating"
+  if [ ! -f "$PIDF" ]; then
+    say "  jonli pid fayli yo'q ($PIDF): cpanel-office stop/restart bu jarayonni endi to'xtata olmaydi"
+  fi
+  say "  Qo'lda: $3"
+}
+
+# Almashtirishdan keyin: cpanel-office start (eski server stop_live bilan to'xtatilgan) va tekshiruv
 restart_live() {
   local old_pid="$1" st new_pid
-  run "$CPANEL" restart || return 1
+  run "$CPANEL" start || return 1
   [ "$APPLY" = 1 ] || { say "[dry-run] $(q "$CPANEL" status)  # kutiladi: Ishlayapti"; return 0; }
   st="$("$CPANEL" status)"; say "  $st"
   case "$st" in Ishlayapti*) ;; *) return 1 ;; esac
@@ -452,8 +508,12 @@ restart_live() {
 
 # Zaxirani jonli papka o'rniga qo'yish (checklist §6): stop; live → .failed-TS; zaxira → live; start
 restore() {
-  local bak="$1" failed="$LIVE.failed-$TS"
-  run "$CPANEL" stop || true
+  local bak="$1" failed="$LIVE.failed-$TS" pids
+  pids="$(listen_pids "$LIVE_PORT")"
+  if ! stop_live "$pids"; then
+    stuck_help "server" "$pids" "kill -9 $pids; mv $(q "$LIVE") $(q "$failed") && mv $(q "$bak") $(q "$LIVE") && $(q "$CPANEL") start"
+    return 1
+  fi
   [ "$APPLY" = 1 ] && { wait_down || warn "server to'xtamadi"; }
   if [ -e "$LIVE" ]; then run mv "$LIVE" "$failed" || return 1; fi
   run mv "$bak" "$LIVE" || return 1
@@ -522,34 +582,43 @@ deploy() {
 
   confirm "Jonli nusxa ($LIVE, port $LIVE_PORT) ${REF:-HEAD} ($(git -C "$SRC" log -1 --format=%h "$COMMIT")) bilan almashtiriladi va qayta ishga tushiriladi."
 
-  step "3. Zaxira va almashtirish"
+  # Log belgilari to'xtatish/restartdan OLDIN: ishga tushishdagi xatolar ham tekshiriladi
+  local log_m="" srv_m="" errs
+  if [ "$APPLY" = 1 ]; then log_m="$(log_mark "$LOG")" srv_m="$(log_mark "$SERVER_LOG")"; fi
+
+  step "3. To'xtatish, zaxira va almashtirish"
   run cp -a "$STAGE" "$new"
+  # Eski server almashtirishdan OLDIN to'xtatiladi: SIGTERM'ga javob bermasa — almashtirish ham, start ham yo'q
+  if ! stop_live "$old_pid"; then
+    rm -rf "$new"
+    stuck_help "eski server" "$old_pid" "kill -9 $old_pid; $(q "$CPANEL") start  # jonli papka o'zgarmagan"
+    die "eski server SIGTERM'ga javob bermadi: pid $old_pid — qo'lda to'xtating (almashtirish qilinmadi)"
+  fi
   run mv "$LIVE" "$bak"
   if ! run mv "$new" "$LIVE"; then
     warn "almashtirish yiqildi — zaxira qaytarilmoqda"
     [ -e "$LIVE" ] || mv "$bak" "$LIVE"
+    "$CPANEL" start || true
     die "almashtirish bajarilmadi; jonli papka o'zgarmadi"
   fi
   [ "$APPLY" = 1 ] && { [ -d "$bak" ] && [ -f "$LIVE/server.js" ] || die "zaxira yoki yangi nusxa topilmadi"; say "Zaxira: $bak"; }
 
-  step "4. Restart (cpanel-office restart)"
+  step "4. Start (cpanel-office start)"
   local ok=1
   restart_live "$old_pid" || ok=0
 
   step "5. Jonli tekshiruv ($LIVE_PORT)"
-  local log_size=0
   if [ "$APPLY" = 1 ]; then
     if [ "$ok" = 1 ]; then
-      log_size="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
       live_health full || ok=0
       sleep 1
-      if [ "$ok" = 1 ] && tail -c +"$((log_size + 1))" "$LOG" 2>/dev/null | grep -qE 'TypeError|Error'; then
-        tail -c +"$((log_size + 1))" "$LOG" | grep -E 'TypeError|Error' | head -5 >&2
-        warn "jonli logda xato"; ok=0
+      if [ "$ok" = 1 ]; then
+        errs="$(log_errors "$LOG" "$log_m" 'Error'; log_errors "$SERVER_LOG" "$srv_m" '"level" *: *"error"')"
+        if [ -n "$errs" ]; then printf '%s\n' "$errs" >&2; warn "jonli logda xato"; ok=0; fi
       fi
     fi
   else
-    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, $LOG da Error yo'q"
+    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, restartdan keyingi qatorlarda: $LOG da Error, $SERVER_LOG da \"level\":\"error\" yo'q (fayl yo'q — o'tkaziladi)"
   fi
 
   if [ "$ok" != 1 ]; then
