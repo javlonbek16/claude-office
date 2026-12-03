@@ -79,7 +79,7 @@ export function mount(drawer, ctx) {
     renderHead();
     // Ochilishi bilan yozishga tayyor: klaviatura to'g'ridan-to'g'ri xodimning terminaliga
     const focusTerm = () => { if (!drawer.hidden) term.focus(); };
-    focusTerm();
+    setTimeout(focusTerm, 0);   // keyingi tick'da: ochgan tugma (masalan raqam) terminalga tushmasin
     setTimeout(() => { term.fit(); term.requestFit(); focusTerm(); }, 220);
   }
   function hide() {

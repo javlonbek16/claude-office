@@ -100,7 +100,11 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") actions.closeSheet();
   const n = ev.key === "0" ? 10 : Number(ev.key);   // 0 — 10-xodim
   const o = store.get().office;
-  if (o && n >= 1 && n <= o.agents.length) actions.openAgent(o.agents[n - 1].role);
+  if (o && n >= 1 && n <= o.agents.length) {
+    // tugma terminalga (yangi fokus) `input` bo'lib tushmasin — ruxsat dialogida raqam variantni tanlab yuboradi
+    ev.preventDefault();
+    actions.openAgent(o.agents[n - 1].role);
+  }
 });
 
 if (params.has("debug")) window.__office = { store, scene, bus, actions };

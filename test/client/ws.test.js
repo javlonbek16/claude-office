@@ -261,3 +261,42 @@ test("close(): ochiq soketni yopadi, onclose'dan keyin taymer qo'yilmaydi", () =
   assert.equal(store.get().conn, "closed");
   assert.equal(timers.length, 0);
 });
+
+test("qayta ulanish: hello → office (joriy ofis) → watch tartibida", () => {
+  const { ws, store, last } = setup({ current: { kind: "agent", role: "qa", pane: "%3" } });
+  ws.connect();
+  last().open();
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-b" } });
+  last().drop();
+  ws.connect();
+  last().open();
+  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "office", sess: "cp-b" }, { t: "watch", pane: "%3" }]);
+  // server avval offices[0] holatini yuboradi — so'ralgan ofis kelguncha e'tiborsiz
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-a" } });
+  assert.equal(store.get().office.sess, "cp-b");
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([{ role: "qa", state: "idle" }]), sess: "cp-b" } });
+  assert.equal(store.get().office.agents.length, 1);
+  // keyingi holatlar odatdagidek qabul qilinadi
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-a" } });
+  assert.equal(store.get().office.sess, "cp-a");
+});
+
+test("so'ralgan ofis ro'yxatda yo'q bo'lsa — kelgan holat qabul qilinadi", () => {
+  const { ws, store, last } = setup();
+  ws.connect();
+  last().open();
+  ws.send({ t: "office", sess: "cp-gone" });
+  last().msg({ t: "state", offices: ["cp-a"], office: office([]) });
+  assert.equal(store.get().office.sess, "cp-a");
+});
+
+test("visibility takrorlanmaydi", () => {
+  const { ws, last, doc } = setup({ hidden: true });
+  ws.connect();
+  last().open();
+  last().msg({ t: "hello", guest: false, v: 2 });
+  doc.fire("visibilitychange");
+  doc.hidden = false;
+  doc.fire("visibilitychange");
+  assert.deepEqual(last().sent.filter((m) => m.t === "visibility"), [{ t: "visibility", hidden: true }, { t: "visibility", hidden: false }]);
+});

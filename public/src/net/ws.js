@@ -8,10 +8,20 @@ import { normalizeOffice, reuseStrings } from "../core/store.js";
 export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc = globalThis.document, transformOffice, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const handlers = new Map();
   let sock = null, delay = 1500, timer = null, stopped = false;
+  let pendingSess = null;   // so'ralgan ofis: kelguncha boshqa ofis holati store'ga yozilmaydi
+  let visSent = null;       // oxirgi yuborilgan visibility (takrorlanmasin)
 
   function send(obj) {
-    if (sock && sock.readyState === 1) { sock.send(JSON.stringify(obj)); return true; }
+    if (sock && sock.readyState === 1) {
+      sock.send(JSON.stringify(obj));
+      if (obj.t === "office") pendingSess = obj.sess || null;
+      return true;
+    }
     return false;
+  }
+  function sendVisibility(hidden) {
+    if (store.get().proto < 2 || visSent === hidden) return;
+    if (send({ t: "visibility", hidden })) visSent = hidden;
   }
   function on(type, cb) {
     if (!handlers.has(type)) handlers.set(type, new Set());
@@ -29,11 +39,17 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     switch (m.t) {
       case "hello":
         store.set({ guest: !!m.guest, proto: m.v >= 2 ? 2 : 1 });
-        if (m.v >= 2 && doc && doc.hidden) send({ t: "visibility", hidden: true });
+        if (m.v >= 2 && doc && doc.hidden) sendVisibility(true);
         break;
       case "state": {
+        const offices = m.offices || [];
+        if (pendingSess) {
+          const sess = m.office ? m.office.sess : null;
+          if (sess === pendingSess || !offices.includes(pendingSess)) pendingSess = null;
+          else { store.set({ offices: reuseStrings(s.offices, offices) }); break; }   // eski ofis holati — o'tkazib yuboriladi
+        }
         const office = transformOffice && m.office ? transformOffice(m.office) : m.office;
-        store.set({ offices: reuseStrings(s.offices, m.offices || []), office: normalizeOffice(s.office, office || null) });
+        store.set({ offices: reuseStrings(s.offices, offices), office: normalizeOffice(s.office, office || null) });
         break;
       }
       case "notifs":
@@ -64,9 +80,13 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
       delay = 1500;
       store.set({ conn: "open" });
       store.set({ proto: 1 });   // server hello'si kelguncha v1 deb hisoblaymiz
+      visSent = null;
+      pendingSess = null;
       send({ t: "hello", v: PROTOCOL_VERSION });
-      const cur = store.get().current;
-      if (cur) send({ t: "watch", pane: cur.pane });
+      // qayta ulanish: avval ofis (server aks holda offices[0] ni beradi va begona pane'ga watch'ni rad etadi), keyin watch
+      const st = store.get();
+      if (st.office) send({ t: "office", sess: st.office.sess });
+      if (st.current) send({ t: "watch", pane: st.current.pane });
     };
     ws.onmessage = (ev) => { if (sock === ws) dispatch(ev.data); };
     ws.onclose = () => {
@@ -80,7 +100,7 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     ws.onerror = () => {};
   }
 
-  const onVis = () => { if (store.get().proto >= 2) send({ t: "visibility", hidden: !!doc.hidden }); };
+  const onVis = () => sendVisibility(!!doc.hidden);
   if (doc && doc.addEventListener) doc.addEventListener("visibilitychange", onVis);
 
   return {
