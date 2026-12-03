@@ -1,7 +1,7 @@
 "use strict";
 // tools/deploy.sh testlari uchun qum quti (sandbox): soxta HOME, soxta jonli papka (oldingi build), soxta cache va
 // soxta cpanel-office (bash stub). Haqiqiy ~/.local/share/claude-office, 7788/7799, ~/.cache/claude-office*,
-// haqiqiy cpanel-office va tailscale'ga hech qachon tegilmaydi: har deploy.sh chaqiruvidan oldin --print-config
+// ~/.config/cpanel/office-owner.token, haqiqiy cpanel-office va tailscale'ga hech qachon tegilmaydi: har deploy.sh chaqiruvidan oldin --print-config
 // natijasi tekshiriladi (barcha yo'llar sandbox ichida, portlar 7811..7830).
 const fs = require("fs");
 const net = require("net");
@@ -157,21 +157,41 @@ function makeFixture() {
   return { dir: fixtureDir, repo, base, head: git(repo, "rev-parse", "HEAD") };
 }
 
+// Egasi tokenidan oldingi reliz (standart: reliz-a.1) — o'z build.sh i bilan yig'ilgan nusxa (bir marta, fixture ichida)
+const OLD_RELEASE = process.env.DEPLOY_TEST_OLD_TAG || "reliz-a.1";
+let oldReleaseP = null;
+function oldRelease() {
+  if (!oldReleaseP) oldReleaseP = fixture().then((fx) => {
+    const src = path.join(fx.dir, "old-src");
+    const out = path.join(fx.dir, "old-build");
+    fs.mkdirSync(src);
+    sh("bash", ["-c", 'git -C "$1" archive "$2" | tar -x -C "$3"', "-", REPO, OLD_RELEASE, src]);
+    if (fs.existsSync(path.join(src, "server/owner.js"))) throw new Error(`${OLD_RELEASE} already has server/owner.js`);
+    fs.symlinkSync(fs.realpathSync(path.join(REPO, "node_modules")), path.join(src, "node_modules"));
+    sh(path.join(src, "build.sh"), [out]);
+    return { tag: OLD_RELEASE, dir: out };
+  });
+  return oldReleaseP;
+}
+
 function removeFixture() {
   if (fixtureDir && fixtureDir.startsWith("/tmp/co-deploy-fixture-")) fs.rmSync(fixtureDir, { recursive: true, force: true });
   fixtureDir = null;
   fixtureP = null;
+  oldReleaseP = null;
 }
 
 // --- stub'lar ----------------------------------------------------------------------------------------------------
 
 // Soxta cpanel-office: haqiqiysining start/stop/restart/status/guest start|stop mantig'i, yo'llar va portlar
 // sandbox'ga qotirilgan; tailscale yo'q — "funnel on/off" faqat logga. Har chaqiruv argumentlari calls.log ga.
-function cpanelStub({ live, port, gport, cache, calls }) {
+// Serverlar sandbox HOME bilan ishga tushadi: egasi tokeni fayli o'sha HOME'da yaratiladi. DEPLOY_STUB_TOKEN_FILE —
+// faqat jonli (egasi) serverga OFFICE_OWNER_TOKEN_FILE (deploy.sh o'qiydigan fayldan boshqa: eskirgan/yo'q token holatlari)
+function cpanelStub({ live, home, port, gport, cache, calls }) {
   return `#!/usr/bin/env bash
 # deploy-test stub (test/deploy/harness.js) — haqiqiy cpanel-office EMAS
 set -eu
-home=${q(live)}; port=${port}; gport=${gport}; cache=${q(cache)}; calls=${q(calls)}
+home=${q(live)}; shome=${q(home)}; port=${port}; gport=${gport}; cache=${q(cache)}; calls=${q(calls)}
 url="http://127.0.0.1:$port/"
 log="$cache/claude-office.log"; pidf="$cache/claude-office-$port.pid"
 gpidf="$cache/claude-office-guest.pid"; glog="$cache/claude-office-guest.log"; gsharef="$cache/claude-office-guest.json"
@@ -201,7 +221,8 @@ stop() {
 start() {
   up && { echo "Claude Office: $url"; return 0; }
   [ -f "$home/server.js" ] || { echo "Claude Office topilmadi: $home"; return 1; }
-  DEPLOY_STUB_LIVE=1 OFFICE_PORT="$port" setsid nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
+  [ -z "\${DEPLOY_STUB_TOKEN_FILE:-}" ] || export OFFICE_OWNER_TOKEN_FILE="$DEPLOY_STUB_TOKEN_FILE"
+  HOME="$shome" DEPLOY_STUB_LIVE=1 OFFICE_PORT="$port" setsid nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
   local np=$!
   echo "$np" >"$pidf"
   for _ in $(seq 1 40); do up && break; kill -0 "$np" 2>/dev/null || break; sleep 0.25; done
@@ -232,7 +253,7 @@ if [ "\${1:-}" = guest ]; then
   for _ in $(seq 1 20); do gup || break; sleep 0.25; done
   gup && { funnel off; echo "$gport band"; exit 1; }
   rm -f "$gpidf"
-  OFFICE_GUEST=1 OFFICE_HOST=127.0.0.1 OFFICE_TRUSTED_PROXY=127.0.0.1,::1 OFFICE_PORT="$gport" \\
+  HOME="$shome" OFFICE_GUEST=1 OFFICE_HOST=127.0.0.1 OFFICE_TRUSTED_PROXY=127.0.0.1,::1 OFFICE_PORT="$gport" \\
     OFFICE_PASSWORD=deploy-test-secret-pw OFFICE_GUEST_OFFICES="$gshare" \\
     OFFICE_GUEST_SHOW_BRANCH="$([ "$gbranch" = true ] && echo 1 || echo 0)" \\
     setsid nohup node "$home/server.js" >>"$glog" 2>&1 </dev/null &
@@ -282,6 +303,8 @@ async function makeSandbox(t, { repo = null } = {}) {
     repo: repo || fx.repo,
     fx,
     home: path.join(root, "home"),
+    // Jonli serverning egasi tokeni (server o'zi yaratadi; deploy.sh standart yo'li — HOME'dan)
+    tokenFile: path.join(root, "home", ".config", "cpanel", "office-owner.token"),
     live: path.join(root, "live", "claude-office"),
     cache: path.join(root, "cache"),
     calls: path.join(root, "calls.log"),
@@ -366,7 +389,7 @@ function deployPath(sb) { return path.join(sb.repo, "tools/deploy.sh"); }
 function assertSandboxed(sb, script = deployPath(sb), env = sb.env) {
   const out = sh(script, ["--print-config"], { env });
   const cfg = Object.fromEntries(out.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-  for (const k of ["LIVE", "CACHE", "LOG", "SERVER_LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL"]) {
+  for (const k of ["LIVE", "CACHE", "LOG", "SERVER_LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL", "LIVE_TOKEN_FILE"]) {
     if (!cfg[k] || !cfg[k].startsWith(sb.root + "/")) throw new Error(`SAFETY: ${k}=${cfg[k]} is outside the sandbox ${sb.root}`);
   }
   for (const k of ["LIVE_PORT", "GUEST_PORT"]) {
@@ -433,11 +456,13 @@ async function httpGet(port, p = "/", headers = {}) {
   return { status: res.status, body: await res.text() };
 }
 
-// WS hello — jonli/mehmon serverga ulanish tekshiruvi (ws — repo node_modules'idan)
-function wsHello(port) {
+// WS hello — jonli/mehmon serverga ulanish tekshiruvi (ws — repo node_modules'idan). tokenFile berilsa va bor bo'lsa —
+// X-Office-Token bilan (egasi tokeni yoqilgan server)
+function wsHello(port, tokenFile = null) {
   const WebSocket = require(path.join(REPO, "node_modules/ws"));
+  const headers = tokenFile && fs.existsSync(tokenFile) ? { "X-Office-Token": fs.readFileSync(tokenFile, "utf8").trim() } : {};
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/`, { headers });
     const timer = setTimeout(() => { ws.terminate(); reject(new Error("no WS hello in 5s")); }, 5000);
     ws.on("message", (d) => {
       let m; try { m = JSON.parse(d); } catch { return; }
@@ -472,7 +497,7 @@ const failed = (sb) => fs.readdirSync(path.dirname(sb.live)).filter((n) => n.sta
 
 module.exports = {
   REPO, DEPLOY, OLD_MARKER, PORT_MIN, PORT_MAX, SAFE_PATH,
-  waitLoad, fixture, removeFixture, makeSandbox, runDeploy, assertSandboxed, git, sh,
+  waitLoad, fixture, removeFixture, oldRelease, makeSandbox, runDeploy, assertSandboxed, git, sh,
   stub, calls, resetCalls, listenPids, listenAddrs, cmdline, environ, readPid, livePidFile, guestPidFile, shareFile,
   httpGet, wsHello, snapshot, leftoverTmp, backups, failed, sleep,
 };

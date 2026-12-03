@@ -33,7 +33,7 @@ test(`--ref ${TAG} (real repo, export path) deploys onto the stub live dir`, asy
   assert.notEqual(pid, oldPid);
   assert.match(h.cmdline(pid), new RegExp(`${sb.live}/server\\.js`));
   assert.equal((await h.httpGet(sb.port, "/health")).body, "ok");
-  assert.equal((await h.wsHello(sb.port)).t, "hello");
+  assert.equal((await h.wsHello(sb.port, sb.tokenFile)).t, "hello");
   assert.deepEqual(h.leftoverTmp(sb), [], "export and staging dirs removed");
   assert.deepEqual([h.git(h.REPO, "rev-parse", "HEAD"), h.git(h.REPO, "status", "--porcelain"), h.git(h.REPO, "tag")], repoBefore, "real repo untouched");
 });
