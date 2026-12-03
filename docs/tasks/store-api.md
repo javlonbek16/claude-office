@@ -131,7 +131,8 @@ Sahna bus'ni bilmaydi: `main.js` `scene.on('select'|'hover'|'view'|'activity')` 
 - `ws.on(type, cb) → off` — server xabari turi bo'yicha (`screen`, `model-result`, `convos`, `opened`, `toast`, `permission-result`, `notifs`, `notif-add`). `state`/`hello`/`notifs` store'ga ws.js o'zi yozadi.
 - `screen` store orqali o'tmaydi (tez yo'l) — `ui/terminal.js` `ws.on('screen')` bilan oladi.
 - Ulanish holati — `store.conn`.
-- Ochilganda `{t:"hello", v:2}`; joriy pane bo'lsa `watch` qayta yuboriladi. Qayta ulanish backoff bilan 1.5 s → 10 s.
+- Ochilganda `{t:"hello", v:2}`; joriy pane bo'lsa `watch` qayta yuboriladi.
+- Oxirgi ofis: `prefs.lastOffice()` (`claude-office-last-office`) `createWs({initialOffice})` ga beriladi. Birinchi `state` kelganda u `offices` ichida bo'lsa va server boshqa ofisni bergan bo'lsa, `office` so'raladi va standart ofis store'ga yozilmaydi. Ro'yxatda bo'lmasa server bergan ofis (offices[0]) qoladi. Egasi va mehmon uchun bir xil. `main.js` har ofis almashganda yozadi. Qayta ulanish backoff bilan 1.5 s → 10 s.
 - `visibilitychange` da `{t:"visibility", hidden}` — faqat `proto === 2` da (server hello'si `v:2` bo'lsa; ulanganda tab yashirin bo'lsa hello kelgach darhol).
 
 ## 6. Fayl chegarasi
