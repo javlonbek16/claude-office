@@ -218,7 +218,7 @@ export function createScene(container, opts = {}) {
     return hit ? hit.object.userData.target : null;
   }
   const sameTarget = (a, b) => (a && b ? a.kind === b.kind && a.role === b.role : a === b);
-  let down = null, hoverT = null, pendingMove = null, highlight = null;
+  let down = null, hoverT = null, pendingMove = null, highlight = null, selectedRole = null;
   function setHoverRing() {
     const role = (hoverT && hoverT.kind === "agent" && hoverT.role) || (highlight && highlight.kind === "agent" && highlight.role) || null;
     agents.setHover(role);
@@ -260,19 +260,45 @@ export function createScene(container, opts = {}) {
     for (const x of [r.x0, r.x1]) for (const z of [r.z0, r.z1]) { const d = _vz.set(x, 1, z).applyMatrix4(camera.matrixWorldInverse).z; lo = Math.min(lo, -d); hi = Math.max(hi, -d); }
     depthRange = [lo, hi];
   }
+  // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: tanlangan/hover > waiting > busy > idle > off; teng
+  // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
+  const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
+  function labelBox(L) {
+    const t = L.el.querySelector("[data-collide], .l3-tag, .co-label__chip") || L.el.firstElementChild || L.el;
+    const r = t.getBoundingClientRect(), o = L.el.getBoundingClientRect();
+    if (!r.width) return null;
+    return { dx: r.left - o.left, dy: r.top - o.top, w: r.width, h: r.height };
+  }
   function updateLabels() {
     if (!labels.size) return;
     updateDepthRange();
-    const p = new THREE.Vector3();
+    const p = new THREE.Vector3(), list = [];
+    const focusRole = (hoverT && hoverT.role) || (highlight && highlight.role) || selectedRole;
     for (const [key, L] of labels) {
       const w = anchorWorld(key, L.anchor, L.offsetY, p);
       if (!w) { if (L.vis !== false) { L.el.style.visibility = "hidden"; L.vis = false; } continue; }
       const depth = THREE.MathUtils.clamp((-_vz.copy(w).applyMatrix4(camera.matrixWorldInverse).z - depthRange[0]) / Math.max(1e-3, depthRange[1] - depthRange[0]), 0, 1);
-      const s = toScreen(w), x = Math.round((s.x + layerOff.x) * 2) / 2, y = Math.round((s.y + layerOff.y) * 2) / 2;
-      if (s.visible !== L.vis) { L.el.style.visibility = s.visible ? "" : "hidden"; L.vis = s.visible; }
-      if (x !== L.x || y !== L.y) { L.el.style.transform = `translate3d(${x}px, ${y}px, 0)`; L.x = x; L.y = y; }
-      const d = Math.round(depth * 100) / 100;
-      if (d !== L.depth) { L.el.style.setProperty("--depth", d); L.depth = d; }
+      const s = toScreen(w);
+      const e = agents.ents.get(key);
+      L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
+      L.prio = key === focusRole ? 9 : key === "rack" ? 2.5 : e ? PRIO[e.state] || 1 : 1;
+      if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
+      list.push(L);
+    }
+    list.sort((a, b) => b.prio - a.prio || a.ndepth - b.ndepth);
+    const placed = [];
+    for (const L of list) {
+      let hit = false;
+      if (L.box && L.nvis) {
+        const x0 = L.nx + L.box.dx + 3, y0 = L.ny + L.box.dy + 2, x1 = x0 + L.box.w - 6, y1 = y0 + L.box.h - 4;
+        hit = L.prio < 9 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
+        if (!hit) placed.push([x0, y0, x1, y1]);
+      }
+      if (hit !== !!L.collapsed) { L.collapsed = hit; if (hit) L.el.setAttribute("data-collapsed", ""); else L.el.removeAttribute("data-collapsed"); }
+      if (L.nvis !== L.vis) { L.el.style.visibility = L.nvis ? "" : "hidden"; L.vis = L.nvis; }
+      if (L.nx !== L.x || L.ny !== L.y) { L.el.style.transform = `translate3d(${L.nx}px, ${L.ny}px, 0)`; L.x = L.nx; L.y = L.ny; }
+      if (L.ndepth !== L.depth) { L.el.style.setProperty("--depth", L.ndepth); L.depth = L.ndepth; }
     }
   }
 
@@ -408,8 +434,9 @@ export function createScene(container, opts = {}) {
       if (p) {
         rig.focusOn(p);
         const e = target.kind === "agent" ? agents.ents.get(target.role) : null;
+        selectedRole = e ? e.role : null;
         fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
-      } else { rig.restore(); fx.select.show(null); }
+      } else { rig.restore(); fx.select.show(null); selectedRole = null; }
       animating = true; wake();
     },
     setHighlight(target) { highlight = target || null; setHoverRing(); },

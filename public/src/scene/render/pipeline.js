@@ -45,7 +45,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 3;
-  sun.shadow.intensity = 0.65;                         // soya hech qachon sof qora emas
+  sun.shadow.intensity = 0.72;                         // soya hech qachon sof qora emas (0.65 → biroz kontrastliroq)
   scene.add(hemi, sun, sun.target);
   const lamps = [];
   for (let i = 0; i < MAX_LAMPS; i++) {
