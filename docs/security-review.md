@@ -424,8 +424,8 @@ Qo'shimcha ko'rildi, muammo yo'q:
 | R2 | `cpanel-office` `#c=<kod>` bilan ochadi, `owner-token new` bor | javlonbek-team-lead | **Yopildi** (tekshirildi): token argv'da emas, `-H @<(...)` orqali uzatiladi; yangi token `umask 077` + mktemp bilan yaratiladi |
 | R3 | `#c=` tozalash, WS 403 banneri | frontend | **Yopildi**: `public/src/main.js:27-28` `replaceState` (main), 403 banneri main'da |
 | R4 | CSP enforce (L4 qoldig'i) | backend-developer-2 | fe-1 ning lokal TLS (https/wss) bilan mehmon sahifasi tekshiruvi 0 buzilish bersa — standart `enforce` |
-| R5 | `cpanel-office guest start <ofis>… [--show-branch]` env'ni beradi. `~/.cache/claude-office-guest.json` (guestShare) shu argumentlardan atomar yoziladi, `guest stop` va o'rovchi chiqishida `enabled:false` bo'ladi | javlonbek-team-lead (repo'dan tashqari) | Ochiq. Busiz mehmon hech narsa ko'rmaydi (fail closed) yoki egasi UI'si eskirgan "ulashilgan" holatini ko'rsatadi |
-| R6 | B7: ruxsat panelida `truncated` / plan → "terminalda ko'rish", `allow_always` inline tasdiq shartlari | frontend-developer-2 | Holati tekshiriladi |
+| R5 | `cpanel-office guest start [<cp-ofis>…] [--show-branch]` | javlonbek-team-lead | **Yopildi** (tekshirildi): nomlar `cp-[A-Za-z0-9._-]+` bilan tekshiriladi, `cp-javlonbek` rad etiladi, standart — 0 ofis, flag saqlanmaydi, start chiqishida "branch ko'rinadi" yoziladi. guestShare fayli mktemp+mv bilan atomar yoziladi, stop/status (o'rovchi) `enabled:false` qiladi |
+| R6 | B7 ruxsat paneli | frontend-developer-2 | **Yopildi** (main `public/src/ui3/permit.js`, tekshirildi): variantsiz dialog → "Terminalda javob bering"; `truncated` bo'lsa qurollanmaydi ("terminalda ko'ring"); Edit/Write uchun "Terminalda ko'rish"; tasdiq faqat haqiqiy sichqoncha/tap bilan (`isTrusted`, `detail===0` rad), CONFIRM_GUARD kechikishi, `id` o'zgarsa tasdiq rad etiladi; mehmonda bloklangan |
 | R7 | B8: SEC-09..15, B1–B4, egasi tokeni va B9 testlari test-plan'da | QA | Ochiq |
 | R8 | B9 vaqt signali | backend-developer-2 | **Yopildi** (fix-guest-timing b2bfdca, ko'rildi): ruxsatsiz ofis ochilsa/yopilsa mehmonga state ketmaydi, faqat filtrlangan ro'yxat o'zgarsa yuboriladi |
 
