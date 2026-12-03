@@ -13,21 +13,34 @@ const PANE_RE = /^%\d+$/;
 const LINES = 80; // permission.js WINDOW bilan bir xil: odatiy Edit diff'i sig'sin
 const LITERAL_KEY = /^[1-9yn]$/; // permission.answer faqat shu kalitlarni literal yuboradi
 
-// Poller enrich: `waiting` agentlar pane'i capture qilinadi (parallel), dialog topilsa agents[i].permission
+// Poller enrich: `waiting` agentlar pane'i capture qilinadi (parallel), dialog topilsa agents[i].permission.
+// permission.since — shu id birinchi aniqlangan vaqt (ms); ofis bo'yicha `${pane}:${id}` kaliti bilan saqlanadi,
+// tikda ko'rinmagan kalitlar o'chiriladi (yangi dialog — yangi since). Tiklar orasida barqaror: state dedupe buzilmaydi
 function createPermissionEnricher({
   capture = (pane) => exec.capture(pane, LINES),
   detect = permission.detectWithId,
+  now = Date.now,
 } = {}) {
-  return async function enrich(state) {
+  const sinceBy = new Map(); // sess -> Map<`${pane}:${id}`, ms>
+  return async function enrich(state, sess) {
     const agents = state && Array.isArray(state.agents) ? state.agents : [];
+    const office = typeof sess === "string" ? sess : "";
+    const prev = sinceBy.get(office) || new Map();
+    const cur = new Map();
     await Promise.all(agents.map(async (a) => {
       if (!a || typeof a !== "object") return;
       delete a.permission;
       if (a.state !== "waiting" || typeof a.pane !== "string" || !PANE_RE.test(a.pane)) return;
       let perm = null;
       try { perm = detect(a.pane, await capture(a.pane)); } catch { perm = null; }
-      if (perm) a.permission = perm;
+      if (!perm) return;
+      const k = `${a.pane}:${perm.id}`;
+      const since = cur.get(k) || prev.get(k) || now();
+      cur.set(k, since);
+      a.permission = { ...perm, since };
     }));
+    if (cur.size) sinceBy.set(office, cur);
+    else sinceBy.delete(office);
   };
 }
 
