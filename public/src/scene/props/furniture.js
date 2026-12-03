@@ -9,7 +9,9 @@ import { loadGLB } from "../assets.js";
 
 export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
   "bookcaseOpen", "bookcaseClosedWide", "loungeSofa", "loungeChair", "tableCoffee", "kitchenCoffeeMachine", "kitchenFridge", "lampRoundFloor", "trashcan",
-  "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable"];
+  "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable",
+  // props/decor.js (zonalarni bezash, stol bezaklari)
+  "bookcaseOpenLow", "loungeChairRelax", "lampSquareFloor", "loungeSofaLong", "tableCoffeeGlass", "pillow", "lampSquareTable", "speakerSmall"];
 
 // Material nomi = palitra sloti (tools/assets/furniture.json → catalog.json "palette"). Slot boshiga bitta material —
 // butun mebel ~23 ta material bilan chiziladi. catalog.json yuklanmasa shu standart qiymatlar ishlatiladi.
