@@ -199,11 +199,12 @@ Mockup: `mockup/hints.html?h=1..4`. Maqsad — yangi foydalanuvchi 4 ta asosiy n
 
 | # | id | Qachon chiqadi | Anchor (tomoni) | Sarlavha · matn | O'zi yopiladi, agar… |
 |---|---|---|---|---|---|
-| 1 | `rail` | birinchi marta ofis ochilib, ≥1 xodim bo'lsa | rail sarlavhasi (o'ngda) | "Xodimlar shu yerda" · ruxsat kutayotganlar tepada; qatorni bosing yoki `1–9`; `[` — yig'ish | xodim ochildi yoki `[` bosildi |
+| 1 | `rail` | birinchi marta ofis ochilib, ≥1 xodim bo'lsa | rail xulosa pill'lari qatori `.co-rail__summary` (o'ngda) | "Xodimlar shu yerda" · ruxsat kutayotganlar tepada; qatorni bosing yoki `1–9`; `[` — yig'ish | xodim ochildi yoki `[` bosildi |
 | 2 | `waiting` | birinchi marta joriy ofisda waiting paydo bo'lsa (faqat egasi) | diqqat banneri (ostida); banner yo'q bo'lsa rail'dagi waiting qatori | "Amber — sizni kutyapti" · banner va "!"; **Ochish** → panelda javob (`1` Ha · `3` Yo'q) | o'sha xodim ochildi yoki waiting tugadi |
 | 3 | `sheet` | birinchi marta sheet ochilganda (egasi) | grip (ustida) | "Xodim paneli" · sudrab o'lcham, `F`, `Enter` yuboradi, `Esc` yopadi | grip sudraldi, topshiriq yuborildi yoki sheet yopildi |
 | 4 | `camera` | birinchi sheet yopilgandan keyin yoki 2-tashrifda | HUD "Boshqaruv ?" (ustida) | "Kamera" · sudrash, g'ildirak, `Q/E`, `Home`, `?` | kamera harakatlandi yoki `?` bosildi |
 
+- **Joylashuv:** maslahat diqqat banneri (`.co-attention`), toast, popover va sheet bilan **kesishmaydi**. Kesishsa, strelka anchor'da qolgan holda vertikal pastga suriladi (banner ostidan +8px).
 - **Qoidalar:** bir vaqtda faqat bitta maslahat (navbat 1→4, shart bajarilganda). Shart bajarilgach 800 ms jimlikdan keyin chiqadi. Modal, popover, ruxsat qurollangan holat yoki composer'da yozish paytida chiqmaydi — kutadi. Bitta sessiyada eng ko'pi 2 ta, qolganlari keyingi tashrifga.
 - **Yopish:** "Tushunarli" (primary sm) yoki `Esc` — shu maslahat; "Hammasini o'tkazish" (ghost sm) — hammasi; anchor'dagi amalni bajarish ham yopadi (jadvaldagi oxirgi ustun). Yopilgan maslahat qaytib chiqmaydi.
 - **Saqlash:** `localStorage["co.hints.v1"] = ["rail","sheet",…]` (ko'rilgan id'lar). Kalit versiyali — yangi maslahat qo'shilsa `v2` qilinmaydi, faqat yangi id qo'shiladi. "Boshqaruv ?" popover'i pastida ghost link: "Maslahatlarni qayta ko'rsatish" (kalitni o'chiradi).
