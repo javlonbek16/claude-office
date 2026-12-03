@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Drawer (xodim terminali) — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+  <style>
+    /* mockup: fokus kadri (sahna sheet ustidagi ko'rinadigan qismda, xodim markazda) */
+    .mk-focusbox { position: absolute; left: 0; right: 0; top: 0; height: calc(100vh - var(--co-sheet-snap-md) + 30px); overflow: hidden; }
+    .mk-focusbox__in { position: absolute; left: 50%; top: 0; width: 100%; aspect-ratio: 1440 / 900; transform: translate(-58%, 0); }
+    .mk-focusbox__in img { width: 100%; height: 100%; display: block; }
+    .mk-focusbox__in .co-labels { z-index: auto; }
+    /* sheet ochiq — rail va HUD sheet ustida qoladi */
+    .co-rail { bottom: calc(var(--co-sheet-snap-md) + var(--co-space-4)); }
+  </style>
+</head>
+<body>
+  <!-- Drawer (pastki sheet) ochiq: ruxsat kutayotgan frontend-developer tanlangan.
+       ?state=busy — ishlayotgan xodim ko'rinishi, ?max=1 — kattalashtirilgan -->
+  <main class="mk-stage"><div class="mk-focusbox"><div class="mk-focusbox__in" id="focus"></div></div></main>
+  <div id="chrome"></div>
+
+  <script>
+    const q = new URLSearchParams(location.search);
+    const busy = q.get("state") === "busy";
+    const I = CO.I;
+    const sel = busy ? "backend-developer" : "frontend-developer";
+    const A = CO.AGENTS;
+    const pos = { "backend-developer": [47.5, 21.0], "frontend-developer": [62.4, 16.8], "qa-engineer": [29.5, 40.0], "database-engineer": [42.0, 52.0] };
+    const vis = A.filter((a) => pos[a.role]).map((a) => ({ ...a, x: pos[a.role][0], y: pos[a.role][1] }));
+    document.getElementById("focus").innerHTML = `<img src="assets/scene-focus-v2.png" alt=""><div class="co-labels lod-3">${vis.map((a) => CO.label(a, sel)).join("")}</div>`;
+
+    const a = A.find((x) => x.role === sel);
+    const termWaiting = `<span class="t-dim">⏺</span> package.json'ga <span class="t-b">@xterm/addon-fit</span> qo'shildi. Endi bog'liqliklarni o'rnatamiz.
+
+<span class="t-acc">╭──────────────────────────────────────────────────────────────────╮</span>
+<span class="t-acc">│</span> <span class="t-b">Bash command</span>                                                     <span class="t-acc">│</span>
+<span class="t-acc">│</span>                                                                  <span class="t-acc">│</span>
+<span class="t-acc">│</span>   npm install                                                    <span class="t-acc">│</span>
+<span class="t-acc">│</span>   <span class="t-dim">Install dependencies</span>                                           <span class="t-acc">│</span>
+<span class="t-acc">│</span>                                                                  <span class="t-acc">│</span>
+<span class="t-acc">│</span> Do you want to proceed?                                          <span class="t-acc">│</span>
+<span class="t-acc">│</span> <span class="t-warn">❯ 1. Yes</span>                                                         <span class="t-acc">│</span>
+<span class="t-acc">│</span>   2. Yes, and don't ask again for <span class="t-b">npm install</span> commands           <span class="t-acc">│</span>
+<span class="t-acc">│</span>   3. No, and tell Claude what to do differently <span class="t-dim">(esc)</span>             <span class="t-acc">│</span>
+<span class="t-acc">╰──────────────────────────────────────────────────────────────────╯</span>`;
+    const termBusy = `<span class="t-ok">⏺</span> <span class="t-b">Agent</span>(coder) — login formasi validatsiyasini tekshirish
+  <span class="t-dim">⎿</span>  Read public/office.js <span class="t-dim">(952 lines)</span>
+  <span class="t-dim">⎿</span>  Edit public/office.css <span class="t-dim">(+12 −4)</span>
+  <span class="t-dim">⎿</span>  Bash npm test -- --grep login <span class="t-dim">(running…)</span>
+
+<span class="t-ok">⏺</span> 3 ta test o'tdi, 1 tasi qoldi: <span class="t-warn">"bo'sh parol — xato xabari"</span>
+
+<span class="t-acc">✻</span> <span class="t-acc">Testlarni ishga tushiryapti…</span> <span class="t-dim">(40s · ↑ 2.1k tokens · esc to interrupt)</span>
+
+<span class="t-dim">────────────────────────────────────────────────────────────────────────</span>
+<span class="t-b">&gt;</span> <span class="co-term__cursor"></span>
+<span class="t-dim">────────────────────────────────────────────────────────────────────────</span>
+<span class="t-dim">  ⏵⏵ auto mode on (shift+tab to cycle)</span>`;
+
+    document.getElementById("chrome").innerHTML = `
+      ${CO.topbar({ bell: 3 })}
+      ${CO.rail({ selected: sel, collapsed: true })}
+      ${CO.hud({ raised: "calc(var(--co-sheet-snap-md) + 12px)" })}
+
+      <section class="co-sheet ${q.get("max") ? "is-max" : ""}" role="dialog" aria-label="${a.role} terminali" data-state="${a.state}" style="--person: var(--co-person-${a.person})">
+        <div class="co-sheet__grip" title="Sudrab o'lchamini o'zgartiring · ikki marta bosish — kattalashtirish" role="separator" aria-orientation="horizontal"></div>
+        <header class="co-sheet__head">
+          <div class="co-sheet__id">
+            <span class="co-avatar co-avatar--lg">${a.ini}<span class="co-dot"></span></span>
+            <div style="min-width:0">
+              <div class="co-sheet__name">
+                ${a.role}
+                <span class="co-pill"><span class="co-dot"></span>${CO.STATE_LABEL[a.state]}<span class="co-pill__time">· ${a.when}</span></span>
+              </div>
+              <div class="co-sheet__what">${busy ? "<b>Agent coder</b> · login formasi validatsiyasi" : "<b>Bash</b> npm install — ruxsat so'rayapti"}</div>
+            </div>
+          </div>
+          <div class="co-sheet__tools">
+            <div class="co-meter" data-level="${a.ctx > 70 ? "warn" : "ok"}" title="Joriy kontekst — 70% dan oshsa /compact tavsiya etiladi">
+              <div class="co-meter__row"><span>kontekst</span><span class="co-num"><b>${Math.round(a.ctx * 2)}k</b> / 200k</span></div>
+              <div class="co-meter__bar"><i style="--v:${a.ctx}%"></i></div>
+            </div>
+            <span class="co-chip co-num" title="Bugun: ${a.tok} token (yordamchilar bilan) · kirish / kesh / chiqish — hover'da batafsil">${I("token")} bugun <b>${a.tok}</b></span>
+            <label class="co-select" title="Modelni almashtirish (xodim bo'sh paytda; suhbat saqlanadi)">
+              <span class="co-sr">Model</span>
+              <select ${a.state === "busy" ? "disabled" : ""}><option>opus</option><option>sonnet</option><option>fable</option></select>${I("chevdown")}
+            </label>
+            <span class="co-topbar__sep"></span>
+            <button class="co-iconbtn" title="Kattalashtirish (F)">${I("expand")}</button>
+            <button class="co-iconbtn" title="Yopish (Esc)">${I("x")}</button>
+          </div>
+        </header>
+        ${busy ? `<div class="co-sheet__helpers">Yordamchilar: <span class="co-helper">${I("robot")} coder · 40s</span><span class="co-helper">${I("robot")} runner · 2m</span></div>` : ""}
+        <div class="co-sheet__body">
+          <div class="co-term">${busy ? termBusy : termWaiting}</div>
+          ${busy ? `<button class="co-scrollpill">${I("arrowdown", "co-icon--sm")} 128 qator yuqoridasiz — oxiriga qaytish</button>` : ""}
+        </div>
+        ${busy ? "" : `
+        <div class="co-permit" role="group" aria-labelledby="permit-h">
+          <svg class="co-icon"><use href="#i-alert"/></svg>
+          <div class="co-permit__head" id="permit-h">Ruxsat so'ralyapti <span class="co-chip">Bash</span> <span class="co-muted">1m</span></div>
+          <div class="co-permit__prompt">npm install --save three@0.170 &amp;&amp; npm run build</div>
+          <div class="co-permit__actions">
+            <button class="co-btn co-btn--sm co-btn--warning co-permit__btn" aria-keyshortcuts="1 Y">Ha <span class="co-kbd">1</span></button>
+            <button class="co-btn co-btn--sm co-permit__btn${q.get("arm") ? " is-armed" : ""}" ${q.get("arm") ? 'aria-pressed="true" ' : ""}aria-keyshortcuts="2" title="Yes, and don't ask again for npm commands in /repo">${q.get("arm") ? `${I("alert","co-icon--sm")} Ha, doim` : "Ha, doim"} <span class="co-kbd">2</span></button>
+            <button class="co-btn co-btn--sm co-btn--ghost co-permit__btn" aria-keyshortcuts="3 N">Yo'q <span class="co-kbd">3</span></button>
+          </div>
+          ${q.get("arm") ? `<div class="co-permit__note co-permit__confirm"><span>⚠ Keyingi safar so'ralmaydi: Yes, and don't ask again for npm commands in /repo<br><span class="co-muted">Tasdiqlash uchun tugmani bosing · Esc — bekor</span></span><button class="co-btn co-btn--sm co-permit__btn is-armed" type="button">${I("alert","co-icon--sm")} Tasdiqlash: doim</button></div>` : ""}
+        </div>`}
+        <form class="co-composer" onsubmit="return false">
+          <label class="co-composer__field">
+            <span class="co-sr">Topshiriq</span>
+            <textarea rows="1" placeholder="${a.role} ga topshiriq yozing…"></textarea>
+            <button class="co-composer__send" disabled title="Yuborish (Enter)">${I("send")}</button>
+          </label>
+          <div class="co-composer__hint"><span class="co-kbd">Enter</span> yuborish <span class="co-kbd">⇧ Enter</span> yangi qator <span class="co-kbd">↑</span> tarix</div>
+        </form>
+      </section>`;
+  </script>
+</body>
+</html>

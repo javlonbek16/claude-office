@@ -1,0 +1,228 @@
+/* =====================================================================
+   Claude Office — design tokens (v1, 2026-12-03)
+   Manba: design/design-system.md. Rang/o'lcham faqat shu tokenlar orqali.
+   Prefiks: --co-*  (Claude Office). Kod ichida hex yozilmaydi.
+   ===================================================================== */
+
+/* Shriftlar: alohida fonts.css da (woff2 fayllar public/vendor/fonts/ ga qo'yilgandan keyin ulanadi).
+   Fayllar yo'q paytda tokenlar fallback shriftlarda ishlaydi — 404 so'rov bo'lmaydi. */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- 1. Primitiv palitra ---------- */
+  /* Ink — grafit neytrallar (biroz sovuq) */
+  --co-ink-950: #0B0D12;
+  --co-ink-900: #11141B;
+  --co-ink-850: #161A23;
+  --co-ink-800: #1C212C;
+  --co-ink-750: #212734;
+  --co-ink-700: #272E3C;
+  --co-ink-600: #343C4D;
+  --co-ink-500: #4A5366;
+  --co-ink-400: #6B7488;
+  --co-ink-300: #98A0B3;
+  --co-ink-200: #C3C9D6;
+  --co-ink-100: #E6E9F0;
+  --co-ink-50:  #F5F7FA;
+
+  /* Clay — brend accent (iliq terrakota) */
+  --co-clay-200: #FAD3C1;
+  --co-clay-300: #F6B497;
+  --co-clay-400: #F0916B;
+  --co-clay-500: #E2734A;
+  --co-clay-600: #C25A34;
+  --co-clay-700: #8F3F22;
+
+  /* Signal ranglari (sahna bilan bir xil — art-direction.md §3) */
+  --co-green-400: #3FD08A;
+  --co-amber-400: #FFB84D;
+  --co-sky-400:   #6CB6FF;
+  --co-slate-400: #868EA1;
+  --co-red-400:   #FF6B6B;
+  --co-violet-400:#B592FF;
+
+  /* ---------- 2. Semantik ranglar ---------- */
+  /* Fon va sirtlar */
+  --co-bg:            var(--co-ink-950);   /* sahna orqasi, terminal */
+  --co-bg-app:        var(--co-ink-900);
+  --co-surface-1:     var(--co-ink-850);   /* sheet tanasi, kartalar */
+  --co-surface-2:     var(--co-ink-800);   /* panel, popover, modal */
+  --co-surface-3:     var(--co-ink-750);   /* ko'tarilgan: input, hover qator */
+  --co-surface-hover: var(--co-ink-700);
+  --co-surface-press: var(--co-ink-600);
+  --co-terminal-bg:   var(--co-ink-950);
+
+  /* Shisha (glass) — sahna ustidagi suzuvchi panellar */
+  --co-glass-bg:        rgba(17, 20, 27, 0.72);
+  --co-glass-bg-strong: rgba(17, 20, 27, 0.88);
+  --co-glass-border:    rgba(255, 255, 255, 0.08);
+  --co-glass-highlight: rgba(255, 255, 255, 0.06);   /* yuqori ichki chiziq */
+  --co-glass-blur:      16px;
+  --co-glass-saturate:  140%;
+  --co-scrim:           rgba(6, 8, 12, 0.62);        /* modal orqasi */
+
+  /* Chiziqlar */
+  --co-border:        rgba(255, 255, 255, 0.08);
+  --co-border-strong: rgba(255, 255, 255, 0.14);
+  --co-divider:       rgba(255, 255, 255, 0.06);
+
+  /* Matn (kontrast --co-surface-2 ustida) */
+  --co-text:          var(--co-ink-100);   /* 13.3:1 */
+  --co-text-strong:   var(--co-ink-50);
+  --co-text-muted:    var(--co-ink-300);   /* 6.2:1 — ikkilamchi matn */
+  --co-text-subtle:   var(--co-ink-400);   /* 3.4:1 — faqat ikonka/dekor (placeholder = muted), asosiy matn uchun EMAS */
+  --co-text-disabled: var(--co-ink-500);
+  --co-text-on-accent:var(--co-ink-950);   /* clay-400 ustida 8.3:1 */
+  --co-text-on-signal:var(--co-ink-950);
+
+  /* Accent */
+  --co-accent:        var(--co-clay-400);
+  --co-accent-hover:  var(--co-clay-300);
+  --co-accent-press:  var(--co-clay-500);
+  --co-accent-text:   var(--co-clay-300);  /* qorong'i fonda accent matn/ikonka */
+  --co-accent-soft:   rgba(240, 145, 107, 0.14);
+  --co-accent-ring:   rgba(240, 145, 107, 0.55);
+
+  /* Holatlar: asosiy / yumshoq fon / chegara */
+  --co-busy:          var(--co-green-400);
+  --co-busy-soft:     rgba(63, 208, 138, 0.14);
+  --co-busy-line:     rgba(63, 208, 138, 0.35);
+  --co-waiting:       var(--co-amber-400);
+  --co-waiting-soft:  rgba(255, 184, 77, 0.15);
+  --co-waiting-line:  rgba(255, 184, 77, 0.45);
+  --co-idle:          var(--co-sky-400);
+  --co-idle-soft:     rgba(108, 182, 255, 0.13);
+  --co-idle-line:     rgba(108, 182, 255, 0.32);
+  --co-off:           var(--co-slate-400);
+  --co-off-soft:      rgba(134, 142, 161, 0.14);
+  --co-off-line:      rgba(134, 142, 161, 0.30);
+  --co-error:         var(--co-red-400);
+  --co-error-soft:    rgba(255, 107, 107, 0.14);
+  --co-error-line:    rgba(255, 107, 107, 0.40);
+  --co-talk:          var(--co-violet-400);
+  --co-talk-soft:     rgba(181, 146, 255, 0.14);
+
+  /* Xodim shaxsiy ranglari (tmux @color → token). JS: TMUX_COLORS o'rniga shu. */
+  --co-person-yellow:  #E5C07B;
+  --co-person-blue:    #61AFEF;
+  --co-person-green:   #98C379;
+  --co-person-purple:  #B48EAD;
+  --co-person-orange:  #E07B39;
+  --co-person-magenta: #C678DD;
+  --co-person-cyan:    #56B6C2;
+  --co-person-red:     #E06C75;
+
+  /* ---------- 3. Tipografiya ---------- */
+  --co-font-sans: "Inter", "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --co-font-mono: "JetBrains Mono", "MesloLGS NF", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --co-font-features: "cv11", "ss01", "tnum" 0;
+
+  /*                 o'lcham / qator / og'irlik */
+  --co-text-display: 600 24px/32px var(--co-font-sans);  /* login sarlavha */
+  --co-text-title:   600 18px/26px var(--co-font-sans);  /* modal sarlavha */
+  --co-text-heading: 600 15px/22px var(--co-font-sans);  /* panel sarlavha, sheet nomi */
+  --co-text-body:    400 14px/20px var(--co-font-sans);
+  --co-text-body-strong: 600 14px/20px var(--co-font-sans);
+  --co-text-small:   400 13px/18px var(--co-font-sans);
+  --co-text-caption: 500 12px/16px var(--co-font-sans);
+  --co-text-micro:   600 11px/14px var(--co-font-sans);  /* UPPERCASE bo'lim nomlari, +0.06em */
+  --co-text-mono:    400 13px/18px var(--co-font-mono);  /* terminal, buyruq */
+  --co-text-mono-sm: 500 12px/16px var(--co-font-mono);  /* chip, token, branch */
+  --co-text-label:   600 12px/16px var(--co-font-sans);  /* sahna yorlig'i (LOD 2) */
+  --co-tracking-micro: 0.06em;
+
+  /* ---------- 4. O'lchamlar ---------- */
+  /* 4px shkala */
+  --co-space-0: 0;
+  --co-space-1: 2px;
+  --co-space-2: 4px;
+  --co-space-3: 6px;
+  --co-space-4: 8px;
+  --co-space-5: 12px;
+  --co-space-6: 16px;
+  --co-space-7: 20px;
+  --co-space-8: 24px;
+  --co-space-9: 32px;
+  --co-space-10: 40px;
+  --co-space-11: 48px;
+
+  /* Radius */
+  --co-radius-xs: 6px;
+  --co-radius-sm: 8px;
+  --co-radius-md: 12px;
+  --co-radius-lg: 16px;
+  --co-radius-xl: 20px;
+  --co-radius-pill: 999px;
+
+  /* Boshqaruv balandliklari (touch: ≥ 32 desktop, ≥ 40 coarse pointer) */
+  --co-control-sm: 28px;
+  --co-control-md: 36px;
+  --co-control-lg: 44px;
+  --co-icon-sm: 14px;
+  --co-icon-md: 16px;
+  --co-icon-lg: 20px;
+
+  /* Layout */
+  --co-inset: 12px;              /* suzuvchi panellar ekran chetidan */
+  --co-topbar-h: 52px;
+  --co-rail-w: 288px;
+  --co-rail-w-collapsed: 60px;
+  --co-sheet-snap-sm: 40vh;
+  --co-sheet-snap-md: 64vh;
+  --co-sheet-snap-lg: 92vh;
+  --co-popover-w: 400px;
+  --co-modal-w: 560px;
+
+  /* ---------- 5. Soya, blur, chegara ---------- */
+  --co-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --co-shadow-2: 0 8px 24px -6px rgba(0, 0, 0, 0.50), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --co-shadow-3: 0 24px 64px -12px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.30);
+  --co-shadow-inset-top: inset 0 1px 0 var(--co-glass-highlight);
+  --co-shadow-glow-accent: 0 0 0 1px var(--co-accent-ring), 0 6px 20px -4px rgba(240, 145, 107, 0.45);
+  --co-shadow-glow-waiting: 0 0 0 1px var(--co-waiting-line), 0 6px 20px -4px rgba(255, 184, 77, 0.40);
+
+  --co-focus-ring: 0 0 0 2px var(--co-ink-900), 0 0 0 4px var(--co-accent);
+
+  /* ---------- 6. Harakat ---------- */
+  --co-dur-fast: 120ms;
+  --co-dur-base: 200ms;
+  --co-dur-slow: 320ms;
+  --co-dur-camera: 600ms;
+  --co-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --co-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --co-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);  /* sheet snap, badge pop */
+  --co-pulse-busy: 2.4s;
+  --co-pulse-waiting: 1s;
+
+  /* ---------- 7. Z-qatlamlar (yorliqlar hech qachon modal ustiga chiqmaydi) ---------- */
+  --co-z-scene: 0;
+  --co-z-labels: 10;
+  --co-z-hud: 20;
+  --co-z-rail: 30;
+  --co-z-topbar: 40;
+  --co-z-sheet: 50;
+  --co-z-banner: 55;   /* sheet ustida: max holatda ham ruxsat so'rovi ko'rinadi */
+  --co-z-popover: 60;
+  --co-z-modal: 70;
+  --co-z-toast: 80;
+  --co-z-tooltip: 90;
+}
+
+/* Kichik ekran / sensorli qurilma */
+@media (pointer: coarse) {
+  :root { --co-control-sm: 36px; --co-control-md: 44px; --co-control-lg: 48px; }
+}
+@media (max-width: 720px) {
+  :root { --co-inset: 8px; --co-topbar-h: 48px; --co-sheet-snap-md: 72vh; }
+}
+
+/* Harakatni kamaytirish */
+@media (prefers-reduced-motion: reduce) {
+  :root { --co-dur-fast: 0ms; --co-dur-base: 0ms; --co-dur-slow: 0ms; --co-dur-camera: 0ms; }
+}
+
+/* Backdrop-filter bo'lmasa — shisha o'rniga to'q sirt */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --co-glass-bg: var(--co-glass-bg-strong); }
+}

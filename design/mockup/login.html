@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Mockup · Kirish (mehmon) — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <script src="assets/icons.js"></script>
+  <style>
+    /* Ishlab chiqarishda server/login.html: hammasi inline — tokenlar <style> da, ikonkalar inline <svg> (sprite emas), tashqi so'rov yo'q. */
+    body { overflow: auto; }
+    /* Fon — faqat CSS gradient: mehmon gate'i autentifikatsiyadan oldin rasm/CSS/shrift so'rovlarini yopadi. */
+    .lg-bg { position: fixed; inset: 0; background:
+      radial-gradient(ellipse 55% 45% at 50% 46%, rgba(201, 164, 126, .16), transparent 70%),
+      radial-gradient(ellipse 30% 25% at 38% 38%, rgba(240, 145, 107, .14), transparent 70%),
+      radial-gradient(ellipse 28% 22% at 64% 58%, rgba(108, 182, 255, .07), transparent 70%),
+      radial-gradient(ellipse at 50% 40%, var(--co-ink-850), var(--co-ink-950) 75%); }
+    .lg { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .lg-card { width: min(380px, 100%); padding: var(--co-space-9); border-radius: var(--co-radius-xl); display: flex; flex-direction: column; gap: var(--co-space-6); }
+    .lg-head { display: flex; flex-direction: column; align-items: center; gap: var(--co-space-4); text-align: center; margin-bottom: var(--co-space-2); }
+    .lg-head .co-brand__mark { width: 48px; height: 48px; border-radius: var(--co-radius-md); }
+    .lg-head .co-brand__mark .co-icon { width: 26px; height: 26px; }
+    .lg-title { font: var(--co-text-display); color: var(--co-text-strong); margin: var(--co-space-3) 0 0; }
+    .lg-sub { font: var(--co-text-small); color: var(--co-text-muted); margin: 0; }
+    .lg-foot { display: flex; align-items: center; justify-content: center; gap: 6px; font: var(--co-text-caption); color: var(--co-text-muted); }
+  </style>
+</head>
+<body>
+  <!-- Mehmon kirishi (server/login.html). ?err=1 — noto'g'ri parol, ?lock=1 — 5 urinishdan keyin bloklangan -->
+  <div class="lg-bg" aria-hidden="true"></div>
+  <main class="lg">
+    <form class="lg-card co-glass" method="post" action="login" id="f">
+      <div class="lg-head">
+        <span class="co-brand__mark"><svg class="co-icon"><use href="#i-logo"/></svg></span>
+        <h1 class="lg-title">Claude Office</h1>
+        <p class="lg-sub">Ofisni mehmon sifatida kuzatish uchun parolni kiriting</p>
+      </div>
+      <div class="co-field" id="fld">
+        <label class="co-field__label" for="p">Parol</label>
+        <div class="co-input-wrap" id="wrap">
+          <svg class="co-icon"><use href="#i-lock"/></svg>
+          <input class="co-input" id="p" name="p" type="password" placeholder="Parolni kiriting" autocomplete="current-password" autofocus required>
+          <button type="button" class="co-iconbtn co-iconbtn--sm" aria-label="Parolni ko'rsatish" onclick="const i=document.getElementById('p');i.type=i.type==='password'?'text':'password'"><svg class="co-icon"><use href="#i-eye"/></svg></button>
+        </div>
+      </div>
+      <button class="co-btn co-btn--primary co-btn--lg co-btn--block" id="go">Kirish</button>
+      <div class="lg-foot"><svg class="co-icon co-icon--sm"><use href="#i-eye"/></svg> Faqat ko'rish rejimi — terminal va boshqaruv yopiq</div>
+    </form>
+  </main>
+  <script>
+    const q = new URLSearchParams(location.search);
+    const fld = document.getElementById("fld"), wrap = document.getElementById("wrap");
+    if (q.get("err")) {
+      wrap.classList.add("is-invalid");
+      fld.insertAdjacentHTML("beforeend", `<div class="co-field__error" role="alert"><svg class="co-icon co-icon--sm"><use href="#i-alert"/></svg> Parol noto'g'ri. Qayta urinib ko'ring.</div>`);
+    }
+    if (q.get("lock")) {
+      document.getElementById("p").disabled = true;
+      document.getElementById("go").disabled = true;
+      document.getElementById("go").textContent = "9:41 dan keyin qayta urinib ko'ring";
+      fld.insertAdjacentHTML("beforeend", `<div class="co-field__error" role="alert"><svg class="co-icon co-icon--sm"><use href="#i-clock"/></svg> Ko'p noto'g'ri urinish — 10 daqiqaga bloklandi.</div>`);
+    }
+  </script>
+</body>
+</html>

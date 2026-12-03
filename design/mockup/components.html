@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
+  <title>Komponentlar va tokenlar — Claude Office dizayn tizimi</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <link rel="stylesheet" href="assets/mockup.css">
+  <script src="assets/icons.js"></script>
+  <script src="assets/shell.js"></script>
+  <style>
+    body { overflow: auto; background: var(--co-bg-app); }
+    .cs { max-width: 1180px; margin: 0 auto; padding: 40px 32px 80px; }
+    .cs h1 { font: var(--co-text-display); margin: 0 0 4px; color: var(--co-text-strong); }
+    .cs h2 { font: var(--co-text-title); margin: 48px 0 6px; color: var(--co-text-strong); }
+    .cs .lead { color: var(--co-text-muted); margin: 0 0 8px; }
+    .cs .desc { color: var(--co-text-muted); font: var(--co-text-small); margin: 0 0 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 10px 0; }
+    .cap { font: var(--co-text-micro); text-transform: uppercase; letter-spacing: var(--co-tracking-micro); color: var(--co-text-muted); width: 110px; flex: none; }
+    .panel { position: relative; padding: 20px; border-radius: var(--co-radius-lg); background: var(--co-surface-1); border: 1px solid var(--co-border); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .sw { border-radius: var(--co-radius-md); overflow: hidden; border: 1px solid var(--co-border); background: var(--co-surface-2); }
+    .sw i { display: block; height: 56px; }
+    .sw div { padding: 8px 10px; font: var(--co-text-mono-sm); font-size: 11px; color: var(--co-text-muted); }
+    .sw b { display: block; color: var(--co-text); font-weight: 600; font-family: var(--co-font-sans); font-size: 12px; margin-bottom: 2px; }
+    .type div { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--co-divider); }
+    .type code { width: 180px; flex: none; font: var(--co-text-mono-sm); color: var(--co-text-muted); }
+    .fake-hover { background: var(--co-surface-hover) !important; color: var(--co-text) !important; }
+    .scenebox { position: relative; height: 180px; border-radius: var(--co-radius-lg); overflow: hidden; background: url("assets/scene-day-v2.png") 42% 46% / 240% auto; }
+    .scenebox .co-label { position: absolute; }
+  </style>
+</head>
+<body>
+<div class="cs" id="cs"></div>
+<script>
+const I = CO.I;
+const sw = (name, v, note = "") => `<div class="sw"><i style="background:var(${v})"></i><div><b>${name}</b>${v}${note ? "<br>" + note : ""}</div></div>`;
+document.getElementById("cs").innerHTML = `
+  <h1>Claude Office — dizayn tizimi v1</h1>
+  <p class="lead">Barcha qiymatlar <code class="co-mono">design/tokens.css</code> da, komponentlar <code class="co-mono">design/components.css</code> da. Holatlar: default · hover · active · focus · disabled · guest.</p>
+
+  <h2>Ranglar — sirtlar</h2>
+  <div class="grid">
+    ${sw("bg", "--co-bg", "sahna orqasi, terminal")}${sw("bg-app", "--co-bg-app")}${sw("surface-1", "--co-surface-1", "sheet, input")}${sw("surface-2", "--co-surface-2", "panel, modal")}
+    ${sw("surface-3", "--co-surface-3", "tugma, chip")}${sw("surface-hover", "--co-surface-hover")}${sw("surface-press", "--co-surface-press")}${sw("glass-bg", "--co-glass-bg", "blur 16px")}
+  </div>
+  <h2>Ranglar — matn va accent</h2>
+  <div class="grid">
+    ${sw("text", "--co-text", "13.3:1")}${sw("text-muted", "--co-text-muted", "6.2:1")}${sw("text-subtle", "--co-text-subtle", "faqat ikonka")}
+    ${sw("accent", "--co-accent", "clay-400")}${sw("accent-hover", "--co-accent-hover")}${sw("accent-press", "--co-accent-press")}${sw("accent-soft", "--co-accent-soft")}
+  </div>
+  <h2>Holat ranglari</h2>
+  <p class="desc">Sahna (halqa, "!" belgisi) va UI (nuqta, pill, rail) bir xil token ishlatadi. Rang hech qachon yagona belgi emas — matn/ikonka ham bor.</p>
+  <div class="grid">
+    ${sw("busy · ishlayapti", "--co-busy")}${sw("waiting · sizni kutyapti", "--co-waiting")}${sw("idle · tayyor", "--co-idle")}
+    ${sw("off · uxlayapti", "--co-off")}${sw("error · to'xtagan", "--co-error")}${sw("talk · gaplashyapti", "--co-talk")}
+  </div>
+  <div class="row" style="margin-top:16px">
+    ${["busy", "waiting", "idle", "off", "error", "talk"].map((s) => `<span class="co-pill" data-state="${s}"><span class="co-dot"></span>${CO.STATE_LABEL[s]}<span class="co-pill__time">· 2m</span></span>`).join("")}
+  </div>
+  <h2>Xodim shaxsiy ranglari</h2>
+  <div class="row">${["yellow", "blue", "green", "purple", "orange", "magenta", "cyan", "red"].map((c) => `<span class="co-avatar" style="--person:var(--co-person-${c})">${c.slice(0, 2).toUpperCase()}</span>`).join("")}
+    <span class="desc" style="margin:0">tmux <code class="co-mono">@color</code> → <code class="co-mono">--co-person-*</code>. Avatar, label raqami, monitor kodi.</span></div>
+
+  <h2>Tipografiya</h2>
+  <div class="panel type">
+    <div><code>--co-text-display</code><span style="font:var(--co-text-display)">Claude Office</span></div>
+    <div><code>--co-text-title</code><span style="font:var(--co-text-title)">Ofis ochish</span></div>
+    <div><code>--co-text-heading</code><span style="font:var(--co-text-heading)">frontend-developer</span></div>
+    <div><code>--co-text-body</code><span style="font:var(--co-text-body)">Loyiha papkasini tanlang — u yerda jamoa ishga tushadi.</span></div>
+    <div><code>--co-text-small</code><span style="font:var(--co-text-small)">team-lead ishini tugatdi</span></div>
+    <div><code>--co-text-caption</code><span style="font:var(--co-text-caption)">auth-service · 11:27</span></div>
+    <div><code>--co-text-micro</code><span style="font:var(--co-text-micro);text-transform:uppercase;letter-spacing:.06em">Sizni kutyapti · 1</span></div>
+    <div><code>--co-text-mono</code><span style="font:var(--co-text-mono)">❯ npm install — Do you want to proceed?</span></div>
+    <div><code>--co-text-mono-sm</code><span style="font:var(--co-text-mono-sm)">main · bugun 8.6M · opus</span></div>
+  </div>
+
+  <h2>Tugmalar</h2>
+  <div class="panel">
+    <div class="row"><span class="cap">Primary</span><button class="co-btn co-btn--primary">${I("plus")} Ofis ochish</button><button class="co-btn co-btn--primary" style="background:var(--co-accent-hover)">Hover</button><button class="co-btn co-btn--primary" style="box-shadow:var(--co-focus-ring)">Focus</button><button class="co-btn co-btn--primary" disabled>Disabled</button><button class="co-btn co-btn--primary co-btn--sm">Small</button><button class="co-btn co-btn--primary co-btn--lg">Large</button></div>
+    <div class="row"><span class="cap">Secondary</span><button class="co-btn">Suhbatlarni ko'rish</button><button class="co-btn" style="background:var(--co-surface-hover)">Hover</button><button class="co-btn" style="background:var(--co-surface-press)">Active</button><button class="co-btn" disabled>Disabled</button></div>
+    <div class="row"><span class="cap">Ghost</span><button class="co-btn co-btn--ghost">Bekor qilish</button><button class="co-btn co-btn--ghost fake-hover">Hover</button><button class="co-btn co-btn--ghost co-btn--sm">${I("checkall", "co-icon--sm")} Hammasi o'qildi</button></div>
+    <div class="row"><span class="cap">Signal</span><button class="co-btn co-btn--warning co-btn--sm">Ha, ruxsat</button><button class="co-btn co-btn--danger co-btn--sm">Servisni to'xtatish</button></div>
+    <div class="row"><span class="cap">Icon</span>
+      <button class="co-iconbtn">${I("bell", "co-icon--lg")}<span class="co-count">3</span></button>
+      <button class="co-iconbtn fake-hover">${I("expand")}</button>
+      <button class="co-iconbtn is-active">${I("sun")}</button>
+      <button class="co-iconbtn" disabled style="opacity:.4">${I("x")}</button>
+      <span class="desc" style="margin:0">36×36 (coarse pointer: 44×44). Har birida <code class="co-mono">aria-label</code> + title (tugma qisqa yo'li bilan).</span>
+    </div>
+  </div>
+
+  <h2>Chip, kbd, ulanish</h2>
+  <div class="panel row">
+    <span class="co-chip">${I("branch")} <b>main</b></span>
+    <span class="co-chip co-chip--accent">${I("token")} bugun <b>8.6M</b></span>
+    <span class="co-chip">opus</span>
+    <span class="co-helper">${I("robot")} coder</span>
+    <span class="co-kbd">Enter</span><span class="co-kbd">⇧ Enter</span><span class="co-kbd">Esc</span>
+    <span class="co-conn">${I("wifi")} Qayta ulanmoqda…</span>
+    <span class="co-guest-chip">${I("eye", "co-icon--sm")} Mehmon · faqat ko'rish</span>
+  </div>
+
+  <h2>Ofis tablari</h2>
+  <div class="panel"><nav class="co-tabs" style="mask-image:none">
+    <button class="co-tab is-active">auth-service</button><button class="co-tab fake-hover">chatbot-product</button>
+    <button class="co-tab"><span class="co-dot" data-state="waiting"></span>claude-office</button><button class="co-tab">javlonbek <span class="co-tab__n">2</span></button></nav>
+    <p class="desc" style="margin:12px 0 0">Faol — accent fon + 2px pastki chiziq. Amber nuqta — shu ofisda o'qilmagan ruxsat bildirishnomasi bor (klientda hisoblanadi). Raqam — ishlayotgan xodimlar (ixtiyoriy, server bersa).</p>
+  </div>
+
+  <h2>Segmentli tanlov</h2>
+  <div class="panel"><div class="co-seg"><button class="is-active">Hammasi</button><button>Ruxsat <span class="co-count co-count--warning">2</span></button><button>Tugatdi</button><button>Xato</button></div></div>
+
+  <h2>Xodim qatori (rail)</h2>
+  <div class="panel" style="width:300px;display:flex;flex-direction:column;gap:2px">
+    ${CO.rail({ selected: "backend-developer" }).match(/<button class="co-agent[\s\S]*?<\/button>/g).slice(0, 4).join("")}
+  </div>
+  <p class="desc">Default · waiting (amber fon, har doim tepada) · selected (accent chegara) · off (60% opacity). Hover — surface-hover. Bosish — sahnada tanlash + sheet ochish; hover — sahnada halqa ajraladi.</p>
+
+  <h2>Sahna yorliqlari (CSS2D)</h2>
+  <div class="scenebox">
+    <div class="co-labels lod-3">
+      ${CO.label({ ...CO.AGENTS[1], x: 14, y: 70 }, null)}
+      ${CO.label({ ...CO.AGENTS[2], x: 38, y: 70 }, null)}
+      ${CO.label({ ...CO.AGENTS[3], x: 60, y: 70 }, "qa-engineer")}
+      ${CO.label({ ...CO.AGENTS[4], x: 82, y: 70 }, null)}
+    </div>
+  </div>
+  <p class="desc">Chapdan: busy (bubble: vaqt + ish), waiting (amber bubble, tebranadi), selected idle (accent halqa), off (72% opacity). LOD-1 — nuqta + qisqa nom; LOD-2 — chip, faqat waiting/talk bubble; LOD-3 — hammasi + token + yordamchilar.</p>
+
+  <h2>Forma</h2>
+  <div class="panel" style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+    <div class="co-field"><label class="co-field__label">Default</label><div class="co-input-wrap">${I("folder")}<input class="co-input co-input--mono" placeholder="/home/…/loyiha"></div><div class="co-field__hint">Yordamchi matn</div></div>
+    <div class="co-field"><label class="co-field__label">Focus</label><div class="co-input-wrap" style="border-color:var(--co-accent);box-shadow:0 0 0 3px var(--co-accent-soft)">${I("folder")}<input class="co-input co-input--mono" value="/home/everlast/Desktop/"></div></div>
+    <div class="co-field"><label class="co-field__label">Xato</label><div class="co-input-wrap is-invalid">${I("lock")}<input class="co-input" type="password" value="12345"></div><div class="co-field__error">${I("alert", "co-icon--sm")} Parol noto'g'ri</div></div>
+    <div class="co-field"><label class="co-field__label">Radio-karta</label><div class="co-options"><label class="co-option"><input type="radio" name="x" checked><span class="co-option__title">Yangi suhbat</span></label><label class="co-option"><input type="radio" name="x"><span class="co-option__title">Refresh token bug'i</span><span class="co-option__meta">kecha 16:05</span></label></div></div>
+  </div>
+
+  <h2>Kontekst o'lchagich</h2>
+  <div class="panel row" style="gap:32px">
+    <div class="co-meter"><div class="co-meter__row"><span>kontekst</span><span><b>60k</b> / 200k</span></div><div class="co-meter__bar"><i style="--v:30%"></i></div></div>
+    <div class="co-meter" data-level="warn"><div class="co-meter__row"><span>kontekst</span><span><b>150k</b> / 200k</span></div><div class="co-meter__bar"><i style="--v:75%"></i></div></div>
+    <div class="co-meter" data-level="high"><div class="co-meter__row"><span>kontekst</span><span><b>186k</b> / 200k</span></div><div class="co-meter__bar"><i style="--v:93%"></i></div></div>
+    <span class="desc" style="margin:0">&lt;70% yashil · 70–90% amber · &gt;90% qizil (/compact tavsiya)</span>
+  </div>
+
+  <h2>Toast</h2>
+  <div class="panel" style="display:flex;gap:12px;flex-wrap:wrap">
+    <div class="co-toast co-glass" data-state="busy" style="width:340px"><span class="co-toast__icon">${I("check")}</span><div><div class="co-toast__title">qa-engineer ishini tugatdi</div><div class="co-toast__meta">mms · hozir</div></div><span class="co-toast__timer"></span></div>
+    <div class="co-toast co-glass" data-state="waiting" style="width:380px"><span class="co-toast__icon">${I("alert")}</span><div><div class="co-toast__title">team-lead ruxsat kutyapti</div><div class="co-toast__meta">javlonbek · WebFetch</div></div><button class="co-btn co-btn--sm co-toast__action">Ochish</button><span class="co-toast__timer"></span></div>
+    <div class="co-toast co-glass" data-state="error" style="width:340px"><span class="co-toast__icon">${I("server")}</span><div><div class="co-toast__title">worker to'xtadi (kod 1)</div><div class="co-toast__meta">auth-service</div></div><span class="co-toast__timer"></span></div>
+  </div>
+
+  <h2>Skeleton (yuklanmoqda)</h2>
+  <div class="panel" style="display:flex;flex-direction:column;gap:8px;width:360px"><div class="co-skel" style="height:14px;width:60%"></div><div class="co-skel" style="height:46px"></div><div class="co-skel" style="height:46px"></div></div>
+`;
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · Birinchi ochilish maslahatlari — Claude Office</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: var(--co-bg); }
+    /* fon — mavjud mockup (iframe), maslahat uning ustida; anchor koordinatasi iframe DOM'idan olinadi */
+    .mk-bg { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    .mk-switch { position: fixed; z-index: 100; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; border-radius: 999px; background: var(--co-glass-bg-strong); border: 1px solid var(--co-border); font: var(--co-text-caption); }
+    .mk-switch a { color: var(--co-text-muted); text-decoration: none; padding: 4px 10px; border-radius: 999px; }
+    .mk-switch a[aria-current] { background: var(--co-accent-soft); color: var(--co-accent-text); }
+  </style>
+</head>
+<body>
+  <!-- ?h=1..4 — qaysi maslahat. Spec: design-system.md §7.13 -->
+  <iframe class="mk-bg" id="bg" title="fon"></iframe>
+  <div id="hint"></div>
+  <nav class="mk-switch" aria-label="Maslahatlar">
+    <a href="?h=1">1 · Xodimlar</a><a href="?h=2">2 · Ruxsat</a><a href="?h=3">3 · Panel</a><a href="?h=4">4 · Kamera</a>
+  </nav>
+  <script>
+    const h = Math.min(4, Math.max(1, +(new URLSearchParams(location.search).get("h") || 1)));
+    document.querySelectorAll(".mk-switch a")[h - 1].setAttribute("aria-current", "page");
+    const K = (k) => `<span class="co-kbd">${k}</span>`;
+    // anchor: iframe ichidagi selektor; side: maslahat anchor'ning qaysi tomonida
+    const HINTS = {
+      1: { src: "office.html", sel: ".co-rail__head", side: "right",
+           title: "Xodimlar shu yerda",
+           text: `Ruxsat kutayotganlar doim tepada. Ochish uchun qatorni bosing yoki ${K("1")}–${K("9")}. Panelni yig'ish — ${K("[")}.` },
+      2: { src: "office.html", sel: ".co-attention", side: "bottom",
+           title: "Amber — sizni kutyapti",
+           text: `Xodim ruxsat so'rasa, shu banner va sahnadagi amber "!" chiqadi. <b>Ochish</b> ni bosing — javobni panelda berasiz (${K("1")} Ha · ${K("3")} Yo'q).` },
+      3: { src: "drawer.html", sel: ".co-sheet__grip", side: "top",
+           title: "Xodim paneli",
+           text: `Tutqichni sudrab balandligini o'zgartiring (${K("F")} — kattalashtirish). Pastda topshiriq yozasiz: ${K("Enter")} yuboradi. ${K("Esc")} — yopish.` },
+      4: { src: "office.html", sel: ".co-hud__help", side: "top",
+           title: "Kamera",
+           text: `Sudrash — surish, g'ildirak — zoom, ${K("Q")}/${K("E")} — burish, ${K("Home")} — boshiga. Barcha tugmalar: ${K("?")}.` },
+    };
+    const H = HINTS[h];
+    const bg = document.getElementById("bg");
+    bg.src = H.src;
+    bg.addEventListener("load", () => setTimeout(place, 300));
+
+    function place() {
+      const t = bg.contentDocument && bg.contentDocument.querySelector(H.sel);
+      if (!t) return;
+      t.classList.add("co-hint__target");
+      const r = t.getBoundingClientRect();
+      const el = document.getElementById("hint");
+      el.innerHTML = `
+        <section class="co-hint" role="dialog" aria-labelledby="hint-t" data-side="${H.side}">
+          <span class="co-hint__step">Maslahat · ${h}/4</span>
+          <h2 class="co-hint__title" id="hint-t">${H.title}</h2>
+          <p class="co-hint__text">${H.text}</p>
+          <div class="co-hint__foot">
+            <button class="co-btn co-btn--ghost co-btn--sm" type="button">Hammasini o'tkazish</button>
+            <button class="co-btn co-btn--primary co-btn--sm" type="button">Tushunarli</button>
+          </div>
+        </section>`;
+      const box = el.firstElementChild, w = box.offsetWidth, hh = box.offsetHeight, gap = 12, m = 12;
+      let x, y;
+      if (H.side === "right") { x = r.right + gap; y = r.top - 8; box.style.setProperty("--arrow", `${Math.min(hh - 24, r.height / 2 + 2)}px`); }
+      else if (H.side === "bottom") { x = r.left + r.width / 2 - w / 2; y = r.bottom + gap; }
+      else { x = r.left + r.width / 2 - w / 2; y = r.top - hh - gap; }
+      const cx = Math.max(m, Math.min(innerWidth - w - m, x));
+      if (H.side !== "right") box.style.setProperty("--arrow", `${Math.max(16, Math.min(w - 26, r.left + r.width / 2 - cx - 5))}px`);
+      box.style.left = `${cx}px`;
+      box.style.top = `${Math.max(m, y)}px`;
+    }
+  </script>
+</body>
+</html>
