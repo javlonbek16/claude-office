@@ -22,7 +22,8 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
   4. ofis mehmonga ulashilgan bo'lsa, `claude-office-guest.json` dagi ro'yxatdan olib tashlanadi. Ishlab turgan mehmon serveri ofisni ro'yxatda ko'rmay qo'yadi.
 - Audit: `~/.cache/cpanel/office-audit.jsonl` ga (0600) `{ts, action:"close", sess, force, by:"ui"|"cli", result}`.
 - Chiqish kodlari: 0 — yopildi, 2 — topilmadi, 3 — rad etildi (busy yoki shaxsiy ofis), 1 — xato. stdout'ga bitta JSON qator chiqadi.
-- Tmux socket'i env'dan (`TMUX_TMPDIR`, `CPANEL_TMUX_SOCK`) olinadi, shuning uchun QA sandbox'ida o'z socket'i bilan ishlaydi.
+- `tmux`, `cpanel-state`, `cpanel-srv` PATH'dan olinadi: QA sandbox'i o'z shim'lari (o'z socket'i) bilan ishlaydi. `CPANEL_CLOSE_BY=ui` — server audit uchun beradi.
+- Holat (2026-12-03): yozildi, izolyatsiyalangan socket'da sinaldi (unknown/personal/usage/busy/force, guest fayli, audit 0600; ~150 ms). Zaxira `cpanel-office.bak-close-2026-12-03`.
 - Ishlatishdan oldin `.bak-<sana>` zaxira olinadi, javlonbek-team-lead'ga xabar beriladi.
 
 ## 2. Server (backend-developer)
