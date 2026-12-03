@@ -19,6 +19,10 @@ function panesOf(state) {
 const isState = (st) => !!st && typeof st === "object" && Array.isArray(st.agents) && st.agents.length > 0
   && st.agents.every((a) => a && typeof a === "object");
 
+// /health uchun "olindi": manba ofis holatini qaytardi (agentlar soni muhim emas). Yuborish qoidasi — isState
+const isFetched = (st) => !!st && typeof st === "object" && Array.isArray(st.agents)
+  && st.agents.every((a) => a && typeof a === "object");
+
 const errText = (err) => (err && err.message) || String(err);
 
 function createPoller({
@@ -134,8 +138,8 @@ function createPoller({
     return true;
   }
 
-  // true — muvaffaqiyatli poll (/health): so'ralgan ofislardan kamida bittasining holati olindi,
-  // ofis so'ralmagan bo'lsa — ofislar ro'yxati olindi
+  // true — muvaffaqiyatli poll (/health): so'ralgan ofislardan kamida bittasining holati olindi (0 agentli ham —
+  // u yuborilmaydi, lekin manba ishlayapti), ofis so'ralmagan bo'lsa — ofislar ro'yxati olindi (EMPTY_CONFIRM'dan oldin)
   async function poll({ full = false, extra = [] } = {}) {
     polls++;
     let list = null, listErr = null;
@@ -203,13 +207,13 @@ function createPoller({
         if (!e) return;
         const st = fetched.get(s);
         let j = null, err2 = why;
+        if (isFetched(st)) got++;
         if (isState(st)) {
           if (!Array.isArray(st.services)) st.services = [];
           try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`); }
           try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
         }
         if (j == null) return failed(e, s, err2);
-        got++;
         e.fails = 0;
         e.at = now();
         if (j !== e.lastJson) {

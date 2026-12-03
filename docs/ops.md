@@ -27,7 +27,7 @@ Manba: `server/health.js`, `server/http.js`. Poller holatini ko'rsatadi; eski sk
 | `degraded` | Poller ishlayapti, lekin 30 s dan ortiq muvaffaqiyatli poll yo'q | 200 `degraded` | 200 JSON |
 | `fail` | Poller ishlayapti, lekin 120 s dan ortiq muvaffaqiyatli poll yo'q | 200 `fail` | 503 JSON |
 
-- Muvaffaqiyatli poll: so'ralgan ofislardan kamida bittasining holati olindi (ofis so'ralmagan bo'lsa — `tmux` ofislar ro'yxati olindi). Eskirish sikl boshlangan paytdan ham hisoblanadi: uzoq bo'sh turgandan keyin birinchi klient ulansa, darhol `degraded` bo'lmaydi.
+- Muvaffaqiyatli poll: so'ralgan ofislardan kamida bittasining holati olindi — 0 agentli bo'lsa ham (bunday holat klientga yuborilmaydi, oxirgi holat qoladi, lekin manba ishlayapti); ofis so'ralmagan bo'lsa — `tmux` ofislar ro'yxati olindi. Eskirish sikl boshlangan paytdan ham hisoblanadi: uzoq bo'sh turgandan keyin birinchi klient ulansa, darhol `degraded` bo'lmaydi.
 - `state-serve` bolasi o'lgan/backoff'da bo'lsa ham bir martalik `cpanel-state --all --json` ishlasa poll muvaffaqiyatli — holat `ok`. Ikkalasi ham ishlamasa, 30 s dan keyin `degraded`.
 - Oddiy `/health` `fail` da ham 200 qaytaradi: `cpanel-office` (`up()`), `deploy.sh wait_down` `curl -fs` bilan "server tirikmi" ni tekshiradi, 503 bo'lsa tirik serverni o'chgan deb hisoblab ikkinchisini ishga tushirardi. Holatni tanadan o'qing: `= ok` tekshiruvi (`deploy.sh live_health`) `degraded`/`fail` da o'tmaydi.
 - JSON (faqat egasi rejimida, lokal so'rov; mehmon rejimida 404, oddiy `/health` mehmonda doim `ok`):

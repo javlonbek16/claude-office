@@ -23,15 +23,19 @@ function setup(t) {
       await flush();
     }
   };
-  const src = { down: false };
+  const src = { down: false, empty: false };
   const source = {
     listOffices: async () => ["cp-a"],
-    fetchStates: async (list) => new Map(list.map((s) => [s, src.down ? null : { sess: s, agents: [agent("%1")], services: [] }])),
+    fetchStates: async (list) => new Map(list.map((s) => [s, src.down ? null : { sess: s, agents: src.empty ? [] : [agent("%1")], services: [] }])),
   };
-  const p = createPoller({ source, interval: 1000, idleInterval: 2000, warn: () => {}, now: () => Date.now() });
+  const sent = [];
+  const p = createPoller({
+    source, interval: 1000, idleInterval: 2000, warn: () => {}, now: () => Date.now(),
+    send: (client, str) => sent.push(JSON.parse(str)),
+  });
   t.after(() => p.stop());
   const health = createHealth({ poller: p, now: () => Date.now() });
-  return { src, p, health, advance };
+  return { src, p, health, advance, sent };
 }
 
 test("health: obunachi yo'q — ok, poller ishlamaydi", async (t) => {
@@ -85,6 +89,28 @@ test("health: poll'lar 31 s xato — degraded, >120 s — fail; tiklansa ok; obu
   h = health();
   assert.strictEqual(h.status, "ok", "obunachi yo'q — poller atayin to'xtagan");
   assert.strictEqual(h.poller.running, false);
+});
+
+test("health: 0 agentli holat olinsa — ok (yuborilmaydi), null — degraded", async (t) => {
+  const { src, p, health, advance, sent } = setup(t);
+  p.subscribe(fakeClient(), "cp-a");
+  await advance(3000);
+  const before = sent.length;
+  assert.strictEqual(sent[before - 1].office.agents.length, 1);
+  src.empty = true;
+  await advance(40000);
+  let h = health();
+  assert.strictEqual(h.status, "ok");
+  assert.strictEqual(h.poller.consecutiveFails, 0);
+  assert.ok(h.poller.lastOkAgoMs <= 2000, String(h.poller.lastOkAgoMs));
+  assert.strictEqual(sent.length, before, "0 agentli holat klientga yuborilmaydi");
+  assert.strictEqual(p.stateOf("cp-a").agents.length, 1, "oxirgi holat saqlanadi");
+  src.empty = false;
+  src.down = true;
+  await advance(40000);
+  h = health();
+  assert.strictEqual(h.status, "degraded");
+  assert.ok(h.poller.consecutiveFails >= 10);
 });
 
 test("health: uzoq to'xtab turgandan keyin yangi obuna — eskirish sikl boshidan hisoblanadi", async (t) => {
