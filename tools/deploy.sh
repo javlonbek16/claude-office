@@ -18,6 +18,8 @@
 #   - Mehmon serveri (7799, Funnel /office) ham shu papkadan ishlaydi. `cpanel-office guest status` faqat o'qimaydi:
 #     mehmon serveri yo'q bo'lsa Funnel'ni o'chiradi. Shuning uchun skript uni chaqirmaydi — mehmonni o'zi
 #     (ss + /proc, cpanel-office'dagi gours() kabi) faqat o'qib aniqlaydi va oxirida eslatma chiqaradi.
+#     --with-guest: ishlayotgan mehmonni ulashish fayli (claude-office-guest.json) bo'yicha `guest start` bilan
+#     qayta ishga tushiradi (guest start Funnel'ni ham qayta yoqadi); ishlamayotganini hech qachon ishga tushirmaydi.
 #   - Jonli papkada build.sh chiqarmaydigan fayllar: eski public/humans.js, public/office3d.js, public/office.js
 #     (eski klient kodi). Foydalanuvchi ma'lumotlari papkada emas (checklist). Qaror: ular yangi nusxaga
 #     ko'chirilmaydi (build — yagona manba), zaxirada qoladi; skript har safar ro'yxatini ko'rsatadi.
@@ -35,13 +37,17 @@ GUEST_PORT="${OFFICE_GUEST_PORT:-7799}"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
 LOG="$CACHE/claude-office.log"
 PIDF="$CACHE/claude-office-$LIVE_PORT.pid"
+GUEST_PIDF="$CACHE/claude-office-guest.pid"
+GUEST_SHAREF="$CACHE/claude-office-guest.json"
 CPANEL="$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")"
 SANDBOX="$SRC/tools/qa/sandbox.sh"
 SMOKE_PORT="${DEPLOY_SMOKE_PORT:-}"
 MAX_LOAD=14
 TS="$(date +%Y%m%d-%H%M%S)"
 
-APPLY=0 YES=0 WITH_SMOKE=0 ACTION=deploy ROLLBACK_DIR=""
+APPLY=0 YES=0 WITH_SMOKE=0 WITH_GUEST=0 ACTION=deploy ROLLBACK_DIR=""
+# Mehmon serveri (guest_detect): ishlayaptimi, eski pid, guest start argumentlari, qayta ishga tushirib bo'lmasa — sabab
+GUEST_WAS=0 GUEST_PID="" GUEST_ARGS=() GUEST_SHARE_OK=0 GUEST_SKIP="" GUEST_FAIL=0
 PREFLIGHT_BAD=0
 STAGE_PARENT="" STAGE="" SMOKE_PID="" SANDBOX_STARTED=0
 # --ref: ref git archive bilan /tmp ga eksport qilinadi, build/testlar o'sha daraxtdan (ishchi daraxtga tegilmaydi)
@@ -62,13 +68,17 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
                                        tools/deploy.sh --ref reliz-a --dry-run --with-smoke
   tools/deploy.sh --rollback [<zaxira>] [--apply [--yes]]
                                        zaxirani (berilmasa — oxirgi $LIVE.bak-*) qaytarish va restart
+  ... --with-guest                     mehmon serveri ishlayotgan bo'lsa, jonli tekshiruvdan (yoki rollback'dan) keyin
+                                       uni $GUEST_SHAREF dagi ofislar va --show-branch bilan
+                                       "cpanel-office guest start" orqali qayta ishga tushirib tekshiradi
+                                       (yangi pid, faqat 127.0.0.1, GET / → 200, /health); ishlamayotgan bo'lsa — tegilmaydi
 
 Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; testlar, load < $MAX_LOAD) → staging build →
 buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → zaxira + almashtirish →
 cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
 --ref berilmasa ishchi daraxt (HEAD) ishlatiladi — ogohlantirish chiqadi.
 /tmp dagi eksport va staging papkalari chiqishda (har qanday rejimda) o'chiriladi.
-Mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
+--with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
 EOF
@@ -99,6 +109,7 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1 ;;
     -y|--yes) YES=1 ;;
     --with-smoke) WITH_SMOKE=1 ;;
+    --with-guest) WITH_GUEST=1 ;;
     --ref)
       [ $# -gt 1 ] && [ -n "$2" ] && [ "${2#-}" = "$2" ] || { usage >&2; die "--ref uchun git ref kerak"; }
       REF="$2"; shift ;;
@@ -151,9 +162,68 @@ guest_running() {
 }
 
 guest_reminder() {
+  [ "$WITH_GUEST" = 0 ] || return 0
   if guest_running; then
     say "ESLATMA: mehmon serveri ($GUEST_PORT) ishlayapti va eski kod bilan qoldi — qayta ishga tushiring: cpanel-office guest start"
+    say "  yoki keyingi safar --with-guest bering — skript uni o'sha ulashish bilan qayta ishga tushiradi: $(guest_manual)"
   fi
+}
+
+# guest start buyrug'i (OFFICE_GUEST_LAN olib tashlanadi — mehmon faqat 127.0.0.1 da)
+guest_cmd() { q env -u OFFICE_GUEST_LAN "$CPANEL" guest start ${GUEST_ARGS[@]+"${GUEST_ARGS[@]}"}; }
+guest_manual() {
+  if [ "$GUEST_SHARE_OK" = 1 ]; then q "$CPANEL" guest start ${GUEST_ARGS[@]+"${GUEST_ARGS[@]}"}
+  else printf '%s guest start <cp-ofis>… [--show-branch]' "$(q "$CPANEL")"; fi
+}
+
+# Mehmon serveri holati — faqat o'qib (guest status chaqirilmaydi: u Funnel'ni o'chirishi mumkin):
+# guest_running + pid fayl (guest start eski jarayonni shu bo'yicha to'xtatadi) + ulashish fayli (node bilan)
+guest_detect() {
+  GUEST_WAS=0 GUEST_PID="" GUEST_ARGS=() GUEST_SHARE_OK=0 GUEST_SKIP=""
+  local lp fp out a offices="" branch=false
+  lp="$(listen_pids "$GUEST_PORT")"
+  fp="$(cat "$GUEST_PIDF" 2>/dev/null || true)"
+  if ! guest_running; then
+    say "Mehmon serveri ($GUEST_PORT): ishlamayapti${lp:+ (portda boshqa jarayon: $lp)}"
+    return 0
+  fi
+  GUEST_WAS=1
+  if [ -n "$fp" ] && kill -0 "$fp" 2>/dev/null && [ "$lp" = "$fp" ]; then
+    GUEST_PID="$fp"
+    say "Mehmon serveri ($GUEST_PORT): ishlayapti, pid $fp, $(ss -ltnH "sport = :$GUEST_PORT" | awk '{print $4}' | sort -u | paste -sd' ')"
+  else
+    GUEST_SKIP="$GUEST_PORT dagi mehmon jarayoni ($lp) pid fayldagi (${fp:-mavjud emas}) emas — guest start uni to'xtata olmaydi"
+    say "Mehmon serveri ($GUEST_PORT): ishlayapti, pid $lp; $GUEST_SKIP"
+  fi
+  # Ulashish fayli: {enabled, port, offices, showBranch, since} → guest start argumentlari (har qatorda bittadan)
+  if out="$(node -e '
+    const bad = (m) => { console.error(m); process.exit(1); };
+    let j;
+    try { j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); }
+    catch (e) { bad(e.code === "ENOENT" ? "fayl yo'"'"'q" : "o'"'"'qilmadi: " + e.message); }
+    if (!j || j.enabled !== true) bad("enabled true emas");
+    if (String(j.port) !== process.argv[2]) bad(`port ${j.port}, kutilgan ${process.argv[2]}`);
+    if (!Array.isArray(j.offices)) bad("offices massiv emas");
+    for (const o of j.offices)
+      if (typeof o !== "string" || !/^cp-[A-Za-z0-9._-]+$/.test(o) || o === "cp-javlonbek") bad(`noto'"'"'g'"'"'ri ofis: ${o}`);
+    if (typeof j.showBranch !== "boolean") bad("showBranch boolean emas");
+    for (const o of j.offices) console.log(o);
+    if (j.showBranch) console.log("--show-branch");
+  ' "$GUEST_SHAREF" "$GUEST_PORT" 2>&1)"; then
+    while IFS= read -r a; do
+      [ -n "$a" ] || continue
+      GUEST_ARGS+=("$a")
+      if [ "$a" = --show-branch ]; then branch=true; else offices="${offices:+$offices }$a"; fi
+    done <<<"$out"
+    GUEST_SHARE_OK=1
+    say "  ulashish fayli ($GUEST_SHAREF): ofislar: ${offices:-hech biri (0 ofis)}; showBranch: $branch"
+  else
+    GUEST_SKIP="${GUEST_SKIP:+$GUEST_SKIP; }ulashish fayli ($GUEST_SHAREF) yaroqsiz: $(printf '%s' "$out" | tail -1)"
+    say "  ulashish fayli: yaroqsiz — $(printf '%s' "$out" | tail -1)"
+  fi
+  if [ "$WITH_GUEST" = 0 ]; then say "  --with-guest berilmagan — mehmonga tegilmaydi, oxirida eslatiladi"
+  elif [ -n "$GUEST_SKIP" ]; then warn "--with-guest: mehmon qayta ishga tushirilmaydi — $GUEST_SKIP"
+  else say "  --with-guest: jonli tekshiruvdan keyin qayta ishga tushiriladi: $(guest_cmd)"; fi
 }
 
 confirm() {
@@ -261,7 +331,7 @@ preflight() {
   if [ -z "$lp" ]; then warn "jonli server $LIVE_PORT da ishlamayapti — restart uni shunchaki ishga tushiradi"
   elif [ "$lp" != "$fp" ]; then bad "$LIVE_PORT dagi jarayon ($lp) pid fayldagi ($fp) emas — cpanel-office restart uni to'xtata olmaydi"
   else say "Jonli server: pid $lp ($(tr '\0' ' ' <"/proc/$lp/cmdline" 2>/dev/null))"; fi
-  if guest_running; then say "Mehmon serveri ($GUEST_PORT) ishlayapti — unga tegilmaydi, oxirida eslatiladi"; fi
+  guest_detect
 }
 
 # --- staging -------------------------------------------------------------------
@@ -392,6 +462,46 @@ restore() {
   live_health
 }
 
+# --with-guest: mehmonni oldingi ulashish bilan qayta ishga tushirish va tekshirish. Xato — 1 (egasi serveriga ta'sir qilmaydi)
+restart_guest() {
+  if [ "$GUEST_WAS" != 1 ]; then say "mehmon serveri ishlamayapti — o'tkazib yuborildi"; return 0; fi
+  if [ -n "$GUEST_SKIP" ]; then
+    warn "mehmon serveri qayta ishga tushirilmadi: $GUEST_SKIP"
+    say "  Qo'lda: $(guest_manual)"
+    return 1
+  fi
+  local base="http://127.0.0.1:$GUEST_PORT" out rc=0 np lp addrs code
+  if [ "$APPLY" != 1 ]; then
+    say "[dry-run] $(guest_cmd)"
+    say "[dry-run] tekshiruv: $GUEST_PIDF dagi pid $GUEST_PID dan farq qiladi va $GUEST_PORT ni tinglaydi, faqat 127.0.0.1:$GUEST_PORT, GET / → 200 (login), /health → ok"
+    return 0
+  fi
+  say "+ $(guest_cmd)"
+  # Chiqishdagi parol qatori deploy logiga tushmasin
+  out="$(env -u OFFICE_GUEST_LAN "$CPANEL" guest start ${GUEST_ARGS[@]+"${GUEST_ARGS[@]}"} 2>&1)" || rc=$?
+  printf '%s\n' "$out" | sed '/Parol:/d; s/^/  /'
+  [ "$rc" = 0 ] || { warn "guest start xato bilan tugadi ($rc), log: $CACHE/claude-office-guest.log"; return 1; }
+  np="$(cat "$GUEST_PIDF" 2>/dev/null || true)"
+  lp="$(listen_pids "$GUEST_PORT")"
+  [ -n "$np" ] && [ "$np" = "$lp" ] || { warn "mehmon pid fayli ($np) $GUEST_PORT dagi jarayon ($lp) emas"; return 1; }
+  [ "$np" != "$GUEST_PID" ] || { warn "mehmon pid o'zgarmadi ($np) — eski jarayon qoldi"; return 1; }
+  guest_running || { warn "$GUEST_PORT da $LIVE/server.js (OFFICE_GUEST=1) emas: pid $np"; return 1; }
+  addrs="$(ss -ltnH "sport = :$GUEST_PORT" | awk '{print $4}' | sort -u | paste -sd' ')"
+  say "  tinglaydi: $addrs"
+  [ "$addrs" = "127.0.0.1:$GUEST_PORT" ] || { warn "mehmon serveri faqat 127.0.0.1 da emas: $addrs"; return 1; }
+  code="$(http_code "$base/")"; say "  GET / → $code (login sahifasi)"; [ "$code" = 200 ] || return 1
+  [ "$(curl -s --max-time 5 "$base/health" 2>/dev/null || true)" = ok ] || { warn "$base/health ok emas"; return 1; }
+  say "  /health → ok"
+  say "  yangi mehmon pid: $np (eski: $GUEST_PID)"
+}
+
+# Rollback'dan keyin (--with-guest): deploy oldidan ishlagan mehmonni qayta ishga tushirish
+rollback_guest() {
+  [ "$WITH_GUEST" = 1 ] || return 0
+  step "Mehmon serveri (--with-guest)"
+  restart_guest || warn "mehmon serveri qayta ishga tushmadi — qo'lda: $(guest_manual)"
+}
+
 deploy() {
   preflight
   if [ "$APPLY" = 1 ] || [ "$WITH_SMOKE" = 1 ]; then
@@ -444,8 +554,13 @@ deploy() {
 
   if [ "$ok" != 1 ]; then
     step "Avtomatik rollback"
-    if restore "$bak"; then die "yangilash muvaffaqiyatsiz, eski nusxa qaytarildi; yiqilgan nusxa: $LIVE.failed-$TS"
+    if restore "$bak"; then rollback_guest; die "yangilash muvaffaqiyatsiz, eski nusxa qaytarildi; yiqilgan nusxa: $LIVE.failed-$TS"
     else die "ROLLBACK HAM O'TMADI — qo'lda tekshiring: $CPANEL status; log: $LOG"; fi
+  fi
+
+  if [ "$WITH_GUEST" = 1 ]; then
+    step "6. Mehmon serveri (--with-guest)"
+    restart_guest || GUEST_FAIL=1
   fi
 
   step "Tayyor"
@@ -456,6 +571,10 @@ deploy() {
   say "  $(q "$CPANEL") stop; mv $(q "$LIVE") $(q "$LIVE.failed-$TS") && mv $(q "$bak") $(q "$LIVE") && $(q "$CPANEL") start"
   say "  yoki: tools/deploy.sh --rollback $(q "$bak") --apply"
   [ "$PREFLIGHT_BAD" = 0 ] || warn "preflight xatolari bor — --apply rejimida yangilash boshlanmasdi"
+  if [ "$GUEST_FAIL" = 1 ]; then
+    [ "$APPLY" = 1 ] && die "jonli nusxa yangilandi, lekin mehmon serveri qayta ishga tushmadi — qo'lda: $(guest_manual)"
+    warn "mehmon serveri --apply rejimida qayta ishga tushirilmasdi (yuqoriga qarang)"
+  fi
 }
 
 rollback() {
@@ -465,9 +584,14 @@ rollback() {
   bak="${bak%/}"
   [ -f "$bak/server.js" ] || die "zaxira emas (server.js yo'q): $bak"
   say "Rejim: $([ "$APPLY" = 1 ] && echo APPLY || echo DRY-RUN), zaxira: $bak → $LIVE"
+  guest_detect
   confirm "Jonli nusxa $bak bilan almashtiriladi va qayta ishga tushiriladi."
   restore "$bak" || die "rollback'dan keyin tekshiruv o'tmadi — log: $LOG"
   say "Rollback tugadi$([ "$APPLY" = 1 ] || echo ' (dry-run)'); yiqilgan nusxa: $LIVE.failed-$TS"
+  if [ "$WITH_GUEST" = 1 ]; then
+    step "Mehmon serveri (--with-guest)"
+    restart_guest || die "rollback tugadi, lekin mehmon serveri qayta ishga tushmadi — qo'lda: $(guest_manual)"
+  fi
   guest_reminder
 }
 
