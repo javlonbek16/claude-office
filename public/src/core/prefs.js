@@ -25,6 +25,7 @@ export function createPrefs(storage = globalThis.localStorage) {
       if (QUALITIES.includes(q)) return q;
       return "med";   // standart; eski "claude-office-ao" = "0" ham 'med' degani (GTAO yo'q)
     },
+    hasQuality: () => QUALITIES.includes(get(K.quality)),   // foydalanuvchi o'zi tanlaganmi
     saveQuality: (q) => QUALITIES.includes(q) && put(K.quality, q),
     ui() {
       const v = json(K.ui, {});
