@@ -41,6 +41,7 @@ export function createStore(initial) {
 export function initialState(prefs) {
   return {
     conn: "connecting",
+    authMode: null,   // conn === "denied" bo'lsa: "owner" | "guest" (banner matni uchun)
     proto: 1,
     guest: false,
     offices: [],

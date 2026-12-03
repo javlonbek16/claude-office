@@ -36,7 +36,10 @@ Normalizatsiya (WS → store): mazmuni o'zgarmagan agent/servis/ofis obyekti **e
 
 ```
 State = {
-  conn:    'connecting' | 'open' | 'closed',
+  conn:    'connecting' | 'open' | 'closed' | 'denied',
+           // 'denied': ketma-ket 2 ta onopen'siz yopilishdan keyin GET /auth/status → {ok:false}; qayta ulanish to'xtaydi.
+           // UI banner: authMode 'owner' → "Ofisni cpanel-office bilan qayta oching", 'guest' → "Parol bilan qayta kiring"
+  authMode: null | 'owner' | 'guest',
   proto:   1 | 2,                 // server hello.v (yo'q bo'lsa 1)
   guest:   boolean,
   offices: string[],              // tmux sessiya nomlari, "cp-<repo>"

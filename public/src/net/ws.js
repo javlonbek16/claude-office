@@ -5,9 +5,13 @@ import { normalizeOffice, reuseStrings } from "../core/store.js";
 /**
  * @param {{store, url?:string, WebSocketImpl?:any, doc?:Document, transformOffice?:(o:any)=>any, setTimer?:Function, clearTimer?:Function}} opts
  */
-export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc = globalThis.document, transformOffice, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc = globalThis.document, transformOffice, setTimer = setTimeout, clearTimer = clearTimeout,
+  statusUrl = null, fetchImpl = globalThis.fetch }) {
   const handlers = new Map();
   let sock = null, delay = 1500, timer = null, stopped = false;
+  // Ruxsat rad etilishi (egasi tokeni/mehmon sessiyasi eskirgan): brauzer upgrade'dagi 403 ni ko'rsatmaydi (1006),
+  // shuning uchun ketma-ket 2 ta onopen'siz yopilishdan keyin BIR MARTA GET /auth/status so'raladi.
+  let failedOpens = 0, statusAsked = false;
   let pendingSess = null;   // so'ralgan ofis: kelguncha boshqa ofis holati store'ga yozilmaydi
   let visSent = null;       // oxirgi yuborilgan visibility (takrorlanmasin)
 
@@ -75,8 +79,12 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     store.set({ conn: "connecting" });
     const ws = new WebSocketImpl(url);
     sock = ws;
+    let opened = false;
     ws.onopen = () => {
       if (sock !== ws) return;
+      opened = true;
+      failedOpens = 0;
+      statusAsked = false;
       delay = 1500;
       store.set({ conn: "open" });
       store.set({ proto: 1 });   // server hello'si kelguncha v1 deb hisoblaymiz
@@ -96,8 +104,25 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
       if (stopped) return;
       timer = setTimer(connect, delay);
       delay = Math.min(10000, Math.round(delay * 1.6));
+      if (!opened && ++failedOpens >= 2 && !statusAsked && statusUrl && fetchImpl) checkAuth();
     };
     ws.onerror = () => {};
+  }
+
+  // ok:false → conn 'denied', qayta ulanish to'xtaydi (banner). ok:true yoki xato → backoff davom etadi, qayta so'ralmaydi.
+  async function checkAuth() {
+    statusAsked = true;
+    let st = null;
+    try {
+      const r = await fetchImpl(statusUrl, { cache: "no-store", credentials: "same-origin" });
+      if (r.ok) st = await r.json();
+    } catch { return; }
+    if (!st || st.ok !== false || stopped) return;
+    if (sock && sock.readyState === 1) return;   // shu orada ulanib bo'ldi
+    stopped = true;
+    if (timer) { clearTimer(timer); timer = null; }
+    if (sock) { const s0 = sock; sock = null; s0.close(); }
+    store.set({ conn: "denied", authMode: st.mode === "guest" ? "guest" : "owner" });
   }
 
   const onVis = () => sendVisibility(!!doc.hidden);
@@ -113,6 +138,10 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
       if (sock) sock.close();
     },
   };
+}
+
+export function defaultStatusUrl(loc = location) {
+  return `${loc.pathname.replace(/[^/]*$/, "")}auth/status`;
 }
 
 export function defaultWsUrl(loc = location) {

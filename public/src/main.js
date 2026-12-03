@@ -5,7 +5,7 @@ import { createBus } from "./core/bus.js";
 import { createPrefs } from "./core/prefs.js";
 import { createActions } from "./core/actions.js";
 import { colorOf, HELPER_COLORS, SHORT, ALIAS } from "./core/roles.js";
-import { createWs, defaultWsUrl } from "./net/ws.js";
+import { createWs, defaultWsUrl, defaultStatusUrl } from "./net/ws.js";
 import { createScene } from "./scene/index.js";
 import { demoOffice } from "./core/demo.js";
 import { mount as mountTopbar } from "./ui3/topbar.js";
@@ -27,7 +27,7 @@ const $ = (id) => document.getElementById(id);
 const prefs = createPrefs();
 const store = createStore(initialState(prefs));
 const bus = createBus();
-const ws = createWs({ store, url: defaultWsUrl(), transformOffice: params.has("demo") ? demoOffice : null });
+const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null });
 
 // --- sahna ---
 const wrap = $("scene-wrap");
