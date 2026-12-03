@@ -32,6 +32,7 @@ FOREIGN=qa-foreign
 ROLES=(team-lead system-architect project-manager business-analyst backend-developer frontend-developer qa-engineer database-engineer database-architect security-engineer ui-ux-designer technical-artist)
 COLORS=(yellow colour39 magenta cyan blue green colour177 colour208 colour141 red colour45 colour214)
 SOCK="${QA_TMUX_SOCK:-qa-co}"
+case "$SOCK" in ""|default) echo "QA_TMUX_SOCK='$SOCK' ruxsat etilmaydi (haqiqiy tmux serveri)" >&2; exit 1 ;; esac
 # Haqiqiy tmux yo'li — shim katalogini PATH'dan chiqarib topiladi (aks holda shim o'zini chaqiradi)
 REAL_TMUX="${QA_REAL_TMUX:-$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$QH/.local/bin" | paste -sd:)" command -v tmux)}"
 [ -x "$REAL_TMUX" ] || { echo "tmux topilmadi" >&2; exit 1; }
@@ -52,6 +53,8 @@ mk_home() {
 import json, os, subprocess, sys
 SESS, D = "$SESS", "$ROOT/sandbox/state"
 env = dict(os.environ, HOME="$REAL_HOME")
+if env.get("XDG_CONFIG_HOME", "").startswith("$QH"):
+    env.pop("XDG_CONFIG_HOME")
 r = subprocess.run(["$REAL_HOME/.local/bin/cpanel-state", *sys.argv[1:]], capture_output=True, text=True, env=env)
 sys.stderr.write(r.stderr)
 def ov(role):
@@ -178,6 +181,6 @@ case "${1:-}" in
   helper) helper "$2" "$3" "${4:-on}" ;;
   pane) if [ "$2" = foreign ]; then T display -p -t "$FOREIGN" '#{pane_id}'; else pane_of "$2"; fi ;;
   status) HOME="$QH" PATH="$QH/.local/bin:$PATH" "$QH/.local/bin/cpanel-state" "$SESS" ;;
-  env) echo "export QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
+  env) echo "export QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' XDG_CONFIG_HOME='$QH/.config' OFFICE_MODELS_FILE='$QH/.config/cpanel/models.json' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

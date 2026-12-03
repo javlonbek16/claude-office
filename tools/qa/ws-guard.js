@@ -15,6 +15,7 @@ const { execFileSync } = require("child_process");
 
 const SAFE = new Set(["hello", "visibility", "office", "watch", "convos"]);
 const SOCK = process.env.QA_TMUX_SOCK || "qa-co";
+if (SOCK === "default" || !SOCK.trim()) throw new Error(`ws-guard: QA_TMUX_SOCK='${SOCK}' ruxsat etilmaydi (haqiqiy tmux serveri)`);
 const isSandboxOffice = (s) => typeof s === "string" && /^cp-qa-(sandbox|opened)$/.test(s);
 
 // qa-co socket'idagi barcha pane'lar (sandbox, qa-foreign, cp-qa-opened). Socket bo'lmasa — bo'sh.
@@ -38,12 +39,13 @@ function decide(raw, st) {
   return { ok: true };
 }
 
-// Serverdan kelgan xabar: offices ro'yxati bo'yicha rejimni yangilaydi
+// Serverdan kelgan xabar: `offices` ro'yxatini olib yuradigan har qanday xabar bo'yicha rejimni yangilaydi
 function observe(raw, st, log) {
   const s = String(raw);
-  if (!s.startsWith('{"t":"state"')) return;
+  if (!s.includes('"offices"')) return;
   let m; try { m = JSON.parse(s); } catch { return; }
-  const offices = Array.isArray(m.offices) ? m.offices : [];
+  if (!m || !Array.isArray(m.offices)) return;
+  const offices = m.offices;
   const live = offices.filter((o) => !isSandboxOffice(o));
   if (live.length) {
     if (st.mode !== "live") console.warn(`ws-guard: serverda jonli ofislar ko'rindi (${live.slice(0, 3).join(", ")}…) — live rejim, xavfli xabarlar bloklanadi`);
