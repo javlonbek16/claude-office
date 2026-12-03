@@ -141,7 +141,9 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     /**
      * Har chizilgan kadrda. @returns {boolean} keyingi kadr ham kerakmi (ambient)
      */
-    step(dt, t, camera, lod, motion) {
+    step(dt, t, camera, lod, motion, ppm = 100) {
+      // romb ekranda kamida ~18 px: uzoq kadrda kattalashadi (1…1.6)
+      const dScale = THREE.MathUtils.clamp(32 / (0.64 * ppm), 1, 1.6);
       let animating = false;
       const diamonds = [], zzz = [], helpers = [];
       const now = performance.now() / 1000;
@@ -187,7 +189,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           H.root.updateMatrixWorld(true);
         }
         const head = headOf(e, new THREE.Vector3());
-        if (s === "waiting") diamonds.push({ x: head.x, y: head.y, z: head.z, phase: e.phase });
+        if (s === "waiting") diamonds.push({ x: head.x, y: head.y, z: head.z, phase: e.phase, scale: dScale });
         if (s === "off" && motion) zzz.push({ x: head.x, y: head.y, z: head.z, phase: e.phase % 1 });
         e.helpers.forEach((h, i) => {
           if (h.born < 0) h.born = t;

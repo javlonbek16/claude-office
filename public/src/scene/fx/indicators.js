@@ -5,6 +5,13 @@
 import * as THREE from "three";
 import { STATE, C, rng } from "../world/palette.js";
 import { ringTexture, glyphTexture, blobTexture, selectTexture } from "../world/textures.js";
+import { acesInv } from "../render/pipeline.js";
+
+/** Tone mapping'dan keyin ekranda aynan shu hex chiqadigan HDR rang (k — yorqinlik, ≤1). Signal ranglari oqarib ketmasin. */
+export function displayColor(hex, k = 0.92) {
+  const c = new THREE.Color(hex);
+  return new THREE.Color(acesInv(c.r * k), acesInv(c.g * k), acesInv(c.b * k));
+}
 
 const TAU = Math.PI * 2;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
@@ -22,7 +29,8 @@ function instanced(geo, material, cap, name) {
 // Holat → rang intensivligi, asosiy opacity va animatsiya turi (0 statik, 1 nafas 2.4 s, 2 puls 1 s)
 const RING = {
   busy: { i: 1.25, a: 0.75, mode: 1 }, waiting: { i: 1.6, a: 1.0, mode: 2 }, idle: { i: 1.0, a: 0.4, mode: 0 },
-  error: { i: 1.4, a: 0.9, mode: 2 }, talk: { i: 1.1, a: 0.7, mode: 1 },
+  // error (to'xtagan servis) uzoq davom etadigan holat — statik: o'zi alohida kadr talab qilmasin (jim holatda 0 fps)
+  error: { i: 1.6, a: 1.0, mode: 0 }, talk: { i: 1.1, a: 0.7, mode: 1 },
 };
 export function createRings(cap = 64) {
   const tex = ringTexture();
@@ -83,7 +91,9 @@ export function createRings(cap = 64) {
 // ------------------------------------------------------------------ waiting rombi (+ to'q kontur)
 export function createDiamonds(cap = 32) {
   const geo = new THREE.OctahedronGeometry(0.22, 0);
-  const m1 = new THREE.MeshStandardMaterial({ color: STATE.waiting, emissive: STATE.waiting, emissiveIntensity: 2.6, roughness: 0.4 });
+  // Emissive = ACES teskarisi bilan hisoblangan HDR amber: ekranda aynan #FFB84D, bloom'ga tushadi, oqarib ketmaydi.
+  // Kichik diffuse ulush qirralarni ko'rsatadi (romb yassi ko'rinmasin).
+  const m1 = new THREE.MeshStandardMaterial({ color: new THREE.Color(STATE.waiting).multiplyScalar(0.25), emissive: displayColor(STATE.waiting, 0.9), emissiveIntensity: 1, roughness: 0.4 });
   const m2 = new THREE.MeshBasicMaterial({ color: "#1b1306", side: THREE.BackSide });
   const gem = instanced(geo, m1, cap, "fx:diamond"), hull = instanced(geo, m2, cap, "fx:diamond-hull");
   return {
@@ -95,8 +105,9 @@ export function createDiamonds(cap = 32) {
         if (n >= cap) break;
         const y = d.y + 0.85 + Math.sin((t * TAU) / 0.8 + d.phase) * 0.04 * motion;
         _q.setFromAxisAngle(UP, t * 1.6 * motion + d.phase);
-        gem.setMatrixAt(n, _m.compose(_p.set(d.x, y, d.z), _q, _s.set(1, 1.45, 1)));
-        hull.setMatrixAt(n, _m.compose(_p, _q, _s.set(1.14, 1.45 * 1.14, 1.14)));
+        const k = d.scale || 1;                        // umumiy kadrda kattaroq (ekranda ≥ 18 px)
+        gem.setMatrixAt(n, _m.compose(_p.set(d.x, y, d.z), _q, _s.set(k, 1.45 * k, k)));
+        hull.setMatrixAt(n, _m.compose(_p, _q, _s.set(1.14 * k, 1.45 * 1.14 * k, 1.14 * k)));
         n++;
       }
       gem.count = hull.count = n;
@@ -201,7 +212,18 @@ export function createScreens() {
       }`,
   });
   const geo = new THREE.PlaneGeometry(0.71, 0.42);
-  let cap = 0, mesh = null, aTile = null;
+  let cap = 0, mesh = null, aTile = null, glow = null;
+  // Monitor nuri: stol ustiga tushgan yumshoq dog' (additive, holat rangida). Kechqurun kuchli, kunduzi sezilar-sezilmas.
+  const glowTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(64, 40, 4, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,255,0.9)"); gr.addColorStop(0.45, "rgba(255,255,255,0.35)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const glowGeo = new THREE.PlaneGeometry(1.1, 0.75).rotateX(-Math.PI / 2);
+  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.15 });
+  const GLOW = { busy: "#9FC4FF", waiting: STATE.waiting, idle: "#4F7FBF", error: STATE.error };
   const group = new THREE.Group();
   group.name = "fx:screens";
 
@@ -254,14 +276,29 @@ export function createScreens() {
         drawTile(i, "off", "#000", i);
       });
       group.add(mesh);
+      if (glow) { group.remove(glow); glow.dispose(); }
+      glow = new THREE.InstancedMesh(glowGeo, glowMat, cap);
+      glow.name = "fx:screen-glow"; glow.frustumCulled = false; glow.renderOrder = 2;
+      glow.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      stations.forEach((st, i) => {
+        // ekrandan xodim tomonga 0.3 m, stol usti balandligida
+        const ry = st.ry, lz = 0.62;
+        glow.setMatrixAt(i, _m.compose(_p.set(st.x + lz * Math.sin(ry), 0.758, st.z + lz * Math.cos(ry)), _q.setFromAxisAngle(UP, ry), _s.setScalar(1)));
+        glow.setColorAt(i, _c.set(0, 0, 0));
+      });
+      glow.instanceColor.needsUpdate = true;
+      group.add(glow);
     },
+    /** k: 0 kunduz … 1 kech */
+    setEvening(k) { glowMat.opacity = 0.12 + 0.68 * k; },
     set(i, state, color, seed) {
       if (!mesh || i >= cap) return;
       drawTile(i, state, color, seed);
       aTile.setZ(i, state === "busy" ? 1 : 0);
       aTile.needsUpdate = true;
+      if (glow) { glow.setColorAt(i, GLOW[state] ? _c.set(GLOW[state]) : _c.set(0, 0, 0)); glow.instanceColor.needsUpdate = true; }
     },
-    dispose() { if (mesh) mesh.dispose(); geo.dispose(); material.dispose(); tex.dispose(); },
+    dispose() { if (mesh) mesh.dispose(); if (glow) glow.dispose(); geo.dispose(); material.dispose(); tex.dispose(); glowGeo.dispose(); glowMat.dispose(); glowTex.dispose(); },
   };
 }
 
@@ -312,7 +349,7 @@ export function createHelpers(cap = 64) {
         _q.setFromAxisAngle(UP, h.ry + Math.sin(t * 0.9 + h.phase) * 0.4 * motion);
         _m.compose(_p.set(h.x, h.y + Math.sin(t * 2.2 + h.phase) * 0.05 * motion, h.z), _q, _s.setScalar(Math.max(1e-3, s)));
         b.setMatrixAt(n, _m); v.setMatrixAt(n, _m);
-        _c.set(h.color); b.setColorAt(n, _c.clone().lerp(new THREE.Color(1, 1, 1), 0.55)); v.setColorAt(n, _c.multiplyScalar(1.8));
+        _c.set(h.color); b.setColorAt(n, _c.clone().lerp(new THREE.Color(1, 1, 1), 0.55)); v.setColorAt(n, _c.multiplyScalar(1.0));   // waiting rombi bilan raqobatlashmasin (bloom'ga tushmaydi)
         n++;
       }
       b.count = v.count = n;
