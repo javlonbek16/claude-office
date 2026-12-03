@@ -241,49 +241,66 @@ button { cursor: pointer; }
 .co-hud__sep { width: 1px; margin: 6px 2px; background: var(--co-divider); }
 .co-hud__help { position: fixed; z-index: var(--co-z-hud); left: calc(var(--co-inset) * 2 + var(--co-rail-w)); bottom: var(--co-inset); }
 
-/* ---------- Sahna yorliqlari (HTML overlay, CSS2D) ---------- */
+/* ---------- Sahna yorliqlari (HTML overlay) — ixcham, design/labels-compact.md (reliz-b.2) ----------
+   Bir xodim — bitta chip: nuqta (+ --person halqasi) · qisqa nom, 22px, max 140px. Faoliyat qatori faqat hover/tanlanganda,
+   waiting pufagi doim. O'lcham zoom'ga bog'liq emas; to'qnashuvda (barcha LOD) va LOD-1 da 12px nuqta. backdrop-filter yo'q. */
 .co-labels { position: absolute; inset: 0; z-index: var(--co-z-labels); pointer-events: none; }
-.co-label { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+/* ustuvorlik (ustma-ust tushganda ustda turadi): waiting > tanlangan > hover > busy > talk > idle > off */
+.co-label-anchor[data-state="talk"] { z-index: 1; }
+.co-label-anchor[data-state="busy"] { z-index: 2; }
+.co-label-anchor:hover, .co-label-anchor:focus-within { z-index: 3; }
+.co-label-anchor.is-selected { z-index: 4; }
+.co-label-anchor[data-state="waiting"] { z-index: 5; }
+.co-label { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 8px; pointer-events: none; }
+.co-label::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 1px; height: 8px; background: linear-gradient(var(--co-border-strong), transparent); }   /* tick */
 .co-label__chip {
-  pointer-events: auto; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 7px;
+  pointer-events: auto; cursor: pointer; position: relative;
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; max-width: 140px; padding: 0 8px 0 6px; box-sizing: border-box;
   border-radius: var(--co-radius-pill); background: var(--co-glass-bg-strong);
-  border: 1px solid var(--co-glass-border); box-shadow: var(--co-shadow-2);
+  border: 1px solid var(--co-glass-border); box-shadow: var(--co-shadow-1);
   -webkit-backdrop-filter: none; backdrop-filter: none;
   font: var(--co-text-label); color: var(--co-text-strong); white-space: nowrap;
-  transition: transform var(--co-dur-fast) var(--co-ease-out), background var(--co-dur-fast), border-color var(--co-dur-fast);
+  transition: background var(--co-dur-fast), border-color var(--co-dur-fast);
 }
-.co-label__chip:hover { transform: translateY(-1px); background: var(--co-ink-700); border-color: var(--co-border-strong); }
-.co-label__num { font: var(--co-text-mono-sm); font-size: 10.5px; color: var(--person, var(--co-text-muted)); }
-.co-label__meta { font: var(--co-text-mono-sm); font-size: 10.5px; color: var(--co-text-muted); font-weight: 400; }
-.co-label__tick { width: 1px; height: 8px; background: linear-gradient(var(--co-border-strong), transparent); }
+.co-label__chip:hover { background: var(--co-ink-700); border-color: var(--co-border-strong); }
+.co-label__chip:focus-visible { outline: 2px solid var(--co-accent); outline-offset: 2px; }
+.co-label .co-dot { outline: 1px solid var(--person, transparent); outline-offset: 1px; }   /* shaxsiy rang — raqam o'rnida */
+.co-label__name { display: flex; min-width: 0; }
+.co-label__base { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.co-label__n { flex: none; }                                                              /* -N hech qachon kesilmaydi */
 .co-label.is-selected .co-label__chip { border-color: var(--co-accent); box-shadow: var(--co-shadow-glow-accent); }
 .co-label[data-state="off"] .co-label__chip { opacity: .72; }
+/* waiting: to'liq amber chip, nuqta o'rnida "!" */
+.co-label[data-state="waiting"] .co-label__chip { background: var(--co-waiting); border-color: var(--co-waiting); color: var(--co-text-on-signal); }
+.co-label[data-state="waiting"] .co-dot { display: inline-grid; place-items: center; width: 10px; height: 10px; background: none; animation: none; outline: 0; font: 800 12px/1 var(--co-font-sans); color: currentColor; }
+.co-label[data-state="waiting"] .co-dot::before { content: "!"; }
 
-.co-bubble {
-  position: relative; max-width: 240px; padding: 5px 10px; border-radius: var(--co-radius-sm);
-  background: var(--co-ink-50); color: var(--co-ink-900);
-  font: var(--co-text-mono-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  box-shadow: var(--co-shadow-2);
+/* faoliyat qatori / waiting pufagi — chip ustida, bitta qator */
+.co-label__line {
+  max-width: 140px; height: 18px; padding: 0 7px; box-sizing: border-box; display: flex; align-items: center; gap: 4px;
+  border-radius: var(--co-radius-sm); background: var(--co-glass-bg-strong); box-shadow: var(--co-shadow-1);
+  font: var(--co-text-mono-sm); font-size: 11px; line-height: 18px; color: var(--co-text-strong); white-space: nowrap;
 }
-.co-bubble__t { color: var(--co-ink-500); margin-right: 4px; }
-.co-bubble--waiting { background: var(--co-waiting); color: var(--co-text-on-signal); font-weight: 700; animation: co-bob var(--co-pulse-waiting) var(--co-ease-in-out) infinite alternate; }
-.co-bubble--talk { background: color-mix(in srgb, var(--co-talk) 28%, var(--co-ink-50)); }
+.co-label__time { flex: none; color: var(--co-text-muted); }
+.co-label__act { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.co-label__line[data-kind="waiting"] { max-width: 120px; background: var(--co-waiting); color: var(--co-text-on-signal); font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .co-label__line[data-kind="waiting"] { animation: co-bob var(--co-pulse-waiting) var(--co-ease-in-out) infinite alternate; } }
 @keyframes co-bob { to { transform: translateY(-3px); } }
+/* busy/talk qatori faqat hover yoki tanlanganda */
+.co-label:not(.is-selected):not(:hover) .co-label__line:not([data-kind="waiting"]) { display: none; }
 
-/* LOD: .co-labels.lod-1 (uzoq) / .lod-2 / .lod-3 (yaqin) */
-.co-labels.lod-1 .co-label__meta, .co-labels.lod-1 .co-label__full { display: none; }
-/* LOD 1–2: faqat waiting va talk bubble; busy bubble — LOD 3, hover yoki tanlanganda */
-.co-labels:not(.lod-3) .co-label:not([data-state="waiting"]):not([data-state="talk"]):not(.is-selected):not(:hover) .co-bubble { display: none; }
-.co-labels:not(.lod-1) .co-label__short { display: none; }
-.co-labels.lod-2 .co-label__meta--tok, .co-labels.lod-1 .co-label__helpers, .co-labels.lod-2 .co-label__helpers { display: none; }
-.co-labels.lod-1 .co-bubble--talk { display: none; }   /* LOD-1: faqat waiting bubble (DS §7.5) */
-.co-label__helpers { display: flex; gap: 3px; }
+/* LOD-1 va to'qnashuv: 12px nuqta (hover/tanlanganda to'liq chip). LOD-2 = LOD-3 — qo'shimcha hech narsa yo'q. */
+:is(.co-labels.lod-1 .co-label, .co-label.is-collapsed):not(.is-selected):not(:hover) .co-label__chip { width: 12px; height: 12px; padding: 0; gap: 0; border: 0; background: none; box-shadow: none; justify-content: center; }
+:is(.co-labels.lod-1 .co-label, .co-label.is-collapsed):not(.is-selected):not(:hover) .co-label__name,
+:is(.co-labels.lod-1 .co-label, .co-label.is-collapsed):not(.is-selected):not(:hover):not([data-state="waiting"]) .co-label__line { display: none; }
+:is(.co-labels.lod-1 .co-label, .co-label.is-collapsed):not(.is-selected):not(:hover) .co-dot { width: 12px; height: 12px; box-shadow: 0 0 0 1px var(--co-ink-900); }
+:is(.co-labels.lod-1 .co-label, .co-label.is-collapsed):not(.is-selected):not(:hover)[data-state="waiting"] .co-dot { background: var(--co-waiting); font-size: 9px; }
+.co-labels.lod-1 .co-label:not(.is-selected):not(:hover) .co-label__line { display: none; }   /* LOD-1: faqat nuqta */
 
-/* To'qnashuv: past ustuvorlikdagi yorliq nuqtaga qisqaradi (LOD 3 da va hover'da to'liq) */
-.co-labels:not(.lod-3) .co-label.is-collapsed:not(:hover):not(.is-selected) .co-label__chip { width: 22px; height: 22px; padding: 0; justify-content: center; }
-.co-labels:not(.lod-3) .co-label.is-collapsed:not(:hover):not(.is-selected) .co-label__chip > :not(.co-dot),
-.co-labels:not(.lod-3) .co-label.is-collapsed:not(:hover):not(.is-selected) .co-bubble { display: none; }
+/* Touch: bosish zonasi ≥ 44×44 (ko'rinishi 12–22px bo'lsa ham) */
+@media (pointer: coarse) {
+  .co-label__chip::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+}
 
 /* Rack yorlig'i */
 .co-label--rack .co-label__chip { border-radius: var(--co-radius-sm); }
