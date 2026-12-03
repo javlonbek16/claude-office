@@ -53,12 +53,12 @@ test("inlineScriptHashes: src'siz script va importmap hashlanadi, src'li — yo'
   assert.deepStrictEqual(inlineScriptHashes(HTML), [h(REDIRECT), h(IMPORTMAP)]);
   assert.deepStrictEqual(inlineScriptHashes("<script data-src=x>a</script><SCRIPT SRC='y'></SCRIPT><script>a</script >"), [h("a")], "takror bir marta");
   assert.deepStrictEqual(inlineScriptHashes("<p>skriptsiz</p>"), []);
-  assert.ok(!/unsafe-(inline|eval)/.test(appCsp([h("a")]).split("; ").find((d) => d.startsWith("script-src"))));
+  assert.ok(!/'unsafe-(inline|eval)'/.test(appCsp([h("a")]).split("; ").find((d) => d.startsWith("script-src"))));
 });
 
 test("rejimlar: report -> Report-Only, enforce -> majburiy, off -> yo'q", async () => {
   const t = tmpTree();
-  const want = `default-src 'self'; script-src 'self' '${h(REDIRECT)}' '${h(IMPORTMAP)}'; connect-src 'self'; `
+  const want = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' '${h(REDIRECT)}' '${h(IMPORTMAP)}'; connect-src 'self'; `
     + "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; "
     + "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'";
   for (const [mode, ro, en] of [["report", want, undefined], ["enforce", undefined, want], ["off", undefined, undefined]]) {

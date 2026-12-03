@@ -33,7 +33,7 @@ function notModified(req, etag, mtimeMs) {
 // connect-src 'self' — CSP3 bo'yicha shu host'dagi ws: ham kiradi (Chrome, Firefox), shuning uchun ws:// alohida yozilmaydi.
 const CSP_HEADER = { report: "Content-Security-Policy-Report-Only", enforce: "Content-Security-Policy" };
 const appCsp = (hashes) => [
-  "default-src 'self'", `script-src 'self'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self'",
+  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self'",
   "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'", "worker-src 'self' blob:",
   "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "form-action 'self'",
 ].join("; ");
