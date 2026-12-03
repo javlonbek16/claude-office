@@ -23,6 +23,7 @@
 .l3-tag:hover { background: rgba(30, 36, 52, .95); }
 /* .co-label (DS §7.5) ildizi: 0×0 nuqta, sahna unga transform beradi; .co-label o'zi pastki-markazdan osiladi */
 .co-label-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.co-labels.lod-1 .co-bubble--talk { display: none; }   /* LOD-1: faqat waiting bubble (DS §7.5) */
 /* Xodim yorlig'i: 0×0 ildiz sahna nuqtasida; yorliq markazda, pufakcha 0.3 dunyo birligi yuqorida (0.3·cos 35.26° ≈ 0.245) */
 .l3-label { width: 0; height: 0; pointer-events: none; }
 .l3-label > .l3-tag { position: absolute; left: 0; top: 0; width: max-content; transform: translate(-50%, -50%); }
