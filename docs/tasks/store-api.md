@@ -90,7 +90,7 @@ Mehmon rejimida (`guest: true`) server `dir`, `pane`, `permission` ni bo'sh/yo'q
 | `switchOffice(sess)` | sheet yopiladi, server `office` |
 | `sendTask(text)` | joriy pane'ga topshiriq, task tarixiga yozadi, toast |
 | `setModel(model)` | joriy agent modelini almashtirish; natija — `ws.on('model-result')` |
-| `answerPermission(pane, id, choice)` | `{t:"answer_permission", pane, id, choice}` (security ko'rigidan so'ng yoqiladi). `proto < 2` yoki mehmon bo'lsa no-op. Javob kelguncha (`permission-result` yoki `state`da shu pane'da `permission.id` o'zgarguncha) `permPending[pane] = id`. Natija — `ws.on('permission-result')` |
+| `answerPermission(pane, id, choice, {confirm?})` | `{t:"answer_permission", pane, id, choice, confirm?}` (`confirm:"always"` — allow_always uchun majburiy) (security ko'rigidan so'ng yoqiladi). `proto < 2` yoki mehmon bo'lsa no-op. Javob kelguncha (`permission-result` yoki `state`da shu pane'da `permission.id` o'zgarguncha) `permPending[pane] = id`. Natija — `ws.on('permission-result')` |
 | `markRead(ids)` / `markAllRead()` | `readIds` + prefs |
 | `openNotif(notif)` | o'qilgan qiladi; boshqa ofisda bo'lsa avval ofisni almashtiradi, kelgach xodimni ochadi |
 | `loadConvos(dir)` / `openOffice(dir, resume)` | modal: suhbatlar ro'yxati va ofis ochish |

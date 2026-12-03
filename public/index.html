@@ -5,54 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Claude Office</title>
   <script>if (!location.pathname.endsWith("/")) location.replace(location.pathname + "/" + location.search);</script>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏢</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23F0916B%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="styles/fonts.css">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/components.css">
   <link rel="stylesheet" href="office.css">
 </head>
 <body>
-  <header id="topbar">
-    <div class="brand">🏢 Claude Office</div>
-    <nav id="offices"></nav>
-    <div id="branch"></div>
-    <div id="tok-total" title="Shu ofisdagi xodimlar va ularning yordamchilari bugun ishlatgan tokenlar"></div>
-    <button id="btn-bell" class="btn" title="Bildirishnomalar">🔔<span id="bell-n" hidden></span></button>
-    <span id="guest-badge" class="pill" title="Faqat ko'rish: terminal va boshqaruv yopiq">👁 mehmon</span>
-    <button id="btn-open" class="btn">＋ Ofis ochish</button>
-  </header>
-
+  <!-- z0: sahna (canvas sahna o'zi qo'shadi) + yorliqlar qatlami -->
   <main id="stage">
     <div id="scene-wrap">
       <div id="labels" class="labels3d"></div>
       <div id="empty" hidden>
         <p>Ofis hali bo'sh.</p>
-        <p>Yuqoridagi <b>＋ Ofis ochish</b> tugmasini bosing yoki terminalda <code>cpanel ~/loyiha</code> buyrug'ini bering.</p>
+        <p>Yuqoridagi <b>Ofis ochish</b> tugmasini bosing yoki terminalda <code>cpanel ~/loyiha</code> buyrug'ini bering.</p>
       </div>
     </div>
   </main>
 
-  <section id="drawer" hidden>
-    <div class="drawer-head">
-      <span id="d-dot" class="dot"></span>
-      <b id="d-title"></b>
-      <select id="d-model" title="Modelni almashtirish (xodim bo'sh paytda)"></select>
-      <span id="d-state" class="pill"></span>
-      <span id="d-what" class="muted"></span>
-      <span id="d-hist" class="pill waiting" hidden></span>
-      <span class="spacer"></span>
-      <span id="d-tok" class="pill tok"></span>
-      <button id="d-max" class="icon" title="Kattalashtirish">⤢</button>
-      <button id="d-close" class="icon" title="Yopish">✕</button>
-    </div>
-    <div id="term"></div>
-    <div id="guest-note">👁 Mehmon rejimi: xodimning terminali va boshqaruv faqat ofis egasiga ochiq.</div>
-    <form id="task-form" class="drawer-foot">
-      <input id="task" autocomplete="off" placeholder="Topshiriq yozing va Enter bosing… (↑/↓ — oldingi topshiriqlar)">
-      <button class="btn primary">Yuborish</button>
-      <span class="hint">Terminal ustida g'ildirak — tarixni scroll qilish; ichiga bosib to'g'ridan-to'g'ri yozish mumkin.</span>
-    </form>
-  </section>
+  <!-- komponent konteynerlari (har komponent o'z ildizini yaratadi) -->
+  <div id="co-topbar"></div>
+  <div id="co-rail"></div>
+  <div id="co-sheet"></div>
 
+  <!-- vaqtinchalik (ui3 muqobili kelguncha): bildirishnomalar, toast, ofis ochish oynasi -->
+  <div id="toasts"></div>
+  <div id="notif-panel" hidden>
+    <div class="notif-head"><b>Bildirishnomalar</b><button id="notif-readall" class="btn">Hammasi o'qildi</button></div>
+    <div id="notif-list"></div>
+  </div>
   <div id="modal" hidden>
     <div class="card">
       <h3>Ofis ochish</h3>
@@ -66,12 +48,6 @@
         <button id="m-go" class="btn primary">Ochish</button>
       </div>
     </div>
-  </div>
-
-  <div id="toasts"></div>
-  <div id="notif-panel" hidden>
-    <div class="notif-head"><b>Bildirishnomalar</b><button id="notif-readall" class="btn">Hammasi o'qildi</button></div>
-    <div id="notif-list"></div>
   </div>
 
   <script src="vendor/xterm.js"></script>

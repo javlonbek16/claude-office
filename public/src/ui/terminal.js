@@ -1,16 +1,30 @@
-// Terminal ko'zgusi (xterm). Mantiq office.js dagidek aynan saqlangan: fitTerm, requestFit, selection-copy,
-// wheel→scroll, charSize keshi. `screen` xabarlari store'siz, to'g'ridan-to'g'ri ws.on('screen') orqali keladi.
+// Terminal ko'zgusi (xterm). Mantiq office.js dagidek: fitTerm, requestFit, selection-copy, wheel→scroll, charSize keshi.
+// `screen` xabarlari store'siz, to'g'ridan-to'g'ri ws.on('screen') orqali keladi.
+// Sheet (ui3/sheet.js) bergan terminalSlot ichiga joylanadi; sheet ochilishi/snap o'zgarishiga o'zi moslashadi.
 import { el } from "../core/format.js";
 
 const FIT_FONT = 13;
+const cssVar = (name, def) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || def;
 
-export function mount(termEl, { store, ws, actions }) {
-  const drawer = termEl.parentElement;
+export function mount(slot, { store, ws, actions }) {
+  const termEl = el("div", "co-term co-xterm");
+  const pill = el("div", "co-scrollpill");
+  pill.hidden = true;
+  slot.append(termEl, pill);
   const Terminal = globalThis.Terminal;   // vendor/xterm.js (klassik skript)
+  const bg = cssVar("--co-terminal-bg", "#0f1117");
   const term = new Terminal({
-    fontSize: 13, fontFamily: "ui-monospace, 'DejaVu Sans Mono', monospace", scrollback: 0,
-    cursorBlink: false, theme: { background: "#0f1117" },
+    fontSize: 13, fontFamily: cssVar("--co-font-mono", "ui-monospace, 'DejaVu Sans Mono', monospace"), scrollback: 0,
+    cursorBlink: false, theme: { background: bg },
   });
+  // ichki o'lcham (padding'siz)
+  function inner() {
+    const cs = getComputedStyle(termEl);
+    return {
+      w: termEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      h: termEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+    };
+  }
   term.open(termEl);
   term.onData((data) => actions.termInput(data));
   let lastScreen = null;
@@ -88,8 +102,10 @@ export function mount(termEl, { store, ws, actions }) {
     fitTimer = setTimeout(() => {
       if (!current()) return;
       const c = charSize(FIT_FONT);
-      const cols = Math.floor((drawer.clientWidth - 40) / c.w);
-      const rows = Math.floor((termEl.clientHeight - 14) / c.h);
+      const { w, h } = inner();
+      const cols = Math.floor(w / c.w);
+      const rows = Math.floor(h / c.h);
+      if (cols < 2 || rows < 2) return;
       actions.termFit(cols, rows);
     }, 250);
   }
@@ -98,7 +114,8 @@ export function mount(termEl, { store, ws, actions }) {
     if (!lastScreen || selecting) return;
     const { cols, rows } = lastScreen;
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 2 || rows < 2) return;
-    const w = drawer.clientWidth - 40, h = termEl.clientHeight - 14;
+    const { w, h } = inner();
+    if (w < 10 || h < 10) return;
     // Butun ekran sig'adigan eng katta shrift (14 dan 9 gacha); sig'masa — pastki qismi ko'rsatiladi
     let font = 14;
     while (font > 9) {
@@ -133,8 +150,28 @@ export function mount(termEl, { store, ws, actions }) {
     if (!cur || m.pane !== cur.pane) return;
     lastScreen = m;
     fitTerm();
+    pill.hidden = !(m.back > 0);
+    if (m.back > 0) pill.textContent = `↑ tarixda ${m.back} qator yuqorida — pastga aylantiring`;
   });
-  window.addEventListener("resize", () => { if (current()) { fitTerm(); requestFit(); } });
+
+  // sheet o'lchami o'zgarsa (snap, ⤢, oyna) — moslash
+  let fitAfter = null;
+  const refit = (ms = 320) => {
+    clearTimeout(fitAfter);
+    fitAfter = setTimeout(() => { if (current()) { fitTerm(); requestFit(); } }, ms);
+  };
+  new ResizeObserver(() => refit(120)).observe(termEl);
+  window.addEventListener("resize", () => refit(120));
+
+  // sheet ochildi/almashdi: tozalash, fokus keyingi tick'da (ochgan tugma terminalga tushmasin)
+  store.subscribe((s) => s.current, (cur) => {
+    lastScreen = null;
+    pill.hidden = true;
+    term.reset();
+    if (!cur) return;
+    setTimeout(() => { if (!isGuest() && current()) term.focus(); }, 0);
+    refit(320);
+  });
 
   return {
     reset() { lastScreen = null; term.reset(); },

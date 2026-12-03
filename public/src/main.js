@@ -8,14 +8,16 @@ import { colorOf, HELPER_COLORS, SHORT, ALIAS } from "./core/roles.js";
 import { createWs, defaultWsUrl } from "./net/ws.js";
 import { createScene } from "./scene/index.js";
 import { demoOffice } from "./core/demo.js";
-import { mount as mountTopbar } from "./ui/topbar.js";
-import { mount as mountSheet } from "./ui/sheet.js";
+import { mount as mountTopbar } from "./ui3/topbar.js";
+import { mount as mountRoster } from "./ui3/roster.js";
+import { mount as mountSheet } from "./ui3/sheet.js";
+import { mount as mountTerminal } from "./ui/terminal.js";
+// ui3 muqobili kelguncha eski komponentlar:
 import { mount as mountNotify } from "./ui/notify.js";
 import { mount as mountModal } from "./ui/modal-open.js";
 import { mount as mountLabels } from "./ui/labels.js";
 import { mount as mountHud } from "./ui/hud.js";
 import { mount as mountEmpty } from "./ui/empty.js";
-import { mount as mountGuest } from "./ui/guestcard.js";
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -82,29 +84,40 @@ new ResizeObserver(() => scene.resize()).observe(wrap);
 
 // --- UI ---
 const ctx = { store, bus, ws: ws.facade, actions, scene };
-mountTopbar($("topbar"), ctx);
-mountSheet($("drawer"), ctx);
+mountTopbar($("co-topbar"), ctx);
+mountRoster($("co-rail"), ctx);
+const sheet = mountSheet($("co-sheet"), ctx);
+mountTerminal(sheet.terminalSlot, ctx);
 mountNotify($("notif-panel"), ctx);
 mountModal($("modal"), ctx);
 mountLabels(labelLayer, ctx);
 mountHud(wrap, ctx);
 mountEmpty($("empty"), ctx);
-mountGuest($("guest-note"), ctx);
 
-// --- klaviatura: 1..0 — xodimni ochish, Esc — yopish ---
+// body holatlari: mehmon, ulanish, ochiq sheet; sahna sheet ustida qoladi (--stage-bottom)
+function syncBody() {
+  const s = store.get();
+  const b = document.body;
+  b.classList.toggle("guest", !!s.guest);
+  b.classList.toggle("is-guest", !!s.guest);
+  b.dataset.conn = s.conn;
+  b.classList.toggle("drawer-open", !!s.current);
+  const snap = s.ui.sheetMax ? 92 : s.ui.sheetSnap;
+  $("stage").style.setProperty("--stage-bottom", s.current && !s.guest ? `${snap}vh` : "0px");
+}
+syncBody();
+store.subscribe((s) => [s.guest, s.conn, !!s.current, s.ui.sheetSnap, s.ui.sheetMax], syncBody);
+ws.facade.on("model-result", (m) => actions.toast(m.ok ? `✓ ${m.role}: endi ${m.model} modelida ishlaydi` : `✗ ${m.err}`, { warn: !m.ok }));
+
+// --- klaviatura: 1..9 va Esc ui3 (roster, sheet) da; bu yerda 0 — 10-xodim ---
 document.addEventListener("keydown", (ev) => {
-  const a = document.activeElement;
-  const inTerm = a && a.classList.contains("xterm-helper-textarea");
-  const inInput = a && ["INPUT", "TEXTAREA"].includes(a.tagName) && !inTerm;
-  if (inTerm || inInput || store.get().ui.modal) return;
-  if (ev.key === "Escape") actions.closeSheet();
-  const n = ev.key === "0" ? 10 : Number(ev.key);   // 0 — 10-xodim
+  if (ev.key !== "0" || ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  const t = ev.target;
+  if (t instanceof Element && (t.closest(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
   const o = store.get().office;
-  if (o && n >= 1 && n <= o.agents.length) {
-    // tugma terminalga (yangi fokus) `input` bo'lib tushmasin — ruxsat dialogida raqam variantni tanlab yuboradi
-    ev.preventDefault();
-    actions.openAgent(o.agents[n - 1].role);
-  }
+  if (store.get().ui.modal || !o || o.agents.length < 10) return;
+  ev.preventDefault();   // tugma terminalga `input` bo'lib tushmasin
+  actions.openAgent(o.agents[9].role);
 });
 
 if (params.has("debug")) window.__office = { store, scene, bus, actions };
