@@ -400,3 +400,37 @@ test("capture: format va buyruq tartibi; back > 0 va rows noma'lum — ikki chaq
   assert.deepStrictEqual(u[1].slice(-4), ["-S", "-4", "-E", "19"], "rows=24 birinchi chaqiruvdan");
   assert.deepStrictEqual([c.screen, c.rows, c.cursor, c.back], ["hist\n", 24, 0, 4]);
 });
+
+test("mirror: tmux yo'q yoki capture xato/axlat qaytarsa — hech narsa yuborilmaydi, throw yo'q, kuzatish davom etadi", async (t) => {
+  const rej = [];
+  const onRej = (e) => rej.push(e);
+  process.on("unhandledRejection", onRej);
+  t.after(() => process.off("unhandledRejection", onRej));
+  const modes = [
+    async () => "",                                   // exec.tmux xatoda shunday qaytaradi (ENOENT)
+    async () => { throw new Error("tmux yiqildi"); },
+    async () => "no server running on /tmp/tmux-1000/default\n",
+    async () => "abc def\n\x00\xff garbage",
+  ];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const fn of modes) {
+    const ops = createPaneOps({ tmux: fn, tmuxNow: fn, run: async () => "" });
+    const sent = [];
+    let caps = 0;
+    const capture = ops.capture;
+    ops.capture = (...a) => { caps++; return capture(...a); };
+    const m = createMirror({ send: (x) => sent.push(x), ops, intervals: { fast: 5, active: 5, idle: 5 } });
+    try {
+      await m.watch("%1");
+      await m.fit("%1", 80, 24).catch(() => {}); // fitWindow tmux xatosini o'zi yutmaydi — router warn qiladi
+      await m.scroll("%1", true, 1, 1, 1);
+      await m.input("%1", "ls\r").catch(() => {});
+      await sleep(40);
+      assert.deepStrictEqual(sent, [], String(fn));
+      assert.ok(caps >= 3 && m.timerActive, `kuzatish to'xtamadi (${caps})`);
+    } finally {
+      await m.close().catch(() => {});
+    }
+  }
+  assert.deepStrictEqual(rej, []);
+});
