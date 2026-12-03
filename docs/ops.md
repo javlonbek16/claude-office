@@ -29,7 +29,8 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_HOST` | `127.0.0.1` | Faqat mehmon rejimida o'qiladi. Mehmonsiz rejim har doim `127.0.0.1` |
 | `OFFICE_TRUSTED_PROXY` | bo'sh | Vergul bilan IP'lar; `X-Forwarded-For` faqat shulardan kelgan so'rovda hisobga olinadi |
 | `OFFICE_GUEST_MAX_PER_IP` | 3 | Mehmon rejimi: bitta IP'dan bir vaqtdagi WS ulanishlari (umumiy chegara 20). Oshsa 429 |
-| `OFFICE_LOGIN_GLOBAL_PER_MIN` | 30 | Mehmon rejimi: barcha IP'lar uchun daqiqasiga `/login` urinishlari. Tugasa darhol 429 |
+| `OFFICE_LOGIN_GLOBAL_PER_MIN` | 30 | Mehmon rejimi: barcha IP'lar uchun daqiqasiga `/login` urinishlari. Tugasa rad etilmaydi, sekinlashadi (pastga qarang) |
+| `OFFICE_LOGIN_GLOBAL_DELAY_MS` | 3000 | Global limit tugaganda har urinishga qo'shimcha kechikish; parol baribir tekshiriladi, to'g'ri parol o'tadi (bloklash DoS'iga yo'l qo'ymaslik uchun) |
 | `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
