@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>ui3 permit preview — Claude Office (dev)</title>
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/components.css">
@@ -177,7 +178,7 @@
       c.append(term, slot, ta);
     }
     parent.append(c);
-    const m = mountPermit(slot, ctx, { variant: opts.variant || "sheet", role: ROLE, onShowTerminal: () => log("cb", `[${ctx.name}] onShowTerminal()`) });
+    const m = mountPermit(slot, ctx, { variant: opts.variant || "sheet", role: ROLE, scope: c, onShowTerminal: () => log("cb", `[${ctx.name}] onShowTerminal()`) });
     ctxs.push(ctx);
     return { c, m };
   }
