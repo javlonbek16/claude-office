@@ -1,0 +1,45 @@
+● Bash(mkdir -p /tmp/co-permfx/sub && touch /tmp/co-permfx/sub/a.txt)
+  ⎿  Done
+
+● The command ran with no errors. It created /tmp/co-permfx/sub/ and an empty file a.txt inside it.
+
+✻ Churned for 3s · done 1:23 PM
+
+❯ Use the Edit tool to change hi to hello in hello.txt.
+
+● Update(hello.txt)
+  ⎿  User rejected update to hello.txt
+      1 -hi
+      1 +hello
+
+✻ Crunched for 1s · done 1:24 PM
+
+❯ Use the AskUserQuestion tool to ask me which color I prefer, with options Red, Green and Blue. Nothing else.
+
+● User answered Claude's questions:
+  ⎿  · Which color do you prefer? → Green
+
+● You picked Green.
+
+✻ Worked for 3s · done 1:24 PM
+
+❯ Use AskUserQuestion once with two questions: Q1 "Pick a size" options Small/Large (single select); Q2 "Pick toppings" options
+  Cheese/Olives/Ham with multiSelect true.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Size  ☒ Toppings  ✔ Submit  →
+
+Review your answers
+
+ ● Pick a size
+   → Small
+ ● Pick toppings
+   → Cheese
+
+Ready to submit your answers?
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+

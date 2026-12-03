@@ -8,13 +8,14 @@ const { fakeClient } = require("./helpers");
 const STATE = { sess: "cp-a", agents: [{ pane: "%1", state: "idle" }], services: [{ name: "app", pane: "%9" }] };
 const STATE_B = { sess: "cp-b", agents: [{ pane: "%5", state: "idle" }], services: [] };
 
-function setup({ guest = false } = {}) {
+function setup({ guest = false, answerPermission } = {}) {
   const calls = [];
   const warns = [];
+  const kicks = [];
   const poller = {
     stateOf: (s) => (s === "cp-a" ? STATE : s === "cp-b" ? STATE_B : null),
     findOffice: (pane) => (isOfficePane(STATE, pane) ? "cp-a" : isOfficePane(STATE_B, pane) ? "cp-b" : null),
-    kick: async () => {},
+    kick: async (s) => { kicks.push(s); },
     subscribe: async (c, s) => { calls.push(["subscribe", s]); c.office = s; },
     setVisible: async (c, v) => { calls.push(["visible", v]); c.visible = v; },
   };
@@ -32,12 +33,12 @@ function setup({ guest = false } = {}) {
     convos: async (c, m) => calls.push(["convos", m.dir]),
     open: (c, m) => calls.push(["open", m.dir]),
   };
-  const router = createRouter({ guest, home: "/home/u", poller, actions, warn: (w) => warns.push(w) });
+  const router = createRouter({ guest, home: "/home/u", poller, actions, answerPermission, warn: (w) => warns.push(w) });
   const client = fakeClient({ guest });
   client.office = "cp-a";
   client.mirror = guest ? null : mirror;
   const send = (m) => router.handle(client, JSON.stringify(m));
-  return { calls, warns, client, send, router };
+  return { calls, warns, kicks, client, send, router };
 }
 
 test("isOfficePane: faqat ofis agentlari va servislari", () => {
@@ -143,4 +144,81 @@ test("task/model faqat agent pane'iga; servis pane'iga rad, watch/input servisga
   assert.deepStrictEqual(calls, [["task", "%1"], ["model", "%1"], ["input", "%9", "q"]]);
   assert.strictEqual(await router.authorizePane(client, "%9"), true);
   assert.strictEqual(await router.authorizePane(client, "%9", { agentsOnly: true }), false);
+});
+
+test("answer_permission: muvaffaqiyat — permission-result ok, holat va kick uzatiladi", async () => {
+  const got = [];
+  const answerPermission = async (msg, deps) => {
+    got.push({ msg, guest: deps.guest, state: deps.state });
+    deps.kick();
+    return { ok: true };
+  };
+  const { client, kicks, warns, send } = setup({ answerPermission });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "1" });
+  assert.deepStrictEqual(got, [{ msg: { pane: "%1", id: "abc123abc123", choice: "1" }, guest: false, state: STATE }]);
+  assert.deepStrictEqual(kicks, ["cp-a"]);
+  assert.deepStrictEqual(client.msgs("permission-result"), [{ t: "permission-result", ok: true, pane: "%1", id: "abc123abc123", choice: "1" }]);
+  assert.strictEqual(warns.length, 0);
+});
+
+test("answer_permission: xatolar — begona pane, noto'g'ri id/choice, answer xatosi", async () => {
+  let n = 0;
+  const { client, warns, send } = setup({ answerPermission: async () => (n++, { ok: false, err: "stale" }) });
+  await send({ t: "answer_permission", pane: "%5", id: "abc", choice: "1" });
+  await send({ t: "answer_permission", pane: "%1", id: { x: 1 }, choice: "1" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc", choice: "12345678901" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc", choice: "2" });
+  const res = client.msgs("permission-result");
+  assert.deepStrictEqual(res.map((r) => [r.ok, r.err]), [[false, "pane"], [false, "stale"], [false, "choice"], [false, "stale"]]);
+  assert.deepStrictEqual(res[0], { t: "permission-result", ok: false, pane: "%5", id: "abc", choice: "1", err: "pane" });
+  assert.strictEqual(res[1].id, null, "obyekt qaytarilmaydi");
+  assert.strictEqual(n, 1, "faqat tekshiruvdan o'tgani answerPermission'ga yetadi");
+  assert.ok(warns.includes("answer_permission pane pane=%5 type=- kind=- id=-"));
+  assert.ok(warns.includes("answer_permission choice pane=%1 type=- kind=- id=-"));
+  // stale ikki marta: id shakli (ws logi) va answerPermission (o'zi logga yozadi — ws takrorlamaydi)
+  assert.deepStrictEqual(warns.filter((w) => w.startsWith("answer_permission stale")), ["answer_permission stale pane=%1 type=- kind=- id=-"]);
+});
+
+test("answer_permission: confirm faqat \"always\" bo'lsa uzatiladi", async () => {
+  const got = [];
+  const { send } = setup({ answerPermission: async (msg) => (got.push(msg), { ok: true }) });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "yes" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: { x: 1 } });
+  assert.deepStrictEqual(got, [
+    { pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" },
+    { pane: "%1", id: "abc123abc123", choice: "2" },
+    { pane: "%1", id: "abc123abc123", choice: "2" },
+  ]);
+});
+
+test("answer_permission: mehmonga err guest; answerPermission yo'q — err tmux", async () => {
+  let called = 0;
+  const g = setup({ guest: true, answerPermission: async () => (called++, { ok: true }) });
+  await g.send({ t: "answer_permission", pane: "%1", id: "abc", choice: "1" });
+  assert.deepStrictEqual(g.client.msgs("permission-result"), [{ t: "permission-result", ok: false, pane: "%1", id: "abc", choice: "1", err: "guest" }]);
+  assert.strictEqual(called, 0);
+  const a = setup();
+  await a.send({ t: "answer_permission", pane: "%1", id: "abc", choice: "1" });
+  assert.deepStrictEqual(a.client.msgs("permission-result").map((r) => r.err), ["tmux"]);
+  const t = setup({ answerPermission: async () => { throw new Error("x"); } });
+  await t.send({ t: "answer_permission", pane: "%1", id: "abc", choice: "1" });
+  assert.deepStrictEqual(t.client.msgs("permission-result").map((r) => r.err), ["tmux"]);
+});
+
+test("input: begona yoki noto'g'ri shakldagi pane isOfficePane orqali rad etiladi", async () => {
+  const { calls, warns, send } = setup();
+  await send({ t: "input", pane: "%5", data: "x" }); // boshqa ofis
+  await send({ t: "input", pane: "1", data: "x" });  // % siz
+  await send({ t: "input", pane: "cp-a:1", data: "x" });
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(warns.length, 3);
+});
+
+test("answer_permission: servis pane'iga rad (faqat agentlar)", async () => {
+  let called = 0;
+  const { client, send } = setup({ answerPermission: async () => { called++; return { ok: true }; } });
+  await send({ t: "answer_permission", pane: "%9", id: "abc123abc123", choice: "1" });
+  assert.strictEqual(called, 0);
+  assert.strictEqual(client.msgs("permission-result")[0].err, "pane");
 });
