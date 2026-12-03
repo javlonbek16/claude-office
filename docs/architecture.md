@@ -195,7 +195,7 @@ public/
   vendor/fonts/ (Inter, JetBrains Mono woff2)   icons.svg (Lucide sprite)
   models/ (GLB, meshopt)
 tools/qa/            — sandbox.sh (soxta ofis), ws-probe.js, srvcpu.js, measure.js (WebGL draw call) — yagona o'lchov vositasi (qa-engineer)
-tools/perf/          — faqat Phase 0 baseline (eski klientga bog'langan); stage2 merge'idan keyin o'chiriladi
+(tools/perf — Phase 0 baseline skriptlari, stage2 merge'ida o'chirildi; tarixda: git show 3c22921:tools/perf/)
 ```
 
 ### 3.3 Holat boshqaruvi

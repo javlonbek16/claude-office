@@ -26,23 +26,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: #3d5a80; border-color: #4f73a3; }
 
-#stage { position: absolute; top: 46px; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; transition: bottom .2s; }
+#stage { position: absolute; top: 46px; left: 0; right: 0; bottom: 0; display: block; transition: bottom .2s; }
 body.drawer-open #stage { bottom: 64vh; }
 body.drawer-max #stage { bottom: 93vh; }
-#scene-wrap { position: relative; }
-#scene { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: pointer; }
-#overlay { position: absolute; inset: 0; pointer-events: none; }
-#empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10, 12, 18, .65); text-align: center; padding: 20px; }
-
-/* Ism yorliqlari va gap pufakchalari (canvas ustida HTML — matn tiniq turishi uchun) */
-.tag { position: absolute; transform: translateX(-50%); font: 600 11px/1 ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, .55); padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
-.tag small { color: #aab; font-weight: 400; }
-.bubble { position: absolute; transform: translate(-50%, -100%); max-width: 210px; font: 11px/1.25 ui-monospace, monospace; color: #111; background: #fff; border: 2px solid #111; border-radius: 6px; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 2px 2px 0 rgba(0,0,0,.35); }
-.bubble::after { content: ""; position: absolute; left: 50%; bottom: -8px; border: 6px solid transparent; border-top-color: #111; transform: translateX(-50%); }
-.bubble.warn { background: var(--warn); font-weight: 700; animation: bob 0.8s ease-in-out infinite; }
-.bubble.idle { background: #d9dde6; color: #333; opacity: .85; }
-.bubble.off { background: #555b6e; color: #ddd; }
-@keyframes bob { 50% { transform: translate(-50%, calc(-100% - 4px)); } }
+#scene-wrap { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #2b3348 0%, #161922 60%, #0f1117 100%); overflow: hidden; }
+#empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10, 12, 18, .65); text-align: center; padding: 20px; z-index: 3; }
 
 #drawer { position: fixed; left: 0; right: 0; bottom: 0; height: 64vh; display: flex; flex-direction: column; background: #0f1117; border-top: 2px solid var(--line); z-index: 5; }
 body.drawer-max #drawer { height: 93vh; }
@@ -98,27 +86,20 @@ body.guest #btn-bell, body.guest #notif-panel { display: none !important; }
 #term .xterm-viewport { overflow: hidden !important; background-color: #0f1117 !important; }
 #term .xterm, #term .xterm-screen { background: #0f1117; }
 
-/* Sahna kichrayganda yozuvlar ham mos ravishda kichrayadi (--s = masshtab) */
-.tag { font-size: clamp(8px, calc(var(--s, 3) * 3.3px), 12px); }
-.bubble { font-size: clamp(8px, calc(var(--s, 3) * 3.2px), 12px); max-width: calc(var(--s, 3) * 62px); }
-
-/* Yordamchi (subagent) yorlig'i — kichik, rangli chegara */
-.chips { position: absolute; transform: translateX(-50%); display: flex; gap: 3px; }
-.htag { font: 600 clamp(7px, calc(var(--s, 3) * 2.6px), 10px)/1 ui-monospace, monospace; color: #fff; background: rgba(0,0,0,.6); border: 1px solid #aab; border-radius: 3px; padding: 1px 3px; white-space: nowrap; }
 #d-model { background: #0f1117; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 13px; cursor: pointer; }
 #d-model:hover { border-color: var(--accent); }
 
-/* ---------- 3D izometrik ofis (office3d.js) ---------- */
-body.three #stage { display: block; }
-body.three #scene-wrap { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #2b3348 0%, #161922 60%, #0f1117 100%); overflow: hidden; }
-body.three #scene, body.three #overlay { display: none; }
-body.three #empty { z-index: 3; }
+/* ---------- 3D izometrik ofis (src/scene) ---------- */
 #scene3d { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 .labels3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; --u: 30; }
 .l3-tag { pointer-events: auto; cursor: pointer; font: 600 clamp(9px, calc(var(--u) * 0.34px), 13px)/1.1 ui-monospace, monospace; color: #fff; background: rgba(14, 17, 25, .82); border: 1px solid rgba(255,255,255,.08); border-left: 3px solid var(--c, #8899aa); padding: 3px 7px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .l3-tag b { color: var(--c, #fff); margin-right: 2px; }
 .l3-tag small { color: #aab3c4; font-weight: 400; }
 .l3-tag:hover { background: rgba(30, 36, 52, .95); }
+/* Xodim yorlig'i: 0×0 ildiz sahna nuqtasida; yorliq markazda, pufakcha 0.3 dunyo birligi yuqorida (0.3·cos 35.26° ≈ 0.245) */
+.l3-label { width: 0; height: 0; pointer-events: none; }
+.l3-label > .l3-tag { position: absolute; left: 0; top: 0; width: max-content; transform: translate(-50%, -50%); }
+.l3-label > .l3-bubble { position: absolute; left: 0; bottom: calc(var(--u) * 0.245px); width: max-content; transform: translateX(-50%); }
 .l3-bubble { pointer-events: none; padding-bottom: 8px; }
 .l3-bubble-in { position: relative; max-width: calc(var(--u) * 7px); font: clamp(9px, calc(var(--u) * 0.32px), 12px)/1.25 ui-monospace, monospace; color: #111; background: #fff; border-radius: 8px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 .l3-bubble-in::after { content: ""; position: absolute; left: 50%; bottom: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; transform: translateX(-50%); }
@@ -139,6 +120,7 @@ body.three #empty { z-index: 3; }
 .view-ctl { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; z-index: 2; }
 .view-ctl button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: rgba(29,32,41,.85); color: var(--text); font-size: 16px; cursor: pointer; backdrop-filter: blur(4px); }
 .view-ctl button:hover { border-color: var(--accent); color: var(--accent); }
+.rack-menu { position: absolute; right: 8px; top: 60px; background: #1d2029; border: 1px solid #2c3040; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; z-index: 3; }
 .view-help { position: absolute; left: 14px; bottom: 16px; color: var(--muted); font-size: 12px; pointer-events: none; z-index: 2; text-shadow: 0 1px 2px #000; }
 body.drawer-open .view-help { display: none; }
 
