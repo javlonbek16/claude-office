@@ -142,6 +142,10 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
         const pane = /^%\d+$/.test(out.pane || "") ? out.pane : "-";
         const id = /^[0-9a-f]{12}$/.test(out.id || "") ? out.id : "-";
         warn(`answer_permission ${out.err} pane=${pane} type=- kind=- id=${id}`);
+        // audit: ws darajasida rad etilganlar ham (mehmon, begona pane, buzilgan maydonlar)
+        if (answerPermission && typeof answerPermission.reject === "function") {
+          try { answerPermission.reject(m, { err: out.err, office: client.office, guest: !!(guest || client.guest) }); } catch {}
+        }
       }
     }
     client.send(out);
