@@ -31,6 +31,7 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_GUEST_MAX_PER_IP` | 3 | Mehmon rejimi: bitta IP'dan bir vaqtdagi WS ulanishlari (umumiy chegara 20). Oshsa 429 |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | 30 | Mehmon rejimi: barcha IP'lar uchun daqiqasiga `/login` urinishlari. Tugasa rad etilmaydi, sekinlashadi (pastga qarang) |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | 3000 | Global limit tugaganda har urinishga qo'shimcha kechikish; parol baribir tekshiriladi, to'g'ri parol o'tadi (bloklash DoS'iga yo'l qo'ymaslik uchun) |
+| `OFFICE_CSP` | `report` | Asosiy ilova HTML'i uchun CSP: `report` — `Content-Security-Policy-Report-Only`, `enforce` — `Content-Security-Policy`, `off` — yo'q. Noma'lum qiymat — `report` + ogohlantirish |
 | `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
@@ -76,6 +77,7 @@ Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` 
 - Dev nusxalar faqat `127.0.0.1` va **7801+** portlarda. Port olishdan oldin `ss -ltn` va `tailscale serve status` bilan tekshiring. QA sandbox: 7781–7784.
 - Pane allowlist: `input`, `task`, `model`, `scroll`, `fit`, `watch`, `answer_permission` faqat joriy ofisning agent yoki servis pane'iga (`security.isOfficePane`); boshqa pane rad etiladi.
 - Haqiqiy cp-* ofislarga testdan kiritish yuborilmaydi: test serveri sandbox muhitida, brauzer testlari `tools/qa/ws-guard.js` bilan.
+- CSP (`OFFICE_CSP`): sarlavha faqat statik HTML javoblarida (304 da ham), JS/CSS/rasm/`/health` da yo'q. Inline `<script>` lar (redirect, importmap) `script-src` ga `sha256-...` hash bilan qo'shiladi (fayl size+mtime bo'yicha keshlanadi), `unsafe-inline`/`unsafe-eval` yo'q. `connect-src 'self'` shu host'dagi `ws:` ni ham qamraydi (CSP3). Login sahifasining CSP'si alohida (`server/auth.js`), o'zgarmaydi. Tartib: avval `report` da 3D klient konsolida buzilishlar yo'qligini tekshiring, keyin `enforce`.
 
 ## 5. Yig'ish
 
