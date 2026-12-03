@@ -157,14 +157,17 @@ function createPoller({
       if (emptyStreak < EMPTY_CONFIRM) list = null;
     } else emptyStreak = 0;
     let officesChanged = false;
+    let guestListChanged = false; // mehmonga ko'rinadigan (filtrlangan) ro'yxat o'zgardimi
     if (Array.isArray(list)) {
       const j = JSON.stringify(list);
       if (offices === null || j !== officesJson) {
+        const prevGuest = allowG && offices ? guestOfficesJson() : null;
         officesChanged = true;
         offices = list;
         officesJson = j;
         for (const sess of [...entries.keys()]) if (!offices.includes(sess)) entries.delete(sess);
         for (const sess of [...inputKickAt.keys()]) if (!offices.includes(sess)) inputKickAt.delete(sess);
+        guestListChanged = !allowG || guestOfficesJson() !== prevGuest;
       }
     }
     if (!offices) return false; // ro'yxat hali olinmagan (timeout) — keyingi tikda
@@ -243,7 +246,9 @@ function createPoller({
 
     for (const c of clients) {
       if (!c.visible) continue;
-      if (officesChanged || (shareChanged && !c.guest) || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
+      // mehmon: faqat o'ziga ko'rinadigan ro'yxat o'zgarsa (boshqa ofislar ochilishi/yopilishi vaqt signali bermasin)
+      const listChanged = officesChanged && (!c.guest || guestListChanged);
+      if (listChanged || (shareChanged && !c.guest) || pending.has(c) || (c.office && changed.has(c.office))) sendState(c);
     }
     return want.size ? got > 0 : listOk;
   }

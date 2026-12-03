@@ -194,3 +194,28 @@ test("guestShare berilmasa (mehmon serveri) — egasi xabarida ham maydon yo'q",
   await sleep(80);
   for (const s of u.sent) assert.ok(!s.includes("guestShare"), s);
 });
+
+test("mehmon: ruxsatsiz ofis ochilishi/yopilishi mehmonga qayta state bermaydi (vaqt signali yo'q); ruxsat etilgani — beradi", async (t) => {
+  const src = fakeSource(["cp-a", "cp-b"]);
+  const p = mk(t, src, { guestOffices: ["cp-a", "cp-c"] });
+  const g = fakeClient({ guest: true }), u = fakeClient();
+  p.subscribe(g, null);
+  p.subscribe(u, null);
+  await sleep(80);
+  const g0 = g.msgs("state").length, u0 = u.msgs("state").length;
+  src.offices = ["cp-a", "cp-b", "cp-secret"];
+  src.states["cp-secret"] = mkState("cp-secret");
+  await sleep(80);
+  assert.ok(u.msgs("state").length > u0, "egasi yangi ro'yxatni oldi");
+  assert.strictEqual(g.msgs("state").length, g0, "mehmonga hech narsa ketmadi");
+  src.offices = ["cp-a"];
+  await sleep(80);
+  assert.strictEqual(g.msgs("state").length, g0, "ruxsatsiz ofislar yopildi — mehmonga hech narsa");
+  src.offices = ["cp-a", "cp-c"];
+  src.states["cp-c"] = mkState("cp-c");
+  await sleep(80);
+  assert.ok(g.msgs("state").length > g0, "ruxsat etilgan ofis ochildi — mehmonga yangi ro'yxat");
+  assert.deepStrictEqual(g.msgs("state").pop().offices, ["cp-a", "cp-c"]);
+  assertNoLeak(g, "secret");
+  assertNoLeak(g, "cp-b");
+});
