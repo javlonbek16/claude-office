@@ -49,15 +49,16 @@ const GUEST_AGENT = ["role", "state", "when", "model", "color"];
 const GUEST_TOKENS = ["today", "total", "ctx", "helpers", "parts"];
 const GUEST_SERVICE = ["name", "running", "code"];
 
-// Mehmonga ketadigan holat: papka yo'li, pane, buyruq matnlari va yordamchi tavsiflari olib tashlanadi
-function guestView(o) {
+// Mehmonga ketadigan holat: papka yo'li, pane, buyruq matnlari va yordamchi tavsiflari olib tashlanadi.
+// branch — faqat showBranch (OFFICE_GUEST_SHOW_BRANCH=1) bilan, aks holda bo'sh
+function guestView(o, { showBranch = config.GUEST_SHOW_BRANCH } = {}) {
   if (!o) return o;
   const what = (w) => {
     const m = /^SendMessage\s+\S+/.exec(w || "");
     return m ? m[0] : String(w || "").split(/[\s:(]/)[0];
   };
   return {
-    ...pick(o, GUEST_OFFICE), dir: "",
+    ...pick(o, GUEST_OFFICE), dir: "", ...(showBranch ? {} : { branch: "" }),
     agents: o.agents.map((a) => ({
       ...pick(a, GUEST_AGENT), pane: "",
       what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what),
@@ -182,6 +183,7 @@ function createAuth({
         capSet(guestTokens, tok, now() + TOKEN_TTL, maxTokens);
         log(`mehmon: kirdi (${ip})`);
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
+        // G5: Location doim qat'iy "./" (Funnel /office/ prefiksi saqlanadi); next/redirect/returnTo/Referer o'qilmaydi — ochiq redirect yo'q
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
         res.end();
       }, wait));

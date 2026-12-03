@@ -30,10 +30,10 @@ function notModified(req, etag, mtimeMs) {
 }
 
 // Asosiy ilova HTML'i uchun CSP (B5). Inline <script> lar (redirect, importmap) sha256 hash bilan ruxsat etiladi.
-// connect-src 'self' — CSP3 bo'yicha shu host'dagi ws: ham kiradi (Chrome, Firefox), shuning uchun ws:// alohida yozilmaydi.
+// connect-src 'self' — CSP3 bo'yicha shu host'dagi ws: ham kiradi (Chrome, Firefox). blob: — GLTFLoader GLB ichidagi teksturalarni blob: URL'dan fetch qiladi.
 const CSP_HEADER = { report: "Content-Security-Policy-Report-Only", enforce: "Content-Security-Policy" };
 const appCsp = (hashes) => [
-  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self'",
+  "default-src 'self'", `script-src 'self' 'wasm-unsafe-eval'${hashes.map((h) => ` '${h}'`).join("")}`, "connect-src 'self' blob:",
   "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'", "worker-src 'self' blob:",
   "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "form-action 'self'",
 ].join("; ");
@@ -98,8 +98,9 @@ function serveFile(req, res, file, type, csp = "off") {
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
 
 // auth — mehmon rejimida { guestGate, preauthFile }; csp — config.CSP_MODE.
-// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
-function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "report" }) {
+// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas).
+// health — server/health.js createHealth() (berilmasa /health doim "ok", JSON yo'q)
+function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "report", health = null }) {
   if (!guest && owner === undefined) throw new Error("createHttpHandler: owner berilmagan (egasi tokeni yoki aniq false)");
   return (req, res) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
@@ -114,7 +115,21 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
       res.writeHead(400);
       return res.end();
     }
-    if (url.pathname === "/health") return res.end("ok");
+    if (url.pathname === "/health" || url.pathname === "/health.json") {
+      const full = url.pathname === "/health.json" || url.searchParams.get("full") === "1";
+      // JSON faqat egasi rejimida (lokal so'rov); mehmon rejimida yo'q, oddiy /health esa doim "ok"
+      if (full && (guest || !health)) {
+        res.writeHead(404);
+        return res.end();
+      }
+      if (guest || !health) return res.end("ok");
+      const h = health();
+      // Oddiy /health doim 200 (curl -f bilan "server tirikmi" tekshiruvlari buzilmasin), holat — tanada.
+      // JSON: "fail" da 503
+      if (!full) return res.end(h.status);
+      res.writeHead(h.status === "fail" ? 503 : 200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      return res.end(JSON.stringify(h));
+    }
     // Frontend uchun kirish holati: WS upgrade bilan bir xil tekshiruv; mehmon rejimida ham kirishsiz ochiq
     if (url.pathname === "/auth/status" && (req.method === "GET" || req.method === "HEAD")) {
       const ok = guest ? !!auth.guestAuthed(req) : owner ? owner.authed(req) : true;

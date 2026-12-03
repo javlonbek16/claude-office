@@ -17,6 +17,7 @@ import { mount as mountModal } from "./ui3/modal-open.js";
 import { mount as mountEmpty } from "./ui3/empty.js";
 import { mount as mountGuest } from "./ui3/guestcard.js";
 import { mount as mountHud3 } from "./ui3/hud.js";
+import { mount as mountHints3 } from "./ui3/hints.js";
 import { mount as mountRackMenu } from "./ui3/rackmenu.js";
 import { mount as mountAttention } from "./ui3/attention.js";
 // 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
@@ -31,8 +32,13 @@ const $ = (id) => document.getElementById(id);
 
 const prefs = createPrefs();
 const store = createStore(initialState(prefs));
+// G2: foydalanuvchi sifatni tanlamagan bo'lsa — touch qurilmada 'low' (prefs'ga yozilmaydi)
+const autoLow = () => !prefs.hasQuality();
+if (autoLow() && matchMedia("(pointer: coarse)").matches) store.set({ ui: { ...store.get().ui, quality: "low" } });
 const bus = createBus();
-const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null });
+const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null,
+  initialOffice: prefs.lastOffice() });
+store.subscribe((s) => s.office && s.office.sess, (sess) => { if (sess) prefs.saveLastOffice(sess); });
 
 // --- sahna ---
 const wrap = $("scene-wrap");
@@ -49,9 +55,13 @@ scene.on("select", (t) => bus.emit("select", t));
 scene.on("hover", (t) => bus.emit("hover", t));
 scene.on("view", (v) => bus.emit("scene-view", v));
 scene.on("activity", (a) => bus.emit("scene-activity", a));
+scene.on("ready", () => { if (store.get().ui.sceneState === "loading") actions.setUi({ sceneState: "ready" }); });
 scene.on("error", ({ stage, err }) => {
   console.warn("sahna:", stage, err);
-  if (stage !== "assets") actions.toast("3D sahna ishga tushmadi (WebGL). Terminal va boshqaruv ishlaydi.", { warn: true });
+  if (stage !== "assets" && store.get().ui.sceneState !== "off") actions.setUi({ sceneState: "error" });
+  if (stage !== "assets") actions.toast(stage === "init"
+    ? "3D sahna yuklanmadi — sahifani yangilang. Terminal va boshqaruv ishlaydi."
+    : "3D sahna ishga tushmadi (WebGL). Terminal va boshqaruv ishlaydi.", { warn: true });
 });
 bus.on("select", (t) => {
   if (!t) return actions.closeSheet();
@@ -86,6 +96,8 @@ store.subscribe((s) => s.current, (cur) => {
   scene.focus(!cur ? null : cur.kind === "agent" ? { kind: "agent", role: cur.role } : { kind: "rack" });
 });
 store.subscribe((s) => s.ui.timeOfDay, (m) => scene.setTimeOfDay(m));
+// G2: mehmon rejimida (sifat tanlanmagan bo'lsa) — 'low'
+store.subscribe((s) => s.guest, (g) => { if (g && autoLow() && store.get().ui.quality !== "low") actions.setQuality("low", { save: false }); });
 if (store.get().ui.timeOfDay !== "auto") scene.setTimeOfDay(store.get().ui.timeOfDay);
 new ResizeObserver(() => scene.resize()).observe(wrap);
 
@@ -102,6 +114,7 @@ mountModal($("co-modal"), ctx);
 mountToast($("co-toasts"), ctx);
 mountLabels(labelLayer, ctx);
 mountHud3($("co-hud"), ctx);
+mountHints3($("co-hints"), ctx);
 mountRackMenu($("co-rackmenu"), ctx);
 mountAttention($("co-attention"), ctx);
 

@@ -7,6 +7,7 @@ Taqiqlangan portlarga (7788 ishlab turgan nusxa; 7799 va Funnel'dagi boshqa port
 |---|---|---|
 | `sandbox.sh` | Soxta ofis `cp-qa-sandbox` (1–12 rol, `srv:echo`, `srv:dead`), begona pane `qa-foreign` — **alohida tmux socket'da (`-L qa-co`)**. Izolyatsiyalangan HOME va shim'lar: `tmux` (→ `-L qa-co`, server jonli ofislarni ko'rmaydi), `cpanel-state` (holat override'i, qator va `--all --json`), `cpanel-wake`/`cpanel` faqat log | §0.3, F, SEC, G |
 | `ws-probe.js` | WS zondi: xabar yuborish, turlar bo'yicha sanash, vaqt chizig'i, `--quiet-after`. hello/visibility/office/watch/convos'dan boshqa xabarlar faqat `--sandbox` bilan va server sandbox ekani tasdiqlansa yuboriladi (aks holda exit 3) | P, SEC, G, PF-S8 |
+| `tls-proxy.cjs` | Funnel'siz Funnel sharoiti: `https://localhost:7843` → `http://127.0.0.1:<port>` (wss ham), o'z-o'zidan imzolangan sertifikat (`/tmp/co-tls-proxy/`), Funnel kabi `X-Forwarded-For`/`-Proto` qo'shadi. Mehmon serverini `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` bilan ishga tushiring. Mehmon sahifasining CSP (wss), Secure cookie va XFF tekshiruvi uchun. Faqat 127.0.0.1 (kodda tekshiriladi), §6.1 portlari (7788, 7799, 3200, 3410, 3500, 3600, 7890, 8443, 10000) rad | CSP enforce, G |
 | `srvcpu.js` | Server CPU (node + bola jarayonlar), `--offices`, `--hidden`, `--watch`, `--count-exec`; 1 vs N klient farqini chiqaradi | PF-S1…S7 |
 | `ws-guard.js` | Brauzer testlari uchun WS himoyasi (allowlist): hello/visibility/office/watch/convos o'tadi; qolganlari faqat `sandbox: true` + server `state`'ida faqat cp-qa-* ofislar + pane qa-co socket'ida bo'lsa. Jonli ofis ko'rinsa — `live` rejim, hammasi bloklanadi. `measure.js` uni avtomatik ishlatadi | barcha brauzer testlari |
 | `owner.js` | Egasi tokeni (Reliz B): tokenni fayldan o'qish (`--sandbox` → sandbox HOME), WS/HTTP uchun `X-Office-Token`, brauzer uchun `/owner/code` → `/#c=<kod>` (`ownerGoto`). Token logga yozilmaydi; eski serverda tokensiz ishlaydi | ws-probe, srvcpu, measure |
@@ -26,6 +27,18 @@ node tools/qa/measure.js --port 7781 --sandbox --path '/?debug' --office cp-qa-s
 # tugagach:
 kill %1; tools/qa/sandbox.sh down
 ```
+
+## Ruxsat paneli (Reliz B) sandbox'da
+
+Sandbox'da haqiqiy Claude yo'q, shuning uchun dialogni fixture bilan chiqaramiz:
+
+```bash
+tools/qa/sandbox.sh permission team-lead bash-mkdir     # rol waiting, pane'da dialog matni (test/fixtures/permission/*)
+# ... brauzerda ruxsat paneli / ws-probe --sandbox bilan answer_permission ...
+tools/qa/sandbox.sh keys team-lead                      # pane'ga kelgan tugmalar (hex): "31" = 1, "0a" = Enter, "1b 5b 42" = ↓
+tools/qa/sandbox.sh permission team-lead off            # dialogni olib tashlash, rol off
+```
+Audit log: `$QA_SANDBOX_ROOT/home/.cache/cpanel/permission-audit.jsonl`.
 
 ## Eslatmalar
 - **Perf (PF-S) haqiqiy HOME bilan** o'lchanadi: shim (python) har `cpanel-state` chaqiruviga narx qo'shadi. Sandbox HOME — funksional va xavfsizlik testlari uchun.

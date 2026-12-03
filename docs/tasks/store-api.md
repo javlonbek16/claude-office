@@ -48,9 +48,13 @@ State = {
   notifs:  Notif[],               // eskidan yangiga, ≤ 200
   readIds: Set<string>,           // o'zgarganda yangi Set
   permPending: { [pane]: id },    // answerPermission yuborilgan, javob kutilyapti
+  guestShare: null | { enabled: boolean, offices: string[], showBranch: boolean },
+           // mehmonga ulashish (arch §3.6.2): faqat egasi klientida state.guestShare dan; mehmon rejimida doim null.
+           // UI: ulashilgan ofis tabida eye belgisi, topbar'da "Mehmon · N ofis" pill. Toggle yo'q (C bosqichi).
   ui: {
     quality: 'low' | 'med' | 'high',   // prefs, standart 'med'
     sheetMax: boolean,                 // 2-bosqich: ⤢ tugmasi
+    sceneState: 'loading' | 'ready' | 'error' | 'off',   // sahna 'ready'/'error' hodisalaridan; 'off' — skipScene()
     // 3-bosqich (frontend-developer-2 bilan kelishilgan):
     sheetSnap: 40 | 64 | 92,           // prefs
     railCollapsed: boolean,            // prefs
@@ -98,7 +102,8 @@ Mehmon rejimida (`guest: true`) server `dir`, `pane`, `permission` ni bo'sh/yo'q
 | `openNotif(notif)` | o'qilgan qiladi; boshqa ofisda bo'lsa avval ofisni almashtiradi, kelgach xodimni ochadi |
 | `loadConvos(dir)` / `openOffice(dir, resume)` | modal: suhbatlar ro'yxati va ofis ochish |
 | `toast(text, { warn, ms, onClick })` | bus `toast` |
-| `setQuality(level)` | `ui.quality` + prefs + `scene.setQuality` |
+| `setQuality(level, {save?})` | `ui.quality` + prefs (`save:false` — avtomatik tanlov, yozilmaydi) + `scene.setQuality`. Sifat tanlanmagan bo'lsa: touch (`pointer: coarse`) va mehmon — `'low'` |
+| `skipScene()` | "Sahnasiz davom etish": `scene.dispose()`, `ui.sceneState = 'off'`; UI (rail, sheet, terminal) ishlayveradi |
 | `setUi(patch)` | `ui` bo'limi (sheetMax, keyinchalik sheetSnap/railCollapsed) + prefs |
 | `highlight(target \| null)` | `scene.setHighlight` (roster hover) |
 | `setTimeOfDay(mode)` | `ui.timeOfDay` + prefs + `scene.setTimeOfDay` |
@@ -126,7 +131,8 @@ Sahna bus'ni bilmaydi: `main.js` `scene.on('select'|'hover'|'view'|'activity')` 
 - `ws.on(type, cb) → off` — server xabari turi bo'yicha (`screen`, `model-result`, `convos`, `opened`, `toast`, `permission-result`, `notifs`, `notif-add`). `state`/`hello`/`notifs` store'ga ws.js o'zi yozadi.
 - `screen` store orqali o'tmaydi (tez yo'l) — `ui/terminal.js` `ws.on('screen')` bilan oladi.
 - Ulanish holati — `store.conn`.
-- Ochilganda `{t:"hello", v:2}`; joriy pane bo'lsa `watch` qayta yuboriladi. Qayta ulanish backoff bilan 1.5 s → 10 s.
+- Ochilganda `{t:"hello", v:2}`; joriy pane bo'lsa `watch` qayta yuboriladi.
+- Oxirgi ofis: `prefs.lastOffice()` (`claude-office-last-office`) `createWs({initialOffice})` ga beriladi. Birinchi `state` kelganda u `offices` ichida bo'lsa va server boshqa ofisni bergan bo'lsa, `office` so'raladi va standart ofis store'ga yozilmaydi. Ro'yxatda bo'lmasa server bergan ofis (offices[0]) qoladi. Egasi va mehmon uchun bir xil. `main.js` har ofis almashganda yozadi. Qayta ulanish backoff bilan 1.5 s → 10 s.
 - `visibilitychange` da `{t:"visibility", hidden}` — faqat `proto === 2` da (server hello'si `v:2` bo'lsa; ulanganda tab yashirin bo'lsa hello kelgach darhol).
 
 ## 6. Fayl chegarasi

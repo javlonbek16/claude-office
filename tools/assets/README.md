@@ -49,7 +49,7 @@ node tools/assets/build.mjs furniture
 
 ## Qoidalar va byudjet
 
-- **Hajm:** `public/models` jami ≤ 20 MB. Hozir ≈ 2.3 MB: odamlar LOD0 1.38 MB, LOD1 0.62 MB, mebel 0.25 MB.
+- **Hajm:** `public/models` jami ≤ 20 MB. Hozir ≈ 2.2 MB: odamlar LOD0 1.38 MB, LOD1 0.62 MB, mebel 0.14 MB (38 model).
 - **Odamlar:**
   - gltfpack `-cc -vpf -kn -km -ke`. Pozitsiya float bo'lishi shart, chunki kiyim shader'i object-space pozitsiyani ishlatadi.
   - anims uchun `-ac` majburiy: usiz o'tirish va yurish pozalari buziladi.
@@ -58,7 +58,6 @@ node tools/assets/build.mjs furniture
   - Har yangi model turi = slot soni × 2 pass draw call. Nusxalar (instance) bepul.
 - **Texture'lar:** odamlarda asl webp, bayt-bayt o'zgarmaydi. Mebelda texture yo'q.
 - **Tekshiruv** — `python3 -m http.server 7794 --bind 127.0.0.1` (repo ildizidan; 7788 va 7799 portlari taqiqlangan), keyin:
-  - `/tools/assets/preview/compare.html?mode=legacy|baked|lod1` — legacy va bake piksel diff;
   - `/tools/assets/preview/furniture.html` — mebel katalogi.
 
 Batafsil: `docs/build-additions.md` (build.sh/server.js ro'yxati, bake formati), `docs/scene-plan.md` §2, §9.

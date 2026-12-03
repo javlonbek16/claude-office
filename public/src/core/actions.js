@@ -115,9 +115,10 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
     store.set({ ui });
     if ("sheetSnap" in patch || "railCollapsed" in patch || "timeOfDay" in patch) prefs.saveUi(ui);
   }
-  function setQuality(level) {
+  // opts.save=false — avtomatik tanlov (mehmon/touch), prefs'ga yozilmaydi
+  function setQuality(level, opts = {}) {
     setUi({ quality: level });
-    prefs.saveQuality(level);
+    if (opts.save !== false) prefs.saveQuality(level);
     const sc = scene();
     if (sc) sc.setQuality(level);
   }
@@ -125,6 +126,12 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
     setUi({ timeOfDay: mode });
     const sc = scene();
     if (sc && sc.setTimeOfDay) sc.setTimeOfDay(mode);
+  }
+  // "Sahnasiz davom etish": 3D sahna to'xtatiladi (resurslar bo'shatiladi), UI ishlayveradi
+  function skipScene() {
+    const sc = scene();
+    if (sc) sc.dispose();
+    setUi({ sceneState: "off" });
   }
   function highlight(target) {
     const sc = scene();
@@ -138,7 +145,7 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
 
   return {
     openAgent, openService, openRack, closeSheet, switchOffice, sendTask, setModel, answerPermission,
-    markRead, markAllRead, openNotif, setUi, setQuality, setTimeOfDay, highlight, camera, toast,
+    markRead, markAllRead, openNotif, setUi, setQuality, setTimeOfDay, highlight, camera, toast, skipScene,
     loadConvos: (dir) => ws.send({ t: "convos", dir: String(dir || "").trim() }),
     openOffice(dir, resume) {
       dir = String(dir || "").trim();

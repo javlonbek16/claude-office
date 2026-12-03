@@ -80,18 +80,21 @@ function createActions({
     // model almashdi — faylga saqlash xatosi natijani buzmasin
     if (role) try { saveModel(role, m.model); } catch (err) { console.warn(`actions: models faylga yozilmadi: ${err.message}`); }
     client.send({ t: "model-result", ok: true, role, model: m.model });
-    poller.kick(office);
+    poller.activity(office);
   }
 
   async function task(client, m) {
     if (!m.pane || !m.text) return;
+    const office = client.office;
     try {
       // xodim uxlab yotgan bo'lsa — avval uyg'otamiz (Claude ochilib, tayyor bo'lguncha)
       if ((await tmuxOk("display", "-p", "-t", m.pane, "#{pane_current_command}")).trim() !== "claude" && (await tmux("show", "-pv", "-t", m.pane, "@launch")).trim()) {
         client.send({ t: "toast", text: "⏰ xodim uyg'onyapti…" });
         await run("cpanel-wake", ["--pane", m.pane, "--wait", "45"], { timeout: 60000, unlimited: true });
+        poller.activity(office); // uyg'onish tugadi — holat darhol
       }
       await sendTask(m.pane, String(m.text));
+      poller.activity(office);
     } catch (err) {
       client.send({ t: "toast", text: `✗ topshiriq yuborilmadi: ${err.message}` });
     }
@@ -134,7 +137,7 @@ function createActions({
       const named = /^OFFICE=(\S+)/m.exec(out);
       const office = named ? named[1] : "cp-" + path.basename(m.dir).replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+$/, "");
       poller.subscribe(client, office);
-      poller.kick(office);
+      poller.activity(office);
     });
   }
 

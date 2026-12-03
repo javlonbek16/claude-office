@@ -114,3 +114,13 @@ test("storage xato tashlasa ham yiqilmaydi", () => {
   assert.deepEqual(p.taskHistory(), []);
   p.saveTaskHistory(["a"]);   // xato yutiladi
 });
+
+test("lastOffice: saqlanadi va o'qiladi, bo'sh/uzun qiymat null", () => {
+  const m = new Map(); const st = { getItem: (k) => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  const p = createPrefs(st);
+  assert.equal(p.lastOffice(), null);
+  p.saveLastOffice("cp-b");
+  assert.equal(createPrefs(st).lastOffice(), "cp-b");
+  m.set("claude-office-last-office", "x".repeat(201));
+  assert.equal(p.lastOffice(), null);
+});

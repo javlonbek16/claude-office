@@ -1,11 +1,11 @@
 # Claude Office — dizayn tizimi v1
 
-> Sana: 2026-12-03 · Muallif: ui-ux-designer · Holat: v1.1 — 3-bosqich implementatsiyasi bilan moslangan (fe-2 harness design QA: `qa-fe2-harness.md`; ruxsat paneli: `handoff-frontend.md` §7, security M7).
+> Sana: 2026-12-03 · Muallif: ui-ux-designer · Holat: v1.2 (glass blur'siz) — 3-bosqich implementatsiyasi bilan moslangan (fe-2 harness design QA: `qa-fe2-harness.md`; ruxsat paneli: `handoff-frontend.md` §7, security M7).
 > Fayllar: **`design/tokens.css`** (barcha tokenlar, CSS custom properties) · **`design/components.css`** (komponent klasslari) · `design/mockup/components.html` (vizual katalog) · `design/art-direction.md` (3D sahna).
 
 ## 1. Tamoyillar
 
-1. **Sahna — qahramon, UI — shisha.** 3D ofis butun ekranni egallaydi; UI elementlari chetlardan 12px ichkarida suzuvchi qorong'i shisha panellar (blur 16px). Hech qanday to'liq kenglikdagi "polosa" yo'q.
+1. **Sahna — qahramon, UI — shisha.** 3D ofis butun ekranni egallaydi; UI elementlari chetlardan 12px ichkarida suzuvchi qorong'i yarim shaffof panellar (blur'siz — §2.1 v1.2). Hech qanday to'liq kenglikdagi "polosa" yo'q.
 2. **Diqqat bitta joyda.** Eng muhim holat — `waiting` (ruxsat kutyapti). U har doim: banner, rail tepasi, sahnada amber mayoq, tabdagi nuqta. Boshqa holatlar sokin.
 3. **Bir holat — bir nom — bir rang.** Holat lug'ati (§6) UI, sahna, bildirishnoma va toast'da bir xil.
 4. **Rang yagona belgi emas.** Har holatda matn yoki ikonka ham bor (rang ko'rlik, kunduz/kech).
@@ -26,11 +26,13 @@ Hamma qiymatlar `tokens.css` da. Bu yerda — ishlatish qoidalari.
 | `--co-surface-2` | `#1C212C` | modal, popover (solid) |
 | `--co-surface-3` | `#212734` | secondary tugma, chip, composer |
 | `--co-surface-hover` / `-press` | `#272E3C` / `#343C4D` | hover / bosilgan |
-| `--co-glass-bg` | `rgba(17,20,27,.72)` + blur 16 + saturate 140% | topbar, rail, HUD, toast, label chip |
-| `--co-glass-bg-strong` | `rgba(17,20,27,.88)` | sheet, banner, label chip (o'qilishi uchun) |
-| `--co-scrim` | `rgba(6,8,12,.62)` + blur 4 | modal orqasi |
+| `--co-glass-bg` | `rgba(17,20,27,.86)`, blur yo'q (v1.2) | topbar, rail, HUD, toast, label chip |
+| `--co-glass-bg-strong` | `rgba(17,20,27,.93)` | sheet, banner, label chip (o'qilishi uchun) |
+| `--co-scrim` | `rgba(6,8,12,.74)`; blur 4 faqat sahna to'xtatilganda (`body[data-scene="paused"]`) | modal orqasi |
 
-Qoida: sahna ustidagi panel → `.co-glass`; sahna ustida bo'lmagan yoki ko'p matnli panel (modal, bildirishnomalar) → `.co-solid`. `backdrop-filter` bo'lmasa avtomatik `glass-bg-strong`.
+Qoida: sahna ustidagi panel → `.co-glass`; sahna ustida bo'lmagan yoki ko'p matnli panel (modal, bildirishnomalar) → `.co-solid`.
+
+**v1.2 (2026-12-03, GPU):** sahna ustida `backdrop-filter` **ishlatilmaydi**. Sahna har kadrda chiziladi, blur esa har kadrda butun ekranni qayta xiralashtirib, GPU'ni 92–119% ga, FPS'ni ~25 ga tushirgan edi. A/B o'lchovi (`docs/qa/perf-report.md` §2): blur o'chirilgach jim yoki ambient holatda GPU 96 → 54% va 74 → 52% ga tushdi, FPS ikkala holatda ham 30 da qoldi. "Shisha" hissi zich yarim shaffof fon, `--co-glass-border`, yuqori ichki chiziq va soya hisobiga beriladi. Blurni sahna rejimiga qarab yoqib-o'chirish taqiqlanadi, chunki rejim almashganda panel "lip" etib o'zgaradi.
 
 ### 2.2 Matn va accent — kontrast (`--co-surface-2` ustida, WCAG)
 
@@ -144,7 +146,8 @@ Har komponent: anatomiya → holatlar → xatti-harakat. Klasslar `components.cs
 ### 7.5 Sahna yorlig'i `.co-label` (CSS2D / labelLayer)
 - **Anatomiya (pastdan yuqoriga):** tick (8px chiziq anchor'gacha) → chip `.co-label__chip` (24px pill, glass-strong: holat nuqtasi · raqam (shaxsiy rang) · rol · model · token) → bubble `.co-bubble` (joriy ish).
 - **Bubble turlari:** busy — oq, mono, `4m Agent coder`; waiting — amber to'ldirilgan, 700, tebranish; talk — binafsha tint.
-- **LOD** (`.co-labels.lod-1|2|3`, zoom bo'yicha sahna beradi): 1 (<0.9) nuqta + qisqa nom, faqat waiting bubble · 2 (0.9–1.6) chip, faqat waiting/talk bubble (busy — hover/selected'da) · 3 (>1.6) to'liq + token + yordamchilar + busy bubble.
+- **LOD** (`.co-labels.lod-1|2|3`) nisbiy zoom bo'yicha: `r = zoom / homeZoom` (homeZoom — `Home` ko'rinishidagi zoom, sahna `view` hodisasida beradi). 1 (r < 0.75): nuqta + qisqa nom, faqat waiting bubble · 2 (0.75 ≤ r ≤ 1.5, **standart ko'rinish**): chip, faqat waiting/talk bubble (busy — hover/selected'da) · 3 (r > 1.5): to'liq + token + yordamchilar + busy bubble.
+- **Qisqa nom** (LOD-1) = rail avatar initsiallari (`initials()`: TL, SA, PM, BA, BE, FE, QA, DE, DA, SE, UU→UX, TA…; to'qnashsa ikkinchisi keyingi harf). Rail va sahnada bir xodim bitta belgi bilan tanilsin.
 - **Holatlar:** hover (chip ko'tariladi 1px, fon ink-700) · selected (accent chegara + glow) · off (72% opacity).
 - **To'qnashuv:** ustuvorlik waiting > selected > busy > talk > idle > off; pastroq ustuvorlikdagi chip nuqtaga qisqaradi (`.is-collapsed`), bubble yashiriladi.
 - Bosish → tanlash + sheet. Chip `<button>`, `aria-label="{rol}, {holat}"`.
@@ -196,11 +199,12 @@ Mockup: `mockup/hints.html?h=1..4`. Maqsad — yangi foydalanuvchi 4 ta asosiy n
 
 | # | id | Qachon chiqadi | Anchor (tomoni) | Sarlavha · matn | O'zi yopiladi, agar… |
 |---|---|---|---|---|---|
-| 1 | `rail` | birinchi marta ofis ochilib, ≥1 xodim bo'lsa | rail sarlavhasi (o'ngda) | "Xodimlar shu yerda" · ruxsat kutayotganlar tepada; qatorni bosing yoki `1–9`; `[` — yig'ish | xodim ochildi yoki `[` bosildi |
+| 1 | `rail` | birinchi marta ofis ochilib, ≥1 xodim bo'lsa | rail xulosa pill'lari qatori `.co-rail__summary` (o'ngda) | "Xodimlar shu yerda" · ruxsat kutayotganlar tepada; qatorni bosing yoki `1–9`; `[` — yig'ish | xodim ochildi yoki `[` bosildi |
 | 2 | `waiting` | birinchi marta joriy ofisda waiting paydo bo'lsa (faqat egasi) | diqqat banneri (ostida); banner yo'q bo'lsa rail'dagi waiting qatori | "Amber — sizni kutyapti" · banner va "!"; **Ochish** → panelda javob (`1` Ha · `3` Yo'q) | o'sha xodim ochildi yoki waiting tugadi |
 | 3 | `sheet` | birinchi marta sheet ochilganda (egasi) | grip (ustida) | "Xodim paneli" · sudrab o'lcham, `F`, `Enter` yuboradi, `Esc` yopadi | grip sudraldi, topshiriq yuborildi yoki sheet yopildi |
 | 4 | `camera` | birinchi sheet yopilgandan keyin yoki 2-tashrifda | HUD "Boshqaruv ?" (ustida) | "Kamera" · sudrash, g'ildirak, `Q/E`, `Home`, `?` | kamera harakatlandi yoki `?` bosildi |
 
+- **Joylashuv:** maslahat diqqat banneri (`.co-attention`), toast, popover va sheet bilan **kesishmaydi**. Kesishsa, strelka anchor'da qolgan holda vertikal pastga suriladi (banner ostidan +8px).
 - **Qoidalar:** bir vaqtda faqat bitta maslahat (navbat 1→4, shart bajarilganda). Shart bajarilgach 800 ms jimlikdan keyin chiqadi. Modal, popover, ruxsat qurollangan holat yoki composer'da yozish paytida chiqmaydi — kutadi. Bitta sessiyada eng ko'pi 2 ta, qolganlari keyingi tashrifga.
 - **Yopish:** "Tushunarli" (primary sm) yoki `Esc` — shu maslahat; "Hammasini o'tkazish" (ghost sm) — hammasi; anchor'dagi amalni bajarish ham yopadi (jadvaldagi oxirgi ustun). Yopilgan maslahat qaytib chiqmaydi.
 - **Saqlash:** `localStorage["co.hints.v1"] = ["rail","sheet",…]` (ko'rilgan id'lar). Kalit versiyali — yangi maslahat qo'shilsa `v2` qilinmaydi, faqat yangi id qo'shiladi. "Boshqaruv ?" popover'i pastida ghost link: "Maslahatlarni qayta ko'rsatish" (kalitni o'chiradi).

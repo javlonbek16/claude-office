@@ -44,6 +44,7 @@ cp -a /tmp/co-build-$TS ~/.local/share/claude-office.new-$TS \
 
 - [ ] `cpanel-office restart`, keyin `cpanel-office status` → "Ishlayapti"
 - [ ] Mehmon ishlayotgan edimi: `cpanel-office guest status`. Ishlayotgan bo'lsa, `cpanel-office guest start` bilan qayta ishga tushiring (eski kod bilan qolmasin).
+- [ ] Skript bilan: `tools/deploy.sh ... --with-guest` buni o'zi qiladi — `~/.cache/claude-office-guest.json` dagi ofislar va `--show-branch` bilan `guest start`, keyin pid/127.0.0.1/`GET /`/`/health` tekshiruvi (rollback'da ham); ishlamayotgan mehmon ishga tushirilmaydi.
 
 ## 5. Jonli tekshiruv
 

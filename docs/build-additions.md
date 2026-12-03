@@ -14,7 +14,7 @@ Yangi sahna (`public/src/scene/`) va meshopt bilan siqilgan modellar uchun kerak
 | `examples/jsm/shaders/LuminosityHighPassShader.js` | UnrealBloomPass | — |
 
 Allaqachon bor, saqlanadi: EffectComposer, Pass, ShaderPass, MaskPass, RenderPass, OutputPass, CopyShader, OutputShader, GLTFLoader, SkeletonUtils, BufferGeometryUtils, RoomEnvironment, RoundedBoxGeometry, OrbitControls, CSS2DRenderer.
-GTAO (`GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`): scene-plan §10 tavsiyasi bo'yicha yangi sahnada ishlatilmaydi. Eski sahna olib tashlangach ro'yxatdan chiqariladi.
+GTAO (`GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`): scene-plan §10 tavsiyasi bo'yicha yangi sahnada ishlatilmaydi. Hech yerda import qilinmagani isbotlangach (tools/legacy-graph.cjs) 2026-12-03 da THREE_FILES'dan olib tashlandi.
 
 **build.sh** — `for f in ...` ro'yxatiga qo'shiladi:
 ```
@@ -56,7 +56,7 @@ Qo'shimcha qadam kerak emas. Hajm byudjeti (limit 20 MB):
 - LOD1 (`*_lod1.glb`): bir xil skelet (joint nomlari). Kiyim ostidagi ko'rinmas tana olib tashlangan (bitta qobiq ulushi > 0.9 bo'lgan joylar; bel va etak chegarasiga tegilmaydi), ko'z va qoshlar yo'q, gltfpack `-si 0.45`. Soch `-si 0.5`.
 - anims.glb: 9 klip, nomlar o'zgarmagan. Modellar dam holatiga teng o'zgarmas track'lar olib tashlangan, qolgan o'zgarmas track'lar saqlangan (`-ac`). gltfpack odatda ularni ham tashlaydi va poza buziladi: anims skeletining dam holati modellarnikidan farq qiladi.
 - Loader: `new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)`.
-- Namuna kod: `tools/assets/preview/humans-baked.js` (`loadHumanKit` + `useBaked`).
+- Yuklovchi: `public/src/scene/characters/humans.js` (`loadHumanKit`).
 
 Uchburchaklar (bitta odam = tana + qosh + ko'z + soch [+ soqol]):
 
@@ -74,7 +74,7 @@ Legacy'da draw call/odam 6 edi (tana + 2 shell + ko'z + qosh + soch).
 - `public/models/furniture/<name>.glb`. 1 birlik = 1 m, pivot pastki markazda, old tomon −Z.
 - **Material nomi = palitra sloti**: `deskTop, walnut, graphite, white, sofa, accent, plant, pot, glass, lamp, …`. Prototipdagi Kenney nomlari (wood, metal…) va model bo'yicha override'lar endi pipeline'da hal qilinadi. Sahnada `kmat(model, name)` o'rniga oddiy `PALETTE[name]` yetadi. Rang va roughness GLB'ning o'zida ham bor.
 - `catalog.json`: har model uchun `size` [x,y,z] m, `slots`, `tris`, hamda umumiy `palette` (furniture.json'dan).
-- 29 ta prototip modeli + 33 ta qo'shimcha (o'sha CC0 paketdan: deskCorner, table, tableCross, chair, chairCushion, chairRounded, loungeSofaLong/Corner/Ottoman, loungeChairRelax, benchCushion, pillow, pillowLong, bookcaseClosed/ClosedDoors/OpenLow, cardboardBoxOpen, kitchenBarEnd, kitchenCabinetUpper/Drawer, kitchenSink, kitchenMicrowave, kitchenFridgeSmall, stoolBarSquare, lampSquareFloor/Table, speakerSmall, radio, televisionModern, cabinetTelevision, coatRack, tableCoffeeGlass, sideTable).
+- 38 model: 27 ta prototip modeli + 11 ta qo'shimcha (o'sha CC0 paketdan: table, chairCushion, loungeSofaOttoman, loungeChairRelax, pillow, bookcaseOpenLow, lampSquareFloor/Table, speakerSmall, televisionModern, cabinetTelevision — sahnada ishlatiladiganlari). Avval bake qilingan, lekin sahnada ishlatilmagan 24 ta model 2026-12-03 da chiqarildi; xom OBJ'lari `tools/assets/src/kenney-furniture/` da, kerak bo'lsa `furniture.json` ga qo'shib qayta bake qilinadi.
 - Kanban, logotip, gilam, devor, pol: kodda (canvas tekstura), asset fayli yo'q (scene-plan §5).
 
 ## 5. Pipeline'ni ishga tushirish
@@ -86,8 +86,7 @@ node tools/assets/build.mjs        # hammasi (~8 s); yoki: build.mjs humans | bu
 - Deterministik: qayta ishga tushirilsa sha256 bir xil chiqadi.
 - Hisobot: `tools/assets/report.json` (hajm va tri).
 - Tekshiruv sahifalari: worktree ildizidan `python3 -m http.server 7794 --bind 127.0.0.1`, keyin:
-  - `/tools/assets/preview/compare.html?mode=legacy|baked|lod1` — piksel taqqoslash;
-  - `/tools/assets/preview/proto.html?q=med[&lod=1]` — prototip bake qilingan odamlar bilan;
+  - `/prototype/scene-dev.html?n=12&q=med` — yangi sahna (odamlar va mebel bilan), parametrlar fayl boshida;
   - `/tools/assets/preview/furniture.html` — mebel katalogi.
 - Skrinshotlar: `docs/production/screenshots/stage4-assets/`.
 

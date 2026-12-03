@@ -6,7 +6,7 @@ import { normalizeOffice, reuseStrings } from "../core/store.js";
  * @param {{store, url?:string, WebSocketImpl?:any, doc?:Document, transformOffice?:(o:any)=>any, setTimer?:Function, clearTimer?:Function}} opts
  */
 export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc = globalThis.document, transformOffice, setTimer = setTimeout, clearTimer = clearTimeout,
-  statusUrl = null, fetchImpl = globalThis.fetch }) {
+  statusUrl = null, fetchImpl = globalThis.fetch, initialOffice = null }) {
   const handlers = new Map();
   let sock = null, delay = 1500, timer = null, stopped = false;
   // Ruxsat rad etilishi (egasi tokeni/mehmon sessiyasi eskirgan): brauzer upgrade'dagi 403 ni ko'rsatmaydi (1006),
@@ -14,6 +14,7 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
   let failedOpens = 0, statusAsked = false;
   let pendingSess = null;   // so'ralgan ofis: kelguncha boshqa ofis holati store'ga yozilmaydi
   let visSent = null;       // oxirgi yuborilgan visibility (takrorlanmasin)
+  let wantSess = initialOffice || null;   // prefs'dagi oxirgi ofis: birinchi state'da ro'yxatda bo'lsa tanlanadi
 
   function send(obj) {
     if (sock && sock.readyState === 1) {
@@ -47,11 +48,23 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
         break;
       case "state": {
         const offices = m.offices || [];
+        if (wantSess) {
+          const w = wantSess;
+          wantSess = null;
+          // server standart ofisni (offices[0]) berdi — u store'ga yozilmaydi, saqlangan ofis so'raladi
+          if (offices.includes(w) && (m.office ? m.office.sess : null) !== w && send({ t: "office", sess: w })) {
+            store.set({ offices: reuseStrings(s.offices, offices) });
+            break;
+          }
+        }
         if (pendingSess) {
           const sess = m.office ? m.office.sess : null;
           if (sess === pendingSess || !offices.includes(pendingSess)) pendingSess = null;
           else { store.set({ offices: reuseStrings(s.offices, offices) }); break; }   // eski ofis holati — o'tkazib yuboriladi
         }
+        // mehmonga ulashish holati (faqat egasi klientiga keladi); mazmuni o'zgarmasa eski obyekt qoladi
+        const gs = s.guest || !m.guestShare ? null : m.guestShare;
+        if (JSON.stringify(gs) !== JSON.stringify(s.guestShare)) store.set({ guestShare: gs });
         const office = transformOffice && m.office ? transformOffice(m.office) : m.office;
         store.set({ offices: reuseStrings(s.offices, offices), office: normalizeOffice(s.office, office || null) });
         break;
@@ -109,14 +122,17 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     ws.onerror = () => {};
   }
 
-  // ok:false → conn 'denied', qayta ulanish to'xtaydi (banner). ok:true yoki xato → backoff davom etadi, qayta so'ralmaydi.
+  // ok:false → conn 'denied', qayta ulanish to'xtaydi (banner). ok:true → backoff davom etadi, qayta so'ralmaydi.
+  // Server javob bermadi (o'chiq/qayta ishga tushyapti) → yana 2 ta muvaffaqiyatsiz ulanishdan keyin qayta so'raladi:
+  // aks holda server token almashgan holda qaytsa klient bannersiz 403 aylanishida qolardi.
   async function checkAuth() {
     statusAsked = true;
     let st = null;
     try {
       const r = await fetchImpl(statusUrl, { cache: "no-store", credentials: "same-origin" });
       if (r.ok) st = await r.json();
-    } catch { return; }
+      else if (r.status >= 500) throw new Error(String(r.status));
+    } catch { failedOpens = 0; statusAsked = false; return; }
     if (!st || st.ok !== false || stopped) return;
     if (sock && sock.readyState === 1) return;   // shu orada ulanib bo'ldi
     stopped = true;

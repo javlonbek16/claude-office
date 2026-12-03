@@ -5,6 +5,7 @@ const K = {
   ao: "claude-office-ao",            // eski: "0" → quality 'med'
   quality: "claude-office-quality",
   ui: "claude-office-ui",            // 3-bosqich: sheetSnap, railCollapsed, timeOfDay
+  office: "claude-office-last-office",   // oxirgi tanlangan ofis (tmux sessiya nomi)
   view: "claude-office-view",        // eski 2D/3D kaliti — o'chiriladi
 };
 const QUALITIES = ["low", "med", "high"];
@@ -25,6 +26,7 @@ export function createPrefs(storage = globalThis.localStorage) {
       if (QUALITIES.includes(q)) return q;
       return "med";   // standart; eski "claude-office-ao" = "0" ham 'med' degani (GTAO yo'q)
     },
+    hasQuality: () => QUALITIES.includes(get(K.quality)),   // foydalanuvchi o'zi tanlaganmi
     saveQuality: (q) => QUALITIES.includes(q) && put(K.quality, q),
     ui() {
       const v = json(K.ui, {});
@@ -34,6 +36,8 @@ export function createPrefs(storage = globalThis.localStorage) {
       if (["auto", "day", "night"].includes(v.timeOfDay)) out.timeOfDay = v.timeOfDay;
       return out;
     },
+    lastOffice: () => { const v = get(K.office); return v && v.length <= 200 ? v : null; },
+    saveLastOffice: (sess) => sess && put(K.office, String(sess)),
     saveUi: (ui) => put(K.ui, JSON.stringify({ sheetSnap: ui.sheetSnap, railCollapsed: ui.railCollapsed, timeOfDay: ui.timeOfDay })),
   };
 }

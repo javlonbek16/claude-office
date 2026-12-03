@@ -20,12 +20,14 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 | `sessions.js` | Tirik Claude sessiyalari (`sessions/*.json`) va subagentlar (`projects/.../subagents`), 1 s kesh | `createSessions` → `liveSessions`, `activeHelpers` | `config` |
 | `state-source.js` | Ofislar ro'yxati (`tmux list-sessions`, `cp-*`) va holat: `cpanel-state --all --json`, bo'lmasa har ofisga matn; tmux meta (tikda 2 exec), git branch exec'siz | `createSource` → `listOffices`, `fetchStates`; parserlar | `config`; `runFull`/`tmux`/`sessions` beriladi |
 | `state-poller.js` | Bitta global tik (1 s), faqat ko'rinadigan obunachisi bor ofislar; `enrich`, dedupe, `state` faqat o'zgarganda | `createPoller` → `subscribe`, `unsubscribe`, `setVisible`, `kick`, `stateOf`, `findOffice` | — (`source`, `enrich`, `guestView` beriladi) |
+| `health.js` | `/health` holati: poller va `state-serve` getter'laridan `ok`/`degraded`/`fail` (30 s / 120 s) | `createHealth` | — (`poller`, `serve` beriladi) |
 | `pane-mirror.js` | Ekran ko'zgusi, har klientga bitta: capture 100/250/1000 ms, input (`send-keys -H`), scroll (SGR yoki tarix), fit (`resize-window` va qaytarish) | `createMirror`, `createPaneOps` | `exec` |
 | `actions.js` | `model` (`/exit` → yangi model bilan `-r`, `models.json`), `task` (`cpanel-wake` + `send-keys`), `convos` (`cpanel-sessions`), `open` (`cpanel`) | `createActions` | `exec`, `config`; `sessions`/`poller` beriladi |
-| `notifs.js` | Bildirishnomalar JSONL'i: offset bilan o'qish, `fs.watch` + 2 s poll, oxirgi 200 ta | `createNotifs` → `start`, `stop`, `items` | `config` |
+| `notifs.js` | Bildirishnomalar JSONL'i: offset bilan o'qish, `fs.watch` + 2 s poll, oxirgi 200 ta; yozuvga `office`/`kind`/`key`; server hodisalari (`add`, faylga yozilmaydi) | `createNotifs` → `start`, `stop`, `items`, `add`; `normalize` | `config` |
+| `service-watch.js` | Servis to'xtashi: `services[].running` true → false o'tishida `kind: "error"` hodisa (`notifs.add` ga); poller `enrich` larini birlashtirish | `createServiceWatcher` → `observe`; `composeEnrich` | — |
 | `ws.js` | WS: ulanish tekshiruvi (`verifyClient`), klient holati, marshrutlash, `authorizePane`, notif broadcast, mehmon limitlari | `attachWs`, `createRouter`, `broadcastNotifs`, `GUEST_OK`, `MAX_PAYLOAD`, `MAX_GUESTS` | `config`, `security`, `ws` paketi; `poller`/`actions`/`makeMirror`/`answerPermission` beriladi |
 | `permission.js` | Sof modul: Claude Code dialogini pane matnidan aniqlash (fail closed), `id`, javob yuborish (qayta capture bilan) | `parse`, `detect`, `detectWithId`, `permissionId`, `answer`, `stripAnsi` | — |
-| `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
+| `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator, `permission.since`), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
 | `login.html` | Mehmon login shabloni (`__LOGIN_STATE__`, `<!--ERR-->`); CSP — `auth.js` `LOGIN_CSP` | — | `auth.js` o'qiydi |
 | `owner.html` | Cookie'siz `/` da egasi sahifasi: `#c=<kod>` ni `POST /owner` ga yuboradi | — | `owner.js` o'qiydi (inline script hash'i CSP'da) |
 
@@ -37,8 +39,9 @@ Qoidalar:
 ### Ma'lumot oqimi
 
 ```
-tmux, cpanel-state ─► state-source ─► state-poller ─(enrich: permission-wire)─► ws ─► brauzer
+tmux, cpanel-state ─► state-source ─► state-poller ─(enrich: permission-wire, service-watch)─► ws ─► brauzer
 notifications.jsonl ─► notifs ─────────────────────────────────────────────────► ws ─► brauzer
+service-watch (enrich) ─(add: servis to'xtadi)─► notifs
 brauzer ─► ws.router ─► authorizePane (security.isOfficePane) ─► pane-mirror | actions | permission-wire ─► exec ─► tmux
 ```
 
@@ -57,6 +60,9 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_PASSWORD` | — | `config` | Mehmon paroli, ≥ 10 belgi, aks holda `exit 1` |
 | `OFFICE_HOST` | `127.0.0.1` | `config` | Faqat mehmon rejimida o'qiladi; mehmonsiz har doim `127.0.0.1` |
 | `OFFICE_TRUSTED_PROXY` | bo'sh | `config` → `security.clientIp` | Vergul bilan IP'lar; XFF faqat shulardan |
+| `OFFICE_GUEST_OFFICES` | bo'sh | `config` → `index` → `state-poller` | Mehmonga ko'rinadigan ofislar, vergul bilan (`cp-*` nomlar; noto'g'rilari bitta ogohlantirish bilan tashlanadi). Bo'sh — mehmon hech bir ofisni ko'rmaydi. `cpanel-office guest start --office <nom>` beradi (bu repodan tashqarida) |
+| `OFFICE_GUEST_SHOW_BRANCH` | o'chiq | `config` → `auth.guestView` | Faqat `1` mehmonga git branch nomini ko'rsatadi; aks holda `branch` bo'sh |
+| `OFFICE_GUEST_SHARE_FILE` | `~/.cache/claude-office-guest.json` | `guest-share` → `state-poller` | Egasi serveri: `cpanel-office guest start/stop` yozadigan fayl (mtime keshi bilan o'qiladi). Egasi klientlariga `state.guestShare = {enabled, offices, showBranch} \| null`; mehmonga hech qachon (§3.6.2) |
 | `OFFICE_GUEST_MAX_PER_IP` | `3` | `config` → `ws` | Mehmon WS: bitta IP'dan ulanishlar (umumiy chegara `MAX_GUESTS` = 20) |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | `30` | `config` → `auth` | Barcha IP'lar uchun daqiqasiga `/login` |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | `3000` | `config` → `auth` | Global limit tugaganda qo'shimcha kechikish |
@@ -79,51 +85,9 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 
 ## 3. Protokol v2
 
-Kadr — JSON matn, har birida `t`. Kadr ≤ 64 KiB. JSON bo'lmagan xabar va noma'lum `t` jim tashlanadi. Ulanish rad kodlari (`verifyClient`): 401 — mehmon kirmagan, 403 — lokal emas, begona Origin yoki egasi tokeni yo'q, 429 — IP limiti, 503 — mehmonlar to'lgan.
-
-Versiya: server ulanganda doim `hello {guest, v: 2}` yuboradi. Klient `hello {v: 2}` yubormasa v1 hisoblanadi. Farq faqat bildirishnomalarda (pastda). Batafsil: `docs/architecture.md` §3.6, ruxsat dialoglari — §3.6.1 va `docs/tasks/permission-protocol.md`. Klient tiplari: `public/src/net/protocol.js`.
-
-Har xabardagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy papkasiga nisbatan.
-
-### Klient → server
-
-| `t` | Maydonlar | Mehmon | Pane tekshiruvi | Javob |
-|---|---|---|---|---|
-| `hello` | `v` | ha | — | yo'q; `v >= 2` — klient v2 |
-| `visibility` | `hidden` | ha | — | yashirin: ko'zgu to'xtaydi, poller klientni hisobga olmaydi; ko'ringanda oxirgi `state` darhol |
-| `office` | `sess` | ha | — | `state`; ro'yxatda yo'q ofis — birinchi ofisga o'tadi |
-| `watch` | `pane` (bo'sh/`null` — drawer yopildi) | yo'q | `authorizePane` (bo'sh pane — tekshiruvsiz) | `screen`. Ofis tanlanmagan va pane boshqa ofisda bo'lsa, klient o'sha ofisga o'tadi |
-| `fit` | `pane`, `cols`, `rows` | yo'q | `authorizePane`, faqat kuzatilayotgan pane | `screen`; o'lcham 40–400 × 10–200, boshqasi e'tiborsiz |
-| `scroll` | `pane`, `up`, `n`, `x`, `y` | yo'q | `authorizePane`, faqat kuzatilayotgan pane | `screen` |
-| `input` | `pane`, `data` (satr) | yo'q | `authorizePane` | `screen` (tezlashgan capture) |
-| `task` | `pane`, `text` | yo'q | `authorizePane` `agentsOnly` | `toast` (uyg'otish yoki xato) |
-| `model` | `pane`, `model` (`opus` \| `sonnet` \| `haiku` \| `fable`) | yo'q | `authorizePane` `agentsOnly` | `model-result`; noma'lum model — javobsiz |
-| `convos` | `dir` | yo'q | — | `convos` |
-| `open` | `dir`, `resume?` (UUID) | yo'q | — | `opened`, keyin yangi ofisga obuna va `state` |
-| `answer_permission` | `pane`, `id` (≤ 64), `choice` (≤ 8), `confirm?` (`"always"`) | yo'q, `permission-result err:"guest"` | `authorizePane` `agentsOnly` | `permission-result` |
-
-- Mehmon uchun `GUEST_OK` = `hello`, `office`, `visibility`. Qolgani jim tashlanadi (`answer_permission` dan tashqari — unga rad javobi).
-- `authorizePane` rad etsa `console.warn("pane rad etildi …")`, klientga javob yo'q (`answer_permission` — `err:"pane"`).
-- `agentsOnly` — faqat agent pane'i; servis pane'i (`srv:*`) rad etiladi.
-
-### Server → klient
-
-| `t` | Maydonlar | Qachon | v1 / v2 |
-|---|---|---|---|
-| `hello` | `guest`, `v: 2` | ulanganda, birinchi xabar | bir xil |
-| `notifs` | `items` (≤ 200), `initial?` | ulanganda (`initial: true`); keyin v1 — har o'zgarishda, v2 — faqat fayl almashganda (rotate) | ikkalasi; mehmonga yo'q |
-| `notif-add` | `items` (faqat yangilari) | yangi yozuv | faqat v2 |
-| `state` | `offices` (`cp-*` nomlar), `office` (holat yoki `null`) | obuna, ofis almashishi, tab ko'rinishi, holat yoki ro'yxat o'zgarganda | bir xil; mehmonga `guestView` |
-| `screen` | `pane`, `screen`, `cols`, `rows`, `cx`, `cy`, `cursor` (0/1), `dead`, `back` | kuzatilayotgan pane ekrani o'zgarganda | bir xil; mehmonga yo'q |
-| `model-result` | `ok`, `role`, `model?` \| `err?` | `model` javobi | bir xil |
-| `permission-result` | `ok`, `pane`, `id`, `choice`, `err?` | `answer_permission` javobi | bir xil |
-| `convos` | `dir`, `list: [{id, when, title}]` | `convos` javobi | bir xil |
-| `opened` | `ok`, `err` | `cpanel` tugaganda | bir xil |
-| `toast` | `text` | `task`: uyg'otish boshlandi yoki xato | bir xil |
-
-- `office` shakli: `{sess, repo, dir, branch, agents: [{role, pane, state, when, what, tokens: {today, total, ctx, helpers, parts}, model, color, helpers: [{type, desc}], permission?}], services: [{name, pane, running, code}]}`.
-- `guestView`: `dir`, `pane` bo'sh; `what` qisqartiriladi (`waiting` — "ruxsat kutyapti"); `helpers[].desc` bo'sh; `permission` yo'q.
-- `permission`: `{id, type, prompt, detail, options: [{key, label, kind}], truncated?}`. `err`: `guest` \| `pane` \| `stale` \| `choice` \| `tmux`. Har urinish audit'ga yoziladi.
+Kadr — JSON matn, `t` maydoni bilan, ≤ 64 KiB. Server ulanganda `hello {guest, v: 2}` yuboradi, klient `hello {v: 2}` yubormasa v1 hisoblanadi (farq faqat bildirishnomalarda). Pane talab qiladigan amallar `authorizePane` orqali o'tadi, mehmonga faqat `GUEST_OK` xabarlari.
+Barcha xabarlar, maydonlar, chegaralar, mehmon qoidalari va xato kodlari — **`docs/protocol-v2.md`** (yagona manba). Bajariladigan sxema: `test/protocol/schemas.cjs`, tekshirish: `timeout 60 node --test test/protocol`.
+Protokolni o'zgartirgan dasturchi uchalasini bitta commit'da yangilaydi: kod, `docs/protocol-v2.md` va `schemas.cjs`.
 
 ## 4. Testlar
 

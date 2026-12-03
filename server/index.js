@@ -11,13 +11,17 @@ const { createHttpHandler } = require("./http");
 const { createAuth, guestView } = require("./auth");
 const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
+const { createStateServe } = require("./state-serve");
 const { createPoller } = require("./state-poller");
+const { createHealth } = require("./health");
+const { createGuestShare } = require("./guest-share");
 const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
 const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
+const { createServiceWatcher, composeEnrich } = require("./service-watch");
 
 const { PORT, HOST, GUEST } = config;
 
@@ -43,18 +47,39 @@ try {
   process.exit(1);
 }
 const sessions = createSessions();
-const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions });
-// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi
-const poller = createPoller({ source, guestView, enrich: GUEST ? undefined : createPermissionEnricher() });
+// Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
+const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD, firstTimeout: config.STATE_SERVE_FIRST_MS }) : null;
+if (stateServe) {
+  process.on("exit", () => stateServe.shutdown());
+  for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {
+    process.once(sig, () => {
+      stateServe.shutdown();
+      process.exit(128 + n);
+    });
+  }
+}
+const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions, serve: stateServe });
+// Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
+// Servis to'xtashi (running true -> false) — bildirishnoma (faqat egasi serverida, faylga yozilmaydi).
+// Mehmon faqat OFFICE_GUEST_OFFICES dagi ofislarni ko'radi
+let notifs = null;
+const serviceWatch = createServiceWatcher({ onEvents: (items) => { if (notifs) notifs.add(items); } });
+const poller = createPoller({
+  source, guestView, enrich: GUEST ? undefined : composeEnrich([createPermissionEnricher(), serviceWatch.observe]),
+  guestOffices: GUEST ? config.GUEST_OFFICES : null,
+  interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS,
+  // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
+  guestShare: GUEST ? null : createGuestShare().read,
+});
 const actions = createActions({ sessions, poller });
 const paneOps = createPaneOps();
 
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
+  health: createHealth({ poller, serve: stateServe }),
 }));
 
-let notifs = null;
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
   poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },

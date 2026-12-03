@@ -10,6 +10,9 @@
 #   tools/qa/sandbox.sh state <rol> <busy|waiting|idle|off> [what]
 #   tools/qa/sandbox.sh helper <rol> <tur> [off]   yordamchi (subagent) ko'rsatish / olib tashlash
 #   tools/qa/sandbox.sh pane <rol|foreign|srv:echo>  pane id
+#   tools/qa/sandbox.sh permission <rol> <fixture|off>  ruxsat dialogini ko'rsatish: rol waiting bo'ladi, pane'ga
+#                                              test/fixtures/permission/<fixture>(.txt|.ansi) chiqariladi va pane tugma kutadi
+#   tools/qa/sandbox.sh keys <rol>             permission'dan keyin pane'ga kelgan tugmalar (hex, har read uchun bir qator)
 #   tools/qa/sandbox.sh status                 cpanel-state natijasi (shim orqali)
 #   tools/qa/sandbox.sh env                    QA serverini ishga tushirish uchun env satri
 #
@@ -47,6 +50,8 @@ REAL_TMUX="${QA_REAL_TMUX:-$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v
 TMUXDIR="$ROOT/tmux"
 T() { TMUX= TMUX_TMPDIR="$TMUXDIR" "$REAL_TMUX" -L "$SOCK" "$@"; }
 
+FIXDIR="$(cd "$(dirname "$0")/../.." && pwd)/test/fixtures/permission"
+
 pane_of() { T list-panes -s -t "$SESS" -F '#{pane_id}|#{@role}|#{window_name}' | awk -F'|' -v r="$1" '$2==r || $3==r {print $1; exit}'; }
 
 mk_home() {
@@ -65,26 +70,43 @@ SESS, D = "$SESS", "$ROOT/sandbox/state"
 env = dict(os.environ, HOME="$REAL_HOME")
 if env.get("XDG_CONFIG_HOME", "").startswith("$QH"):
     env.pop("XDG_CONFIG_HOME")
-r = subprocess.run(["$REAL_HOME/.local/bin/cpanel-state", *sys.argv[1:]], capture_output=True, text=True, env=env)
-sys.stderr.write(r.stderr)
 def ov(role):
     try:
-        st, _, what = open(os.path.join(D, role)).read().rstrip("\n").partition("\t")
+        st, _, what = open(os.path.join(D, role)).read().rstrip("\\n").partition("\\t")
         return st, what
     except OSError:
         return None
-out = r.stdout
-if "--json" in sys.argv[1:]:
+def fix_json(out):
     try:
         data = json.loads(out)
-        for a in (data.get("offices", {}).get(SESS) or {}).get("agents", []):
-            o = ov(a.get("role", ""))
-            if o:
-                a["state"] = o[0]
-                if o[1]: a["what"] = o[1]
-        out = json.dumps(data) + "\n"
     except ValueError:
+        return out
+    for a in (data.get("offices", {}).get(SESS) or {}).get("agents", []):
+        o = ov(a.get("role", ""))
+        if o:
+            a["state"] = o[0]
+            if o[1]: a["what"] = o[1]
+    return json.dumps(data) + "\\n"
+REAL = "$REAL_HOME/.local/bin/cpanel-state"
+if "--serve" in sys.argv[1:]:
+    # Uzoq yashovchi rejim: stdin qatori → bola → bitta JSON qator, override bilan, darhol flush
+    child = subprocess.Popen([REAL, *sys.argv[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env, bufsize=1)
+    for req in sys.stdin:
+        child.stdin.write(req); child.stdin.flush()
+        line = child.stdout.readline()
+        if not line:
+            break
+        sys.stdout.write(fix_json(line) if line.strip() else line); sys.stdout.flush()
+    try:
+        child.stdin.close()
+    except OSError:
         pass
+    sys.exit(child.wait())
+r = subprocess.run([REAL, *sys.argv[1:]], capture_output=True, text=True, env=env)
+sys.stderr.write(r.stderr)
+out = r.stdout
+if "--json" in sys.argv[1:]:
+    out = fix_json(out)
 elif sys.argv[1:2] == [SESS]:
     lines = []
     for line in out.splitlines():
@@ -95,7 +117,7 @@ elif sys.argv[1:2] == [SESS]:
             if o[1]: f[4] = o[1]
             if o[0] in ("busy", "waiting"): f[3] = "5s"
         lines.append("|".join(f))
-    out = "\n".join(lines) + ("\n" if lines else "")
+    out = "\\n".join(lines) + ("\\n" if lines else "")
 sys.stdout.write(out)
 sys.exit(r.returncode)
 EOF
@@ -202,10 +224,32 @@ helper() {
   echo "OK: $r yordamchisi $type (10 daqiqa ko'rinadi; yangilash uchun qayta chaqiring)"
 }
 
+# Ruxsat dialogi fixture'i: Claude'siz sandbox'da server detektori pane matnidan dialogni topadi va ruxsat paneli chiqadi.
+# Pane matnni ko'rsatib, kelgan har bir tugmani (Enter va strelkalar ham) hex ko'rinishida keys/<rol>.log ga yozadi.
+permission() {
+  local r="$1" fx="${2:-}" p f
+  p="$(pane_of "$r")"; [ -n "$p" ] || { echo "rol topilmadi: $r" >&2; exit 1; }
+  if [ "$fx" = off ]; then
+    T send-keys -t "$p" C-c; T send-keys -t "$p" -l "clear"; T send-keys -t "$p" Enter
+    state "$r" off >/dev/null; echo "OK: $r → dialog olib tashlandi, off"; return
+  fi
+  for f in "$fx" "$FIXDIR/$fx.txt" "$FIXDIR/$fx.ansi" "$FIXDIR/$fx"; do [ -f "$f" ] && break; f=""; done
+  [ -n "$f" ] || { echo "fixture topilmadi: $fx (katalog: $FIXDIR)" >&2; ls "$FIXDIR" >&2; exit 1; }
+  local log="$ROOT/sandbox/keys/$r.log"
+  mkdir -p "$ROOT/sandbox/keys"; : > "$log"
+  T send-keys -t "$p" C-c
+  T send-keys -t "$p" -l "clear; cat '$f'; while IFS= read -r -s -n1 -d '' k; do printf '%s' \"\$k\" | od -An -tx1 >> '$log'; done"
+  T send-keys -t "$p" Enter
+  state "$r" waiting "ruxsat (fixture: $(basename "$f"))" >/dev/null
+  echo "OK: $r → waiting, pane $p da $(basename "$f"); tugmalar: $0 keys $r"
+}
+
 case "${1:-}" in
   up) up "${2:-4}" ;;
   down) if [ "${2:-}" = --legacy ]; then down_legacy; else down "${2:-}"; fi ;;
   who) qa_servers ;;
+  permission) permission "${2:-}" "${3:-}" ;;
+  keys) cat "$ROOT/sandbox/keys/${2:-}.log" 2>/dev/null || echo "(tugma kelmagan)" ;;
   state) state "$2" "$3" "${4:-}" ;;
   helper) helper "$2" "$3" "${4:-on}" ;;
   pane) if [ "$2" = foreign ]; then T display -p -t "$FOREIGN" '#{pane_id}'; else pane_of "$2"; fi ;;

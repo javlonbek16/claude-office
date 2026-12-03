@@ -38,8 +38,8 @@ button { cursor: pointer; }
 /* ---------- Shisha sirt ---------- */
 .co-glass {
   background: var(--co-glass-bg);
-  -webkit-backdrop-filter: blur(var(--co-glass-blur)) saturate(var(--co-glass-saturate));
-  backdrop-filter: blur(var(--co-glass-blur)) saturate(var(--co-glass-saturate));
+  /* v1.2: backdrop-filter yo'q — sahna har kadrda qayta xiralashtirilmasin (GPU 92–119% → harness darajasi) */
+  -webkit-backdrop-filter: none; backdrop-filter: none;
   border: 1px solid var(--co-glass-border);
   box-shadow: var(--co-shadow-inset-top), var(--co-shadow-2);
 }
@@ -187,7 +187,7 @@ button { cursor: pointer; }
   display: flex; align-items: center; gap: var(--co-space-4); height: 40px; padding: 0 var(--co-space-2) 0 var(--co-space-5);
   border-radius: var(--co-radius-pill); background: color-mix(in srgb, var(--co-waiting) 16%, var(--co-glass-bg-strong));
   border: 1px solid var(--co-waiting-line); box-shadow: var(--co-shadow-glow-waiting);
-  -webkit-backdrop-filter: blur(var(--co-glass-blur)); backdrop-filter: blur(var(--co-glass-blur));
+  -webkit-backdrop-filter: none; backdrop-filter: none;
   color: var(--co-text-strong); font: var(--co-text-small); white-space: nowrap;
   animation: co-drop var(--co-dur-slow) var(--co-ease-spring);
 }
@@ -249,7 +249,7 @@ button { cursor: pointer; }
   display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 7px;
   border-radius: var(--co-radius-pill); background: var(--co-glass-bg-strong);
   border: 1px solid var(--co-glass-border); box-shadow: var(--co-shadow-2);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
   font: var(--co-text-label); color: var(--co-text-strong); white-space: nowrap;
   transition: transform var(--co-dur-fast) var(--co-ease-out), background var(--co-dur-fast), border-color var(--co-dur-fast);
 }
@@ -399,7 +399,7 @@ button { cursor: pointer; }
 @keyframes co-timer { to { transform: scaleX(0); } }
 
 /* ---------- Modal ---------- */
-.co-scrim { position: fixed; inset: 0; z-index: var(--co-z-modal); background: var(--co-scrim); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); display: grid; place-items: center; padding: var(--co-space-6); animation: co-fadein var(--co-dur-base) var(--co-ease-out); }
+.co-scrim { position: fixed; inset: 0; z-index: var(--co-z-modal); background: var(--co-scrim); display: grid; place-items: center; padding: var(--co-space-6); animation: co-fadein var(--co-dur-base) var(--co-ease-out); }
 @keyframes co-fadein { from { opacity: 0; } }
 .co-modal { width: min(var(--co-modal-w), 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; border-radius: var(--co-radius-xl); background: var(--co-surface-2); border: 1px solid var(--co-border); box-shadow: var(--co-shadow-inset-top), var(--co-shadow-3); animation: co-zoom var(--co-dur-slow) var(--co-ease-out); }
 @keyframes co-zoom { from { transform: scale(.97) translateY(6px); opacity: 0; } }
@@ -531,3 +531,6 @@ body.is-guest .co-owner-only { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .co-hint { animation: co-hint-in var(--co-dur-base) var(--co-ease-out); } }
 @keyframes co-hint-in { from { opacity: 0; transform: translateY(4px); } }
 @media (max-width: 720px) { .co-hint { display: none; } }
+
+/* v1.2: scrim blur faqat sahna to'xtatilganda (render pauza) */
+body[data-scene="paused"] .co-scrim { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }

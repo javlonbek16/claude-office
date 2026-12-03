@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fmtTok, officeName } from "../../public/src/core/format.js";
 import { colorOf, DEFAULT_COLOR } from "../../public/src/core/roles.js";
-import { bubbleOf, tagSmall, labelState, shortName, lodOf } from "../../public/src/ui/labels.js";   // DOM'siz import bo'lishi kerak
+import { bubbleOf, tagSmall, labelState, lodOf } from "../../public/src/ui/labels.js";   // DOM'siz import bo'lishi kerak
 import { demoOffice } from "../../public/src/core/demo.js";
 
 // ---------- format ----------
@@ -60,19 +60,22 @@ test("bubbleOf: talk — yurish, gaplashish, tinglash", () => {
   assert.equal(bubbleOf({ state: "idle" }, { listenTo: "pm" }).text, "pmni tinglayapti");
 });
 
-test("labelState, shortName, lodOf", () => {
+test("labelState, lodOf", () => {
   assert.equal(labelState({ state: "busy" }, { talkTo: "qa" }), "talk");
   assert.equal(labelState({ state: "waiting" }, { talkTo: "qa" }), "waiting");
   assert.equal(labelState({ state: "off" }, { listenTo: "qa" }), "off");
   assert.equal(labelState({ state: "idle" }), "idle");
-  assert.equal(shortName("project-manager"), "PM");
-  assert.equal(shortName("backend-developer-2"), "backend-2");
-  assert.equal(shortName("boshqaruvchi"), "lead");
-  assert.equal(shortName("custom-role"), "custom");
+  // eski sahna (homeZoom yo'q) — absolyut chegaralar
   assert.equal(lodOf(0.5), 1);
   assert.equal(lodOf(1), 2);
   assert.equal(lodOf(1.6), 2);
   assert.equal(lodOf(2), 3);
+  // yangi sahna: nisbiy r = zoom / homeZoom; Home = LOD-2 (DS §7.5)
+  assert.equal(lodOf(0.84, 0.84), 2);
+  assert.equal(lodOf(0.6, 0.84), 1);     // r ≈ 0.71
+  assert.equal(lodOf(0.63, 0.84), 2);    // r = 0.75
+  assert.equal(lodOf(1.26, 0.84), 2);    // r = 1.5
+  assert.equal(lodOf(1.3, 0.84), 3);
 });
 
 test("tagSmall", () => {

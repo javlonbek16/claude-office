@@ -99,14 +99,21 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
         if (mirror) await mirror.watch(pane);
         break;
       }
-      case "fit":
-        if (mirror && (await authorizePane(client, m.pane))) await mirror.fit(m.pane, Number(m.cols), Number(m.rows));
+      case "fit": {
+        // faqat butun son va pane-mirror.fitWindow bilan bir xil oraliq (40–400 × 10–200); aks holda jim e'tiborsiz
+        const cols = Number(m.cols), rows = Number(m.rows);
+        if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 40 || cols > 400 || rows < 10 || rows > 200) break;
+        if (mirror && (await authorizePane(client, m.pane))) await mirror.fit(m.pane, cols, rows);
         break;
+      }
       case "scroll":
         if (mirror && (await authorizePane(client, m.pane))) mirror.scroll(m.pane, !!m.up, Number(m.n) || 1, Number(m.x) || 1, Number(m.y) || 1);
         break;
       case "input":
-        if (mirror && typeof m.data === "string" && (await authorizePane(client, m.pane))) await mirror.input(m.pane, m.data);
+        if (mirror && typeof m.data === "string" && (await authorizePane(client, m.pane))) {
+          await mirror.input(m.pane, m.data);
+          poller.input(client.office); // tez rejim, kick sekundiga ko'pi bilan bir marta
+        }
         break;
       case "task":
         if (m.pane && m.text && (await authorizePane(client, m.pane, { agentsOnly: true }))) await actions.task(client, m);
@@ -115,6 +122,9 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
         if (await authorizePane(client, m.pane, { agentsOnly: true })) await actions.model(client, m);
         break;
       case "convos":
+        // dir satr bo'lmasa so'rov e'tiborsiz (cpanel-sessions'ga faqat satr); berilmasa "."
+        if (m.dir !== undefined && typeof m.dir !== "string") break;
+        if (typeof m.dir !== "string" || !m.dir.trim()) m.dir = ".";
         await actions.convos(client, m);
         break;
       case "open":
@@ -137,7 +147,7 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     if (m.confirm === "always") msg.confirm = "always";
     try {
       const office = client.office;
-      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office), office });
+      const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.activity(office), office });
       // answerPermission har urinishni o'zi logga yozadi
       return r && typeof r === "object" ? { ok: !!r.ok, err: r.err, logged: true } : { ok: false, err: "tmux" };
     } catch {

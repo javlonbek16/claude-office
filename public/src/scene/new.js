@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { createPipeline } from "./render/pipeline.js";
 import { createCameraRig, PX_PER_M_REF } from "./render/camera.js";
+import { isClick, isTouchpadPan, PAD_STREAM_MS } from "./render/controls-map.js";
 import { readTokens, STATE } from "./world/palette.js";
 import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
 import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
@@ -293,17 +294,32 @@ export function createScene(container, opts = {}) {
   function setHoverRing() {
     const role = (hoverT && hoverT.kind === "agent" && hoverT.role) || (highlight && highlight.kind === "agent" && highlight.role) || null;
     agents.setHover(role);
-    canvas.style.cursor = hoverT ? "pointer" : "";
+    canvas.style.cursor = hoverT ? "pointer" : "grab";      // eski ofisdagidek
     invalid = true; wake();
   }
-  const onDown = (e) => { atHome = false; down = { x: e.clientX, y: e.clientY, b: e.button }; interactiveUntil = performance.now() + 200; wake(); };
+  const onDown = (e) => { atHome = false; down = { x: e.clientX, y: e.clientY, button: e.button }; interactiveUntil = performance.now() + 200; wake(); };
   const onUp = (e) => {
-    if (down && down.b === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) emit("select", pick(e.clientX, e.clientY));
+    if (isClick(down, { x: e.clientX, y: e.clientY })) emit("select", pick(e.clientX, e.clientY));   // ≤ 6 px, faqat chap tugma
     down = null;
   };
   const onMove = (e) => { if (e.buttons) return; pendingMove = [e.clientX, e.clientY]; wake(); };
   const onLeave = () => { pendingMove = null; if (hoverT) { hoverT = null; emit("hover", null); setHoverRing(); } };
   const onWheel = () => { atHome = false; interactiveUntil = performance.now() + 250; wake(); };
+  // Touchpad 2 barmoq — surish (eski ofisdagidek); g'ildirak va chimdish OrbitControls'da zoom bo'lib qoladi
+  let padStreamUntil = 0;
+  const onWheelCapture = (ev) => {
+    if (ev.target !== canvas && !(labelLayer && labelLayer.contains(ev.target))) return;
+    const now = performance.now();
+    if (!isTouchpadPan(ev, now, padStreamUntil)) return;
+    padStreamUntil = now + PAD_STREAM_MS;
+    ev.preventDefault();
+    ev.stopPropagation();
+    atHome = false;
+    rig.pan(-ev.deltaX, -ev.deltaY, 0);
+    interactiveUntil = now + 250; wake();
+  };
+  container.addEventListener("wheel", onWheelCapture, { capture: true, passive: false });
+  canvas.style.cursor = "grab";
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointermove", onMove);
@@ -576,6 +592,7 @@ export function createScene(container, opts = {}) {
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("wheel", onWheel);
+      container.removeEventListener("wheel", onWheelCapture, { capture: true });
       rig.dispose();
       agents.dispose();
       Object.values(fx).forEach((f) => f.dispose());

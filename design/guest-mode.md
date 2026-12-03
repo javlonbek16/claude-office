@@ -57,7 +57,7 @@ Qabul: mehmon WS xabarlarida ulashilmagan sess nomlari yo'q (Network → WS); 1 
 
 Bu qabul qilinadi. Shart: yangi joylarda ham faqat shu ikki ibora ishlatilsin — "faqat ko'rish" (qisqa) va "Terminal va boshqaruv faqat ofis egasiga ochiq" (to'liq). Ikonka hamma joyda `eye` (chip) yoki `lock` (karta), boshqasi emas.
 
-**G5 — Low. Sessiya eskirganda** (12 soatlik token): bannerda "Sessiya eskirgan. Parol bilan qayta kiring" chiqadi, bu login'ga havola — to'g'ri. Shart: havola joriy URL'ni saqlasin (`/office/` ichida qolsin) va login'dan keyin mehmon o'sha ofisga qaytsin.
+**G5 — Low. Sessiya eskirganda** (12 soatlik token) bannerda "Sessiya eskirgan. Parol bilan qayta kiring" chiqadi va login'ga havola beradi — to'g'ri. SA qarori: URL'da `next` parametri **bo'lmaydi** (open redirect xavfi), login'dan keyin har doim `./` ga qaytiladi. "O'sha ofisga qaytish" klientda hal qilinadi: oxirgi tanlangan ofis prefs'da (localStorage) saqlanadi va hali ulashilgan bo'lsa avtomatik tanlanadi, aks holda birinchi ulashilgan ofis ochiladi. Qabul: mehmon B ofisda turib qayta kirsa, B ochiladi; B ulashilmay qolgan bo'lsa — birinchi ulashilgan ofis.
 
 **G6 — info. Login sahifasi kontekstsiz** ("Claude Office" + parol). Bu ataylab shunday: autentifikatsiyadan oldin egasining ismi yoki loyiha nomi chiqmasin. O'zgartirilmaydi.
 
@@ -71,3 +71,22 @@ Bu qabul qilinadi. Shart: yangi joylarda ham faqat shu ikki ibora ishlatilsin �
 4. Xodimni bosish → mehmon kartasi (terminalsiz), qulf izohi bilan.
 
 Qabul: 390×844, Slow 4G — 3 soniya ichida mehmon "nimadir yuklanyapti" deb tushunadi (karta), hech bir ekranda gorizontal scroll yo'q, "sizni kutyapti" matni yo'q.
+
+## 4. Egasi ko'rinishida ulashish belgisi (Reliz B, faqat o'qish uchun)
+
+SA qarori: Reliz B da ulashish faqat CLI orqali qilinadi — `cpanel-office guest start <ofis> [<ofis>…]`. UI faqat holatni ko'rsatadi, uni o'zgartirmaydi.
+
+- **Ulashilgan ofis tabi:** ofis nomidan keyin `eye` ikonka (`co-icon--sm`, `--co-idle` rangi). Tab `title`: "{ofis} — mehmonlarga ko'rinadi (faqat ko'rish)". Faol tabda ham, nofaol tabda ham chiqadi.
+- **Topbar meta:** mehmon serveri ishlayotgan bo'lsa, ulanish pill'i yonida idle rangdagi pill `eye` + "Mehmon · N ofis" chiqadi. Hover/fokusda boy tooltip ochiladi: ulashilgan ofislar ro'yxati, branch ko'rinishi (yoqiq/yo'q), pastda mono matn "o'zgartirish: cpanel-office guest start …". Pill bosilmaydi.
+- Mehmon serveri o'chiq bo'lsa, na pill, na tabdagi `eye` ko'rinadi.
+- Ma'lumot manbai: `state.guestShare {enabled, offices, showBranch}` (architecture.md §3.6.2). `enabled=false` bo'lsa belgilar yo'q; `offices` — ulashilgan sess ro'yxati; `showBranch` — tooltip'dagi "Branch: ko'rinadi/yashirin".
+- Qabul: `guest start cp-mms` dan keyin egasi UI'sida mms tabida `eye` va "Mehmon · 1 ofis" ko'rinadi; `guest stop` dan keyin ikkalasi ham yo'qoladi.
+
+**Branch ko'rinishi (security-engineer qarori):** `cpanel-office guest start … --show-branch` (server tomonida `OFFICE_GUEST_SHOW_BRANCH=1`). Standart holatda o'chiq, UI'da sozlamasi yo'q. Shartlar:
+1. Flag har bir `guest start` da qaytadan beriladi va saqlanmaydi.
+2. Yoqilganda start chiqishida bir qator chiqadi: "branch nomlari mehmonga ko'rinadi".
+3. Flag faqat branch'ni ochadi. Papka, pane va buyruq matnlari baribir yashirin qoladi.
+
+Egasi UI'sida bu holat meta pill'ining tooltip'ida ko'rinadi: "Branch: ko'rinadi" yoki "Branch: yashirin".
+
+**Keyingi bosqich (C):** egasining UI'sidan ulashishni boshqarish — "Mehmonlar" popover'i, har ofis uchun "Mehmonga ko'rsatish" toggle'i va "Branch ham ko'rinsin" sozlamasi. Buning uchun egasi va mehmon serverlari orasida umumiy holat va jonli qayta o'qish kerak bo'ladi. Branch sozlamasi security-engineer bilan alohida hal qilinadi. Mockup hozircha qilinmaydi.

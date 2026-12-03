@@ -42,7 +42,8 @@ export function createStore(initial) {
 export function initialState(prefs) {
   return {
     conn: "connecting",
-    authMode: null,   // conn === "denied" bo'lsa: "owner" | "guest" (core/store.js @d7e4735)
+    authMode: null,
+    guestShare: null,   // egasi: { enabled, offices, showBranch } | null (architecture §3.6.2)   // conn === "denied" bo'lsa: "owner" | "guest" (core/store.js @d7e4735)
     proto: 1,
     guest: false,
     offices: [],

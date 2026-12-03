@@ -15,6 +15,7 @@ test("enricher: permission faqat dialogi bor waiting agentga; qolganlar o'zgarma
   const enrich = createPermissionEnricher({
     capture: async (p) => { captured.push(p); return p === "%1" ? "DIALOG" : "oddiy matn"; },
     detect: (p, text) => (text === "DIALOG" ? { ...PERM, pane: p } : null),
+    now: () => 1000,
   });
   const busy = { role: "dev", pane: "%3", state: "busy", what: "x", tokens: { today: 1 } };
   const st = {
@@ -29,7 +30,7 @@ test("enricher: permission faqat dialogi bor waiting agentga; qolganlar o'zgarma
   const busyCopy = structuredClone(busy);
   await enrich(st, "cp-a");
   assert.deepStrictEqual(captured.sort(), ["%1", "%2"], "faqat to'g'ri pane'li waiting agentlar");
-  assert.deepStrictEqual(st.agents[0].permission, { ...PERM, pane: "%1" });
+  assert.deepStrictEqual(st.agents[0].permission, { ...PERM, pane: "%1", since: 1000 });
   assert.strictEqual(st.agents[0].what, "w");
   assert.ok(!("permission" in st.agents[1]), "dialog yo'q — maydon ham yo'q");
   assert.deepStrictEqual(st.agents[2], busyCopy);
@@ -49,6 +50,7 @@ test("enricher: capture'lar parallel; capture xatosi — permission yo'q", async
       return "D";
     },
     detect: () => PERM,
+    now: () => 5,
   });
   const st = { agents: [{ pane: "%1", state: "waiting" }, { pane: "%2", state: "waiting" }] };
   const done = enrich(st);
@@ -56,8 +58,54 @@ test("enricher: capture'lar parallel; capture xatosi — permission yo'q", async
   assert.deepStrictEqual(started, ["%1", "%2"], "ikkalasi birinchisi tugashini kutmay boshlandi");
   release();
   await done;
-  assert.deepStrictEqual(st.agents[0].permission, PERM);
+  assert.deepStrictEqual(st.agents[0].permission, { ...PERM, since: 5 });
   assert.ok(!("permission" in st.agents[1]));
+});
+
+test("enricher: permission.since (ms) tiklar orasida barqaror; yangi id yoki yopilib qayta ochilsa — yangi since; ofislar alohida", async () => {
+  let t = 1000;
+  const dialogs = { "%1": "aaa", "%2": "bbb" };
+  const enrich = createPermissionEnricher({
+    capture: async (p) => dialogs[p] || "",
+    detect: (p, text) => (text ? { ...PERM, id: text } : null),
+    now: () => t,
+  });
+  const mk = () => ({ agents: [{ pane: "%1", state: "waiting" }, { pane: "%2", state: "waiting" }] });
+  let st = mk();
+  await enrich(st, "cp-a");
+  assert.deepStrictEqual(st.agents.map((a) => a.permission.since), [1000, 1000]);
+  const json = JSON.stringify(st);
+  t = 2000;
+  st = mk();
+  await enrich(st, "cp-a");
+  assert.strictEqual(JSON.stringify(st), json, "o'zgarmagan dialog — holat JSON'i bir xil (dedupe)");
+  // boshqa ofisdagi xuddi shu pane/id — o'z since'i, cp-a ga ta'sir qilmaydi
+  const other = mk();
+  await enrich(other, "cp-b");
+  assert.strictEqual(other.agents[0].permission.since, 2000);
+  t = 3000;
+  dialogs["%2"] = "ccc"; // yangi dialog
+  st = mk();
+  await enrich(st, "cp-a");
+  assert.deepStrictEqual(st.agents.map((a) => a.permission.since), [1000, 3000]);
+  // %1 dialogi yopildi, keyin xuddi shu id qayta ko'rindi — yangi since
+  t = 4000;
+  delete dialogs["%1"];
+  st = mk();
+  await enrich(st, "cp-a");
+  assert.ok(!("permission" in st.agents[0]));
+  t = 5000;
+  dialogs["%1"] = "aaa";
+  st = mk();
+  await enrich(st, "cp-a");
+  assert.deepStrictEqual(st.agents.map((a) => a.permission.since), [5000, 3000]);
+  // agent waiting emas — kalit tushadi
+  t = 6000;
+  st = { agents: [{ pane: "%1", state: "busy" }, { pane: "%2", state: "waiting" }] };
+  await enrich(st, "cp-a");
+  st = mk();
+  await enrich(st, "cp-a");
+  assert.deepStrictEqual(st.agents.map((a) => a.permission.since), [6000, 3000]);
 });
 
 test("enricher: standart detect haqiqiy dialogni taniydi (ANSI bilan)", async () => {

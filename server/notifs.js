@@ -13,6 +13,18 @@ const TAIL_BYTES = 512 * 1024; // birinchi o'qishda faqat oxiri (200 yozuvga yet
 const MAX_READ = 4 << 20;       // birdan bundan ko'p qo'shilsa ham faqat oxirgi TAIL_BYTES o'qiladi
 const MAX_PARTIAL = 1 << 20;    // yangi qatorsiz bundan uzun "qator" tashlanadi (keyingi \n gacha)
 const HEAD_BYTES = 64;          // qayta yozishni aniqlash uchun eslab qolinadigan fayl boshi
+const KINDS = new Set(["permission", "done", "error"]);
+
+// Yozuvga ixtiyoriy maydonlar qo'shiladi, asl maydonlar (ts — soniyada, sess) o'zgarmaydi:
+// office (= sess), kind (bor bo'lsa saqlanadi; aks holda warn -> "permission", qolgani "done"),
+// key = `${office}:${role || service}:${kind}` — klient bir xodim/servis hodisalarini birlashtiradi
+function normalize(x) {
+  const office = typeof x.office === "string" ? x.office : typeof x.sess === "string" ? x.sess : undefined;
+  const kind = KINDS.has(x.kind) ? x.kind : x.warn === true ? "permission" : "done";
+  const out = { ...x, kind, key: `${office || ""}:${x.role || x.service || ""}:${kind}` };
+  if (office !== undefined) out.office = office;
+  return out;
+}
 
 // onChange({ added, reset }) — added: yangi yozuvlar; reset: ro'yxat butunlay almashdi (rotate)
 function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = () => {}, maxPartial = MAX_PARTIAL, warn = console.warn } = {}) {
@@ -29,6 +41,7 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
   let watcher = null;
   let pollTimer = null;
   let stopped = true;
+  let own = [];                  // add() orqali qo'shilgan server yozuvlari
 
   const parseLines = (buf) => {
     const out = [];
@@ -37,7 +50,7 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
       // faqat obyekt yozuvlar (raqam, satr, null, massiv — tashlanadi)
       try {
         const x = JSON.parse(line);
-        if (x && typeof x === "object" && !Array.isArray(x)) out.push(x);
+        if (x && typeof x === "object" && !Array.isArray(x)) out.push(normalize(x));
       } catch {}
     }
     return out;
@@ -106,7 +119,8 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     if (head.length < HEAD_BYTES && st.size > head.length) head = await readFrom(0, Math.min(HEAD_BYTES, st.size));
     const added = lastNl < 0 ? [] : parseLines(chunk.subarray(0, lastNl));
     if (first || reset) {
-      items = added.slice(-max);
+      // server yozuvlari (add) fayl almashganda yo'qolmaydi — ts bo'yicha joyiga qo'shiladi
+      items = (own.length ? added.concat(own).sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0)) : added).slice(-max);
       return first ? null : { added: items, reset: true };
     }
     if (!added.length) return null;
@@ -175,7 +189,22 @@ function createNotifs({ file = NOTIF_FILE, max = MAX, pollMs = 2000, onChange = 
     }
   }
 
-  return { start, stop, check, items: () => items };
+  // Server o'zi yaratgan hodisalar (masalan servis to'xtadi): faylga yozilmaydi, faqat xotiradagi ro'yxatga.
+  // id yo'q bo'lsa beriladi; o'sha normalizatsiya, max bo'yicha kesish va onChange
+  let seq = 0;
+  function add(list) {
+    const added = (Array.isArray(list) ? list : [list])
+      .filter((x) => x && typeof x === "object" && !Array.isArray(x))
+      .map((x) => normalize(x.id == null ? { ...x, id: `srv-${Date.now()}-${++seq}` } : x));
+    if (!added.length) return [];
+    own = own.concat(added).slice(-max);
+    items = items.concat(added).slice(-max);
+    const ch = { added: added.slice(-max), reset: false };
+    if (!stopped) notify(ch);
+    return ch.added;
+  }
+
+  return { start, stop, check, add, items: () => items };
 }
 
-module.exports = { createNotifs };
+module.exports = { createNotifs, normalize };
