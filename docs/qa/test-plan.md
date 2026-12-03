@@ -1,0 +1,370 @@
+# Claude Office qayta dizayn/refactor — QA test-plan
+
+- Muallif: qa-engineer · Sana: 2026-12-03 · Holat: v1.
+- Test asosi:
+  - `docs/architecture.md` (§1.6 o'lchovlar, §3.4 sahna budjeti, §3.6 protokol v2, §6 bosqichlar);
+  - `docs/tasks/stage1-server.md`, `docs/tasks/stage2-client-skeleton.md` (qabul mezonlari);
+  - `design/screens.md` (S1–S7 + umumiy mezonlar), `design/handoff-frontend.md` §6;
+  - `docs/scene-plan.md`, `tools/perf/README.md`.
+- `docs/security-review.md` hali yo'q. U chiqqach SEC bo'limi undagi talablar bilan to'ldiriladi.
+- Hujjatlar va kod bir-biriga zid bo'lsa, QA o'zi bittasini tanlamaydi: farq team-lead'ga (talab bo'yicha bo'lsa — business-analyst/system-architect'ga) yuboriladi.
+
+---
+
+## 0. Test muhiti va qoidalar
+
+### 0.1 Portlar (QA o'z portlarida ishlaydi)
+
+| Port | Nima uchun | Kim ishlatadi |
+|---|---|---|
+| 7788 | Ishlab turgan nusxa. **Tegilmaydi**: faqat "oldin" ko'rinishini brauzerda ko'rish mumkin, perf skriptlari unga ulanmaydi | — |
+| 7799 / 7795 | 1- va 2-bosqich dev serverlari | backend / frontend |
+| 7790 / 7796 | Sahna prototipi / dizayn mockup | technical-artist / ui-ux |
+| **7781** | QA: tekshirilayotgan bosqich branch'i (egasi rejimi) | QA |
+| **7782** | QA: mehmon rejimi (`OFFICE_GUEST=1`, HOST 0.0.0.0, test tugashi bilan to'xtatiladi) | QA |
+| **7783** | QA: `build.sh` natijasi (tarqatish testi) | QA |
+| **7784** | QA: baseline `af71e4d` (perf "oldin" raqamlari va v1 server moslik testi uchun) | QA |
+
+Har ishga tushirishdan oldin `ss -ltnp | grep 778` bilan port bo'shligi tekshiriladi.
+
+### 0.2 Kod
+- Har bosqich o'z worktree'sidan tekshiriladi: `../claude-office-stage1`, `../claude-office-stage2` va h.k.
+- Baseline uchun QA'ning alohida worktree'si: `git worktree add ../claude-office-qa-base af71e4d`. Faqat o'qish va ishga tushirish uchun, unda hech narsa o'zgartirilmaydi.
+- Topshirilgan commit hash hisobotda yoziladi. Developer keyin commit qo'shsa, QA qaytadan boshlaydi.
+
+### 0.3 Test ma'lumotlari — QA sandbox ofisi
+Haqiqiy ofislarga (`cp-*` sessiyalarida jonli Claude) **input, task, model va open yuborilmaydi**: bu hamkasblarning ishini buzadi.
+
+Shu sabab `cp-qa-sandbox` tmux sessiyasi yasaladi — **`tools/qa/sandbox.sh`** (`up [N]`, `state <rol> <holat>`, `helper`, `pane`, `down`). Holat izolyatsiyalangan HOME'dagi `cpanel-state` shim'i orqali beriladi; `cpanel-wake`/`cpanel` shim'lari faqat log yozadi:
+- 3–12 ta pane, ichida `bash` yoki `cat` ishlaydi, `@role` belgilangan (team-lead, coder, …);
+- busy holatini `@busy_since`/`@what` optsiyalari bilan simulyatsiya qilish;
+- servis oynasi `srv:echo`: har soniya bitta qator chiqaradi; `srv:dead` — `exit 1` bilan tugaydi (kod 1);
+- "begona" pane uchun alohida sessiya: `qa-foreign` (`cp-` prefiksisiz, ofis sifatida ko'rinmaydi).
+
+Eslatma: `cp-` prefiksli sessiya 7788 dagi ishlab turgan ofis tablarida ham ko'rinadi. Sandbox faqat test paytida tursin va tugagach `tmux kill-session` bilan yopilsin.
+
+12 xodimli perf o'lchovi: `?demo` rejimi yoki 12 rolli sandbox. Qaysi biri ishlatilgani hisobotda yoziladi.
+
+### 0.4 Bildirishnomalar fayli
+Server `~/.cache/cpanel/notifications.jsonl` ni o'qiydi (yo'l qattiq yozilgan). Unga test yozuvi qo'shilsa, u 7788 dagi foydalanuvchiga ham toast va beep bo'lib boradi.
+- **Qaror (team-lead, 2026-12-03):** backend 1-bosqichda `OFFICE_NOTIF_FILE` muhit o'zgaruvchisini qo'shadi. QA serveri vaqtinchalik faylni o'qiydi (`/tmp/qa-co/home/.cache/cpanel/notifications.jsonl`).
+- Shu env bo'lmasa notif testlari (F-19, F-20, P-11, PF-S8, G-07) **o'tkazilmaydi** va hisobotda "bloklangan" deb yoziladi. Haqiqiy faylga yozilmaydi.
+
+### 0.5 Resurs qoidalari
+- Bir vaqtda bitta og'ir ish. Oldin `uptime`: 1 daqiqalik load > 16 bo'lsa kutiladi. `pgrep -f 'Unity/Hub/Editor|surefire|GradleDaemon'` bo'sh bo'lishi kerak.
+- Perf o'lchovlari ketma-ket bajariladi. Har o'lchovdan oldin load yoziladi; load 8 dan yuqori bo'lsa natija "shovqinli" deb belgilanadi va qayta o'lchanadi.
+- Tugagach QA ochgan barcha server, brauzer, tmux sandbox va worktree yopiladi yoki o'chiriladi.
+
+### 0.6 Vositalar
+- API/WS: `curl`, kichik `node` WS skriptlari (`/tmp/qa-co/` papkasida, repo'ga yozilmaydi).
+- UI: Playwright (Chromium 1255, Firefox 1543 — `~/.cache/ms-playwright`) va tizimdagi `google-chrome`, `firefox`.
+- QA skriptlari: `tools/qa/` (README bor) — `sandbox.sh`, `ws-probe.js`, `srvcpu.js`, `measure.js`. 2026-12-03 da baseline (`af71e4d`) ustida sinab ko'rildi.
+- Perf: `tools/perf/*`. **Diqqat:** `wsstat.js`/`wsstat2.js` 7788 ga, `srvcpu*.js` 7799 ga qattiq ulangan. QA ularning `/tmp/qa-co/` dagi nusxasini o'z portiga moslab ishlatadi; asl fayllar o'zgartirilmaydi. 5-bosqichda port parametri qo'shilishi taklif qilinadi.
+- Unit testlar: `node --test test/server`, `node --test test/client`.
+
+---
+
+## 1. Bosqich → test to'plami
+
+| Bosqich | Majburiy to'plamlar |
+|---|---|
+| 1 Server | P (protokol), F (eski `office.js` bilan), R, PF-S, SEC, D-01 (build'da `server/`), unit `test/server` |
+| 2 Klient skeleti | F, R, K (2-bosqich tuzilma), PF-C (render-on-demand), G (mehmon), BR, P-12/P-13 (v1+v2 moslik), unit `test/client` |
+| 3 Yangi UI | UI (S1–S7 + umumiy), F, R, G, BR, PF-C (regress), SEC-05 (login shabloni) |
+| 4 Yangi sahna | SC (kontrakt + budjet), PF-C, PF-L, F (sahna bilan bog'liqlari), R, BR |
+| 5 Build + regress | D (tarqatish), to'liq F + R + G + SEC + BR, barcha PF yakuniy jadvali |
+
+Belgilar: "1+" — 1-bosqichdan boshlab har bosqichda qayta tekshiriladi.
+
+---
+
+## 2. Funksional testlar (F)
+
+| ID | Test | Qadamlar | Kutilgan natija | Bosqich |
+|---|---|---|---|---|
+| F-01 | Ilova ochilishi | 7781 ni oching | Birinchi ofis, branch, tokenlar ko'rinadi. Xodimlar soni `cpanel-state <sess>` chiqishiga teng. Konsolda xato yo'q | 1+ |
+| F-02 | Ofis almashtirish | Boshqa ofis tabini bosing | ≤ 1.2 s ichida xodimlar, branch, tokenlar yangi ofisniki. Eski ofis yorliqlari qolmaydi | 1+ |
+| F-03 | Bir nechta ofis, bir nechta tab | 2 tab: A ofis va B ofis. Sandbox'da holatni o'zgartiring | Har tab faqat o'z ofisini ko'rsatadi, o'zgarish faqat tegishli tabda | 1+ |
+| F-04 | Ofis yopilishi | Sandbox ochiq tabda turib `tmux kill-session -t cp-qa-sandbox` | Tab barcha klientlarda ≤ 2 s ichida yo'qoladi. Joriy ofis yopilgan bo'lsa `offices[0]` ga o'tadi. Konsolda xato yo'q | 1+ |
+| F-05 | Ofis paydo bo'lishi | Sandbox'ni qayta yarating | Yangi tab barcha klientlarda ≤ 2 s ichida paydo bo'ladi | 1+ |
+| F-06 | "Ofis ochish" modal | Modal → papka kiriting → suhbatlar ro'yxati → "Yangi suhbat" → Ochish | Ro'yxat keladi; noto'g'ri papkada xato matni; ochilgach toast va yangi ofis tabi. **Faqat QA papkasi** (`/tmp/qa-co/proj`) bilan, ochilgan ofis test oxirida yopiladi | 1+ |
+| F-07 | Xodim tanlash | (a) sahnadagi xodimni bosish (b) yorlig'ini bosish (c) `1`..`9`, `0` tugmalari (d) 3+: rail qatori | To'g'ri xodimning drawer'i ochiladi, kamera unga fokus qiladi. Input fokusda bo'lsa raqam tugmalari xodim ochmaydi | 1+ |
+| F-08 | Rack / servislar | Rack'ni bosing → servisni tanlang | Servis logi terminali ochiladi, composer yo'q. `srv:dead` "to'xtagan · kod 1" ko'rinadi | 1+ |
+| F-09 | Drawer yopish va oyna o'lchami | Oldin `tmux display -p -t <pane> '#{window_width}x#{window_height}'`, drawer oching, keyin Esc yoki ✕ | Yopiladi, kamera oldingi ko'rinishga qaytadi. Pane o'lchami boshlang'ich qiymatga tiklanadi. Terminal fokusda bo'lsa Esc drawer'ni yopmaydi, pane'ga ketadi | 1+ |
+| F-10 | Terminal ko'zgusi | Sandbox pane'ga `tmux send-keys` bilan matn chiqaring | Drawer'da ≤ 300 ms ichida ko'rinadi (faol rejim). Ranglar (ANSI) saqlanadi, kursor joyida | 1+ |
+| F-11 | Terminalga yozish | Terminalni bosing, `echo qa-123` + Enter | Pane'da buyruq bajariladi (`capture-pane` bilan tasdiqlang). Kirill/o'zbek harflari buzilmaydi | 1+ |
+| F-12 | Wheel-scroll | Claude pane'da va servis logida g'ildirak yuqoriga/pastga | Tarix ko'rinadi (`back`), pastga qaytganda jonli ko'rinish tiklanadi. 3+: scroll pill | 1+ |
+| F-13 | Selection-copy | Matnni belgilang, Ctrl+Shift+C | Clipboard'da belgilangan matn | 1+ |
+| F-14 | Fit / kattalashtirish | Drawer'ni kattalashtiring (⤢/F), brauzer oynasini o'zgartiring | Pane cols/rows yangi o'lchamga moslanadi, matn qirqilmaydi | 1+ |
+| F-15 | Topshiriq yuborish | Composer'ga matn → Enter | Pane'ga matn yetadi. Toast chiqadi. Shift+Enter — yangi qator. 3+: bo'sh composer'da yuborish disabled | 1+ |
+| F-16 | Task tarixi | 2 ta task yuboring, ↑/↓ | Oldingi tasklar qaytadi. `claude-office-task-history` kaliti saqlanadi va sahifa yangilangandan keyin ham ishlaydi | 1+ |
+| F-17 | Uxlayotgan xodimni uyg'otish | `off` holatdagi sandbox xodimiga task | Wake ketma-ketligi bajariladi, task yetadi (eski xulq bilan solishtiring) | 1+ |
+| F-18 | Model almashtirish | Idle xodimda model select | `model-result` toast. Yangi model keyingi `state` da (kick) ≤ 1.2 s ichida. 3+: busy'da select disabled, title'da sabab | 1+ |
+| F-19 | Bildirishnoma kelishi | Notif fayliga yozuv qo'shing (§0.4) | Toast + beep, qo'ng'iroqcha soni +1. v2 klient `notif-add` oladi | 1+ |
+| F-20 | Bildirishnoma paneli | Panelni oching, yozuvni bosing | Kerakli ofisga o'tadi va xodimni ochadi (`pendingOpen`). O'qilgan holati `claude-office-notif-read` da saqlanadi | 1+ |
+| F-21 | Ulanish uzilishi | QA serverini to'xtating (7781) | 2+: ulanish holati ko'rinadi (3+: amber pill ≤ 1 s). Composer/boshqaruv disabled. JS xatolar sikli yo'q | 1+ |
+| F-22 | Qayta ulanish | Serverni 5 s va 30 s dan keyin qayta yoqing | Backoff 1.5 → 10 s. Ulangach holat darhol keladi, ochiq drawer `watch` ni qayta yuboradi, terminal ishlaydi, takror listener (ikki marta toast) yo'q | 1+ |
+| F-23 | Tab yashirilishi | Tabni yashiring (boshqa tab), 30 s, qaytaring | Qaytganda holat darhol yangilanadi, terminal jonli | 1+ |
+| F-24 | Bo'sh ofis | Xodimsiz sandbox (`@roles` bo'sh) | Bo'sh holat (`#empty`, 3+: S6) ko'rinadi, sahna bo'sh xona | 2+ |
+| F-25 | `?demo` rejimi | `/?demo` | Barcha holatlar ko'rinadi, server holatiga bog'liq emas | 1+ |
+| F-26 | Kamera boshqaruvi | HUD tugmalari, sichqoncha bilan aylantirish va zoom, "uy" tugmasi | Kamera harakatlanadi, uy tugmasi standart ko'rinishga qaytaradi | 1+ |
+| F-27 | Klaviatura yorliqlari | `1`–`9`, `0`, Esc, F (3+), `[` (3+) | Har biri hujjatdagidek ishlaydi, inputda fokus bo'lsa ishlamaydi | 1+ |
+
+---
+
+## 3. Regress (R) — eski funksiyalar yo'qolmasin
+
+Har bosqich yakunida baseline (7784) bilan yonma-yon solishtiriladi. 2D rejim bundan mustasno: u ataylab olib tashlanadi.
+
+| ID | Tekshiruv | Kutilgan natija | Bosqich |
+|---|---|---|---|
+| R-01 | Baseline'dagi har funksiya ro'yxati (F-01…F-27) yangi branch'da ham bor | Yo'qolgan funksiya yo'q | 1+ |
+| R-02 | localStorage kalitlari: `claude-office-task-history`, `claude-office-notif-read`, `claude-office-ao` | Baseline'da yozilgan qiymatlar yangi versiyada o'qiladi (migratsiya yo'qotishsiz). `claude-office-ao="0"` → `quality: 'med'` | 2+ |
+| R-03 | `claude-office-view` kaliti | O'chirilgan, 2D/3D tugmasi yo'q | 2+ |
+| R-04 | Yorliq ma'lumotlari: rol, model, holat, tokenlar, yordamchilar | Baseline bilan bir xil ma'lumot (3+ da ko'rinish yangi, mazmun bir xil) | 1+ |
+| R-05 | Token tooltip: bugun / yordamchilar / kirish / kesh yozish / kesh o'qish / chiqish / butun suhbat | Hammasi bor, raqamlar baseline bilan bir xil | 1+ |
+| R-06 | Kun/tun almashuvi, soat | Ishlaydi; 3+: HUD tugmasi va prefs | 1+ |
+| R-07 | Xodim animatsiyalari: yurish, yozish, konvert (SendMessage), ping-pong, TV/arkada | 2-bosqichda o'zgarmaydi. 4-bosqichda yangi sahnaning hujjatdagi ro'yxati bo'yicha | 1–3, 4 |
+| R-08 | `/health` | `ok` | 1+ |
+| R-09 | Ishga tushirish buyrug'i: `node server.js`, `npm start`, `OFFICE_PORT` | O'zgarmagan | 1+ |
+| R-10 | Server loglarida xato/stack trace (F-to'plamini o'tkazgan vaqt davomida) | Yo'q (kutilgan `console.warn` dan tashqari) | 1+ |
+
+---
+
+## 4. Server va protokol (P) — 1-bosqich, keyin 1+
+
+| ID | Test | Qadamlar | Kutilgan natija | Bosqich |
+|---|---|---|---|---|
+| P-01 | hello v2 | WS skript `{t:"hello",v:2}` yuboradi | Server birinchi xabari `{t:"hello", guest, v:2}` | 1+ |
+| P-02 | v1 klient | `hello` yubormaydigan klient | Hammasi eskicha: `state` keladi, notif o'zgarganda to'liq `notifs` keladi, `notif-add` yo'q | 1+ |
+| P-03 | Faqat o'zgarganda `state` | Holat o'zgarmaydi, 30 s kuting (sandbox, tokenlar o'zgarmaydi) | `state` xabarlari soni **0** (ulanishdagi birinchisidan tashqari) | 1+ |
+| P-04 | O'zgarish kechikishi | Sandbox'da `@what` ni o'zgartiring, vaqtni yozing | `state` ≤ 1.2 s ichida keladi | 1+ |
+| P-05 | Yangi ulanishga darhol holat | Ulanish → birinchi `state` gacha bo'lgan vaqt | Poll tayyor bo'lsa ≤ 100 ms, bo'lmasa ≤ 1.2 s | 1+ |
+| P-06 | `visibility hidden` | `{t:"visibility",hidden:true}`, 10 s | Shu klientga `state`/`screen` kelmaydi. Ofisda boshqa ko'rinadigan obunachi bo'lmasa `cpanel-state` jarayonlari ishga tushmaydi (`pgrep -c cpanel-state` 1 s interval bilan 10 s kuzatiladi) | 1+ |
+| P-07 | `visibility` qaytishi | `hidden:false` | Oxirgi holat darhol keladi, ekran ko'zgusi qayta yoqiladi | 1+ |
+| P-08 | Ofis almashtirish obunasi | Klient A→B ofisga o'tadi, A ofisda boshqa obunachi yo'q | A ofisi poll'i to'xtaydi (A uchun `cpanel-state` chaqirilmaydi) | 1+ |
+| P-09 | Yo'q ofis | `{t:"office", office:"cp-yoq"}` | `offices[0]` holati keladi, server qulamaydi | 1+ |
+| P-10 | `cpanel-state` xatosi | PATH'ga timeout qiladigan yoki bo'sh chiqaradigan soxta `cpanel-state` qo'ying | Oxirgi holat saqlanadi, bo'sh/yarim `state` yuborilmaydi. 3 xatodan keyin bitta `console.warn` | 1 |
+| P-11 | Notif tail | Faylga: yarim qator → qolgani; 3 ta yozuv birdan; faylni qisqartirish (rotate) | Yarim qator bitta to'liq yozuv bo'lib keladi. 3 ta — bitta `notif-add` da. Rotate'dan keyin to'g'ri qayta o'qiladi. Xotirada ≤ 200 | 1+ |
+| P-12 | Yangi klient + eski server | 2+ klientni baseline serverga (7784) ulang | Klient ishlaydi: `notifs` orqali bildirishnomalar keladi, `hello`/`visibility` e'tiborsiz qoldiriladi | 2+ |
+| P-13 | Eski klient + yangi server | Baseline `public/` ni 1-bosqich serveri bilan ishga tushiring | F-to'plami ishlaydi | 1 |
+| P-14 | ETag/304 | `curl -sI /src/main.js` (yoki `/office.js`) → ETag oling → `curl -sI -H 'If-None-Match: <etag>'`; `If-Modified-Since` ham | 200 + `ETag` + `Last-Modified`, keyin **304** body'siz. Fayl o'zgarsa ETag o'zgaradi | 1+ |
+| P-15 | MIME turlari | `.woff2`, `.jpg`, `.webp`, `.json`, `.glb`, `.svg` | To'g'ri `Content-Type` | 1+ |
+| P-16 | Ekran intervali | Drawer ochiq: (a) input'dan keyingi 2 s (b) ekran o'zgarib turibdi (c) 10 s o'zgarishsiz. `strace -f -e execve` yoki `pgrep tmux` hisobi | (a) ~100 ms, (b) ~250 ms, (c) ~1000 ms. Har capture'da **bitta** tmux exec | 1+ |
+| P-17 | Parallel exec chegarasi | 5 klient × 3 ofis + 3 drawer | Bir vaqtda ≤ 4 `cpanel-state`/`tmux` bola jarayoni | 1 |
+| P-18 | Event loop bloklanmasligi | 5 klient ostida `/health` ga 50 ta so'rov | p95 < 50 ms | 1+ |
+| P-19 | Unit testlar | `node --test test/server` | Yashil. Majburiy: poller dedupe, obunachi va taymer, notif tail (yarim qator, rotate), pane tekshiruvi, v1/v2 notif, ETag/304 | 1 |
+
+---
+
+## 5. Samaradorlik (PF)
+
+Har o'lchov baseline (7784, `af71e4d`) va bosqich branch'i (7781) uchun **bir xil sharoitda** ketma-ket bajariladi. Hisobotda oldin/keyin jadvali, load average va ofis/xodimlar soni beriladi. Muhit: Chrome headed, 1600×900, pixelRatio 1, `quality=med`, 12 xodim.
+
+### 5.1 Server (PF-S) — 1-bosqich, keyin 1+ da regress
+
+| ID | Holat | Maqsad (1 yadroga nisbatan) | Hozir | Usul |
+|---|---|---|---|---|
+| PF-S1 | 0 klient | ≈ 0 (≤ 0.5 %); poll ≥ 5 s ga sekinlashadi yoki to'xtaydi (`cpanel-state` chaqirilmaydi) | 0.1 % | `tools/qa/srvcpu.js --clients 0`, `pgrep -c cpanel-state` 1 s interval bilan |
+| PF-S2 | 1 klient | **≤ 12 %** (maqsad ~10 %) | 17.8 % | `tools/qa/srvcpu.js`, port 7781, 20 s oyna |
+| PF-S3 | 3 klient, bir ofis | **≤ 12 %** va PF-S2 dan farqi **≤ 2 foiz punkt** | 40.6 % | shu |
+| PF-S4 | 5 klient, bir ofis | **≤ 12 %** va PF-S2 dan farqi **≤ 2 foiz punkt** | 55.5 % | shu |
+| PF-S5 | 5 klient, 3 xil ofis | ≤ 12 % (`--all` bitta chaqiruvda barcha ofislarni oladi, ofislar soniga ham bog'liq emas) | — | `tools/qa/srvcpu.js --offices a,b,c` |
+| PF-S6 | 1 klient, `visibility hidden` | ≤ 1 % | — | `tools/qa/srvcpu.js --clients 1 --hidden` |
+| PF-S7 | 1 klient + drawer, ekran o'zgarmayapti | PF-S2 + ≤ 4 % | +11 % | `tools/qa/srvcpu.js --clients 1 --watch <role>` |
+| PF-S8 | Notif o'zgarishida trafik | v2: yuzlab bayt (faqat yangi yozuvlar) | 31 KB | `tools/qa/ws-probe.js` |
+
+**Qaror (team-lead, 2026-12-03, yangilangan):** `cpanel-state --all --json` tayyor (barcha ofislar bitta chaqiruvda, ~0.10 s CPU), backend poller'ni unga ulaydi. 1-bosqich qabul chegarasi: server CPU klientlar soniga bog'liq emas (1 ≈ 3 ≈ 5 tab, farq ≤ 2 p.p.) **va** jami **≤ 12 %** (maqsad ~10 %); klient ulanmaganda ≈ 0. Avvalgi "< 10 % 5-bosqichda" bandi bekor qilindi. Qo'shimcha tekshiruv: tik boshiga `cpanel-state` faqat bir marta, `--all --json` bilan chaqiriladi (`--count-exec`, `strace -f -e execve`).
+
+### 5.2 Klient va sahna (PF-C)
+
+| ID | Holat | 2-bosqich maqsadi | 4-bosqich maqsadi (§3.4) | Hozir | Usul |
+|---|---|---|---|---|---|
+| PF-C1 | Jim: hamma idle/off, kamera turibdi | rendered fps **0**, renderer CPU < 5 % | 0 fps, tab CPU < 5 % | 24 fps, ~107 % | `measure.js`, `?debug` → `stats().fps/mode` |
+| PF-C2 | Jim, kimdir busy | ~30 fps, main thread < 60 % | 30 fps (`ambient`) | 24 fps, 68 % | shu |
+| PF-C3 | Faol (kursor/kamera harakati) | ≥ 55 fps | barqaror 60 fps, main thread < 35 % | 49 fps, 84 % | shu |
+| PF-C4 | Draw call / kadr | ~2100 (o'zgarmaydi) | **≤ 300** (`high`: ≤ 650) | 4174 | `stats().calls`, `scene.js` |
+| PF-C5 | Uchburchak / kadr | — | ≤ 500 k | 1.57 M | `stats().tris` |
+| PF-C6 | `document.hidden` | 0 fps | 0 fps | 8 fps | tab yashirilgan holatda `stats()` va jarayon CPU |
+| PF-C7 | `state` yangilanishi narxi | o'rtacha ≤ 0.5 ms, long task yo'q | shu | 0.2–0.5 ms | Performance trace / `measure.js` |
+| PF-C8 | JS heap 10 daqiqada (ofisni 20 marta almashtirish, drawer 20 marta ochib-yopish) | o'sish < 20 % (oqish yo'q) | shu + `dispose()` dan keyin GPU geometry/texture soni boshlang'ichga qaytadi | — | `performance.memory`, `renderer.info.memory` |
+
+### 5.3 Yuklanish va hajm (PF-L)
+
+| ID | Ko'rsatkich | Maqsad | Hozir | Usul | Bosqich |
+|---|---|---|---|---|---|
+| PF-L1 | Birinchi kadr (placeholder) | < 1 s | 2.6–3.6 s | `measure.js` | 4 |
+| PF-L2 | Ishga tushishdagi eng uzun long task | < 200 ms | 2.4–3.3 s | `measure.js` (long tasks) | 4 (2: yomonlashmaydi) |
+| PF-L3 | Qayta yuklashda uzatilgan hajm | ~0 (hammasi 304) | 9.5 MB | DevTools/Playwright: `responseSize` yig'indisi | 1+ |
+| PF-L4 | GLB jami / odamlar | < 20 MB / 2–3 MB | 7.2 MB | `du` | 4 |
+| PF-L5 | `build.sh` natijasi hajmi | ≤ 9.8 MB (oshmasin); maqsad ~5 MB | 9.8 MB | `du -sh` | 5 (har bosqichda kuzatiladi) |
+| PF-L6 | Shader kompilyatsiyasi kadr vaqtida | birinchi interaktiv kadrdan keyin kompilyatsiya qotishi yo'q | — | trace | 4 |
+
+Qabul qoidasi: maqsad 10 % dan ko'p buzilsa — bug (major). Baseline'dan yomonlashsa — bug (critical).
+
+---
+
+## 6. Mehmon rejimi (G)
+
+Server: `OFFICE_GUEST=1 OFFICE_PASSWORD=<10+ belgi> OFFICE_PORT=7782`. HOST 0.0.0.0 bo'ladi, shuning uchun test tugashi bilan to'xtatiladi.
+
+| ID | Test | Kutilgan natija | Bosqich |
+|---|---|---|---|
+| G-01 | Login sahifasi | Parolsiz har qanday yo'l (`/`, `/src/main.js`, `/models/*.glb`, `/ws`) loginga yo'naltiriladi yoki 401/403. Login sahifasi tashqi fayl so'ramaydi | 1+ |
+| G-02 | To'g'ri parol | 303 → `/`, cookie `co_guest` `HttpOnly; SameSite=Strict` | 1+ |
+| G-03 | Noto'g'ri parol | 401, "Parol noto'g'ri". 5 xatodan keyin 429, 10 daqiqa blok; to'g'ri parol ham 429 | 1+ |
+| G-04 | Ko'rish | Sahna, yorliqlar, tablar, branch, tokenlar ko'rinadi. Joriy ish qisqartirilgan (`guestView`) | 1+ |
+| G-05 | Amallar yopiq | WS orqali `input`, `task`, `model`, `watch`, `fit`, `scroll`, `convos`, `open` yuboring | Hammasi rad etiladi, pane'ga hech narsa yetmaydi. `office`, `hello`, `visibility` ishlaydi | 1+ |
+| G-06 | UI'da egasiga xos elementlar | Terminal, composer, model select, ⤢, bell, "Ofis ochish" DOM'da ko'rinmaydi (3+: `.co-owner-only`). Xodim bosilsa mehmon kartasi (3+) | 2+ |
+| G-07 | Bildirishnomalar | Mehmonga `notifs`/`notif-add` kelmaydi | 1+ |
+| G-08 | Origin tekshiruvi | Begona `Origin` bilan WS ulanish | Rad etiladi | 1+ |
+| G-09 | Mobil | 390 px kenglikda S1/S5/S7 ishlaydi | 3+ |
+
+---
+
+## 7. Xavfsizlik smoke (SEC)
+
+To'liq audit — security-engineer (`docs/security-review.md`). QA faqat smoke qiladi.
+
+| ID | Test | Qadamlar | Kutilgan natija | Bosqich |
+|---|---|---|---|---|
+| SEC-01 | Begona pane'ga `input` | `qa-foreign` sessiyasining pane id'sini (`tmux list-panes -t qa-foreign -F '#{pane_id}'`) WS `input`/`task`/`model`/`watch`/`fit`/`scroll` ga bering | Jim rad etiladi, server `console.warn` yozadi. `capture-pane -t qa-foreign` da hech narsa yo'q. WS amali uchun HTTP 403 kodi bo'lmaydi — bu yerda "403" = rad etilishi | 1+ |
+| SEC-02 | Boshqa ofisning pane'i | Klient A ofisida turib B ofis (sandbox) pane'iga `input` | Rad etiladi (pane joriy ofisga tegishli emas) | 1+ |
+| SEC-03 | Soxta pane id | `%999999`, `;`, `$(…)`, `-t`, bo'sh qator, juda uzun satr | Rad etiladi, shell yoki tmux argument injection yo'q, server qulamaydi | 1+ |
+| SEC-04 | XFF rate-limit | Mehmon serveriga 5 ta noto'g'ri parol, har birida har xil `X-Forwarded-For` | Ishonchli proxy sozlanmagan bo'lsa XFF e'tiborsiz qoldiriladi: 6-urinish **429** (hozir baseline'da XFF bilan chetlab o'tiladi — 1-bosqichdan keyin bu bug yopilgan bo'lishi kerak). Aniq qoida security-review'dan olinadi | 1+ |
+| SEC-05 | Login shablonida XSS | Xato matniga ta'sir qiluvchi kirishlar | Matn HTML-escape qilingan. Login sahifasi tashqi resurs so'ramaydi | 1, 3 |
+| SEC-06 | Path traversal | `curl --path-as-is /../server.js`, `/%2e%2e/…`, `/node_modules/three/../../package.json`, whitelist'dan tashqari three fayli | 403/404, fayl qaytmaydi | 1+ |
+| SEC-07 | Egasi rejimi faqat localhost'da | `OFFICE_GUEST` siz server | `127.0.0.1` da tinglaydi (`ss -ltnp`), 0.0.0.0 da emas | 1+ |
+| SEC-08 | Katta WS xabari / noto'g'ri JSON | 1 MB xabar, buzilgan JSON | Server qulamaydi, ulanish yopilishi mumkin | 1+ |
+
+---
+
+## 8. 2-bosqich tuzilma tekshiruvlari (K)
+
+| ID | Tekshiruv | Kutilgan natija |
+|---|---|---|
+| K-01 | `grep -rn "window\.\(officeApi\|setView3d\|__office3d\)" public` | Bo'sh |
+| K-02 | `grep -rn "drawRoom\|drawPerson\|btn-view\|id=\"scene\"\|id=\"overlay\"" public` | Bo'sh |
+| K-03 | `public/office.js` o'chirilgan; `office3d.js`/`humans.js` `scene/legacy/` da, `git log --follow` tarixi saqlangan | Ha |
+| K-04 | `window.__office` faqat `?debug` da | `?debug` siz `undefined` |
+| K-05 | `scene.stats()` → `{fps, calls, tris, frameMs, mode}` | Hammasi raqam/matn |
+| K-06 | Yorliqlar diff: 60 s jim holatda MutationObserver bilan yorliq DOM o'zgarishlarini sanang | Faqat matni o'zgargan tugunlar; `innerHTML` bilan qayta qurish yo'q |
+| K-07 | Vivеска: `repo` o'zgarmasa `signTex.redraw` chaqirilmaydi | `?debug` + spy |
+| K-08 | `node --test test/client` | Yashil |
+
+---
+
+## 9. Yangi UI (UI) — 3-bosqich
+
+Test case'lar `design/screens.md` mezonlaridan 1:1 olinadi. ID: `UI-S<ekran>-<mezon raqami>`. Masalan, UI-S1-2 — "waiting banneri", UI-S2-4 — "kontekst 70/90 % rangi". Har ekran mockup bilan 1440×900 da yonma-yon skrinshot qilinadi (sahna foni farq qilishi mumkin).
+
+| Guruh | Mezonlar soni | Qanday tekshiriladi |
+|---|---|---|
+| S1 Ofis ko'rinishi | 9 | Playwright + vizual. Banner uchun sandbox'da `waiting` holat |
+| S2 Drawer | 7 | Snap 40/64/92vh (`getBoundingClientRect`), prefs, kontekst o'lchagich chegaralari (69/70/89/90 %) |
+| S3 Bildirishnomalar | 7 | Filtrlar, "Hammasi o'qildi", 50+ yozuv (footer), bo'sh holat, Esc/tashqariga bosish |
+| S4 Ofis ochish | 6 | Fokus, Enter, xato, scrim ostida yorliqlar |
+| S5 Mehmon | 3 | G-to'plami bilan birga |
+| S6 Bo'sh / aloqa yo'q | 3 | F-21/F-22 bilan birga, clipboard |
+| S7 Login | 5 | 401/429, ko'z tugmasi, 380 px, autofocus |
+| Umumiy | 6 | axe-core kontrast, `aria-label`, Tab fokus, reduced-motion, tashqi domen yo'q, 1280/1440/1920/1024/390 |
+| Handoff §6 | 7 | `grep -nE '#[0-9a-fA-F]{3,6}|[0-9]+ms' public/src/ui` bo'sh; emoji yo'q; 404 yo'q; yorliqlar modal/sheet/popover ostida (P10 bug yopilgan) |
+
+Ruxsat paneli ("Ha / Ha, doim / Yo'q") — scope'dan tashqari. Agar keyinroq qo'shilsa: alohida to'plam, oldin security-engineer ko'rigi, mehmonda yopiqligi va `answer` xabaridagi pane tekshiruvi (SEC-01 dagidek).
+
+---
+
+## 10. Yangi 3D sahna (SC) — 4-bosqich
+
+| ID | Test | Kutilgan natija |
+|---|---|---|
+| SC-01 | `?scene=new` flag | Yangi sahna yuklanadi; flag'siz — 4-bosqich oxirigacha legacy, keyin yangi standart |
+| SC-02 | Kontrakt metodlari: `setOffice`, `focus`, `setHighlight`, `setViewportInsets`, `resize`, `setQuality`, `invalidate`, `setTimeOfDay`, `attachLabel`/`detachLabel`, `projectToScreen`, `stats`, `dispose` | Har biri mavjud va hujjatdagidek ishlaydi (`?debug` konsoldan) |
+| SC-03 | Hodisalar: `select` (bo'sh joyda `null`), `hover`, `ready`, `error`, `view` (faqat o'zgarganda) | Hujjatdagidek |
+| SC-04 | `setOffice` diff | Bir xil snapshot → 0 ish (kadr chizilmaydi). Rol qo'shilsa/o'chsa — faqat o'sha. Mavjud xodim o'rni o'zgarmaydi. `sess` o'zgarsa to'liq qayta quriladi |
+| SC-05 | Render rejimlari | `idle` 0 fps, `ambient` 30, `interactive` 60, `document.hidden` 0 |
+| SC-06 | Holat signali sahnada | busy — yashil-ko'k glow, waiting — sariq puls; `reducedMotion` da puls yo'q |
+| SC-07 | `setViewportInsets` | Fokus markazi rail/sheet egallamagan maydonda |
+| SC-08 | Yorliqlar sahna bilan sinxron | Kamera aylanganda yorliq "suzmaydi"; `--depth` beriladi |
+| SC-09 | `dispose()` va ofis almashtirish | `renderer.info.memory` boshlang'ich qiymatga qaytadi, listener oqishi yo'q |
+| SC-10 | Asset xatosi | GLB 404 bo'lsa `error {stage, err}` va placeholder; UI qotmaydi |
+| SC-11 | Budjet | PF-C1…C6, PF-L1, L2, L4, L6 |
+| SC-12 | Legacy tozalash | Oxirida `scene/legacy`, eski `humans.js` va (qaror bo'lsa) GTAO fayllari yo'q; `build.sh` ro'yxati mos |
+| SC-13 | Litsenziya | `public/models/LICENSE.txt` bor (Kenney, Quaternius CC0) |
+
+---
+
+## 11. Brauzerlar (BR)
+
+| ID | Muhit | To'plam | Bosqich |
+|---|---|---|---|
+| BR-01 | Google Chrome (tizimdagi) + Playwright Chromium | To'liq F, UI, PF | 2+ |
+| BR-02 | Firefox (tizimdagi) + Playwright Firefox | F-01…F-27 smoke, UI vizual, PF-C1 (jim 0 fps), WebGL xatolari | 2+ |
+| BR-03 | Ikkalasida konsol | `error` darajasida xabar yo'q, WebGL context lost yo'q | 2+ |
+| BR-04 | Mobil o'lcham (Chrome emulyatsiya, 390×844) | Mehmon: S1/S5/S7 | 3+ |
+
+Firefox'da perf raqamlari ma'lumot uchun yoziladi; qabul chegarasi Chrome bo'yicha.
+
+---
+
+## 12. Tarqatish (D) — 5-bosqich (D-01 1-bosqichdan)
+
+| ID | Test | Qadamlar | Kutilgan natija | Bosqich |
+|---|---|---|---|---|
+| D-01 | Build'da `server/` | `./build.sh /tmp/qa-co/out && OFFICE_PORT=7783 node /tmp/qa-co/out/server.js` | Ishga tushadi, F-01 o'tadi | 1+ |
+| D-02 | Internetsiz | Build natijasini toza papkaga ko'chiring, tarmoqsiz ishga tushiring: `unshare -rn` (yoki `systemd-run --user -p PrivateNetwork=yes`), ichida server va headless brauzer | Sahifa, sahna, xterm, shriftlar, ikonalar yuklanadi | 5 |
+| D-03 | Tashqi so'rovlar yo'q | Playwright'da barcha so'rovlar ro'yxati | Faqat `127.0.0.1:<port>`. CDN, Google Fonts va h.k. yo'q | 3+ |
+| D-04 | 404 yo'q | Shu ro'yxatda status | Hammasi 200/304 | 2+ |
+| D-05 | Tarkib | `find out -type f` ro'yxati | `server/`, `public/src`, `styles`, `vendor/fonts` (qaror bo'lsa), `icons.svg`, meshopt dekoderi bor. Source map, test, `design/`, `prototype/`, `tools/`, keraksiz three fayllari yo'q | 5 |
+| D-06 | `--minify` (ixtiyoriy) | esbuild bo'lsa `./build.sh --minify out`, bo'lmasa oddiy build | Ikkala holatda ishlaydi, minify'siz ham xato chiqmaydi | 5 |
+| D-07 | Hajm | `du -sh out` | PF-L5 | 5 |
+| D-08 | Budjet skripti | `tools/perf` budjet skripti | Yashil (barcha PF chegaralari) | 5 |
+| D-09 | Ishlab turgan nusxani yangilash | **Faqat** to'liq regress o'tgach va team-lead ruxsati bilan | Yangilangan 7788 da F-01, F-02, F-10 smoke | 5 |
+
+---
+
+## 13. Bosqichni qabul qilish tartibi
+
+1. Developer topshiradi: branch, commit hash, oldin/keyin jadvali, qisqa diff tavsifi (bosqich hujjatidagi talab).
+2. QA: worktree'ni yangilaydi, QA portida ishga tushiradi, §1 jadvalidagi to'plamlarni o'tkazadi.
+3. Har bug — alohida hisobot (o'zbekcha):
+   - sarlavha; muhit (branch, commit, port, brauzer, load average);
+   - qadamlar; kutilgan; haqiqiy;
+   - dalil: log yoki WS xabari parchasi, skrinshot yo'li (`/tmp/qa-co/shots/…`);
+   - jiddiylik: **blocker** (ilova ochilmaydi / ma'lumot yoki ish yo'qoladi / xavfsizlik teshigi), **critical** (asosiy funksiya ishlamaydi yoki baseline'dan yomonlashuv), **major** (maqsaddan 10 %+ chetlanish, workaround bor), **minor** (kosmetik).
+   - Hisobot egasi developerga va team-lead'ga SendMessage bilan yuboriladi. Jira'ga faqat foydalanuvchi ruxsati bilan.
+4. Xulosa:
+   - **"QA o'tdi"** — blocker/critical yo'q, major'lar team-lead bilan kelishilgan (keyingi bosqichga ko'chirilgan);
+   - **"QA o'tmadi"** — ochiq bug'lar ro'yxati bilan qaytariladi.
+5. Fix'dan keyin: bug qayta tekshiriladi, keyin shu bosqichning F/R smoke to'plami qayta o'tkaziladi.
+6. Tozalash: QA serverlari, brauzerlar, `cp-qa-sandbox`/`qa-foreign` tmux sessiyalari, `/tmp/qa-co/out` o'chiriladi.
+
+---
+
+## 14. Ochiq savollar va xavflar
+
+1. ~~PF-S3 ziddiyati~~ — **hal qilindi** (team-lead, 2026-12-03, yangilangan): `cpanel-state --all --json` bilan 1 ≈ 3 ≈ 5 tab (≤ 2 p.p.), jami ≤ 12 %, klientsiz ≈ 0. (§5.1)
+2. ~~Notif fayli yo'li~~ — **hal qilindi**: `OFFICE_NOTIF_FILE` 1-bosqichda qo'shiladi; bo'lmasa notif testlari o'tkazilmaydi. (§0.4)
+3. **Perf skriptlari portlari** — `wsstat*.js` 7788 ga qattiq ulangan. QA nusxa ishlatadi; 5-bosqichda `PORT` parametri qo'shilsin.
+4. **`docs/security-review.md` yo'q** — SEC-04 (XFF) va SEC-01 dagi aniq qoidalar u chiqqach yakunlanadi. security-engineer hali ishga tushmagan (team-lead foydalanuvchiga aytgan).
+7. **`tools/perf/measure.js` 2-bosqichda ishlamay qoladi**: u `window.__office3d` va `setView3d` ga ilinadi, 2-bosqichda bular olib tashlanadi (K-01). QA nusxasi (`tools/qa/measure.js`) `?debug` → `window.__office.scene.stats()` orqali ham ishlaydi. 4-bosqichda `stats()` ga `calls/tris` to'g'ri berilishi shart.
+5. **SEC-01 dagi "403"** — `input` WS xabari, HTTP emas. Spec bo'yicha javob "jim rad etish + console.warn". Klientga xato xabari kerakmi? Hozircha jim rad etish to'g'ri deb hisoblanadi.
+6. **Sandbox ofis** 7788 dagi ishlab turgan ofis tablarida ham ko'rinadi (prefiks `cp-`). Foydalanuvchi buni ko'rishi mumkin — test paytida qisqa muddat turadi.
+
+---
+
+## 15. Baseline natijalari (`af71e4d`, QA, 2026-12-03)
+
+QA asboblarini sinash paytida eski versiyada olingan natijalar. Bular keyingi bosqichlarda solishtirish uchun asos bo'ladi.
+
+| Test | Baseline natijasi | Kutilgan (bosqich) |
+|---|---|---|
+| SEC-01 | **Rad etilmaydi**: `qa-foreign` pane'iga `input` yetib bordi (P9 tasdiqlandi) | rad etiladi (1) |
+| P-03 | `state` holat o'zgarmasa ham har ~1 s keladi (4 s da 5 ta) | 0 ta (1) |
+| PF-S2 | 1 klient: 22 % (sandbox shim bilan, 8 s oyna; perf o'lchovi emas, faqat skript tekshiruvi) | ≤ 12 % (1) |
+| PF-C1/C3 | jim 20 fps, renderer ~100 %, GPU ~99 %; faol 33 fps, main thread 86 %; ~3900 draw call, ~1.2–1.4 M uchburchak | 2- va 4-bosqich maqsadlari |
+| PF-C6 | `document.hidden` emulyatsiyasida ham ~32 fps chiziladi (ilova `hidden` ni tekshirmaydi) | 0 fps (2) |
+| PF-L | birinchi draw 0.35 s, eng uzun long task 4.6 s, 9.5 MB / 32 so'rov | 4-bosqich |
+| D-03/04 | tashqi so'rov 0, 4xx/5xx 0, konsol xatosi 0 | o'zgarmasin |
+
+O'lchov paytida load average 6–8 edi, shuning uchun raqamlar shovqinli. Qabul o'lchovlari qayta, bir xil sharoitda olinadi.
