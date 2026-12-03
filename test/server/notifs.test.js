@@ -21,7 +21,7 @@ test("notifs tail: qo'shilgan qatorlar, yarim qator, rotate/truncate", async () 
 
     fs.appendFileSync(file, line(3));
     await n.check();
-    assert.deepStrictEqual(changes.pop(), { added: [{ id: 3, msg: "m3", ts: 1 }], reset: false });
+    assert.deepStrictEqual(changes.pop(), { added: [{ id: 3, msg: "m3", ts: 1, kind: "done", key: "::done" }], reset: false });
 
     const l4 = line(4);
     fs.appendFileSync(file, l4.slice(0, 10));
