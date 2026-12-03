@@ -175,8 +175,8 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
 
 **Quality:**
 
-- `med` (standart) — GTAO o'chiq.
-- `high` — GTAO yoqiq.
+- GTAO hech qaysi sifatda yo'q (2026-12-03 qarori): eski sahnadan GTAO pass'i olib tashlanadi. EffectComposer faqat GTAO uchun ishlatilgan bo'lsa, u ham olib tashlanadi (rang va tone mapping o'zgarmasligi kerak).
+- `med`/`high` farqini (pixelRatio, soya) frontend-developer tanlaydi va brief'ga yozadi.
 
 **Arzon tuzatishlar:**
 
