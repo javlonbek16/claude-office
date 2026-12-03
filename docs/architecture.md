@@ -387,7 +387,7 @@ Klient (3-bosqich):
 | B. **Modullarga bo'lish (`server/`) + umumiy poller** | kichik, dependency qo'shilmaydi, test qilish oson | ~1 kun ish |
 | C. Express/Fastify'ga o'tish | marshrutlar qulay | dependency qo'shiladi, internetsiz o'rnatish qiyinlashadi, 5 ta marshrut uchun ortiqcha |
 
-Tavsiya — **B**. Bundan tashqari `cpanel-state` narxi (0.13 s Python) cpanel tomonida — bu tashqi bog'liqlik. Uzoq muddatda `cpanel-state --all` (bitta chaqiruvda hamma ofislar) yoki JSON chiqishi taklif qilinadi. Bu claude-office scope'idan tashqarida, alohida eslatma sifatida qoldirildi.
+Tavsiya — **B**. Bundan tashqari `cpanel-state` narxi (0.13 s Python) cpanel tomonida — bu tashqi bog'liqlik. **Yangilanish 2026-12-03:** `cpanel-state --all --json` tayyor (javlonbek-team-lead). Chiqish: `{ts, offices: {"cp-<repo>": {agents: [{role, pane, state, since, what, tokens: {today, convo, ctx, helpers_today, split}}], error?}}, error?}`, har doim exit 0. 7 ofis uchun bitta chaqiruv ~0.10 s CPU (SA tekshirdi). Eskicha esa ofis boshiga 0.11–0.13 s ketardi. Token skani ≤ 1 marta / 5 s. Server poller'i bir tikda bitta `--all --json` chaqiradi (kamida 1 obunachi bo'lsa) va ofis bo'yicha diff qiladi. JSON xato bo'lsa eski `cpanel-state <sess>` formatiga qaytadi. Ofislar ro'yxati manbasi o'zgarmaydi: `--all` cp-javlonbek'ni ham qaytaradi, u ro'yxatga, ayniqsa mehmon rejimida, qo'shilmaydi.
 
 ---
 
