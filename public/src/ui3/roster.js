@@ -3,7 +3,7 @@
 // Hover/fokus → actions.highlight(target|null); bosish → actions.openAgent(role); 1–9 → n-xodim; [ → yig'ish;
 // / → qidiruv (FILTER_MIN+ xodimda filter input; Esc tozalaydi, Enter birinchisini ochadi).
 import { h, icon, setText, setAttr, plainKey } from "./dom.js";
-import { S, STATE_LABEL } from "./strings.js";
+import { S, STATE_LABEL, stateLabel } from "./strings.js";
 import { officeName, initialsFor, personVar, groupOf, GROUP_ORDER, agentWhat } from "./util.js";
 
 const FILTER_MIN = 10;   // DS §7.3: 10+ xodimda qidiruv
@@ -95,7 +95,7 @@ export function mount(el, { store, actions, bus }) {
     setText(r.what, agentWhat(a));
     setText(r.when, st === "off" ? "" : a.when || "");
     setText(r.model, a.model || "");
-    setAttr(r.btn, "title", `${a.role} — ${STATE_LABEL[st]}${a.when && st !== "off" ? ` · ${a.when}` : ""}`);
+    setAttr(r.btn, "title", `${a.role} — ${stateLabel(st, guest)}${a.when && st !== "off" ? ` · ${a.when}` : ""}`);
     setAttr(r.btn, "aria-keyshortcuts", n <= 9 ? String(n) : null);
     const hs = st === "busy" && Array.isArray(a.helpers) ? a.helpers : [];
     r.helpers.hidden = !hs.length;
@@ -180,7 +180,7 @@ export function mount(el, { store, actions, bus }) {
     for (const g of GROUP_ORDER) {
       if (!groups[g].length) continue;
       const hd = header(g);
-      setText(hd, `${S.groups[g]} · ${groups[g].length}`);
+      setText(hd, `${g === "waiting" && guest ? S.groups.waitingGuest : S.groups[g]} · ${groups[g].length}`);
       nodes.push(hd, ...groups[g]);
     }
     if (svcNodes.length) {
@@ -207,7 +207,7 @@ export function mount(el, { store, actions, bus }) {
     pillBusy.hidden = !busy;
     pillIdle.hidden = !idle;
     setText(pillWaiting.lastChild, S.sumWaitingPill(w));
-    setAttr(pillWaiting, "title", S.sumWaiting(w));
+    setAttr(pillWaiting, "title", guest ? S.sumWaitingGuest(w) : S.sumWaiting(w));
     setText(pillError.lastChild, S.sumError(err));
     setAttr(pillError, "title", S.sumErrorTitle(err));
     setText(pillBusy.lastChild, S.sumBusy(busy));

@@ -12,6 +12,8 @@ export function mount(el, { store, actions }) {
   // ---------- DOM (bir marta) ----------
   const tabs = h("nav", { class: "co-tabs", "aria-label": S.offices });
   const empty = h("span", { class: "co-topbar__empty", hidden: true }, S.noOffice);
+  // mehmonga bitta ofis ulashilgan: tablar o'rnida oddiy matn (guest-mode.md §1); .co-tabs DOM'dan olinadi
+  const officeText = h("span", { class: "co-topbar__office" });
 
   const connIcon = icon("wifi");
   const connPill = h("span", { class: "co-conn", role: "status", "aria-live": "polite", hidden: true }, connIcon, h("span"));
@@ -79,6 +81,12 @@ export function mount(el, { store, actions }) {
       return btn;
     });
     tabs.replaceChildren(...list);
+    const single = !!store.get().guest && list.length === 1;
+    if (single) {
+      setText(officeText, officeName(offices[0]));
+      setAttr(officeText, "title", offices[0]);
+      if (tabs.isConnected) tabs.replaceWith(officeText);
+    } else if (officeText.isConnected) officeText.replaceWith(tabs);
     tabs.hidden = !list.length;
     empty.hidden = !!list.length;
     renderDots();
@@ -177,7 +185,7 @@ export function mount(el, { store, actions }) {
   sub((s) => s.office, renderOffice);
   sub((s) => (s.office ? s.office.agents : null), renderTokens);
   sub((s) => s.conn, renderConn);
-  sub((s) => s.guest, renderGuest);
+  sub((s) => s.guest, () => { renderGuest(); renderTabs(); });
   sub((s) => s.ui.notifOpen, renderNotifOpen);
 
   return {

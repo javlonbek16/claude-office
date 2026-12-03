@@ -553,6 +553,7 @@ body.is-guest .co-owner-only { display: none !important; }
 /* ---- 3-bosqich UI komponentlari (public/src/ui3) uchun qo'shimchalar ---- */
 /* Topbar */
 .co-topbar__empty { font: var(--co-text-small); color: var(--co-text-muted); white-space: nowrap; }
+.co-topbar__office { font: var(--co-text-small); color: var(--co-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .co-topbar__meta .co-chip[tabindex]:focus-visible { border-radius: var(--co-radius-xs); }
 /* Tablar sig'masa: scroll, fade mask faqat davomi bor tomonda (topbar.js is-scroll-start/end) */
 .co-tabs { position: relative; mask-image: none; }

@@ -11,6 +11,9 @@ export const STATE_LABEL = {
   talk: "gaplashyapti",
 };
 
+/** Holat matni: mehmonga "sizni kutyapti" emas — ruxsatni ofis egasi beradi (guest-mode.md G3). */
+export const stateLabel = (state, guest) => (guest && state === "waiting" ? "ruxsat kutyapti" : STATE_LABEL[state]);
+
 /** Holat → sprite ikonka id (§6). */
 export const STATE_ICON = {
   busy: "terminal",
@@ -55,6 +58,7 @@ export const S = {
   railExpand: "Panelni ochish",
   groups: {
     waiting: "Sizni kutyapti",
+    waitingGuest: "Ruxsat kutyapti",   // mehmon (G3)
     error: "To'xtagan",
     busy: "Ishlayapti",
     idle: "Bo'sh",
@@ -63,6 +67,7 @@ export const S = {
   sumBusy: (n) => `${n} ishlayapti`,
   sumIdle: (n) => `${n} bo'sh`,
   sumWaiting: (n) => `${n} ta xodim sizni kutyapti`,
+  sumWaitingGuest: (n) => `${n} ta xodim ruxsat kutyapti`,
   sumWaitingPill: (n) => `${n} kutyapti`,
   sumError: (n) => `${n} to'xtagan`,
   sumErrorTitle: (n) => `${n} ta xodim jarayoni xato bilan to'xtagan`,
@@ -145,6 +150,8 @@ export const S = {
   attn: {
     region: "Diqqat",
     waits: "ruxsat kutyapti",
+    guestWaits: "ofis egasining javobini kutyapti",   // mehmon (G3): ruxsatni egasi beradi
+    guestOpen: "Ko'rish",
     many: (n) => `${n} xodim ruxsat kutyapti`,
     more: "Ko'rish",
     listLabel: "Ruxsat kutayotgan xodimlar",
@@ -237,6 +244,8 @@ export const S = {
     title: "Ofis hali bo'sh",
     text: "Loyiha papkasini ochsangiz, team-lead va jamoa shu yerda ishga tushadi.",
     guestText: "Ofis egasi loyihani ochganda jamoa shu yerda paydo bo'ladi.",
+    guestNoOfficeTitle: "Egasi hali ofis ulashmagan",   // mehmonga ofis ulashilmagan (guest-mode.md §1)
+    guestNoOfficeText: "Ofis ulashilishi bilan jamoa shu yerda paydo bo'ladi.",
     noAgentsTitle: "Ofisda hali xodim yo'q",
     noAgentsText: "team-lead ishga tushishi bilan jamoa shu yerda paydo bo'ladi.",
     or: "yoki terminalda",

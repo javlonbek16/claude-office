@@ -107,6 +107,11 @@ export function mount(el, { store, actions, scene, bus }) {
     const snap = current && !guest ? String(snapOf(ui)) : null;
     setAttr(root, "data-sheet", snap);
     setAttr(help, "data-sheet", snap);
+    // mehmonga ofis ulashilmagan — sahna bo'sh, HUD ham yo'q (guest-mode.md §1)
+    const noShare = !!guest && !store.get().office;
+    root.hidden = noShare;
+    help.hidden = noShare;
+    if (noShare) setHelp(false);
   }
 
   // ---------- klaviatura: ? (boshqaruv), kamera (strelkalar/WASD, Q/E, +/−, Home), Esc (popover) ----------
@@ -155,6 +160,7 @@ export function mount(el, { store, actions, scene, bus }) {
   sub((s) => s.ui.timeOfDay, renderTime);
   sub((s) => s.current, renderLift);
   sub((s) => s.guest, renderLift);
+  sub((s) => s.office, renderLift);
   sub((s) => snapOf(s.ui), renderLift);
 
   return {
