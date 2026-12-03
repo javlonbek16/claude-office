@@ -242,3 +242,16 @@ Qolgan:
   - Stage1 Host-guard (egasi rejimida proxy orqali kelgan so'rov 403) faqat yangi kodda ishlaydi.
 - **K2 (Low) — LAN rejimida ogohlantirish chiqmaydi.**
   - `OFFICE_GUEST_LAN=1` bo'lsa, start paytida "parol va cookie LAN'da ochiq HTTP orqali ketadi" degan yozuv chiqsin.
+
+### QA izolyatsiyasi fix'i (qa-isolation 14610f5) — ko'rildi
+
+Q1–Q4 yopildi:
+- sandbox alohida `tmux -L qa-co` serverida ishlaydi va HOME'da `tmux` shim'i bor;
+- ws-guard/ws-probe allowlist (`hello`, `visibility`, `office`, `watch`, `convos`) bilan ishlaydi;
+- xavfli tur faqat tasdiqlangan sandbox serverda o'tadi: `offices` ichida faqat `cp-qa-*`, pane qa-co socket'ida bo'lishi kerak, live rejim yopishqoq;
+- skrinshot faqat tasdiqlangan sandbox'da olinadi.
+
+Qolgan Low'lar (QA'ga yuborildi):
+- `QA_TMUX_SOCK=default` yoki bo'sh qiymat rad etilsin;
+- `env` `OFFICE_MODELS_FILE` ni aniq bersin (`XDG_CONFIG_HOME` o'rnatilgan bo'lsa yozuv chetga chiqadi);
+- protokolga ofislar ro'yxatini olib yuradigan boshqa tur qo'shilsa, `observe` uni ham tekshirsin.
