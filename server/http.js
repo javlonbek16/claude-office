@@ -97,8 +97,10 @@ function serveFile(req, res, file, type, csp = "off") {
 // Barcha HTTP javoblari uchun (CSP — login sahifasida auth.js, asosiy ilova HTML'ida serveFile)
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" };
 
-// auth — mehmon rejimida { guestGate, preauthFile }; csp — config.CSP_MODE
-function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, port, csp = "report" }) {
+// auth — mehmon rejimida { guestGate, preauthFile }; csp — config.CSP_MODE.
+// owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=on emas)
+function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "report" }) {
+  if (!guest && owner === undefined) throw new Error("createHttpHandler: owner berilmagan (egasi tokeni yoki aniq false)");
   return (req, res) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham
@@ -113,7 +115,20 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
       return res.end();
     }
     if (url.pathname === "/health") return res.end("ok");
+    // Frontend uchun kirish holati: WS upgrade bilan bir xil tekshiruv; mehmon rejimida ham kirishsiz ochiq
+    if (url.pathname === "/auth/status" && (req.method === "GET" || req.method === "HEAD")) {
+      const ok = guest ? !!auth.guestAuthed(req) : owner ? owner.authed(req) : true;
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      return res.end(req.method === "HEAD" ? undefined : JSON.stringify({ mode: guest ? "guest" : "owner", ok }));
+    }
+    if (!guest && owner && owner.handle(req, res, url)) return;
     if (guest) {
+      // Egasi yo'llari mehmon rejimida yo'q (cpanel-office 404 da oddiy URL'ga qaytadi)
+      if (url.pathname === "/owner" || url.pathname === "/owner/code") {
+        req.resume();
+        res.writeHead(404);
+        return res.end();
+      }
       // login sahifasi uchun ochiq fayllar (shriftlar, uslublar, ikonalar) — qolgani parol ortida
       const pre = auth.preauthFile(req);
       const preFile = pre && resolvePublic(publicDir, "/" + pre.rel);
