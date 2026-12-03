@@ -81,7 +81,32 @@ export function mount(el, { store, actions }) {
     tabs.hidden = !list.length;
     empty.hidden = !!list.length;
     renderDots();
+    revealActive();
   }
+
+  // Tablar sig'masa: gorizontal scroll (g'ildirak ham), faol tab ko'rinishda, fade mask faqat davomi bor tomonda.
+  function renderScroll() {
+    const max = tabs.scrollWidth - tabs.clientWidth;
+    tabs.classList.toggle("is-scroll-start", tabs.scrollLeft > 1);
+    tabs.classList.toggle("is-scroll-end", max - tabs.scrollLeft > 1);
+  }
+  function revealActive() {
+    const act = tabs.querySelector(".co-tab.is-active");
+    if (act) {
+      const l = act.offsetLeft;   // .co-tabs — offsetParent (position: relative)
+      if (l < tabs.scrollLeft) tabs.scrollLeft = l;
+      else if (l + act.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = l + act.offsetWidth - tabs.clientWidth;
+    }
+    renderScroll();
+  }
+  tabs.addEventListener("scroll", renderScroll, { passive: true });
+  tabs.addEventListener("wheel", (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || tabs.scrollWidth <= tabs.clientWidth) return;
+    e.preventDefault();
+    tabs.scrollLeft += e.deltaY;
+  }, { passive: false });
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(revealActive) : null;
+  if (ro) ro.observe(tabs);
 
   function renderDots() {
     const { notifs, readIds } = store.get();
@@ -156,6 +181,7 @@ export function mount(el, { store, actions }) {
   return {
     destroy() {
       for (const off of offs) off();
+      if (ro) ro.disconnect();
       tip.destroy();
       root.remove();
     },

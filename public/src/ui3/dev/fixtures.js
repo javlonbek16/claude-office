@@ -164,3 +164,11 @@ export function scenario(name) {
       return base;
   }
 }
+
+/** "Ofis ochish" modali uchun suhbatlar (server cpanel-sessions: id, when, title). */
+export const CONVOS = () => [
+  { id: "5f1c2a9e-login", when: "bugun 10:42", title: "Login sahifasini qayta dizayn qilish" },
+  { id: "a77d01b4-refresh", when: "kecha 16:05", title: "Refresh token muddati bug'i" },
+  { id: "c3e9f210-km", when: "1-dekabr", title: "DEV-5662 — KM ishlari hisoboti" },
+  { id: "e0b4d6aa-oauth", when: "28-noyabr", title: "OAuth2 Google provider qo'shish <script>alert(1)</script>" },
+];

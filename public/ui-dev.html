@@ -58,7 +58,6 @@
     .dev-log li[data-kind="bus"] .dev-log__k { color: var(--co-talk); }
     .dev-log li[data-kind="ws→"] .dev-log__k, .dev-log li[data-kind="ws←"] .dev-log__k { color: var(--co-idle); }
     .dev-log li[data-kind="scene"] .dev-log__k { color: var(--co-busy); }
-    .dev-toast__text { min-width: 0; }
   </style>
 </head>
 <body>
@@ -69,7 +68,11 @@
   <div id="co-topbar"></div>
   <div id="co-rail"></div>
   <div id="co-sheet"></div>
-  <div id="dev-toasts" class="co-toasts" aria-live="polite"></div>
+  <div id="co-notify"></div>
+  <div id="co-modal"></div>
+  <div id="co-empty"></div>
+  <div id="co-guestcard"></div>
+  <div id="co-toasts"></div>
 
   <script type="module" src="src/ui3/dev/harness.js"></script>
 </body>
