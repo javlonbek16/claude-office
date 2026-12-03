@@ -12,6 +12,7 @@
 const fs = require("fs");
 const PW = "/home/everlast/.npm/_npx/9833c18b2d85bc59/node_modules/playwright-core";
 const { chromium, firefox } = require(PW);
+const { guardWs } = require("./ws-guard.js");
 
 const a = process.argv.slice(2);
 const opt = { port: 7781, path: "/?debug", browser: "chrome", scenarios: "load,active,quiet,drawer,hidden", secs: 15 };
@@ -27,7 +28,8 @@ for (let i = 0; i < a.length; i++) {
   else if (k === "--shot") (opt.shot = v), i++;
   else { console.error("noma'lum parametr:", k); process.exit(2); }
 }
-if (opt.port === 7788) { console.error("7788 — ishlab turgan nusxa, unga o'lchov qilinmaydi"); process.exit(1); }
+const FORBIDDEN = [7788, 7799, 3200, 3410, 3500, 3600, 7890, 10000]; // ishlab turgan nusxa va internetga ochiq (Funnel) portlar
+if (FORBIDDEN.includes(opt.port)) { console.error(`${opt.port} — taqiqlangan port (architecture §6.1)`); process.exit(1); }
 const URL0 = `http://127.0.0.1:${opt.port}${opt.path}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -107,6 +109,7 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
     const bcdp = isFF ? null : await b.newBrowserCDPSession();
     if (opt.noao) await ctx.addInitScript(() => localStorage.setItem("claude-office-ao", "0"));
     await ctx.addInitScript(INIT);
+    const guard = await guardWs(ctx);   // jonli ofis pane'lariga kiritish ketmasin (drawer senariysi `1` bosadi)
     const page = await ctx.newPage();
     const cdp = isFF ? null : await ctx.newCDPSession(page);
     if (cdp) await cdp.send("Performance.enable");
@@ -157,7 +160,7 @@ async function windowMeasure(page, cdp, bcdp, label, { active = false } = {}) {
       await windowMeasure(page, cdp, bcdp, "hidden (emulyatsiya)");
       await setHidden(false);
     }
-    console.log(JSON.stringify({ label: "network/console", externalRequests: external.slice(0, 10), http4xx5xx: bad.slice(0, 10), consoleErrors: errors.slice(0, 10) }));
+    console.log(JSON.stringify({ label: "network/console", externalRequests: external.slice(0, 10), http4xx5xx: bad.slice(0, 10), consoleErrors: errors.slice(0, 10), wsGuardBlocked: guard.blocked.slice(0, 10) }));
   } finally {
     await b.close();
   }
