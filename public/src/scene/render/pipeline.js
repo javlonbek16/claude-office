@@ -43,7 +43,7 @@ const DAY = { sun: new THREE.Color("#FFF1DC"), sunI: 3.0, hemi: new THREE.Color(
 const EVE = { sun: new THREE.Color("#9DB2FF"), sunI: 0.35, hemi: new THREE.Color("#3A4766"), ground: new THREE.Color("#2A2420"), hemiI: 0.45, env: 0.22, exp: 1.0, bloom: 0.65 };
 const MAX_LAMPS = 4;
 
-export function createPipeline(canvas, quality = "med", { bloom: allowBloom = true } = {}) {
+export function createPipeline(canvas, quality = "med", { bloom: allowBloom = true, env = true } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -57,8 +57,10 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   scene.background = bg;
   const pmrem = new THREE.PMREMGenerator(renderer);
   // 128² yetadi (aks faqat shisha/metallda, yumshoq) — 256² ga nisbatan blur pass'lari ~4× arzon
-  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 128 });
-  scene.environment = envRT.texture;
+  // env=false: PMREM yo'q (sovuq keshda ~400 ms task), IBL o'rniga hemisfera kuchliroq (tajriba: ?env=0)
+  const envRT = env ? pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 128 }) : null;
+  scene.environment = envRT ? envRT.texture : null;
+  const hemiBoost = env ? 0 : 0.35;
 
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
@@ -68,10 +70,17 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   sun.shadow.radius = 3;
   sun.shadow.intensity = 0.72;                         // soya hech qachon sof qora emas (0.65 → biroz kontrastliroq)
   scene.add(hemi, sun, sun.target);
+  // isitish (warmDraw) uchun: yorug'liklar 31-qatlamda ham ko'rinadi — dastur kaliti asosiy render bilan bir xil bo'lsin
+  const WARM_LAYER = 31;
+  const warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+  const warmCam = new THREE.OrthographicCamera();
+  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  hemi.layers.enable(WARM_LAYER); sun.layers.enable(WARM_LAYER);
   const lamps = [];
   for (let i = 0; i < MAX_LAMPS; i++) {
     const pl = new THREE.PointLight(C.lamp, 0, 4, 2);
     pl.userData.I = 0; pl.visible = true;            // har doim sahnada — shader dasturi almashmasin
+    pl.layers.enable(WARM_LAYER);
     scene.add(pl); lamps.push(pl);
   }
 
@@ -123,7 +132,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
   function applyTime() {
     const k = evening, lerp = THREE.MathUtils.lerp;
     sun.color.copy(DAY.sun).lerp(EVE.sun, k); sun.intensity = lerp(DAY.sunI, EVE.sunI, k);
-    hemi.color.copy(DAY.hemi).lerp(EVE.hemi, k); hemi.groundColor.copy(DAY.ground).lerp(EVE.ground, k); hemi.intensity = lerp(DAY.hemiI, EVE.hemiI, k);
+    hemi.color.copy(DAY.hemi).lerp(EVE.hemi, k); hemi.groundColor.copy(DAY.ground).lerp(EVE.ground, k); hemi.intensity = lerp(DAY.hemiI, EVE.hemiI, k) + hemiBoost * (1 - 0.5 * k);
     scene.environmentIntensity = lerp(DAY.env, EVE.env, k);
     renderer.toneMappingExposure = lerp(DAY.exp, EVE.exp, k);
     lamps.forEach((pl) => (pl.intensity = pl.userData.I * k));
@@ -161,6 +170,27 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
       try { renderer.compile(obj, camera, scene); } finally { renderer.setRenderTarget(prev); }
     },
     /**
+     * "Isitish": obyektni haqiqiy sahna yorug'ligi bilan 8×8 HDR RT'ga bir marta chizadi. Bu drayver (Mesa/ANGLE) shader'ni
+     * birinchi chizishda yakunlaydi — compile() yetmaydi. Faqat shu obyekt chiziladi (31-qatlam), soya xaritasiga tegilmaydi.
+     */
+    warmDraw(obj, camera) {
+      const prevT = renderer.getRenderTarget(), prevSM = renderer.shadowMap.needsUpdate;
+      const hidden = [];
+      for (let p = obj; p; p = p.parent) if (!p.visible) { hidden.push(p); p.visible = true; }
+      const fc = obj.frustumCulled, had31 = obj.layers.isEnabled(WARM_LAYER);
+      obj.frustumCulled = false; obj.layers.enable(WARM_LAYER);
+      warmCam.copy(camera); warmCam.layers.set(WARM_LAYER);
+      renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(warmRT);
+      try { renderer.render(scene, warmCam); }
+      finally {
+        renderer.setRenderTarget(prevT);
+        renderer.shadowMap.needsUpdate = prevSM;
+        obj.frustumCulled = fc; if (!had31) obj.layers.disable(WARM_LAYER);
+        hidden.forEach((p) => (p.visible = false));
+      }
+    },
+    /**
      * Bloom'ning ~8 ta shader'ini (highpass, 5 xil blur yadrosi, composite, blend) bittadan alohida task'larda kompilyatsiya
      * qiladi, keyin bloom'ni yoqadi — birinchi kadr bu dasturlarni bir task'da kompilyatsiya qilmasin.
      */
@@ -173,8 +203,8 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
         const q = new THREE.Mesh(geo, m);
         q.frustumCulled = false;
         const prev = renderer.getRenderTarget();
-        renderer.setRenderTarget(composer.renderTarget1);   // bloom pass'lari RT'ga chizadi — o'sha variant
-        try { renderer.compile(q, camera); } catch (err) { console.warn("[scene] bloom compile", err); }
+        renderer.setRenderTarget(warmRT);                   // bloom pass'lari RT'ga chizadi — o'sha variant, haqiqiy draw
+        try { renderer.render(q, quadCam); } catch (err) { console.warn("[scene] bloom warm", err); }
         renderer.setRenderTarget(prev);
         await nextTask();
       }
@@ -185,7 +215,7 @@ export function createPipeline(canvas, quality = "med", { bloom: allowBloom = tr
     dispose() {
       if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); }
       if (sun.shadow.map) sun.shadow.map.dispose();
-      envRT.dispose(); pmrem.dispose(); bg.dispose();
+      envRT && envRT.dispose(); pmrem.dispose(); bg.dispose(); warmRT.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

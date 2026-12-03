@@ -59,7 +59,7 @@ export function createScene(container, opts = {}) {
   container.appendChild(canvas);
 
   let pipe;
-  try { pipe = timed("pipeline", () => createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion })); }
+  try { pipe = timed("pipeline", () => createPipeline(canvas, opts.quality || "med", { bloom: !opts.reducedMotion, env: opts.env !== false })); }
   catch (err) { canvas.remove(); return deadScene(err); }
   const { scene } = pipe;
   const rig = createCameraRig(canvas);
@@ -159,12 +159,7 @@ export function createScene(container, opts = {}) {
     });
     for (const o of seen.values()) {
       if (disposed) return;
-      const c = o.clone(false);
-      c.visible = true;
-      const tmp = new THREE.Group();
-      tmp.add(c);
-      tmp.updateMatrixWorld(true);
-      try { pipe.compileFor(tmp, camera); } catch (err) { console.warn("[scene] compile", err); }
+      try { pipe.warmDraw(o, camera); } catch (err) { console.warn("[scene] warm", err); }
       await nextTask();
     }
     startup[`compile_${stage}`] = Math.round(performance.now() - t0);
