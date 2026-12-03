@@ -652,6 +652,8 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 .co-hud[data-sheet="92"], .co-hud__help[data-sheet="92"] { display: none; }
 body:has(.co-rail:not([hidden]).is-collapsed) .co-hud__help { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
 body:has(.co-rail[hidden]) .co-hud__help, body:not(:has(.co-rail)) .co-hud__help { left: var(--co-inset); }
+/* mehmon kartasi (pastda markazda) ochiq — "Boshqaruv" uning ostida qolmasin */
+body:has([data-guestcard="open"]) .co-hud__help { display: none; }
 .co-hud__keys {
   position: absolute; left: 0; bottom: calc(100% + var(--co-space-3));
   width: min(400px, calc(100vw - 2 * var(--co-inset))); max-height: calc(100vh - var(--co-topbar-h) - 4 * var(--co-inset) - var(--co-control-sm));
