@@ -8,17 +8,18 @@ Klasslar — `styles/components.css` (`.co-*`), qiymatlar — `styles/tokens.css
 | Fayl | Nima | Spec |
 |---|---|---|
 | `topbar.js` | brend, ofis tablari (amber nuqta — o'qilmagan warn), branch/token chip (+ boy tooltip), ulanish pill, bell + son, "Ofis ochish", mehmon chipi | DS §7.1, §7.11 |
-| `roster.js` | rail: guruhlar (Sizni kutyapti → To'xtagan → Ishlayapti → Bo'sh → Servislar), qatorlar role bo'yicha saqlanadi, hover → `highlight`, `1–9`, `[` | DS §7.3 |
-| `sheet.js` | pastki sheet: grip (sudrash/↑↓ → 40/64/92vh), header (pill, joriy ish, kontekst o'lchagich, token chip, model select, ⤢, ✕), yordamchilar, terminal joyi, composer; servis varianti; mehmon varianti | DS §7.6 |
+| `roster.js` | rail: xulosa pill'lari (0 — yashirin), guruhlar (Sizni kutyapti → To'xtagan → Ishlayapti → Bo'sh → Servislar), qatorlar role bo'yicha saqlanadi, hover/fokus → `highlight`, `1–9`, `[`; 10+ xodimda qidiruv (`/` fokus, Esc tozalaydi, Enter — birinchisi); "Javob berish" faqat o'ng ustun joyida | DS §7.3 |
+| `sheet.js` | pastki sheet: grip (sudrash/↑↓ → 40/64/92vh, `F` — max), header (pill, joriy ish, kontekst o'lchagich, token chip, model select, ⤢, ✕), yordamchilar, terminal joyi, composer; servis varianti; mehmon varianti | DS §7.6 |
 | `notify.js` | bildirishnomalar popover (`ui.notifOpen`): filtr Hammasi / Ruxsat (`warn` yoki `kind=permission`) / Tugatdi / Xato (faqat `kind=error` bo'lsa), Bugun / Kecha / sana guruhlari, 50 tadan + "Oldingilarini ko'rsatish", "Hammasi o'qildi"; Esc / tashqariga bosish yopadi. Yangi bildirishnoma (ws `notif-add`, `notifs` initial emas) → toast + signal | DS §7.7, S3 |
 | `toast.js` | bus `toast` + ws `toast`: max 3, muddat `ms` yoki CSS (`--co-toast-dur` 6s / `--co-toast-dur-warn` 12s), hover/fokus — pauza, ✕, bosish → `onClick` ("Ochish") | DS §7.8 |
 | `modal-open.js` | "Ofis ochish" (`ui.modal === 'open-office'`, faqat egasi): papka, "Oxirgi" (localStorage `claude-office-recent-dirs`, 3 ta), suhbatlar (`loadConvos` → ws `convos`, 3 skeleton), "Yangi suhbat" standart, `openOffice` → ws `opened` (ok — yopiladi + toast; xato — input qizil + matn), fokus tuzog'i, Esc | DS §7.9, S4 |
-| `empty.js` | ofis yo'q — "Ofis hali bo'sh" + CTA + `cpanel ~/loyiha` nusxa; ofisda xodim yo'q; aloqa tiklanganda toast. `el.dataset.empty = none|office|agents` | DS §7.10–7.11, S6 |
+| `empty.js` | ofis yo'q — "Ofis hali bo'sh" + CTA + `cpanel ~/loyiha` nusxa; ofisda xodim yo'q; aloqa tiklanganda toast; `conn === 'denied'` — doimiy xato banneri (`authMode` owner: `cpanel-office` + nusxa, guest: "Parol bilan qayta kiring" → `./`). `el.dataset.empty = none|office|agents`, `el.dataset.denied = 0|1` | DS §7.10–7.11, S6 |
 | `guestcard.js` | mehmon: sheet o'rnida ixcham karta (holat, qisqa ish, yordamchilar, token, model, 🔒), Esc/✕; `body.is-guest` ni boshqaradi. `el.dataset.guestcard = open|closed` | DS §7.6, S5 |
+| `hud.js` | sahna HUD: [Avto / Kunduz / Kech] (`ui.timeOfDay` `auto|day|night` → `setTimeOfDay`), kamera (`camera('zoom-in'|'zoom-out'|'rotate-left'|'rotate-right'|'home')`, `Q/E`, `+/−`, `Home`; strelkalar/WASD → `camera('pan', { dx, dy })`) — faqat `ctx.scene.cameraCommand` bo'lsa; "Boshqaruv ?" popover (`?`, Esc, tashqariga bosish). Sheet ochiq — `data-sheet` bilan ko'tariladi, 92vh da yashirin | DS §7.4, S1 |
 | `dom.js` | `h(tag, attrs, ...children)`, `icon(id)`, `setText/setAttr`, `isEditable` | — |
-| `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich` | — |
+| `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich`; `[label, qiymat, true]` — ichki qator; `refresh()` — ochiq bo'lsa yangilaydi | — |
 | `strings.js` | barcha o'zbekcha matnlar + holat lug'ati (DS §6) | DS §6, §9 |
-| `util.js` | sof yordamchilar: `fmtTok`, `initials`, `personVar` (tmux rang → `--co-person-*`), `ctxInfo` (200k / `[1m]` → 1M; 70% warn, 90% high) | — |
+| `util.js` | sof yordamchilar: `fmtTok`, `initials` / `initialsFor` (to'qnashuvda DE → DV), `personVar` (tmux rang → `--co-person-*`), `ctxInfo` (200k / `[1m]` → 1M; 70% warn, 90% high) | — |
 
 ## Mount kontrakti (`docs/tasks/store-api.md`)
 
@@ -36,11 +37,12 @@ c.destroy();
   - notify: `openNotif(n)`, `markAllRead()`, `setUi({ notifOpen: false })`, `toast(text, opts)`
   - modal-open: `loadConvos(dir)`, `openOffice(dir, resume)`, `setUi({ modal: null })`, `toast()`; ws: `convos`, `opened`
   - empty: `setUi({ modal: 'open-office' })`, `toast()`; guestcard: `closeSheet()`
+  - hud: `setTimeOfDay(mode)`, `camera(action)`, `camera('pan', { dx, dy })` (core `camera` 2-argumentni `cameraCommand` ga uzatishi kerak); ctx'da ixtiyoriy `scene` (faqat `cameraCommand` borligi tekshiriladi)
 - Toast payload (bus `toast`): `{ text, warn?, ms?, onClick?, meta?, state? }` — `meta` (ikkinchi qator) va `state` (`busy|waiting|error|idle`, ikonka/rang) ixtiyoriy kengaytma.
 - Mehmonda sheet ochilmaydi (`store.current` bo'lsa ham) — guestcard ko'rsatadi.
 - `sheet.mount()` qaytargan obyektda `terminalSlot` bor (`.co-sheet__body[data-slot="terminal"]`) — xterm shu yerga joylanadi. `el.dataset.sheet = open|closed`, `el.dataset.snap = 40|64|92`.
 - Sheet ochiq = `store.current != null`. Balandlik = `ui.sheetMax ? 92 : ui.sheetSnap`.
-- Rail sheet ≥64vh da o'zi yig'iladi (store'ga yozmaydi, `data-sheet` atributi bilan sheet ustiga ko'tariladi).
+- Rail sheet ≥64vh da o'zi yig'iladi (store'ga yozmaydi, `data-sheet` atributi qo'yadi). Yig'ilgan rail sheet ochiq bo'lsa ham to'liq balandlikda, sheet uning yonidan boshlanadi (CSS `body:has(.co-rail…)`); to'liq rail 40vh da sheet ustiga ko'tariladi.
 
 ## Harness
 
@@ -51,6 +53,6 @@ cd public && python3 -m http.server 7793 --bind 127.0.0.1
 
 - `dev/store.js`, `dev/bus.js` — stage2 `core/store.js`, `core/bus.js` nusxasi (@62ba2cb). `dev/actions.js` — soxta actions (nomlar `core/actions.js` bilan bir xil, server javoblarini taqlid qiladi), `dev/ws.js` — soxta WS, `dev/fixtures.js` — demo holatlar, `dev/harness.js` — "main.js" roli.
 - O'ng chetdagi **DEV** yorlig'i: stsenariy, mehmon, aloqa, xodim holati, sheet ochish, bildirishnoma qo'shish va jurnal (har `action`, `bus`, `ws→/ws←`, `scene` chaqiruvi).
-- URL: `?scenario=normal|guest|empty|no-agents|disconnected|all-busy|many`, `&open=<role>` yoki `&open=service:<name>`, `&snap=40|64|92`, `&max=1`, `&rail=0`, `&devopen=1`, `&dev=0`, `&notif=1` (popover ochiq), `&modal=open-office`, `&modalerr=1` (ofis ochilmaydi) yoki `&modalerr=hang` (suhbatlar javobi kelmaydi — skeleton).
+- URL: `?scenario=normal|guest|empty|no-agents|disconnected|denied-owner|denied-guest|all-busy|many`, `&open=<role>` yoki `&open=service:<name>`, `&snap=40|64|92`, `&max=1`, `&rail=0`, `&devopen=1`, `&dev=0`, `&notif=1` (popover ochiq), `&modal=open-office`, `&modalerr=1` (ofis ochilmaydi) yoki `&modalerr=hang` (suhbatlar javobi kelmaydi — skeleton), `&camera=0` (sahnada `cameraCommand` yo'q — HUD kamera tugmalari yashirin), `&keys=1` ("Boshqaruv" popover ochiq).
 - Soxta server: `dev/ws.js` `respond(type, fn)` — `convos` va `open` ga `ws.delay` dan keyin `convos` / `opened` javobi (papka `/` bilan boshlanmasa yoki "Modal" = error — xato). DEV panel: "+ ruxsat / + tugatdi / + xato" (ws `notif-add` → toast), "Popover", "Toast", "Modal".
 - DevTools: `window.__ui3` (`store`, `actions`, `mounted`).

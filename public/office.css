@@ -21,6 +21,9 @@
 .l3-tag b { color: var(--c, #fff); margin-right: 2px; }
 .l3-tag small { color: #aab3c4; font-weight: 400; }
 .l3-tag:hover { background: rgba(30, 36, 52, .95); }
+/* .co-label (DS §7.5) ildizi: 0×0 nuqta, sahna unga transform beradi; .co-label o'zi pastki-markazdan osiladi */
+.co-label-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.co-labels.lod-1 .co-bubble--talk { display: none; }   /* LOD-1: faqat waiting bubble (DS §7.5) */
 /* Xodim yorlig'i: 0×0 ildiz sahna nuqtasida; yorliq markazda, pufakcha 0.3 dunyo birligi yuqorida (0.3·cos 35.26° ≈ 0.245) */
 .l3-label { width: 0; height: 0; pointer-events: none; }
 .l3-label > .l3-tag { position: absolute; left: 0; top: 0; width: max-content; transform: translate(-50%, -50%); }
@@ -47,12 +50,7 @@
 .l3-chip { font: 600 clamp(8px, calc(var(--u) * 0.26px), 11px)/1 ui-monospace, monospace; color: #fff; background: rgba(0,0,0,.65); border: 1px solid #aab; border-radius: 4px; padding: 2px 4px; white-space: nowrap; }
 .l3-rack { pointer-events: auto; cursor: pointer; font: 600 clamp(9px, calc(var(--u) * 0.32px), 12px)/1 ui-monospace, monospace; color: #fff; background: rgba(14,17,25,.82); border-left: 3px solid var(--ok); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
 .l3-rack.bad { border-left-color: var(--bad); }
-.view-ctl { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; z-index: var(--co-z-hud); }
-.view-ctl button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: rgba(29,32,41,.85); color: var(--text); font-size: 16px; cursor: pointer; backdrop-filter: blur(4px); }
-.view-ctl button:hover { border-color: var(--accent); color: var(--accent); }
 .rack-menu { position: absolute; right: 8px; top: 60px; background: #1d2029; border: 1px solid #2c3040; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; z-index: 3; }
-.view-help { position: absolute; left: calc(var(--co-rail-w) + 28px); bottom: 16px; color: var(--muted); font-size: 12px; pointer-events: none; z-index: 2; text-shadow: 0 1px 2px #000; }
-body.drawer-open .view-help { display: none; }
 
 
 /* yordamchi robotlar nomi faqat yaqinlashtirilganda (aks holda xodim yorlig'ini bosib qoladi) */

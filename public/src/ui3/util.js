@@ -36,6 +36,30 @@ export function initials(role) {
   return ini.toUpperCase();
 }
 
+/**
+ * Ofis bo'yicha initsiallar (DS §7.3): to'qnashsa keyingi xodimga birinchi harf + keyingi bo'sh harf
+ * ("database-engineer" DE, "devops-engineer" DV). Ofisdagi tartib bo'yicha. Map role -> initsial.
+ */
+export function initialsFor(roles) {
+  const out = new Map();
+  const used = new Set();
+  for (const role of roles || []) {
+    let ini = initials(role);
+    if (used.has(ini)) {
+      const letters = String(role || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+      const alt = [...letters.slice(1)].map((c) => ini[0] + c).find((x) => !used.has(x));
+      if (alt) ini = alt;
+    }
+    used.add(ini);
+    out.set(role, ini);
+  }
+  return out;
+}
+
+/** Bitta xodimning ofisdagi (to'qnashuvsiz) initsiali. */
+export const agentInitials = (office, role) =>
+  initialsFor(office && office.agents ? office.agents.map((a) => a.role) : [role]).get(role) || initials(role);
+
 export const MODEL_LIST = ["opus", "sonnet", "haiku", "fable"];
 
 // tmux @color -> shaxsiy rang tokeni (design-system §2.4: 19 rang -> 8 token)

@@ -85,6 +85,7 @@ export function mount(el, { store, ws, actions }) {
   let initialDir = "";
   const dir = () => input.value.trim();
   const connOk = () => store.get().conn === "open";
+  const connErr = () => (store.get().conn === "denied" ? S.modal.denied : S.modal.connOff);
   const isOpen = () => store.get().ui.modal === "open-office" && !store.get().guest;
 
   function close() { actions.setUi({ modal: null }); }
@@ -99,7 +100,7 @@ export function mount(el, { store, ws, actions }) {
     const d = dir();
     if (!d || phase === "loading" || opening) return;
     error = "";
-    if (actions.loadConvos(d) === false) { error = S.modal.connOff; render(); return; }
+    if (actions.loadConvos(d) === false) { error = connErr(); render(); return; }
     phase = "loading"; loadingDir = d; convos = []; pick = "";
     render();
   }
@@ -107,7 +108,7 @@ export function mount(el, { store, ws, actions }) {
   function submit() {
     const d = dir();
     if (!d || error || opening || phase === "loading" || !connOk()) return;
-    if (actions.openOffice(d, pick || null) === false) { error = S.modal.connOff; render(); return; }
+    if (actions.openOffice(d, pick || null) === false) { error = connErr(); render(); return; }
     opening = true;
     render();
   }
@@ -164,9 +165,9 @@ export function mount(el, { store, ws, actions }) {
 
     input.readOnly = opening;
     loadBtn.disabled = !d || phase === "loading" || opening || off;
-    setAttr(loadBtn, "title", !d ? S.modal.needDir : off ? S.connOffTitle : S.modal.loadTitle);
+    setAttr(loadBtn, "title", !d ? S.modal.needDir : off ? S.connTitle(store.get().conn) : S.modal.loadTitle);
     openBtn.disabled = !d || !!error || opening || phase === "loading" || off;
-    setAttr(openBtn, "title", !d ? S.modal.needDir : off ? S.connOffTitle : null);
+    setAttr(openBtn, "title", !d ? S.modal.needDir : off ? S.connTitle(store.get().conn) : null);
     spinner.hidden = !opening;
     setText(openLabel, opening ? S.modal.opening : S.modal.open);
     setAttr(modal, "aria-busy", opening || phase === "loading" ? "true" : null);

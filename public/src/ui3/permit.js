@@ -234,6 +234,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       clear(resultT);
       errShown = false;
       built = null;
+      if (live && !next) setText(live, "");
     }
     if (next && (!prev || next.id !== prev.id)) {
       guardUntil = now() + GUARD;
@@ -262,10 +263,11 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     const kbd = variant === "sheet" ? h("span", { class: "co-kbd", "aria-hidden": "true" }, opt.key.toUpperCase()) : null;
     const alert = icon("alert", "co-icon--sm");
     alert.setAttribute("hidden", "");   // SVGElement'da .hidden xossasi yo'q
+    if (kbd) kbd.append(alert);         // ⚠ kbd o'rnida chiqadi — qurollanganda tugma o'lchami o'zgarmaydi (R1)
     const b = h("button", {
       type: "button", class: `co-btn co-btn--sm co-permit__btn ${cls}`.trim(), title: opt.label, "data-key": opt.key,
       onclick: () => choose(opt),
-    }, alert, label, kbd);
+    }, kbd ? null : alert, label, kbd);
     return { opt, b, label, kbd, alert };
   }
 
@@ -301,7 +303,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       const root = h("section", {
         class: `co-permit${p.type === "question" ? " co-permit--column" : ""}`, role: "group", "aria-labelledby": hid,
         "data-permit": "", "data-type": p.type,
-      }, icon("alert"), head, main, actionsEl, ask, tools, note, err);
+      }, icon("alert"), head, main, ask, actionsEl, tools, note, err);   // ask actions'dan oldin: question'da savol variantlar ustida
       el.append(root);
       built = { root, when, main, actionsEl, btns, more, moreT, tools, showTerm, note, err, armKey: null, measured: false };
       requestAnimationFrame(measure);
@@ -353,7 +355,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       const isSending = sending && sending.opt.key === x.opt.key;
       x.b.disabled = off || busy;
       if (off) x.b.title = STR.connOff; else x.b.title = x.opt.label;
-      const isArmed = !!(armed && armed.opt.key === x.opt.key);
+      const isArmed = !!(armed && !armed.trunc && armed.opt.key === x.opt.key);   // truncated — qurollanmaydi (P4b)
       x.b.classList.toggle("is-armed", isArmed);
       setAttr(x.b, "aria-pressed", needsConfirm(perm, x.opt) && variant === "sheet" ? String(isArmed) : null);
       setAttr(x.alert, "hidden", !isArmed);
@@ -388,8 +390,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       b.note.replaceChildren();
       b.confirm = null;
       if (armed && armed.trunc) {
-        b.note.append(h("span", null, `⚠ ${STR.truncated}`));
-        if (b.showTerm) b.note.append(h("button", { type: "button", class: "co-btn co-btn--sm", onclick: () => onShowTerminal() }, icon("terminal", "co-icon--sm"), STR.showTerm));
+        b.note.append(h("span", null, `⚠ ${STR.truncated}`));   // "Terminalda ko'rish" tools qatorida bor
       } else if (armed) {
         const [pre, cta] = confirmText(perm, armed.opt);
         b.confirm = h("button", { type: "button", class: "co-btn co-btn--sm co-permit__btn is-armed", onclick: onConfirm }, icon("alert", "co-icon--sm"), cta);

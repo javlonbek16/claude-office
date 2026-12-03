@@ -130,9 +130,10 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
     const sc = scene();
     if (sc && sc.setHighlight) sc.setHighlight(target);
   }
-  function camera(action) {
+  // arg: masalan pan uchun { dx, dy } (ui3/hud klaviaturasi)
+  function camera(action, arg) {
     const sc = scene();
-    if (sc && sc.cameraCommand) sc.cameraCommand(action);
+    if (sc && sc.cameraCommand) sc.cameraCommand(action, arg);
   }
 
   return {
