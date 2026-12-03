@@ -28,7 +28,9 @@ kill %1; tools/qa/sandbox.sh down
 
 ## Eslatmalar
 - **Perf (PF-S) haqiqiy HOME bilan** o'lchanadi: shim (python) har `cpanel-state` chaqiruviga narx qo'shadi. Sandbox HOME — funksional va xavfsizlik testlari uchun.
-- Sandbox alohida tmux socket'da (`-L qa-co`): 7788 dagi ishlab turgan ofisda ko'rinmaydi, QA serveri esa jonli ofislarni ko'rmaydi. Sandbox pane'lari bilan qo'lda ishlash: `tmux -L qa-co …`. Test tugashi bilan `down` (qa-co tmux serverini o'chiradi). Eski default-socket sessiyalari: `down --legacy` (faqat aniq nom bilan; boshqa birovniki bo'lishi mumkin — oldin so'rang).
+- Sandbox alohida tmux serverida: socket `TMUX_TMPDIR=/tmp/qa-co/tmux`, label `qa-co`. 7788 dagi ishlab turgan ofisda ko'rinmaydi, QA serveri esa jonli ofislarni ko'rmaydi — shim'lar yo'qolsa ham (TMUX_TMPDIR sandbox ichida). Sandbox pane'lari bilan qo'lda ishlash: `TMUX= TMUX_TMPDIR=/tmp/qa-co/tmux tmux -L qa-co …`.
+- `sandbox.sh env` sandbox ishlamayotganda PATH'ni ataylab buzadi: server jim holda haqiqiy muhitda ishga tushmaydi (`node: command not found`). Avval `up`.
+- Sandbox umumiy (bitta /tmp/qa-co). `down` sandbox HOME bilan ishlayotgan jarayon bo'lsa rad etadi (`who` — ro'yxat, `down --force` — majburan, faqat egasi bilan kelishib). Test tugashi bilan `down` (qa-co tmux serverini o'chiradi). Eski default-socket sessiyalari: `down --legacy` (faqat aniq nom bilan; boshqa birovniki bo'lishi mumkin — oldin so'rang).
 - Jonli ofis ko'rinadigan serverda (haqiqiy HOME, masalan perf) skrinshot olinmaydi: `measure.js --shot` faqat `--sandbox` bilan.
 - `measure.js` `hidden` senariysi emulyatsiya: Playwright sahifani doim "visible" qilib turadi. Haqiqiy tab almashtirish BR testida qo'lda tekshiriladi.
 - Baseline (`af71e4d`) worktree: `../claude-office-qa-base` (node_modules — main'ga symlink), port 7784.

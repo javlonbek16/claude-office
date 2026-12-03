@@ -3,7 +3,9 @@
 # Jonli ofislarga input/task/model yubormaslik uchun. Faqat test paytida ishlating, keyin `down`.
 #
 #   tools/qa/sandbox.sh up [N]                 N rol (1..12, standart 4) + srv:echo, srv:dead; qa-foreign sessiyasi
-#   tools/qa/sandbox.sh down [--legacy]        hammasini o'chiradi (qa-co tmux serveri, /tmp/qa-co/home, proj);
+#   tools/qa/sandbox.sh down [--force|--legacy] hammasini o'chiradi (qa-co tmux serveri, /tmp/qa-co/home, proj);
+#                                              sandbox HOME'li server ishlayotgan bo'lsa rad etadi (--force bilan majburan)
+#   tools/qa/sandbox.sh who                    sandbox'ni ishlatayotgan jarayonlar
 #                                              --legacy: eski default-socket sessiyalari (faqat aniq nom bilan)
 #   tools/qa/sandbox.sh state <rol> <busy|waiting|idle|off> [what]
 #   tools/qa/sandbox.sh helper <rol> <tur> [off]   yordamchi (subagent) ko'rsatish / olib tashlash
@@ -36,7 +38,10 @@ case "$SOCK" in ""|default) echo "QA_TMUX_SOCK='$SOCK' ruxsat etilmaydi (haqiqiy
 # Haqiqiy tmux yo'li — shim katalogini PATH'dan chiqarib topiladi (aks holda shim o'zini chaqiradi)
 REAL_TMUX="${QA_REAL_TMUX:-$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$QH/.local/bin" | paste -sd:)" command -v tmux)}"
 [ -x "$REAL_TMUX" ] || { echo "tmux topilmadi" >&2; exit 1; }
-T() { "$REAL_TMUX" -L "$SOCK" "$@"; }
+# tmux socket katalogi ham sandbox ichida: shim yo'qolsa ham (masalan boshqa birov `down` qilsa) server
+# haqiqiy tmux binarini chaqirib jonli serverga ulana olmaydi. TMUX bo'shatiladi (aks holda tmux $TMUX socket'iga ulanadi).
+TMUXDIR="$ROOT/tmux"
+T() { TMUX= TMUX_TMPDIR="$TMUXDIR" "$REAL_TMUX" -L "$SOCK" "$@"; }
 
 pane_of() { T list-panes -s -t "$SESS" -F '#{pane_id}|#{@role}|#{window_name}' | awk -F'|' -v r="$1" '$2==r || $3==r {print $1; exit}'; }
 
@@ -45,7 +50,8 @@ mk_home() {
   [ -f "$REAL_HOME/.config/cpanel/models.json" ] && cp "$REAL_HOME/.config/cpanel/models.json" "$QH/.config/cpanel/models.json"
   : > "$QH/.cache/cpanel/notifications.jsonl"
   # tmux shim: server, cpanel-state va boshqa shim'lar faqat qa-co socket'ini ko'radi
-  printf '#!/bin/sh\nexec "%s" -L "%s" "$@"\n' "$REAL_TMUX" "$SOCK" > "$QH/.local/bin/tmux"
+  mkdir -p "$TMUXDIR"; chmod 700 "$TMUXDIR"
+  printf '#!/bin/sh\nTMUX= TMUX_TMPDIR="%s" exec "%s" -L "%s" "$@"\n' "$TMUXDIR" "$REAL_TMUX" "$SOCK" > "$QH/.local/bin/tmux"
   # cpanel-state shim: haqiqiysini chaqiradi; cp-qa-sandbox agentlari holatini $ROOT/sandbox/state/<rol> dan override qiladi.
   # Ikkala rejim: `cpanel-state <sess>` (qator) va `cpanel-state --all --json` (JSON).
   cat > "$QH/.local/bin/cpanel-state" <<EOF
@@ -93,13 +99,13 @@ EOF
 #!/usr/bin/env bash
 echo "\$(date +%T) cpanel-wake \$*" >> "$ROOT/calls.log"
 p=""; while [ \$# -gt 0 ]; do [ "\$1" = --pane ] && p="\$2"; shift; done
-[ -n "\$p" ] && "$REAL_TMUX" -L "$SOCK" send-keys -t "\$p" 'echo QA-WOKE' Enter
+[ -n "\$p" ] && TMUX= TMUX_TMPDIR="$TMUXDIR" "$REAL_TMUX" -L "$SOCK" send-keys -t "\$p" 'echo QA-WOKE' Enter
 exit 0
 EOF
   cat > "$QH/.local/bin/cpanel" <<EOF
 #!/usr/bin/env bash
 echo "\$(date +%T) cpanel \$*" >> "$ROOT/calls.log"
-"$REAL_TMUX" -L "$SOCK" has-session -t cp-qa-opened 2>/dev/null || "$REAL_TMUX" -L "$SOCK" new-session -d -s cp-qa-opened -c "\${1:-/tmp}" 'bash --norc'
+TMUX= TMUX_TMPDIR="$TMUXDIR" "$REAL_TMUX" -L "$SOCK" has-session -t cp-qa-opened 2>/dev/null || TMUX= TMUX_TMPDIR="$TMUXDIR" "$REAL_TMUX" -L "$SOCK" new-session -d -s cp-qa-opened -c "\${1:-/tmp}" 'bash --norc'
 echo "OFFICE=cp-qa-opened"
 EOF
   cat > "$QH/.local/bin/cpanel-sessions" <<EOF
@@ -141,9 +147,26 @@ up() {
   echo "OK: $SESS ($n rol + 2 servis), $FOREIGN. Server: eval \"\$($0 env)\"; OFFICE_PORT=7781 node server.js"
 }
 
+# Sandbox HOME bilan ishlayotgan jarayonlar (QA serverlari) — ular bor paytda sandbox o'chirilmaydi
+qa_servers() {
+  for e in /proc/[0-9]*/environ; do
+    tr '\0' '\n' 2>/dev/null < "$e" | grep -qx "HOME=$QH" 2>/dev/null || continue
+    local pid="${e#/proc/}"; pid="${pid%/environ}"
+    [ "$pid" = "$$" ] && continue
+    printf '%s %s\n' "$pid" "$(tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null | cut -c1-80)"
+  done
+}
+
 down() {
+  local running; running="$(qa_servers)"
+  if [ -n "$running" ] && [ "${1:-}" != --force ]; then
+    echo "Sandbox hozir ishlatilmoqda — down rad etildi. Sandbox HOME bilan ishlayotgan jarayonlar:" >&2
+    echo "$running" >&2
+    echo "Egasi bilan kelishing; ularni to'xtating yoki: $0 down --force" >&2
+    exit 1
+  fi
   T kill-server 2>/dev/null || true
-  rm -rf "$QH" "$PROJ" "$ROOT/sandbox"
+  rm -rf "$QH" "$PROJ" "$ROOT/sandbox" "$TMUXDIR"
   echo "OK: sandbox o'chirildi (tmux -L $SOCK)"
 }
 
@@ -176,11 +199,20 @@ helper() {
 
 case "${1:-}" in
   up) up "${2:-4}" ;;
-  down) if [ "${2:-}" = --legacy ]; then down_legacy; else down; fi ;;
+  down) if [ "${2:-}" = --legacy ]; then down_legacy; else down "${2:-}"; fi ;;
+  who) qa_servers ;;
   state) state "$2" "$3" "${4:-}" ;;
   helper) helper "$2" "$3" "${4:-on}" ;;
   pane) if [ "$2" = foreign ]; then T display -p -t "$FOREIGN" '#{pane_id}'; else pane_of "$2"; fi ;;
   status) HOME="$QH" PATH="$QH/.local/bin:$PATH" "$QH/.local/bin/cpanel-state" "$SESS" ;;
-  env) echo "export QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' XDG_CONFIG_HOME='$QH/.config' OFFICE_MODELS_FILE='$QH/.config/cpanel/models.json' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  env)
+    # Sandbox ishlamayotgan bo'lsa server haqiqiy tmux/HOME bilan jim ishga tushmasin: PATH ataylab buziladi,
+    # `eval "$(sandbox.sh env)"; node server.js` da `node` topilmaydi va xato chiqadi.
+    if [ ! -x "$QH/.local/bin/tmux" ] || ! T has-session -t "=$SESS" 2>/dev/null; then
+      echo "sandbox ishlamayapti (avval: $0 up)" >&2
+      echo "echo 'QA sandbox ishlamayapti — avval: tools/qa/sandbox.sh up' >&2; export PATH=/qa-sandbox-not-up; false"
+      exit 1
+    fi
+    echo "export TMUX='' TMUX_TMPDIR='$TMUXDIR' QA_REAL_HOME='$REAL_HOME' QA_REAL_TMUX='$REAL_TMUX' QA_TMUX_SOCK='$SOCK' HOME='$QH' XDG_CONFIG_HOME='$QH/.config' OFFICE_MODELS_FILE='$QH/.config/cpanel/models.json' PATH='$QH/.local/bin:$PATH' OFFICE_NOTIF_FILE='$QH/.cache/cpanel/notifications.jsonl'" ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1
 esac
