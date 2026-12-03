@@ -458,3 +458,24 @@ Qoida: protokolga yangi klient turi qo'shilsa, `RULES` va test birga yangilanadi
 - bitta `.1` avlod saqlanadi.
 
 **Low — yopildi (e994bf9):** yig'ish jadvali ≤2000 kalit, ortig'i `dropped` ga sanaladi. Test: 5000 ta IP → pending ≤2000, dropped 3000.
+
+### Reliz C: egasi tokeni standart ON (relb1-owner-default-on 8c616d9) va close_office — ko'rildi
+
+**Egasi tokeni (8c616d9):** f23459a ga nisbatan server mantig'ida farq yo'q (faqat JSON logger). `tools/deploy.sh` da o'zgarishlar:
+- WS hello tokenni node ichida fayldan o'qiydi; xato xabarlarida fayl yo'li bor, tokenning o'zi chiqmaydi;
+- qo'lda rollback'dan keyin WS tekshiruvi;
+- server JSON logidagi `"level":"error"` tekshiriladi.
+
+**JSON logger (`server/log.js`):** `token|cookie|passw|authoriz|secret|text|screen|prompt` kalitli maydonlar `[redacted]` bo'ladi. `msg` matniga maxfiy qiymat qo'yilmaydi (tekshirildi).
+
+**Xulosa:** to'siq yo'q.
+
+**close_office (`server/office-close.js`, `server/ws.js`, `cpanel-office close`):** to'siq yo'q.
+- Faqat egasi bajara oladi. Mehmon → `err:"guest"` va audit'ga `close_denied`. `confirm:"close"` bo'lmasa kadr tashlanadi.
+- Ofis nomi regex bilan tekshiriladi, ofis jonli ro'yxatda bo'lishi shart, `cp-javlonbek` hech qachon yopilmaydi (server ham, cpanel-office ham rad etadi).
+- Bitta klient va bitta ofis uchun bir vaqtda bitta so'rov. Yopilayotgan ofis pane'lariga amallar rad etiladi.
+- Buyruq shell'siz `execFile` bilan chaqiriladi, chiqishi klientga uzatilmaydi.
+- cpanel-office: tmux nishonlari `=` (aniq nom); busy/waiting agent bo'lsa `--force` siz rad etadi. Audit `~/.cache/cpanel/office-audit.jsonl` (umask 077, sess sanitizatsiya qilingan).
+- Low: auditdagi `by` maydoni (`CPANEL_CLOSE_BY` env) sanitizatsiya qilinmaydi. Server uni doim `"ui"` qilib beradi, lekin qo'lda CLI chaqiruvida JSON buzilishi mumkin — `sess` kabi tozalansin.
+
+**R7 (QA SEC testlari):** test-plan'da SEC-09..16 bor. Reliz B uchun SEC-17..24 (B1, B3/B4, B9, egasi tokeni, mehmon audit, close_office, ws-validate) QA'ga yuborildi — ochiq.
