@@ -427,4 +427,4 @@ Qo'shimcha ko'rildi, muammo yo'q:
 | R5 | `cpanel-office guest start <ofis>… [--show-branch]` env'ni beradi. `~/.cache/claude-office-guest.json` (guestShare) shu argumentlardan atomar yoziladi, `guest stop` va o'rovchi chiqishida `enabled:false` bo'ladi | javlonbek-team-lead (repo'dan tashqari) | Ochiq. Busiz mehmon hech narsa ko'rmaydi (fail closed) yoki egasi UI'si eskirgan "ulashilgan" holatini ko'rsatadi |
 | R6 | B7: ruxsat panelida `truncated` / plan → "terminalda ko'rish", `allow_always` inline tasdiq shartlari | frontend-developer-2 | Holati tekshiriladi |
 | R7 | B8: SEC-09..15, B1–B4, egasi tokeni va B9 testlari test-plan'da | QA | Ochiq |
-| R8 | B9 vaqt signali uchun mehmon kesh kaliti (ixtiyoriy) | backend | Ixtiyoriy |
+| R8 | B9 vaqt signali | backend-developer-2 | **Yopildi** (fix-guest-timing b2bfdca, ko'rildi): ruxsatsiz ofis ochilsa/yopilsa mehmonga state ketmaydi, faqat filtrlangan ro'yxat o'zgarsa yuboriladi |
