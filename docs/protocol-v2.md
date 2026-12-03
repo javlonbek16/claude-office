@@ -106,9 +106,9 @@ Ochiq (server kamchiliklari testlarda `test.todo` sifatida yozilgan, tuzatilgach
 
 - `fit`: `cols`/`rows` butun son ekani tekshirilmaydi, masalan `80.5` tmux'ga boradi va tmux uni rad etadi. Xavfsizlikka ta'siri yo'q.
 - `convos`: javobdagi `dir` — so'rovdagi qiymatning o'zi. `dir` yuborilmasa javobda bu maydon bo'lmaydi, satr bo'lmasa o'sha qiymat qaytadi.
-- `trust`: `docs/architecture.md` §3.6.1 (M7) da "faqat 'No, exit' qoladi" deyilgan. Kod va `docs/tasks/permission-protocol.md` esa `options: []` beradi. Shu hujjat kodga mos.
 
 Tuzatilganlar:
 
 - `state.guestShare` endi yuboriladi (`server/guest-share.js`, faqat egasiga).
 - Noma'lum model endi javobsiz qolmaydi: `model-result {ok:false, err:"noma'lum model"}` qaytadi.
+- `trust`: `docs/architecture.md` §3.6.1 (M7) endi kod bilan bir xil — `options: []`, javob faqat terminaldan.
