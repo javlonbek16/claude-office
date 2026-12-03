@@ -204,7 +204,7 @@ export function mount(el, { store, ws, actions }) {
     return { busy: serverBusy || [], waiting: [], live: false, agents: [], services: [] };
   }
 
-  const ERR = () => ({ refused: T.errRefused, personal: T.errPersonal || T.errRefused, "busy-request": T.errBusyReq, failed: T.errFailed, timeout: T.errTimeout, conn: T.errConn });
+  const ERR = () => ({ refused: T.errRefused, personal: T.errPersonal, "busy-request": T.errBusyReq, failed: T.errFailed, timeout: T.errTimeout, conn: T.errConn });
 
   function render() {
     if (!isOpen()) return;
