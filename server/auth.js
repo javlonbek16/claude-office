@@ -183,6 +183,7 @@ function createAuth({
         capSet(guestTokens, tok, now() + TOKEN_TTL, maxTokens);
         log(`mehmon: kirdi (${ip})`);
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
+        // G5: Location doim qat'iy "./" (Funnel /office/ prefiksi saqlanadi); next/redirect/returnTo/Referer o'qilmaydi — ochiq redirect yo'q
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
         res.end();
       }, wait));
