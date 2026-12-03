@@ -4,7 +4,9 @@
 
 const path = require("path");
 const { WebSocketServer } = require("ws");
-const { isOfficePane, isLocalRequest, isLocalOrigin } = require("./security");
+const config = require("./config");
+const security = require("./security");
+const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -166,22 +168,37 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
 const MAX_PAYLOAD = 64 * 1024;
 const MAX_GUESTS = 20;
 
-function attachWs({ server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port, maxGuests = MAX_GUESTS }) {
+// Mehmon IP'si — login bilan bir xil manba (security.clientIp, XFF faqat ishonchli proxy'dan)
+const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PROXIES });
+
+function attachWs({
+  server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port,
+  maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp,
+}) {
   const clients = new Set();
+  const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
   const router = createRouter({ guest, home, poller, actions, answerPermission, warn });
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_PAYLOAD,
     // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
     verifyClient: ({ origin, req }) => {
-      if (guest) return clients.size < maxGuests && guestAuthed(req) && sameHostOrigin(origin, req.headers.host);
+      if (guest) {
+        return clients.size < maxGuests && guestAuthed(req) && sameHostOrigin(origin, req.headers.host)
+          && (perIp.get(clientIp(req)) || 0) < maxPerIp;
+      }
       const p = port || req.socket.localPort;
       return isLocalRequest(req, p) && isLocalOrigin(origin, p);
     },
   });
 
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws, req) => {
     const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false };
+    // verifyClient va connection bir xil tick'da (sinxron) — tekshiruv va hisob orasida boshqa ulanish kirmaydi
+    if (guest) {
+      client.ip = clientIp(req);
+      perIp.set(client.ip, (perIp.get(client.ip) || 0) + 1);
+    }
     client.send = (obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
     if (!guest) client.mirror = makeMirror(client.send);
     clients.add(client);
@@ -197,6 +214,10 @@ function attachWs({ server, guest, guestAuthed, home, poller, actions, answerPer
     ws.on("close", () => {
       client.closed = true;
       clients.delete(client);
+      if (guest) {
+        const n = (perIp.get(client.ip) || 1) - 1;
+        if (n > 0) perIp.set(client.ip, n); else perIp.delete(client.ip);
+      }
       poller.unsubscribe(client);
       if (client.mirror) client.mirror.close().catch(() => {});
     });

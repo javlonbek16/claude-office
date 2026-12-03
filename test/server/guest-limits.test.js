@@ -1,5 +1,5 @@
 "use strict";
-// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi
+// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi, IP bo'yicha WS ulanishlar
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -9,6 +9,9 @@ const http = require("http");
 const { EventEmitter } = require("events");
 const { createHttpHandler } = require("../../server/http");
 const { createAuth } = require("../../server/auth");
+const { attachWs } = require("../../server/ws");
+const security = require("../../server/security");
+const WebSocket = require("ws");
 
 const PASS = "parol-1234567";
 
@@ -149,4 +152,65 @@ test("xaritalar hajmi: to'lganda avval eskirgan/eng eski yozuv o'chadi, yangi ur
   assert.strictEqual(auth.sizes().fails, 3);
   assert.strictEqual((await fakeLogin(auth, "1.1.1.1", PASS)).status, 429, "blok saqlandi (yangi yozuv o'chirilmadi)");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Mehmon WS serveri: IP X-Forwarded-For'dan (127.0.0.1 ishonchli proxy), guestAuthed doim true
+async function startWs(opts = {}) {
+  const server = http.createServer((req, res) => res.end());
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+  const calls = [];
+  const poller = { subscribe() {}, unsubscribe() {}, setVisible: async (c, v) => { calls.push(v); } };
+  const ws = attachWs({
+    server, guest: true, guestAuthed: () => true, home: "/home/u", poller, actions: {}, notifs: { items: () => [] },
+    makeMirror: () => ({ close: async () => {} }), warn: () => {}, port,
+    clientIp: (req) => security.clientIp(req, { trustProxy: ["127.0.0.1", "::1"] }), ...opts,
+  });
+  const socks = [];
+  // ochilsa "open", rad etilsa HTTP status kodi
+  const open = (ip) => new Promise((resolve) => {
+    const sock = new WebSocket(`ws://127.0.0.1:${port}/`, { origin: `http://127.0.0.1:${port}`, headers: { "X-Forwarded-For": ip } });
+    socks.push(sock);
+    sock.on("message", () => {});
+    sock.on("error", () => {});
+    sock.on("open", () => resolve({ sock, res: "open" }));
+    sock.on("unexpected-response", (req, res) => { res.resume(); resolve({ sock, res: res.statusCode }); });
+  });
+  const close = () => {
+    for (const s of socks) s.terminate();
+    for (const c of ws.clients) c.ws.terminate();
+    ws.wss.close();
+    server.close();
+  };
+  return { open, close, clients: ws.clients, calls };
+}
+
+const until = async (cond) => { while (!cond()) await new Promise((r) => setTimeout(r, 5)); };
+
+test("mehmon WS: bitta IP'dan 3 tadan ortiq ulanish rad etiladi, boshqa IP ulanadi, yopilgach joy bo'shaydi (L2)", async () => {
+  const { GUEST_MAX_PER_IP } = require("../../server/config");
+  assert.strictEqual(GUEST_MAX_PER_IP, 3);
+  const { open, close, clients } = await startWs();
+  try {
+    const a = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await open("1.2.3.4");
+      assert.strictEqual(r.res, "open", String(i));
+      a.push(r.sock);
+    }
+    assert.notStrictEqual((await open("1.2.3.4")).res, "open", "4-ulanish rad");
+    assert.strictEqual((await open("5.6.7.8")).res, "open", "boshqa IP ulanadi");
+    a[0].close();
+    await until(() => clients.size === 3);
+    assert.strictEqual((await open("1.2.3.4")).res, "open", "joy bo'shagach yana ulanadi");
+    assert.notStrictEqual((await open("1.2.3.4")).res, "open");
+  } finally { close(); }
+});
+
+test("mehmon WS: umumiy limit IP limitidan alohida saqlanadi", async () => {
+  const { open, close } = await startWs({ maxGuests: 4 });
+  try {
+    for (let i = 0; i < 4; i++) assert.strictEqual((await open(`9.9.9.${i}`)).res, "open", String(i));
+    assert.notStrictEqual((await open("9.9.8.1")).res, "open", "umumiy 4 to'lgan");
+  } finally { close(); }
 });

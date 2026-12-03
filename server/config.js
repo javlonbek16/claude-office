@@ -83,4 +83,6 @@ Object.assign(module.exports, {
   // Xotira chegarasi: mehmon tokenlari va noto'g'ri urinishlar (IP) xaritalari; to'lsa eng eskisi o'chiriladi
   GUEST_TOKENS_MAX: 1000,
   LOGIN_FAILS_MAX: 5000,
+  // Mehmon WS: bitta klient IP'sidan bir vaqtdagi ulanishlar (umumiy limit ws.js MAX_GUESTS)
+  GUEST_MAX_PER_IP: envInt("OFFICE_GUEST_MAX_PER_IP", 3),
 });
