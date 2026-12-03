@@ -12,7 +12,7 @@ const AISLE_X = 1.3, AISLE_Z = 1.3;
 const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 0.8, BACK = 1.4, FRONT = 1.5;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
-import { DESK_DECOS as DECOS, libraryNook, quietCorner, podEnds } from "../props/decor.js";
+import { DESK_DECOS as DECOS, libraryNook, gameCorner, meetingTable, podEnds } from "../props/decor.js";
 
 /** Pod'lar soni → ustun/qator. 1 → 1×1, 2 → 1×2, 3–4 → 2×2, 5–6 → 3×2 … (o'rin tartibi: pod 0, 1, … qatorma-qator) */
 export function podGrid(nPods) {
@@ -76,11 +76,17 @@ export function computeLayout(nPods) {
     { axis: "z", fixed: lx0, from: z0, to: lz1 - 1.05 },          // eshik — burchakda
     { axis: "x", fixed: lz1, from: lx0, to: x1 },
   ];
-  // uchrashuv stoli (old-o'ng)
-  const mx = x1 - RIGHT_W / 2, mz = z1 - 2.0;
-  put("tableRound", mx, mz, 0, 0, 0.8);
-  put("stoolBar", mx - 0.6, mz + 0.65, 2.4, 0, 0.85); put("stoolBar", mx + 0.7, mz + 0.5, -2.2, 0, 0.85); put("stoolBar", mx - 0.1, mz - 0.85, 0.2, 0, 0.85);
-  put("plantSmall3", mx, mz, 0.5, 0.58);
+  // uchrashuv zonasi (old-o'ng). Chuqur xonada (2+ qator pod) o'rtada o'yin burchagi, yig'ilish stoli undan keyin.
+  const deep = D >= 11;
+  const mx = x1 - RIGHT_W / 2, mz = deep ? (lz1 + 3.0 + z1) / 2 + 0.2 : z1 - 2.0;
+  let meetRug;
+  if (deep) meetRug = meetingTable(put, mx, mz);
+  else {
+    put("tableRound", mx, mz, 0, 0, 0.8);
+    put("stoolBar", mx - 0.6, mz + 0.65, 2.4, 0, 0.85); put("stoolBar", mx + 0.7, mz + 0.5, -2.2, 0, 0.85); put("stoolBar", mx - 0.1, mz - 0.85, 0.2, 0, 0.85);
+    put("plantSmall3", mx, mz, 0.5, 0.58);
+    meetRug = { w: 2.4, d: 2.2, mat: "rugLav", x: mx, z: mz };
+  }
   put("pottedPlant", x1 - 0.4, z1 - 0.4, 0.7);
   put("pottedPlant", x1 - 0.35, lz1 + 0.55, 1.2);
 
@@ -104,9 +110,10 @@ export function computeLayout(nPods) {
   }
 
   // ---- chuqur xona (2+ qator pod): chap va o'ng zonalarning o'rtasi bo'sh qolmasin
-  if (D >= 11) {
+  let gameRug = null;
+  if (deep) {
     libraryNook(put, x0, (z0 + 3.3 + z1 - 3.6) / 2);
-    quietCorner(put, lx0, x1, lz1);
+    gameRug = gameCorner(put, lx0, x1, lz1);
   }
 
   // ---- orqa devor (pod'lar zonasi): chapda rack (lead shishasidan uzoqda), o'rtada kanban, o'ngda javon
@@ -120,7 +127,8 @@ export function computeLayout(nPods) {
   const rugs = [
     { w: 2.8, d: 2.3, mat: "rugLead", x: x1 - RIGHT_W / 2, z: z0 + 1.6 },
     { w: 3.0, d: 2.3, mat: "rugSage", x: x0 + 1.75, z: z0 + 1.75 },
-    { w: 2.4, d: 2.2, mat: "rugLav", x: mx, z: mz },
+    meetRug,
+    ...(gameRug ? [gameRug] : []),
   ];
 
   // ---- derazalar: devor bo'ylab teng qadam, to'siqlar (kanban, javon, logotip, muzlatgich) bilan kesishganlari tashlanadi

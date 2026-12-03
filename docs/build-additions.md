@@ -5,15 +5,13 @@
 
 ## 1. three.js fayllari (r171, `node_modules/three/`)
 
-Yangi sahna (prototip, `prototype/scene.js`) va meshopt bilan siqilgan modellar uchun kerak. Bog'liqliklar three r171 manbasidagi `import`lardan olindi.
+Yangi sahna (`public/src/scene/`) va meshopt bilan siqilgan modellar uchun kerak. Bog'liqliklar three r171 manbasidagi `import`lardan olindi.
 
 | Fayl (`node_modules/three/` ga nisbatan) | Kim ishlatadi | Bog'liqlik |
 |---|---|---|
 | `examples/jsm/libs/meshopt_decoder.module.js` | `GLTFLoader.setMeshoptDecoder` — `public/models/humans/*`, `public/models/furniture/*` (EXT_meshopt_compression) | yo'q (wasm ichiga joylangan, internet kerak emas; meshoptimizer, MIT) |
 | `examples/jsm/postprocessing/UnrealBloomPass.js` | bloom (med/high) | Pass, CopyShader, LuminosityHighPassShader |
 | `examples/jsm/shaders/LuminosityHighPassShader.js` | UnrealBloomPass | — |
-| `examples/jsm/postprocessing/SMAAPass.js` | SMAA (med/high) | Pass, SMAAShader |
-| `examples/jsm/shaders/SMAAShader.js` | SMAAPass | — |
 
 Allaqachon bor, saqlanadi: EffectComposer, Pass, ShaderPass, MaskPass, RenderPass, OutputPass, CopyShader, OutputShader, GLTFLoader, SkeletonUtils, BufferGeometryUtils, RoomEnvironment, RoundedBoxGeometry, OrbitControls, CSS2DRenderer.
 GTAO (`GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`): scene-plan §10 tavsiyasi bo'yicha yangi sahnada ishlatilmaydi. Eski sahna olib tashlangach ro'yxatdan chiqariladi.
@@ -22,7 +20,6 @@ GTAO (`GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNo
 ```
 examples/jsm/libs/meshopt_decoder.module.js
 examples/jsm/postprocessing/UnrealBloomPass.js examples/jsm/shaders/LuminosityHighPassShader.js
-examples/jsm/postprocessing/SMAAPass.js examples/jsm/shaders/SMAAShader.js
 ```
 
 **server.js** — `THREE_FILES` ga (kalit → qiymat):
@@ -30,8 +27,6 @@ examples/jsm/postprocessing/SMAAPass.js examples/jsm/shaders/SMAAShader.js
 "addons/libs/meshopt_decoder.module.js":         "examples/jsm/libs/meshopt_decoder.module.js",
 "addons/postprocessing/UnrealBloomPass.js":      "examples/jsm/postprocessing/UnrealBloomPass.js",
 "addons/shaders/LuminosityHighPassShader.js":    "examples/jsm/shaders/LuminosityHighPassShader.js",
-"addons/postprocessing/SMAAPass.js":             "examples/jsm/postprocessing/SMAAPass.js",
-"addons/shaders/SMAAShader.js":                  "examples/jsm/shaders/SMAAShader.js",
 ```
 Ixtiyoriy: `TYPES` ga `".json": "application/json"`. Mebel katalogi `public/models/furniture/catalog.json` hozir `application/octet-stream` bo'lib boradi. `fetch().json()` ishlayveradi, lekin to'g'ri MIME yaxshiroq.
 
@@ -114,7 +109,7 @@ examples/jsm/postprocessing/MaskPass.js examples/jsm/postprocessing/RenderPass.j
 examples/jsm/postprocessing/UnrealBloomPass.js
 examples/jsm/shaders/CopyShader.js examples/jsm/shaders/OutputShader.js examples/jsm/shaders/LuminosityHighPassShader.js
 ```
-- **Shartli:** `examples/jsm/postprocessing/SMAAPass.js`, `examples/jsm/shaders/SMAAShader.js`. Yangi sahna hozir SMAA'ni import qilmaydi. TA-1 qo'shsa, ro'yxatga kiritiladi.
+- SMAA kerak emas: yangi sahna MSAA render target ishlatadi (TA-1 qarori).
 - **Chiqariladi** (faqat eski `office3d.js` ishlatardi): `GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`, `renderers/CSS2DRenderer.js`. Eski sahna fasadda (`?scene=legacy`) qolsa, ular ham qoladi — stage2 qaroriga bog'liq.
 - `server.js` `THREE_FILES`: xuddi shu ro'yxat (kalit `addons/...` → qiymat `examples/jsm/...`).
 
