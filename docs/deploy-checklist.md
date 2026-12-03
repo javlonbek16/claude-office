@@ -11,6 +11,7 @@ Jonli nusxa — `~/.local/share/claude-office`, port 7788 (`cpanel-office`). Meh
 - [ ] Qaysi commit chiqayotgani yozib olinsin: `git -C ~/Desktop/claude-office log -1 --format='%h %s'`. QA va security sign-off shu commit uchun berilgan bo'lsin.
 - [ ] `build.sh` `server/config.js` `THREE_FILES` dagi hamma faylni ko'chirsin. a991288 da 3 ta fayl yo'q (`meshopt_decoder`, `UnrealBloomPass`, `LuminosityHighPassShader`) — tuzatilmasa yangi 3D sahna o'rniga eski (legacy) sahna ochiladi — yangi sahna chiqishi kerak bo'lsa, avval tuzatilsin.
 - [ ] Vaqt belgisi: `TS=$(date +%Y%m%d-%H%M)`
+- [ ] OFFICE_OWNER_TOKEN=on qilishdan oldin jonli cpanel-office owner-token qo'llab-quvvatlaydigan versiyada bo'lishi shart (`cpanel-office owner-token` buyrug'i mavjud).
 
 ## 1. Staging build
 

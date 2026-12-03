@@ -13,8 +13,8 @@ Ishga tushirish: `node server/index.js`. Hamma sozlamalar `server/config.js` da 
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq. |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (sessions/, projects/). |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` (`~/.config/...`) | Rol bo'yicha tanlangan modellar. |
-| `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` (`~/.config/...`) | Egasi tokeni (mehmon emas rejim). Yo'q bo'lsa 0600 bilan yaratiladi; boshqa huquq yoki egasi bo'lsa server ishga tushmaydi. Batafsil: `docs/ops.md` "Egasi tokeni". |
-| `OFFICE_OWNER_TOKEN` | — | `off` — egasi tokeni o'chadi (faqat dev/QA, ogohlantirish bilan). `OFFICE_GUEST=1` bilan birga ishlatilmaydi. |
+| `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` (`~/.config/...`) | Egasi tokeni (mehmon emas rejim, faqat `OFFICE_OWNER_TOKEN=on`). Yo'q bo'lsa 0600 bilan yaratiladi; boshqa huquq yoki egasi bo'lsa server ishga tushmaydi. Batafsil: `docs/ops.md` "Egasi tokeni". |
+| `OFFICE_OWNER_TOKEN` | o'chiq | Feature flag: faqat `on` egasi tokenini yoqadi; berilmasa yoki boshqa qiymat — token yo'q (avvalgidek). `on` + `OFFICE_GUEST=1` — server ishga tushmaydi. |
 
 `cpanel-office guest` serverga standart holatda `OFFICE_HOST=127.0.0.1` va `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` beradi. `0.0.0.0` ni faqat skriptga `OFFICE_GUEST_LAN=1` berilganda uzatadi. Server o'zi `OFFICE_GUEST_LAN` ni o'qimaydi, faqat `OFFICE_HOST` ni.
 
