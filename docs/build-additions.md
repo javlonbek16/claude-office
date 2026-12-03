@@ -14,7 +14,7 @@ Yangi sahna (`public/src/scene/`) va meshopt bilan siqilgan modellar uchun kerak
 | `examples/jsm/shaders/LuminosityHighPassShader.js` | UnrealBloomPass | — |
 
 Allaqachon bor, saqlanadi: EffectComposer, Pass, ShaderPass, MaskPass, RenderPass, OutputPass, CopyShader, OutputShader, GLTFLoader, SkeletonUtils, BufferGeometryUtils, RoomEnvironment, RoundedBoxGeometry, OrbitControls, CSS2DRenderer.
-GTAO (`GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`): scene-plan §10 tavsiyasi bo'yicha yangi sahnada ishlatilmaydi. Eski sahna olib tashlangach ro'yxatdan chiqariladi.
+GTAO (`GTAOPass.js`, `GTAOShader.js`, `PoissonDenoiseShader.js`, `math/SimplexNoise.js`): scene-plan §10 tavsiyasi bo'yicha yangi sahnada ishlatilmaydi. Hech yerda import qilinmagani isbotlangach (tools/legacy-graph.cjs) 2026-12-03 da THREE_FILES'dan olib tashlandi.
 
 **build.sh** — `for f in ...` ro'yxatiga qo'shiladi:
 ```
