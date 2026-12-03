@@ -2,7 +2,7 @@
 export const PROTOCOL_VERSION = 2;
 
 /**
- * Manba: server/README.md §3 (server tomoni) — shu yerdagi tiplar unga mos bo'lishi shart.
+ * Manba: docs/protocol-v2.md (bajariladigan sxema: test/protocol/schemas.cjs) — shu yerdagi tiplar unga mos bo'lishi shart.
  *
  * Server → klient
  * @typedef {{t:'hello', guest:boolean, v?:number}} HelloMsg

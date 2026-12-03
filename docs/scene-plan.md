@@ -216,3 +216,25 @@ Quaternius GLB ──bake-humans.mjs (TODO)──▶ aCloth + silliqlash + shell
 - **Monitor nuri:** stol ustida holat rangidagi yumshoq additive dog' (1 call), kechqurun kuchayadi.
 - **Zaxira:** `scene-default-legacy` branch — standart legacy, `?scene=new` opt-in (Reliz A uchun ehtiyot). `scene/index.js` yangi sahnani dinamik yuklaydi va xato bo'lsa avtomatik legacy'ga o'tadi.
 - **Build:** SMAA ishlatilmaydi (MSAA render target). Kerakli qo'shimcha three fayllari: `libs/meshopt_decoder.module.js`, `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js`.
+
+### 11.3 Boshqaruv xaritasi (reliz-b.1 — eski ofis bilan aynan bir xil)
+
+Manba: `scene/legacy/office3d.js` (OrbitControls sozlamalari, `panPixels`, `onWheel`, pointerup). Yangi sahnada: `scene/render/controls-map.js`, test: `test/client/scene-controls.test.js`.
+
+| Harakat | Natija |
+|---|---|
+| Chap tugma bosish (siljish ≤ 6 px) | xodim/rack tanlanadi (`select`); bo'sh joy — tanlov bekor (`select null`) |
+| Chap tugma sudrash | surish, pol tekisligida (`screenSpacePanning = false`) |
+| Shift/Ctrl/⌘ + chap sudrash | gorizontal aylantirish |
+| O'rta tugma sudrash | surish |
+| O'ng tugma sudrash | gorizontal aylantirish (kontekst menyusi chiqmaydi) |
+| Sichqoncha g'ildiragi | kursor nuqtasiga zoom (`zoomToCursor`) |
+| Touchpad: chimdish (Ctrl + g'ildirak) | zoom |
+| Touchpad: 2 barmoq | surish (kichik qadamlar oqimi, 150 ms oyna) |
+| Sensor: 1 barmoq / 2 barmoq | surish / zoom + aylantirish |
+| O'ng tugma yoki o'rta bosish | tanlamaydi |
+| Ikki marta bosish | maxsus amal yo'q |
+| Kursor | `grab`; xodim yoki rack ustida `pointer` |
+| Inersiya | `dampingFactor 0.08` |
+| Klaviatura (UI, `ui3/hud.js`) | strelkalar/WASD — surish 60 px darhol, Q/E — 90° burish 0.6 s, +/− — zoom ×1.35 0.3 s, Home — boshlang'ich kadr |
+| Chegara | kamera nishoni xona maydoni ichida |

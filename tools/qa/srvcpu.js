@@ -1,5 +1,5 @@
 // QA server CPU o'lchovi (PF-S*). tools/perf/srvcpu.js asosida, port/ofis/visibility/watch parametrlari bilan.
-// CPU = node jarayoni + tugagan bola jarayonlar (cpanel-state, tmux), 1 yadroga nisbatan.
+// CPU = node jarayoni + tugagan bola jarayonlar (cpanel-state, tmux) + tirik avlodlar (cpanel-state --serve), 1 yadroga nisbatan.
 //
 //   node tools/qa/srvcpu.js --port 7781 [--pid N] [--clients 0,1,3,5] [--secs 20] [--settle 3]
 //        [--office cp-x | --offices cp-a,cp-b,cp-c] [--hello 2] [--hidden] [--watch %pane] [--count-exec] [--sandbox]
@@ -44,10 +44,16 @@ if (FORBIDDEN.includes(opt.port)) { console.error(`${opt.port} — taqiqlangan p
 
 const HZ = 100;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// CPU: node (utime+stime) + tugagan bolalar (cutime+cstime) + TIRIK avlodlar (masalan `cpanel-state --serve`):
+// tirik bolaning CPU'si u tugamaguncha cutime'ga tushmaydi, shuning uchun alohida qo'shiladi.
+const statTicks = (p) => { const f = fs.readFileSync(`/proc/${p}/stat`, "utf8").split(") ")[1].split(" "); return { self: +f[11] + +f[12], kids: +f[13] + +f[14] }; };
+const descendants = (p) => { let out = []; try { out = execSync(`pgrep -P ${p}`, { stdio: ["ignore", "pipe", "ignore"] }).toString().split("\n").filter(Boolean).map(Number); } catch {} return out.flatMap((k) => [k, ...descendants(k)]); };
 const cpu = () => {
-  const f = fs.readFileSync(`/proc/${opt.pid}/stat`, "utf8").split(") ")[1].split(" ");
-  return { self: (+f[11] + +f[12]) / HZ, kids: (+f[13] + +f[14]) / HZ };
+  const me = statTicks(opt.pid); const live = {};
+  for (const k of descendants(opt.pid)) { try { const t = statTicks(k); live[k] = t.self + t.kids; } catch {} }
+  return { self: me.self / HZ, kids: me.kids / HZ, live };
 };
+const liveDelta = (a, b) => Object.entries(b.live).reduce((s, [k, v]) => s + (v - (a.live[k] || 0)), 0) / HZ;
 const kids = () => {
   try {
     const out = execSync(`ps -o comm= --ppid ${opt.pid}`).toString().split("\n").filter(Boolean);
@@ -80,7 +86,8 @@ async function run(k) {
   if (iv) clearInterval(iv);
   socks.forEach((s) => s.close());
   const pct = (x) => +((x / opt.secs) * 100).toFixed(1);
-  const r = { clients: k, node: pct(c1.self - c0.self), children: pct(c1.kids - c0.kids), total: pct(c1.self - c0.self + c1.kids - c0.kids) };
+  const ld = liveDelta(c0, c1);
+  const r = { clients: k, node: pct(c1.self - c0.self), children: pct(c1.kids - c0.kids), liveChildren: pct(ld), total: pct(c1.self - c0.self + c1.kids - c0.kids + ld) };
   if (opt.countExec) Object.assign(r, { peakChildren: peak, cpanelStateSeenPct: samples ? Math.round((withState / samples) * 100) : 0 });
   console.log(JSON.stringify(r));
   await sleep(2000);

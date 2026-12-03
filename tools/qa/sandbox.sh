@@ -70,26 +70,43 @@ SESS, D = "$SESS", "$ROOT/sandbox/state"
 env = dict(os.environ, HOME="$REAL_HOME")
 if env.get("XDG_CONFIG_HOME", "").startswith("$QH"):
     env.pop("XDG_CONFIG_HOME")
-r = subprocess.run(["$REAL_HOME/.local/bin/cpanel-state", *sys.argv[1:]], capture_output=True, text=True, env=env)
-sys.stderr.write(r.stderr)
 def ov(role):
     try:
-        st, _, what = open(os.path.join(D, role)).read().rstrip("\n").partition("\t")
+        st, _, what = open(os.path.join(D, role)).read().rstrip("\\n").partition("\\t")
         return st, what
     except OSError:
         return None
-out = r.stdout
-if "--json" in sys.argv[1:]:
+def fix_json(out):
     try:
         data = json.loads(out)
-        for a in (data.get("offices", {}).get(SESS) or {}).get("agents", []):
-            o = ov(a.get("role", ""))
-            if o:
-                a["state"] = o[0]
-                if o[1]: a["what"] = o[1]
-        out = json.dumps(data) + "\n"
     except ValueError:
+        return out
+    for a in (data.get("offices", {}).get(SESS) or {}).get("agents", []):
+        o = ov(a.get("role", ""))
+        if o:
+            a["state"] = o[0]
+            if o[1]: a["what"] = o[1]
+    return json.dumps(data) + "\\n"
+REAL = "$REAL_HOME/.local/bin/cpanel-state"
+if "--serve" in sys.argv[1:]:
+    # Uzoq yashovchi rejim: stdin qatori → bola → bitta JSON qator, override bilan, darhol flush
+    child = subprocess.Popen([REAL, *sys.argv[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env, bufsize=1)
+    for req in sys.stdin:
+        child.stdin.write(req); child.stdin.flush()
+        line = child.stdout.readline()
+        if not line:
+            break
+        sys.stdout.write(fix_json(line) if line.strip() else line); sys.stdout.flush()
+    try:
+        child.stdin.close()
+    except OSError:
         pass
+    sys.exit(child.wait())
+r = subprocess.run([REAL, *sys.argv[1:]], capture_output=True, text=True, env=env)
+sys.stderr.write(r.stderr)
+out = r.stdout
+if "--json" in sys.argv[1:]:
+    out = fix_json(out)
 elif sys.argv[1:2] == [SESS]:
     lines = []
     for line in out.splitlines():
@@ -100,7 +117,7 @@ elif sys.argv[1:2] == [SESS]:
             if o[1]: f[4] = o[1]
             if o[0] in ("busy", "waiting"): f[3] = "5s"
         lines.append("|".join(f))
-    out = "\n".join(lines) + ("\n" if lines else "")
+    out = "\\n".join(lines) + ("\\n" if lines else "")
 sys.stdout.write(out)
 sys.exit(r.returncode)
 EOF

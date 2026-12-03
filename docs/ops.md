@@ -17,6 +17,48 @@ Kim uchun: ofisni ishga tushiradigan, yangilaydigan va tekshiradigan xodim. Manb
 - Permission audit (har `answer_permission` urinishi, pane matnisiz): `~/.cache/cpanel/permission-audit.jsonl`, 1 MB dan oshsa `.1` ga aylanadi.
 - WS protokoli v2: server ulanganda `hello {guest, v: 2}` yuboradi; `state` faqat o'zgarganda; `visibility {hidden}` yashirin tabda ekran ko'zgusini to'xtatadi.
 
+### Health (`/health`)
+
+Manba: `server/health.js`, `server/http.js`. Poller holatini ko'rsatadi; eski skriptlar (`= ok`, `curl -fs`) buzilmaydi.
+
+| Holat | Qachon | `GET /health` | `GET /health?full=1`, `/health.json` |
+|---|---|---|---|
+| `ok` | Ko'rinadigan obunachi yo'q (poller atayin to'xtagan) yoki oxirgi muvaffaqiyatli poll ≤ 30 s oldin | 200 `ok` | 200 JSON |
+| `degraded` | Poller ishlayapti, lekin 30 s dan ortiq muvaffaqiyatli poll yo'q | 200 `degraded` | 200 JSON |
+| `fail` | Poller ishlayapti, lekin 120 s dan ortiq muvaffaqiyatli poll yo'q | 200 `fail` | 503 JSON |
+
+- Muvaffaqiyatli poll: so'ralgan ofislardan kamida bittasining holati olindi — 0 agentli bo'lsa ham (bunday holat klientga yuborilmaydi, oxirgi holat qoladi, lekin manba ishlayapti); ofis so'ralmagan bo'lsa — `tmux` ofislar ro'yxati olindi. Eskirish sikl boshlangan paytdan ham hisoblanadi: uzoq bo'sh turgandan keyin birinchi klient ulansa, darhol `degraded` bo'lmaydi.
+- `state-serve` bolasi o'lgan/backoff'da bo'lsa ham bir martalik `cpanel-state --all --json` ishlasa poll muvaffaqiyatli — holat `ok`. Ikkalasi ham ishlamasa, 30 s dan keyin `degraded`.
+- Oddiy `/health` `fail` da ham 200 qaytaradi: `cpanel-office` (`up()`), `deploy.sh wait_down` `curl -fs` bilan "server tirikmi" ni tekshiradi, 503 bo'lsa tirik serverni o'chgan deb hisoblab ikkinchisini ishga tushirardi. Holatni tanadan o'qing: `= ok` tekshiruvi (`deploy.sh live_health`) `degraded`/`fail` da o'tmaydi.
+- JSON (faqat egasi rejimida, lokal so'rov; mehmon rejimida 404, oddiy `/health` mehmonda doim `ok`):
+
+```json
+{"status":"ok","uptimeS":42,
+ "poller":{"running":true,"subscribers":1,"lastOkAgoMs":812,"consecutiveFails":0,"intervalMs":2000},
+ "serve":{"enabled":true,"alive":true,"unsupported":false,"restarts":0}}
+```
+
+| Maydon | Ma'nosi |
+|---|---|
+| `uptimeS` | Server ishga tushganidan beri, soniya |
+| `poller.running` | Tik sikli ishlayapti (kamida bitta ko'rinadigan klient bor) |
+| `poller.subscribers` | Ko'rinadigan (yashirin tab emas) obunachi klientlar |
+| `poller.lastOkAgoMs` | Oxirgi muvaffaqiyatli poll'dan beri, ms; hali bo'lmagan bo'lsa `null` |
+| `poller.consecutiveFails` | Ketma-ket muvaffaqiyatsiz poll'lar |
+| `poller.intervalMs` | Joriy tik oralig'i (1000 band / 2000 bo'sh) |
+| `serve.enabled` | `OFFICE_STATE_SERVE` yoqiq (`--serve` bolasi ishlatiladi) |
+| `serve.alive` | Bola hozir tirik (30 s so'rovsiz yopiladi — bu xato emas) |
+| `serve.unsupported` | `cpanel-state --serve` ishlamadi, 10 daqiqa bir martalik yo'l |
+| `serve.restarts` | Xato (timeout, chiqish, 8 MB qator) tufayli backoff bilan qayta ishga tushirishlar |
+
+- `cpanel-office restart` serverni ko'targandan keyin tayyor bo'lishini kutishi mumkin (hozir faqat `curl -fs` bilan tirikligini tekshiradi):
+
+```bash
+for _ in $(seq 1 40); do [ "$(curl -s --max-time 1 "${url}health")" = ok ] && break; sleep 0.5; done
+```
+
+  Klient ulanmagan bo'lsa server darhol `ok` (poller to'xtagan). Haqiqiy poll'ni tekshirish uchun brauzer ulangandan keyin `curl -s "${url}health?full=1"` da `lastOkAgoMs` kichik bo'lishi kerak.
+
 ## 2. Muhit o'zgaruvchilari
 
 Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
@@ -39,7 +81,8 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`):
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
 | `OFFICE_POLL_BUSY_MS` | 1000 | Holat poll oralig'i: kuzatilayotgan (ko'rinadigan klienti bor) ofislardan birida agent `busy`/`waiting` bo'lsa yoki ofis tez rejimda (klient amali — topshiriq, model, ofis ochish, ruxsat javobi, uyg'onish — yoki terminalga kiritishdan keyin 5 s) |
 | `OFFICE_POLL_IDLE_MS` | 2000 | Holat poll oralig'i: kuzatilayotgan ofislarning hamma agenti bo'sh/o'chiq bo'lsa. Klient amali darhol qo'shimcha poll qiladi; kiritish esa har tugmada emas — ofisga sekundiga ko'pi bilan bitta |
-| `OFFICE_STATE_SERVE` | yoqilgan | Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` bolasi (har tikda stdin'ga qator, javob — bitta JSON qator). Birinchi so'rovda ishga tushadi, 30 s so'rov bo'lmasa (ko'rinadigan klient yo'q) stdin yopiladi va bola chiqadi; server to'xtaganda o'ldiriladi. Javob 5 s kelmasa — shu tikda bir martalik `--all --json`, bola qayta backoff bilan (1..30 s). Eski `cpanel-state` (`--serve`siz) aniqlansa — bir martalik yo'l, 10 daqiqada qayta sinash. `0` — har tikda bir martalik `--all --json` (avvalgidek) |
+| `OFFICE_STATE_SERVE` | yoqilgan | Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` bolasi (har tikda stdin'ga qator, javob — bitta JSON qator). Birinchi so'rovda ishga tushadi, 30 s so'rov bo'lmasa (ko'rinadigan klient yo'q) stdin yopiladi va bola chiqadi; server to'xtaganda o'ldiriladi. Javob 5 s kelmasa — shu tikda bir martalik `--all --json`, bola qayta backoff bilan (1..30 s). (Qayta) ishga tushgandan keyingi birinchi javob `OFFICE_STATE_SERVE_FIRST_MS` ichida kelmasa — shu tik darhol bir martalik yo'l (UI 5 s bo'sh turmaydi), bola o'ldirilmaydi; kechikkan javob tashlanadi, 5 s gacha ham kelmasa — o'ldiriladi va backoff. Eski `cpanel-state` (`--serve`siz) aniqlansa — bir martalik yo'l, 10 daqiqada qayta sinash. `0` — har tikda bir martalik `--all --json` (avvalgidek) |
+| `OFFICE_STATE_SERVE_FIRST_MS` | 1500 | `--serve` bolasi (qayta) ishga tushgandan keyingi birinchi javobni kutish, ms. Kechiksa shu tik bir martalik `--all --json` ishlaydi |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | Claude Code ma'lumotlari (`sessions/`, `projects/`) |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | Rol bo'yicha modellar; `XDG_CONFIG_HOME` bo'sh bo'lsa `~/.config` |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | Ruxsat javoblari audit logi |
@@ -142,3 +185,4 @@ kill %1; tools/qa/sandbox.sh down
 - Tartib: `docs/deploy-checklist.md` (staging build → smoke → zaxira → almashtirish → restart → tekshiruv → rollback). `build.sh` chiqish papkasini **o'chirib** yaratadi, shuning uchun uni hech qachon to'g'ridan-to'g'ri jonli papkaga yo'naltirmang.
 - Skript bilan: avval `tools/deploy.sh --ref reliz-a --dry-run --with-smoke` (reliz tag'i `git archive` bilan /tmp ga eksport qilinadi, main HEAD emas; staging build + buildcheck + smoke), keyin faqat foydalanuvchining "ha" javobidan so'ng `tools/deploy.sh --ref reliz-a --apply`.
 - Mehmon serveri ishlayotgan bo'lsa: `cpanel-office guest start` (eski jarayonni to'xtatib yangisini ko'taradi), keyin `cpanel-office guest status`.
+- `tools/deploy.sh ... --with-guest`: ishlayotgan mehmonni ulashish fayli (`~/.cache/claude-office-guest.json`: ofislar, `--show-branch`) bo'yicha jonli tekshiruvdan va rollback'dan keyin o'zi qayta ishga tushirib tekshiradi; ishlamayotganini ishga tushirmaydi.

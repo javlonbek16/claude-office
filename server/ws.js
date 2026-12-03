@@ -99,9 +99,13 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
         if (mirror) await mirror.watch(pane);
         break;
       }
-      case "fit":
-        if (mirror && (await authorizePane(client, m.pane))) await mirror.fit(m.pane, Number(m.cols), Number(m.rows));
+      case "fit": {
+        // faqat butun son va pane-mirror.fitWindow bilan bir xil oraliq (40–400 × 10–200); aks holda jim e'tiborsiz
+        const cols = Number(m.cols), rows = Number(m.rows);
+        if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 40 || cols > 400 || rows < 10 || rows > 200) break;
+        if (mirror && (await authorizePane(client, m.pane))) await mirror.fit(m.pane, cols, rows);
         break;
+      }
       case "scroll":
         if (mirror && (await authorizePane(client, m.pane))) mirror.scroll(m.pane, !!m.up, Number(m.n) || 1, Number(m.x) || 1, Number(m.y) || 1);
         break;
@@ -118,6 +122,9 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
         if (await authorizePane(client, m.pane, { agentsOnly: true })) await actions.model(client, m);
         break;
       case "convos":
+        // dir satr bo'lmasa so'rov e'tiborsiz (cpanel-sessions'ga faqat satr); berilmasa "."
+        if (m.dir !== undefined && typeof m.dir !== "string") break;
+        if (typeof m.dir !== "string" || !m.dir.trim()) m.dir = ".";
         await actions.convos(client, m);
         break;
       case "open":
