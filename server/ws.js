@@ -181,14 +181,19 @@ function attachWs({
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_PAYLOAD,
-    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
-    verifyClient: ({ origin, req }) => {
+    // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas).
+    // Rad etish kodi: 401 — mehmon kirmagan, 403 — begona Origin yoki lokal bo'lmagan/proxy so'rov, 503 — umumiy mehmon
+    // limiti, 429 — IP limiti. cb sinxron chaqiriladi: connection shu tick'da keladi (IP hisobi shunga tayanadi)
+    verifyClient: ({ origin, req }, cb) => {
       if (guest) {
-        return clients.size < maxGuests && guestAuthed(req) && sameHostOrigin(origin, req.headers.host)
-          && (perIp.get(clientIp(req)) || 0) < maxPerIp;
+        if (!guestAuthed(req)) return cb(false, 401);
+        if (!sameHostOrigin(origin, req.headers.host)) return cb(false, 403);
+        if (clients.size >= maxGuests) return cb(false, 503);
+        if ((perIp.get(clientIp(req)) || 0) >= maxPerIp) return cb(false, 429);
+        return cb(true);
       }
       const p = port || req.socket.localPort;
-      return isLocalRequest(req, p) && isLocalOrigin(origin, p);
+      return isLocalRequest(req, p) && isLocalOrigin(origin, p) ? cb(true) : cb(false, 403);
     },
   });
 

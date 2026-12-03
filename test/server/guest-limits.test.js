@@ -1,5 +1,6 @@
 "use strict";
-// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi, IP bo'yicha WS ulanishlar, xabar tezligi
+// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi, IP bo'yicha WS ulanishlar, xabar tezligi,
+// WS rad etish kodlari
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -168,8 +169,9 @@ async function startWs(opts = {}) {
   });
   const socks = [];
   // ochilsa "open", rad etilsa HTTP status kodi
-  const open = (ip) => new Promise((resolve) => {
-    const sock = new WebSocket(`ws://127.0.0.1:${port}/`, { origin: `http://127.0.0.1:${port}`, headers: { "X-Forwarded-For": ip } });
+  // ip null — X-Forwarded-For yuborilmaydi; origin null — Origin yuborilmaydi
+  const open = (ip, { origin = `http://127.0.0.1:${port}` } = {}) => new Promise((resolve) => {
+    const sock = new WebSocket(`ws://127.0.0.1:${port}/`, { ...(origin ? { origin } : {}), headers: ip ? { "X-Forwarded-For": ip } : {} });
     socks.push(sock);
     sock.on("message", () => {});
     sock.on("error", () => {});
@@ -263,4 +265,27 @@ test("mehmon WS: tashlanishlar 10 s oynasidan tashqarida yig'ilmaydi", async () 
     assert.strictEqual(code, null, "jami 450 tashlandi, lekin har oynada 200 dan kam");
     assert.strictEqual(calls.length, 60);
   } finally { close(); }
+});
+
+test("WS rad etish kodlari: mehmon emas — 403; mehmon — 401/403/503/429", async () => {
+  const local = await startWs({ guest: false });
+  try {
+    assert.strictEqual((await local.open(null)).res, "open", "lokal so'rov ochiq");
+    assert.strictEqual((await local.open(null, { origin: null })).res, "open", "Origin'siz lokal");
+    assert.strictEqual((await local.open("1.2.3.4")).res, 403, "proxy sarlavhasi");
+    assert.strictEqual((await local.open(null, { origin: "http://evil.com" })).res, 403, "begona Origin");
+  } finally { local.close(); }
+  const anon = await startWs({ guestAuthed: () => false });
+  try {
+    assert.strictEqual((await anon.open("1.2.3.4")).res, 401, "kirmagan mehmon");
+    assert.strictEqual((await anon.open("1.2.3.4", { origin: "http://evil.com" })).res, 401, "avval kirish tekshiriladi");
+  } finally { anon.close(); }
+  const g = await startWs({ maxGuests: 4 });
+  try {
+    for (const origin of ["http://evil.com", "null", null]) assert.strictEqual((await g.open("1.2.3.4", { origin })).res, 403, String(origin));
+    for (let i = 0; i < 3; i++) assert.strictEqual((await g.open("1.2.3.4")).res, "open");
+    assert.strictEqual((await g.open("1.2.3.4")).res, 429, "IP limiti");
+    assert.strictEqual((await g.open("5.6.7.8")).res, "open");
+    assert.strictEqual((await g.open("5.6.7.9")).res, 503, "umumiy limit");
+  } finally { g.close(); }
 });
