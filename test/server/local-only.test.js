@@ -70,7 +70,7 @@ test("isLocalRequest: Host aynan lokal:<port>, proxy sarlavhalari yo'q", () => {
     "matrix.example.ts.net:7801", "evil:7801", "127.0.0.1.evil.com:7801", "localhost.evil:7801", "::1:7801", "127.0.0.1:7801 ", "LOCALHOST:78010"]) {
     assert.ok(!isLocalRequest(mk(h === undefined ? {} : { host: h }), 7801), String(h));
   }
-  for (const h of ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request"]) {
+  for (const h of ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port", "x-forwarded-server", "forwarded", "x-real-ip", "via", "tailscale-user-login", "tailscale-funnel-request"]) {
     assert.ok(!isLocalRequest(mk({ host: "127.0.0.1:7801", [h]: "1" }), 7801), h);
   }
 });
@@ -86,6 +86,7 @@ test("HTTP (mehmon emas): proxy/begona Host 403, lokal so'rov ochiq", async () =
       ["boshqa port", { Host: `127.0.0.1:${port + 1}` }],
       ["portsiz Host", { Host: "127.0.0.1" }],
       ["X-Forwarded-For", { "X-Forwarded-For": "1.2.3.4" }],
+      ["X-Forwarded-Port", { "X-Forwarded-Port": "443" }],
       ["Forwarded", { Forwarded: "for=1.2.3.4" }],
       ["X-Real-IP", { "X-Real-IP": "1.2.3.4" }],
       ["Via", { Via: "1.1 proxy" }],

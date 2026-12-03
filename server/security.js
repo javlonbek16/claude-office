@@ -70,7 +70,7 @@ const PROXY_HEADERS = new Set(["x-forwarded-for", "x-forwarded-host", "x-forward
 const LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
 function isLocalRequest(req, port = req && req.socket && req.socket.localPort) {
   if (!req || !req.headers) return false;
-  if (Object.keys(req.headers).some((h) => PROXY_HEADERS.has(h) || h.startsWith("tailscale-"))) return false;
+  if (Object.keys(req.headers).some((h) => PROXY_HEADERS.has(h) || h.startsWith("x-forwarded-") || h.startsWith("tailscale-"))) return false;
   const m = /^(127\.0\.0\.1|localhost|\[::1\]):(\d+)$/.exec(typeof req.headers.host === "string" ? req.headers.host : "");
   return !!m && port != null && m[2] === String(port);
 }
