@@ -416,3 +416,20 @@ test("config: guest-audit fayli OFFICE_GUEST_AUDIT dan", () => {
   const out = execFileSync(process.execPath, ["-p", `require(${JSON.stringify(path.join(__dirname, "../../server/guest-audit"))}).GUEST_AUDIT_FILE`], { env }).toString().trim();
   assert.strictEqual(out, "/tmp/x-audit.jsonl");
 });
+
+test("guest-audit: ko'p IP'li flood — pending ≤ maxPending (2000), ortig'i dropped'ga sanaladi", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-gaudit-p-"));
+  const file = path.join(dir, "a", "g.jsonl");
+  let t = Date.UTC(2026, 11, 3, 12, 0, 0);
+  const a = createGuestAudit({ file, now: () => t, warn: () => {} });
+  for (let i = 0; i < 5000; i++) a.record("ws_reject", { ip: `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`, code: 401, reason: "auth" });
+  const st = a.stats();
+  assert.ok(st.pending <= 2000, `pending ${st.pending}`);
+  assert.strictEqual(st.dropped, 3000);
+  t += 61000;
+  a.stop();
+  const out = fs.readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const dropped = out.filter((x) => x.ev === "dropped").reduce((s, x) => s + x.n, 0);
+  assert.ok(dropped >= 3000, `dropped ${dropped}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

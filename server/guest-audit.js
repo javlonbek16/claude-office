@@ -21,7 +21,7 @@ const ORIGIN_MAX = 100;
 const REQ_RE = /^cp-[A-Za-z0-9._-]{1,64}$/;
 const COOKIE_RE = /(?:^|;\s*)co_guest=([a-f0-9]{64})/;
 
-const NOOP = Object.freeze({ record() {}, flush() {}, stop() {} });
+const NOOP = Object.freeze({ record() {}, flush() {}, stop() {}, stats: () => ({ pending: 0, dropped: 0 }) });
 
 // Sessiya identifikatori: token emas, sha256(token) ning birinchi 8 hex belgisi
 const sidOf = (tok) => (tok ? crypto.createHash("sha256").update(String(tok)).digest("hex").slice(0, 8) : undefined);
@@ -61,7 +61,7 @@ function normalize(ev, f = {}) {
 
 function createGuestAudit({
   guest = true, file = GUEST_AUDIT_FILE, now = Date.now, maxLinesPerMin = 600, coalesceMs = 10000,
-  maxBytes = MAX_BYTES, warn = log.warn,
+  maxBytes = MAX_BYTES, warn = log.warn, maxPending = 2000,
 } = {}) {
   if (!guest) return NOOP;
   const pending = new Map(); // key -> { line, n, at }
@@ -151,6 +151,8 @@ function createGuestAudit({
       const key = JSON.stringify([line.ev, line.ip, line.reason, line.code]);
       const e = pending.get(key);
       if (e) e.n++;
+      // ko'p IP'li flood: yig'ish oynasidagi kalitlar cheklangan, ortig'i "dropped" ga sanaladi
+      else if (pending.size >= maxPending) dropped++;
       else pending.set(key, { line, n: 1, at: t });
       schedule();
     } catch (err) {
@@ -175,7 +177,7 @@ function createGuestAudit({
     stopped = true;
   }
 
-  return { record, flush, stop };
+  return { record, flush, stop, stats: () => ({ pending: pending.size, dropped }) };
 }
 
 module.exports = { createGuestAudit, sidOf, sidFromReq, originHost, NOOP, GUEST_AUDIT_FILE };
