@@ -25,7 +25,11 @@ function broadcastNotifs(clients, change, items) {
   }
 }
 
-function createRouter({ guest = false, home, poller, actions, warn = console.warn }) {
+function createRouter({ guest = false, home, poller, actions, answerPermission = null, warn = console.warn }) {
+  // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
+  const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
+  const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
+
   // Pane talab qiladigan barcha amallar shu yerdan o'tadi (security.isOfficePane)
   async function authorizePane(client, pane) {
     if (typeof pane !== "string" || !pane) return false;
@@ -48,7 +52,11 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
     }
     if (!m || typeof m !== "object") return;
     if (typeof m.dir === "string" && m.dir.trim()) m.dir = normalizeDir(m.dir, home);
-    if ((guest || client.guest) && !GUEST_OK.has(m.t)) return;
+    if ((guest || client.guest) && !GUEST_OK.has(m.t)) {
+      // Ruxsatga javob natija kutadi — mehmonga jim tashlash o'rniga rad javobi
+      if (m.t === "answer_permission") permissionResult(client, m, { ok: false, err: "guest" });
+      return;
+    }
     const mirror = client.mirror;
     switch (m.t) {
       case "hello":
@@ -101,15 +109,42 @@ function createRouter({ guest = false, home, poller, actions, warn = console.war
         client.chosen = true;
         actions.open(client, m);
         break;
+      case "answer_permission":
+        permissionResult(client, m, await answer(client, m));
+        break;
     }
+  }
+
+  async function answer(client, m) {
+    if (!(await authorizePane(client, m.pane))) return { ok: false, err: "pane" };
+    if (!short(m.id, 64)) return { ok: false, err: "stale" };
+    if (!short(m.choice, 8)) return { ok: false, err: "choice" };
+    if (!answerPermission) return { ok: false, err: "tmux" };
+    try {
+      const office = client.office;
+      const r = await answerPermission({ pane: m.pane, id: m.id, choice: m.choice }, { guest: false, state: poller.stateOf(office), kick: () => poller.kick(office) });
+      return r && typeof r === "object" ? r : { ok: false, err: "tmux" };
+    } catch {
+      return { ok: false, err: "tmux" };
+    }
+  }
+
+  // Pane matni logga yozilmaydi — faqat sabab va pane id
+  function permissionResult(client, m, r) {
+    const out = { t: "permission-result", ok: !!r.ok, pane: echo(m.pane), id: echo(m.id), choice: echo(m.choice) };
+    if (!out.ok) {
+      out.err = r.err || "tmux";
+      warn(`answer_permission: ${out.err} ${/^%\d+$/.test(out.pane || "") ? out.pane : "-"}`);
+    }
+    client.send(out);
   }
 
   return { handle, authorizePane };
 }
 
-function attachWs({ server, guest, guestAuthed, home, poller, actions, notifs, makeMirror, warn = console.warn, port }) {
+function attachWs({ server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port }) {
   const clients = new Set();
-  const router = createRouter({ guest, home, poller, actions, warn });
+  const router = createRouter({ guest, home, poller, actions, answerPermission, warn });
   const wss = new WebSocketServer({
     server,
     // Boshqa saytlar brauzeringiz orqali localhost'ga ulana olmasin; mehmon emas — faqat lokal so'rov (proxy orqali emas)
