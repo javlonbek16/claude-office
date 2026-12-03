@@ -312,8 +312,8 @@ export function createScene(container, opts = {}) {
     depthRange = [lo, hi];
   }
   // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
-  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: hover > waiting (hech qachon siqilmaydi) > tanlangan >
-  // busy > idle > off; teng
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik (labels-compact §4): waiting > tanlangan > hover >
+  // busy > talk > idle > off. waiting, tanlangan va hover hech qachon siqilmaydi (hover'da nuqta ochiladi); teng
   // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
   const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
   function labelBox(L) {
@@ -334,7 +334,7 @@ export function createScene(container, opts = {}) {
       const s = toScreen(w);
       const e = agents.ents.get(key);
       L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
-      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5
+      L.prio = e && e.state === "waiting" ? 10 : key === selRole ? 9 : hoverRole === key ? 8 : key === "rack" ? 2.5
         : e && e.state === "busy" ? 3 : e && (e.talkTo || e.listenTo) && e.state !== "off" ? 2.8 : e ? PRIO[e.state] || 1 : 1;   // talk: busy va idle orasida
       if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
       list.push(L);
@@ -345,7 +345,7 @@ export function createScene(container, opts = {}) {
       let hit = false;
       if (L.box && L.nvis) {
         const x0 = L.nx + L.box.dx + 3, y0 = L.ny + L.box.dy + 2, x1 = x0 + L.box.w - 6, y1 = y0 + L.box.h - 4;
-        hit = L.prio < 9 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
+        hit = L.prio < 8 && placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
         if (!hit) placed.push([x0, y0, x1, y1]);
       }
       if (hit !== !!L.collapsed) { L.collapsed = hit; if (hit) L.el.setAttribute("data-collapsed", ""); else L.el.removeAttribute("data-collapsed"); }
