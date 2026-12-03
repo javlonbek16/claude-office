@@ -23,6 +23,9 @@ const PLAN_PROMPT_RE = /Would you like to proceed\?$/;
 const TRUST_SENTENCE_RE = /[^.?!:]*\btrust\b[^.?!:]*\?/i;
 const MULTISELECT_RE = /^\[[ xX✓✔×]\]/;
 const TRUST_LABELS = ['No, exit', 'Yes, I trust this folder'];
+// Rejim/ishonchni o'zgartiradigan variantlar faqat terminaldan (security-review M7).
+const TERMINAL_ONLY_RE = /auto mode|auto-accept|accept edits/i;
+const SAFE_WORD_RE = /^[a-z_]{1,16}$/;
 
 // --- matn tozalash ---
 
@@ -63,6 +66,11 @@ function kindOf(label) {
   if (/^Yes,? and don['’]t ask again/i.test(label)) return 'allow_always';
   if (/^No\b/i.test(label) || label === 'Cancel') return 'deny';
   return 'other';
+}
+
+// trust dialogi butunlay terminal orqali; boshqalarida — auto mode / accept edits variantlari.
+function terminalOnly(type, label) {
+  return type === 'trust' || TERMINAL_ONLY_RE.test(label);
 }
 
 // Bo'sh qatorgacha (yoki stop indeksigacha) bo'lgan paragrafni yuqoriga qarab yig'adi.
@@ -147,8 +155,9 @@ function buildOptions(entries, type) {
     const raw = type === 'question' ? e.text : [e.text, ...e.cont].join(' ');
     const label = clean(raw, MAX_LABEL);
     if (!label) return null;
+    const full = clean(raw, Infinity);
     if (e.cursor) cursor = options.length;
-    options.push({ key: e.key, label, kind: kindOf(clean(raw, 1000)) });
+    options.push({ key: e.key, label, kind: kindOf(full), terminal: terminalOnly(type, full) });
   }
   if (options.length < 1 || options.length > 9) return null;
   return { options, cursor };
@@ -230,6 +239,7 @@ function parseNumbered(lines, tail) {
   const kinds = built.options.map((o) => o.kind);
   if (type === 'tool' && !kinds.includes('deny')) return null;
   if (type === 'trust' && !(kinds.includes('allow') && kinds.includes('deny'))) return null;
+  if (type !== 'trust' && built.options.every((o) => o.terminal)) return null;
   prompt = clean(prompt, MAX_PROMPT);
   if (!prompt) return null;
   return {
@@ -270,7 +280,7 @@ function parseTrustArrows(lines, tail) {
   if (!m) return null;
   const prompt = clean(m[0], MAX_PROMPT);
   if (!prompt) return null;
-  const options = items.map((x, i) => ({ key: String(i + 1), label: x.text, kind: kindOf(x.text) }));
+  const options = items.map((x, i) => ({ key: String(i + 1), label: x.text, kind: kindOf(x.text), terminal: true }));
   return {
     type: 'trust',
     prompt,
@@ -280,7 +290,7 @@ function parseTrustArrows(lines, tail) {
   };
 }
 
-// Ichki natija: {type, prompt, detail, options, input:{mode, cursor}} yoki null.
+// Ichki natija: {type, prompt, detail, options (to'liq, terminal belgisi bilan), input:{mode, cursor}} yoki null.
 function parse(text) {
   if (typeof text !== 'string' || !text) return null;
   let lines = stripAnsi(text).split(/\r?\n|\r/).map((l) => l.trimEnd());
@@ -296,8 +306,8 @@ function parse(text) {
       prompt,
       detail: '',
       options: [
-        { key: 'y', label: 'Yes', kind: 'allow' },
-        { key: 'n', label: 'No', kind: 'deny' },
+        { key: 'y', label: 'Yes', kind: 'allow', terminal: false },
+        { key: 'n', label: 'No', kind: 'deny', terminal: false },
       ],
       input: { mode: 'yn', cursor: -1 },
     };
@@ -310,13 +320,17 @@ function parse(text) {
 }
 
 function detect(text) {
-  const p = parse(text);
+  return toPublic(parse(text));
+}
+
+function toPublic(p) {
   if (!p) return null;
   return {
     type: p.type,
     prompt: p.prompt,
     detail: p.detail,
-    options: p.options.map((o) => ({ key: o.key, label: o.label, kind: o.kind })),
+    // Faqat terminaldan javob beriladigan variantlar ochiq ro'yxatga chiqmaydi; key'lar dialogdagi raqamligicha qoladi.
+    options: p.options.filter((o) => !o.terminal).map((o) => ({ key: o.key, label: o.label, kind: o.kind })),
   };
 }
 
@@ -328,16 +342,37 @@ function permissionId(pane, perm) {
   return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 12);
 }
 
+// id ichki (to'liq) natijadan — answer() qayta capture'da xuddi shunday hisoblaydi.
 function detectWithId(pane, text) {
-  const perm = detect(text);
-  return perm ? { id: permissionId(pane, perm), ...perm } : null;
+  const p = parse(text);
+  return p ? { id: permissionId(pane, p), ...toPublic(p) } : null;
 }
 
 // --- javob yuborish ---
 
 const inFlight = new Set();
 
-async function answer({ pane, id, choice } = {}, deps = {}) {
+// Har urinish logga: natija, pane, type, kind — pane matni, prompt, detail, label hech qachon yozilmaydi.
+async function answer(msg = {}, deps = {}) {
+  const ctx = { type: '-', kind: '-' };
+  const r = await answerChecked(msg || {}, deps, ctx);
+  const pane = msg && typeof msg.pane === 'string' && PANE_RE.test(msg.pane) ? msg.pane : '-';
+  const log = typeof deps.log === 'function' ? deps.log : console.warn;
+  try {
+    log(`answer_permission ${r.ok ? 'ok' : r.err} pane=${pane} type=${ctx.type} kind=${ctx.kind}`);
+  } catch (_) { /* log xatosi javobni buzmaydi */ }
+  return r;
+}
+
+const word = (x) => (typeof x === 'string' && SAFE_WORD_RE.test(x) ? x : '-');
+
+// Variant UI'dan javob berilishi mumkinmi: terminal-only emas, allow_always faqat confirm:"always" bilan.
+function choiceAllowed(type, opt, confirm) {
+  if (!opt || typeof opt.label !== 'string' || opt.terminal || terminalOnly(type, opt.label)) return false;
+  return opt.kind !== 'allow_always' || confirm === 'always';
+}
+
+async function answerChecked({ pane, id, choice, confirm }, deps, ctx) {
   if (deps.guest !== false) return { ok: false, err: 'guest' };
   const state = deps.state;
   const agents = state && Array.isArray(state.agents) ? state.agents : [];
@@ -345,13 +380,18 @@ async function answer({ pane, id, choice } = {}, deps = {}) {
     ? agents.find((a) => a && typeof a === 'object' && a.pane === pane)
     : null;
   if (!agent) return { ok: false, err: 'pane' };
-  if (typeof deps.isOfficePane === 'function' && !deps.isOfficePane(state, pane)) return { ok: false, err: 'pane' };
+  // isOfficePane majburiy: berilmasa — rad (fail closed).
+  if (typeof deps.isOfficePane !== 'function' || !deps.isOfficePane(state, pane)) return { ok: false, err: 'pane' };
 
   const cached = agent.permission;
   if (!cached || typeof id !== 'string' || cached.id !== id) return { ok: false, err: 'stale' };
-  if (typeof choice !== 'string' || !Array.isArray(cached.options) || !cached.options.some((o) => o && o.key === choice)) {
-    return { ok: false, err: 'choice' };
-  }
+  ctx.type = word(cached.type);
+  const opt = typeof choice === 'string' && Array.isArray(cached.options)
+    ? cached.options.find((o) => o && o.key === choice)
+    : null;
+  if (!opt) return { ok: false, err: 'choice' };
+  ctx.kind = word(opt.kind);
+  if (!choiceAllowed(cached.type, opt, confirm)) return { ok: false, err: 'choice' };
   if (inFlight.has(pane)) return { ok: false, err: 'stale' };
   inFlight.add(pane);
   try {
@@ -361,6 +401,8 @@ async function answer({ pane, id, choice } = {}, deps = {}) {
     const p = fresh.parsed;
     const idx = p.options.findIndex((o) => o.key === choice);
     if (idx < 0) return { ok: false, err: 'stale' };
+    // Ekrandagi to'liq ro'yxat bo'yicha qayta: terminal-only yoki tasdiqsiz allow_always — rad.
+    if (!choiceAllowed(p.type, p.options[idx], confirm)) return { ok: false, err: 'choice' };
 
     if (p.input.mode === 'digit') {
       // Raqam Enter'siz darhol tanlaydi.
