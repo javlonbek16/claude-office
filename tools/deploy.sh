@@ -1,0 +1,427 @@
+#!/usr/bin/env bash
+# Jonli nusxani yangilash — docs/deploy-checklist.md ning skript ko'rinishi.
+#
+# Tekshiruv natijasi (2026-12-03, faqat o'qib):
+#   - systemd user unit YO'Q (`systemctl --user list-units/list-unit-files` da office/cpanel bo'yicha faqat
+#     cpanel-nap.timer/service bor, u ofis serveriga aloqasiz).
+#   - Jonli server ~/.local/bin/cpanel-office orqali ishga tushadi:
+#       OFFICE_PORT=7788 setsid nohup node ~/.local/share/claude-office/server.js >>~/.cache/claude-office.log 2>&1 </dev/null &
+#     pid fayli: ~/.cache/claude-office-7788.pid ($!, ya'ni node'ning o'zi), keyin disown.
+#     Jarayon: `node /home/.../claude-office/server.js` (PPID — systemd --user, o'z sessiyasi/guruhi).
+#   - `cpanel-office restart` = `stop` (pid fayldagi jarayonga kill) + /health o'chguncha 5 s kutish + `start`.
+#     DIQQAT: pid fayli yo'q/eskirgan bo'lsa `stop` hech narsani to'xtatmaydi, `start` esa /health javob
+#     berayotganini ko'rib hech narsa qilmaydi — restart "muvaffaqiyatli" ko'rinadi, lekin eski jarayon qoladi.
+#     Shuning uchun skript restartdan oldin 7788 ni tinglayotgan pid pid fayldagisi bilan bir xilligini,
+#     restartdan keyin esa pid o'zgarganini tekshiradi.
+#   - `cpanel-office status` — faqat /health ("Ishlayapti: <url>" / "Ishlamayapti").
+#   - Log: ~/.cache/claude-office.log (mehmon: ~/.cache/claude-office-guest.log, pid: claude-office-guest.pid).
+#   - Mehmon serveri (7799, Funnel /office) ham shu papkadan ishlaydi. `cpanel-office guest status` faqat o'qimaydi:
+#     mehmon serveri yo'q bo'lsa Funnel'ni o'chiradi. Shuning uchun skript uni chaqirmaydi — mehmonni o'zi
+#     (ss + /proc, cpanel-office'dagi gours() kabi) faqat o'qib aniqlaydi va oxirida eslatma chiqaradi.
+#   - Jonli papkada build.sh chiqarmaydigan fayllar: eski public/humans.js, public/office3d.js, public/office.js
+#     (eski klient kodi). Foydalanuvchi ma'lumotlari papkada emas (checklist). Qaror: ular yangi nusxaga
+#     ko'chirilmaydi (build — yagona manba), zaxirada qoladi; skript har safar ro'yxatini ko'rsatadi.
+#
+# Zaxira/almashtirish checklist §3 dagidek: staging → <live>.new-TS (cp -a, shu fayl tizimida), keyin
+# live → <live>.bak-TS va .new-TS → live (ikkalasi rename). Zaxira — asl papkaning o'zi (rename), alohida nusxa emas.
+#
+# Foydalanish: tools/deploy.sh --help
+set -euo pipefail
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+LIVE="${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}"
+LIVE_PORT="${OFFICE_PORT:-7788}"
+GUEST_PORT="${OFFICE_GUEST_PORT:-7799}"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+LOG="$CACHE/claude-office.log"
+PIDF="$CACHE/claude-office-$LIVE_PORT.pid"
+CPANEL="$(command -v cpanel-office || echo "$HOME/.local/bin/cpanel-office")"
+SANDBOX="$SRC/tools/qa/sandbox.sh"
+SMOKE_PORT="${DEPLOY_SMOKE_PORT:-}"
+MAX_LOAD=14
+TS="$(date +%Y%m%d-%H%M%S)"
+
+APPLY=0 YES=0 WITH_SMOKE=0 ACTION=deploy ROLLBACK_DIR=""
+PREFLIGHT_BAD=0
+STAGE_PARENT="" STAGE="" SMOKE_PID="" SANDBOX_STARTED=0
+
+usage() {
+  cat <<EOF
+Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
+
+  tools/deploy.sh                      DRY-RUN: faqat o'qiydigan tekshiruvlar, qolgan buyruqlar faqat chiqariladi
+  tools/deploy.sh --dry-run --with-smoke
+                                       DRY-RUN + staging build (/tmp) va staging smoke (7803..7809 dagi bo'sh port, QA sandbox)
+  tools/deploy.sh --apply [--yes]      haqiqiy yangilash ("ha" tasdig'i so'raladi; --yes bilan so'ralmaydi)
+  tools/deploy.sh --rollback [<zaxira>] [--apply [--yes]]
+                                       zaxirani (berilmasa — oxirgi $LIVE.bak-*) qaytarish va restart
+
+Qadamlar: preflight (git toza, main, testlar, load < $MAX_LOAD) → staging build → staging smoke →
+zaxira + almashtirish → cpanel-office restart → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+Mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
+
+Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n== %s\n' "$*"; }
+warn() { printf 'OGOHLANTIRISH: %s\n' "$*" >&2; }
+die() { printf 'XATO: %s\n' "$*" >&2; exit 1; }
+q() { local s; s="$(printf '%q ' "$@")"; printf '%s' "${s% }"; }
+
+# O'zgartiruvchi buyruq: dry-run da faqat chiqariladi
+run() {
+  if [ "$APPLY" = 1 ]; then say "+ $(q "$@")"; "$@"; else say "[dry-run] $(q "$@")"; fi
+}
+
+# Preflight xatosi: --apply da to'xtatadi, dry-run da ogohlantirib davom etadi
+bad() {
+  if [ "$APPLY" = 1 ]; then die "$*"; fi
+  warn "$* (--apply rejimida shu yerda to'xtardi)"
+  PREFLIGHT_BAD=1
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --dry-run) APPLY=0 ;;
+    --apply) APPLY=1 ;;
+    -y|--yes) YES=1 ;;
+    --with-smoke) WITH_SMOKE=1 ;;
+    --rollback)
+      ACTION=rollback
+      if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then ROLLBACK_DIR="$2"; shift; fi ;;
+    *) usage >&2; die "noma'lum argument: $1" ;;
+  esac
+  shift
+done
+
+# Smoke porti: DEPLOY_SMOKE_PORT yoki 7803..7809 dagi birinchi bo'sh port (7788/7799 hech qachon)
+if [ -z "$SMOKE_PORT" ]; then
+  for p in 7803 7804 7805 7806 7807 7808 7809; do
+    if ! ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then SMOKE_PORT="$p"; break; fi
+  done
+  [ -n "$SMOKE_PORT" ] || die "7803..7809 da bo'sh port yo'q"
+fi
+case "$SMOKE_PORT" in 780[3-9]) ;; *) die "smoke porti 7803..7809 oralig'ida bo'lsin (berilgan: $SMOKE_PORT)" ;; esac
+[ "$SMOKE_PORT" != "$LIVE_PORT" ] && [ "$SMOKE_PORT" != "$GUEST_PORT" ] || die "smoke porti jonli/mehmon porti bilan bir xil"
+
+cleanup() {
+  local rc=$?
+  if [ -n "$SMOKE_PID" ]; then stop_smoke || true; fi
+  if [ "$SANDBOX_STARTED" = 1 ]; then "$SANDBOX" down >/dev/null 2>&1 || warn "sandbox o'chirilmadi: $SANDBOX down"; fi
+  if [ -n "$STAGE_PARENT" ] && [ -d "$STAGE_PARENT" ]; then rm -rf "$STAGE_PARENT"; fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# --- yordamchilar ---------------------------------------------------------------
+
+http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" || true; }
+
+# Portni tinglayotgan pid(lar)
+listen_pids() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | paste -sd' ' || true; }
+
+# Mehmon serveri ishlayaptimi — faqat o'qib (cpanel-office gours() bilan bir xil mezon)
+guest_running() {
+  local pids p
+  pids="$(listen_pids "$GUEST_PORT")"
+  [ -n "$pids" ] || return 1
+  for p in $pids; do
+    tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -qF "$LIVE/server.js" || return 1
+    tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx 'OFFICE_GUEST=1' || return 1
+  done
+}
+
+guest_reminder() {
+  if guest_running; then
+    say "ESLATMA: mehmon serveri ($GUEST_PORT) ishlayapti va eski kod bilan qoldi — qayta ishga tushiring: cpanel-office guest start"
+  fi
+}
+
+confirm() {
+  [ "$APPLY" = 1 ] || return 0
+  [ "$YES" = 1 ] && return 0
+  [ -t 0 ] || die "tasdiq kerak: terminal yo'q, --yes bering"
+  local ans
+  read -r -p "$1 Davom etish uchun 'ha' deb yozing: " ans
+  [ "$ans" = ha ] || die "bekor qilindi"
+}
+
+# Jonli serverni tekshirish (retry bilan). Xato bo'lsa 1 qaytaradi (die emas — rollback uchun)
+live_health() {
+  local base="http://127.0.0.1:$LIVE_PORT" i ok=0 code
+  for i in $(seq 1 40); do
+    if [ "$(curl -s --max-time 2 "$base/health" 2>/dev/null || true)" = ok ]; then ok=1; break; fi
+    sleep 0.5
+  done
+  [ "$ok" = 1 ] || { warn "$base/health javob bermadi (20 s)"; return 1; }
+  say "  /health → ok"
+  code="$(http_code "$base/")"; say "  GET / → $code"; [ "$code" = 200 ] || return 1
+  [ "${1:-}" = full ] || return 0
+  # Host-guard (checklist §5)
+  code="$(http_code -H "Host: evil.test:$LIVE_PORT" "$base/")"; say "  Host: evil.test → $code"; [ "$code" = 403 ] || return 1
+  code="$(http_code -H 'X-Forwarded-For: 1.2.3.4' "$base/")"; say "  X-Forwarded-For → $code"; [ "$code" = 403 ] || return 1
+  code="$(http_code -H 'Tailscale-Funnel-Request: ?1' "$base/")"; say "  Tailscale-Funnel-Request → $code"; [ "$code" = 403 ] || return 1
+}
+
+wait_down() {
+  local i
+  for i in $(seq 1 20); do curl -fs --max-time 1 "http://127.0.0.1:$LIVE_PORT/health" >/dev/null 2>&1 || return 0; sleep 0.25; done
+  return 1
+}
+
+latest_backup() { ls -1d "$LIVE".bak-* 2>/dev/null | sort | tail -1 || true; }
+
+# --- preflight -----------------------------------------------------------------
+
+preflight() {
+  step "0. Preflight"
+  say "Rejim: $([ "$APPLY" = 1 ] && echo APPLY || echo DRY-RUN), manba: $SRC, jonli: $LIVE (port $LIVE_PORT)"
+  local branch load out
+  for c in git node curl ss; do command -v "$c" >/dev/null || die "$c topilmadi"; done
+  [ -x "$CPANEL" ] || die "cpanel-office topilmadi: $CPANEL"
+  [ -f "$LIVE/server.js" ] || die "jonli nusxa topilmadi: $LIVE"
+
+  say "Commit: $(git -C "$SRC" log -1 --format='%h %s')"
+  branch="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"
+  [ "$branch" = main ] || bad "branch main emas: $branch"
+  # Kuzatiladigan fayllarda o'zgarish bo'lmasin; build kirishlarida (server.js, package.json, server/, public/,
+  # build.sh) kuzatilmagan fayl ham bo'lmasin — ular build'ga tushib qoladi. Boshqa joydagi kuzatilmaganlar — ogohlantirish.
+  git -C "$SRC" diff --quiet HEAD -- || bad "git toza emas (commit qilinmagan o'zgarishlar bor)"
+  out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json server public build.sh)"
+  [ -z "$out" ] || bad "build kirishlarida kuzatilmagan fayllar: $(printf '%s' "$out" | head -5 | paste -sd' ')"
+  out="$(git -C "$SRC" status --porcelain)"
+  [ -z "$out" ] || warn "kuzatilmagan fayllar (build'ga tushmaydi): $(printf '%s' "$out" | head -5 | paste -sd' ')"
+
+  load="$(cut -d' ' -f1 /proc/loadavg)"
+  if awk -v l="$load" -v m="$MAX_LOAD" 'BEGIN { exit !(l < m) }'; then say "Load average: $load (< $MAX_LOAD)"
+  else bad "load average yuqori: $load (>= $MAX_LOAD) — keyinroq urinib ko'ring"; fi
+
+  say "Testlar: timeout 60 node --test test/server"
+  if out="$(cd "$SRC" && timeout 60 node --test test/server 2>&1)"; then
+    say "  $(printf '%s\n' "$out" | grep -E '^# (pass|fail)' | paste -sd' ')"
+  else
+    printf '%s\n' "$out" | tail -20 >&2
+    bad "testlar o'tmadi"
+  fi
+
+  # cpanel-office restart pid fayl bo'yicha to'xtatadi — 7788 dagi jarayon shu pid bo'lmasa restart ishlamaydi
+  local lp fp
+  lp="$(listen_pids "$LIVE_PORT")"
+  fp="$(cat "$PIDF" 2>/dev/null || true)"
+  if [ -z "$lp" ]; then warn "jonli server $LIVE_PORT da ishlamayapti — restart uni shunchaki ishga tushiradi"
+  elif [ "$lp" != "$fp" ]; then bad "$LIVE_PORT dagi jarayon ($lp) pid fayldagi ($fp) emas — cpanel-office restart uni to'xtata olmaydi"
+  else say "Jonli server: pid $lp ($(tr '\0' ' ' <"/proc/$lp/cmdline" 2>/dev/null))"; fi
+  if guest_running; then say "Mehmon serveri ($GUEST_PORT) ishlayapti — unga tegilmaydi, oxirida eslatiladi"; fi
+}
+
+# --- staging -------------------------------------------------------------------
+
+stage_build() {
+  step "1. Staging build"
+  STAGE_PARENT="$(mktemp -d "/tmp/co-build-$TS.XXXXXX")"
+  STAGE="$STAGE_PARENT/build"
+  say "+ $(q "$SRC/build.sh" "$STAGE")"
+  "$SRC/build.sh" "$STAGE"
+  local junk
+  junk="$(cd "$STAGE" && { ls -d public/ui-dev*.html public/src/ui3/dev test tools docs 2>/dev/null || true
+    find . \( -name '*.map' -o -name '*.jsonl' -o -name '.playwright-mcp' -o -iname '*fixture*' \) -print; })"
+  [ -z "$junk" ] || die "build'da keraksiz fayllar: $(printf '%s' "$junk" | head -10 | paste -sd' ')"
+  say "Dev/test fayllar build'da yo'q"
+  # Jonli papkada bo'lib, build'da yo'q fayllar — ko'chirilmaydi, zaxirada qoladi
+  local only
+  only="$(comm -23 <(cd "$LIVE" && find . -type f | sort) <(cd "$STAGE" && find . -type f | sort))"
+  if [ -n "$only" ]; then
+    say "Jonli papkada bor, build'da yo'q ($(printf '%s\n' "$only" | wc -l) ta; yangi nusxaga o'tmaydi, zaxirada qoladi):"
+    printf '%s\n' "$only" | head -20 | sed 's/^/  /'
+  fi
+}
+
+stop_smoke() {
+  local pid="$SMOKE_PID" i
+  SMOKE_PID=""
+  kill "$pid" 2>/dev/null || return 0
+  for i in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null || true
+  say "Smoke serveri to'xtatildi (pid $pid)"
+}
+
+stage_smoke() {
+  step "2. Staging smoke (port $SMOKE_PORT, QA sandbox)"
+  [ -z "$(listen_pids "$SMOKE_PORT")" ] && ! ss -ltnH "sport = :$SMOKE_PORT" | grep -q . \
+    || die "$SMOKE_PORT band — DEPLOY_SMOKE_PORT bilan boshqa port (7803..7809) bering"
+  local envline
+  if envline="$("$SANDBOX" env 2>/dev/null)"; then
+    say "QA sandbox allaqachon ishlayapti — o'shasi ishlatiladi (o'chirilmaydi)"
+  else
+    say "+ $(q "$SANDBOX" up)"
+    "$SANDBOX" up >/dev/null
+    SANDBOX_STARTED=1
+    envline="$("$SANDBOX" env)"
+  fi
+  local slog="$STAGE_PARENT/smoke.log"
+  ( eval "$envline"; exec env -u OFFICE_GUEST -u OFFICE_HOST -u OFFICE_PASSWORD OFFICE_PORT="$SMOKE_PORT" node "$STAGE/server.js" ) >"$slog" 2>&1 &
+  SMOKE_PID=$!
+  say "Smoke serveri: pid $SMOKE_PID, log $slog"
+
+  local base="http://127.0.0.1:$SMOKE_PORT" i up=0 code etag key three_keys
+  for i in $(seq 1 40); do
+    kill -0 "$SMOKE_PID" 2>/dev/null || { tail -20 "$slog" >&2; die "smoke serveri ishga tushmadi"; }
+    if [ "$(curl -s --max-time 1 "$base/health" 2>/dev/null || true)" = ok ]; then up=1; break; fi
+    sleep 0.25
+  done
+  [ "$up" = 1 ] || { tail -20 "$slog" >&2; die "smoke: /health javob bermadi"; }
+  say "  /health → ok"
+  code="$(http_code "$base/")"; say "  GET / → $code"; [ "$code" = 200 ] || die "smoke: GET / $code"
+  code="$(http_code -H "Host: evil.test:$SMOKE_PORT" "$base/")"; say "  Host: evil.test → $code"; [ "$code" = 403 ] || die "smoke: host-guard $code"
+  code="$(http_code -H 'X-Forwarded-For: 1.2.3.4' "$base/")"; say "  X-Forwarded-For → $code"; [ "$code" = 403 ] || die "smoke: XFF $code"
+
+  three_keys="$(cd "$STAGE" && OFFICE_GUEST='' node -e 'for (const k of Object.keys(require("./server/config.js").THREE_FILES)) console.log(k)')"
+  [ -n "$three_keys" ] || die "smoke: THREE_FILES bo'sh"
+  local n=0
+  for key in $three_keys; do
+    code="$(http_code "$base/vendor/three/$key")"
+    [ "$code" = 200 ] || die "smoke: /vendor/three/$key → $code"
+    n=$((n + 1))
+  done
+  say "  /vendor/three/* → 200 ($n ta THREE_FILES)"
+  key="$(printf '%s\n' "$three_keys" | head -1)"
+  etag="$(curl -s -D - -o /dev/null --max-time 5 "$base/vendor/three/$key" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+  [ -n "$etag" ] || die "smoke: ETag yo'q"
+  code="$(http_code -H "If-None-Match: $etag" "$base/vendor/three/$key")"; say "  ETag $etag → $code"; [ "$code" = 304 ] || die "smoke: ETag $code"
+
+  local hello
+  hello="$(node -e '
+    const WebSocket = require(process.argv[1]);
+    const ws = new WebSocket(process.argv[2]);
+    const t = setTimeout(() => { console.error("hello kelmadi (5 s)"); process.exit(1); }, 5000);
+    ws.on("message", (d) => {
+      let m; try { m = JSON.parse(d); } catch { return; }
+      if (m.t === "hello") { clearTimeout(t); console.log(JSON.stringify(m)); ws.terminate(); process.exit(m.guest ? 1 : 0); }
+    });
+    ws.on("error", (e) => { console.error(e.message); process.exit(1); });
+  ' "$STAGE/node_modules/ws" "ws://127.0.0.1:$SMOKE_PORT/")" || die "smoke: WS hello olinmadi"
+  say "  WS → $hello"
+
+  if grep -qE 'TypeError|Error' "$slog"; then grep -E 'TypeError|Error' "$slog" | head -5 >&2; die "smoke: server logida xato"; fi
+  stop_smoke
+  if [ "$SANDBOX_STARTED" = 1 ]; then
+    say "+ $(q "$SANDBOX" down)"
+    "$SANDBOX" down >/dev/null || warn "sandbox o'chirilmadi"
+    SANDBOX_STARTED=0
+  fi
+  say "Staging smoke: OK"
+}
+
+# --- jonli -----------------------------------------------------------------------
+
+restart_live() {
+  local old_pid="$1" st new_pid
+  run "$CPANEL" restart || return 1
+  [ "$APPLY" = 1 ] || { say "[dry-run] $(q "$CPANEL" status)  # kutiladi: Ishlayapti"; return 0; }
+  st="$("$CPANEL" status)"; say "  $st"
+  case "$st" in Ishlayapti*) ;; *) return 1 ;; esac
+  new_pid="$(listen_pids "$LIVE_PORT")"
+  if [ -n "$old_pid" ] && [ "$new_pid" = "$old_pid" ]; then warn "restart eski jarayonni ($old_pid) to'xtatmadi"; return 1; fi
+  tr '\0' ' ' <"/proc/$new_pid/cmdline" 2>/dev/null | grep -qF "$LIVE/server.js" || { warn "$LIVE_PORT da $LIVE/server.js emas: pid $new_pid"; return 1; }
+  say "  yangi pid: $new_pid"
+}
+
+# Zaxirani jonli papka o'rniga qo'yish (checklist §6): stop; live → .failed-TS; zaxira → live; start
+restore() {
+  local bak="$1" failed="$LIVE.failed-$TS"
+  run "$CPANEL" stop || true
+  [ "$APPLY" = 1 ] && { wait_down || warn "server to'xtamadi"; }
+  if [ -e "$LIVE" ]; then run mv "$LIVE" "$failed" || return 1; fi
+  run mv "$bak" "$LIVE" || return 1
+  run "$CPANEL" start || return 1
+  [ "$APPLY" = 1 ] || return 0
+  live_health
+}
+
+deploy() {
+  preflight
+  if [ "$APPLY" = 1 ] || [ "$WITH_SMOKE" = 1 ]; then
+    stage_build
+    stage_smoke
+  else
+    step "1. Staging build"
+    say "[dry-run] $(q "$SRC/build.sh" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
+    step "2. Staging smoke"
+    say "[dry-run] sandbox + OFFICE_PORT=$SMOKE_PORT node <staging>/server.js; /health, GET /, host-guard, THREE_FILES, ETag 304, WS hello  # --with-smoke bilan bajariladi"
+    STAGE="/tmp/co-build-$TS.XXXXXX/build"
+  fi
+
+  local new="$LIVE.new-$TS" bak="$LIVE.bak-$TS"
+  local old_pid; old_pid="$(listen_pids "$LIVE_PORT")"
+  [ ! -e "$new" ] && [ ! -e "$bak" ] || die "$new yoki $bak allaqachon bor"
+
+  confirm "Jonli nusxa ($LIVE, port $LIVE_PORT) $(git -C "$SRC" log -1 --format=%h) bilan almashtiriladi va qayta ishga tushiriladi."
+
+  step "3. Zaxira va almashtirish"
+  run cp -a "$STAGE" "$new"
+  run mv "$LIVE" "$bak"
+  if ! run mv "$new" "$LIVE"; then
+    warn "almashtirish yiqildi — zaxira qaytarilmoqda"
+    [ -e "$LIVE" ] || mv "$bak" "$LIVE"
+    die "almashtirish bajarilmadi; jonli papka o'zgarmadi"
+  fi
+  [ "$APPLY" = 1 ] && { [ -d "$bak" ] && [ -f "$LIVE/server.js" ] || die "zaxira yoki yangi nusxa topilmadi"; say "Zaxira: $bak"; }
+
+  step "4. Restart (cpanel-office restart)"
+  local ok=1
+  restart_live "$old_pid" || ok=0
+
+  step "5. Jonli tekshiruv ($LIVE_PORT)"
+  local log_size=0
+  if [ "$APPLY" = 1 ]; then
+    if [ "$ok" = 1 ]; then
+      log_size="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
+      live_health full || ok=0
+      sleep 1
+      if [ "$ok" = 1 ] && tail -c +"$((log_size + 1))" "$LOG" 2>/dev/null | grep -qE 'TypeError|Error'; then
+        tail -c +"$((log_size + 1))" "$LOG" | grep -E 'TypeError|Error' | head -5 >&2
+        warn "jonli logda xato"; ok=0
+      fi
+    fi
+  else
+    say "[dry-run] curl 127.0.0.1:$LIVE_PORT/health → ok (retry 20 s), GET / → 200, Host/XFF/Tailscale-Funnel-Request → 403, $LOG da Error yo'q"
+  fi
+
+  if [ "$ok" != 1 ]; then
+    step "Avtomatik rollback"
+    if restore "$bak"; then die "yangilash muvaffaqiyatsiz, eski nusxa qaytarildi; yiqilgan nusxa: $LIVE.failed-$TS"
+    else die "ROLLBACK HAM O'TMADI — qo'lda tekshiring: $CPANEL status; log: $LOG"; fi
+  fi
+
+  step "Tayyor"
+  [ "$APPLY" = 1 ] && say "Jonli nusxa yangilandi: $(git -C "$SRC" log -1 --format='%h %s')"
+  guest_reminder
+  say "Brauzerda tekshiring (checklist §5): cpanel-office — bitta ofis, 3D sahna; hech narsa yozmang."
+  say "Qo'lda rollback:"
+  say "  $(q "$CPANEL") stop; mv $(q "$LIVE") $(q "$LIVE.failed-$TS") && mv $(q "$bak") $(q "$LIVE") && $(q "$CPANEL") start"
+  say "  yoki: tools/deploy.sh --rollback $(q "$bak") --apply"
+  [ "$PREFLIGHT_BAD" = 0 ] || warn "preflight xatolari bor — --apply rejimida yangilash boshlanmasdi"
+}
+
+rollback() {
+  step "Rollback"
+  local bak="${ROLLBACK_DIR:-$(latest_backup)}"
+  [ -n "$bak" ] || die "zaxira topilmadi: $LIVE.bak-*"
+  bak="${bak%/}"
+  [ -f "$bak/server.js" ] || die "zaxira emas (server.js yo'q): $bak"
+  say "Rejim: $([ "$APPLY" = 1 ] && echo APPLY || echo DRY-RUN), zaxira: $bak → $LIVE"
+  confirm "Jonli nusxa $bak bilan almashtiriladi va qayta ishga tushiriladi."
+  restore "$bak" || die "rollback'dan keyin tekshiruv o'tmadi — log: $LOG"
+  say "Rollback tugadi$([ "$APPLY" = 1 ] || echo ' (dry-run)'); yiqilgan nusxa: $LIVE.failed-$TS"
+  guest_reminder
+}
+
+case "$ACTION" in
+  deploy) deploy ;;
+  rollback) rollback ;;
+esac
