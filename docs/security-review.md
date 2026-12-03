@@ -321,3 +321,34 @@ Diqqat (L2): umumiy ≤20 limit tufayli bitta kirgan mehmon 20 ta ulanish ochib 
 | B6 (K1) | `~/.local/bin/cpanel-office` | Mehmon server o'lganda Funnel `/office` avtomatik o'chsin | system-architect |
 | B7 (M6 UI) | `public/src/ui3/*` (ruxsat paneli) | `truncated:true` va plan'da tasdiq tugmasi o'rniga "terminalda ko'rish". `allow_always` inline tasdiq shartlari (2-tur) | frontend-developer-2 |
 | B8 (QA) | `docs/qa/test-plan.md` | SEC-09..15 test-plan'ga qo'shilsin, B1–B4 uchun testlar yozilsin | QA |
+
+## 5-tur: build va bog'liqliklar (2026-12-03, main 61592f0)
+
+### Build auditi
+
+Tekshirish usuli: `./build.sh /tmp/secreview/build` main worktree'dan ishga tushirildi (16:30 dagi `/tmp/co-build` hali yo'q edi). Natija 13 MB: `server.js`, `server/`, `public/`, `package.json` va `node_modules` ichidan faqat `ws`, `@xterm/xterm` (4 fayl) hamda `three` (ro'yxatdagi fayllar).
+
+Yaxshi:
+- test/fixture, `tools/`, `docs/`, `.playwright-mcp`, source map, audit log va sandbox skriptlari yo'q;
+- maxfiy ma'lumot (parol, token) yo'q;
+- standart sozlamalar xavfsiz: egasi `127.0.0.1`, mehmon faqat `OFFICE_GUEST=1` bilan va standart `127.0.0.1`. Audit log `~/.cache/cpanel/permission-audit.jsonl` da (build'da emas).
+
+Topilmalar:
+- **D1 (blocker, funksional) — `build.sh` `THREE_FILES` dagi 3 faylni ko'chirmaydi.** Bular `libs/meshopt_decoder.module.js`, `postprocessing/UnrealBloomPass.js`, `shaders/LuminosityHighPassShader.js`. `public/src/scene/assets.js:4` meshopt_decoder'ni import qiladi, shuning uchun build'dan chiqqan jonli nusxada 3D sahna yuklanmaydi. Fix: ro'yxatni `THREE_FILES` dan generatsiya qilish va build oxirida har bir fayl borligini tekshirish. backend-developer'ga yuborildi.
+- **D2 (Low) — dev sahifalar build'ga kiradi.** `public/ui-dev.html`, `public/ui-dev-permit.html` va `public/src/ui3/dev/*` ko'chiriladi. Ular mock WS ishlatadi, haqiqiy serverga yozmaydi. Lekin `permit-fixtures.js` da `/home/everlast/Desktop/...` yo'llari bor va kirgan mehmon ularni ochishi mumkin. Fix: `build.sh` ularni (va `README.md` larni) chiqarib tashlasin.
+
+### Bog'liqliklar (package-lock)
+
+| Paket | Versiya | Ma'lum CVE (bilimim, 2026-06 gacha) |
+|---|---|---|
+| ws | 8.22.2 | CVE-2024-37890 (ko'p sarlavha bilan DoS) 8.17.1 da yopilgan — ta'sir yo'q |
+| @xterm/xterm | 6.0.0 | Ma'lum zaiflik yo'q (eski CVE-2019-0542 < 3.8.1) |
+| three | 0.171.0 | Ma'lum zaiflik yo'q (eski ReDoS < 0.125) |
+
+- `npm audit` ishga tushirilmadi: u lock faylni npm registriga yuboradi (tashqi so'rov). Foydalanuvchi o'zi tekshirishi mumkin: `npm audit --omit=dev`.
+- Root `package.json` da `devDependencies` yo'q.
+- `tools/assets` (gltf-transform, meshoptimizer, gltfpack, sharp) alohida `package.json`/lock bilan, faqat dev uchun: `build.sh` ulardan hech narsa ko'chirmaydi. Runtime'da faqat three'ning `meshopt_decoder.module.js` kerak (D1).
+
+### Jonli nusxani yangilash
+
+Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtirish, restart, tekshiruv, bitta buyruqli rollback). `docs/ops.md` §7 dagi `./build.sh ~/.local/share/claude-office` ishlatilmasin: u jonli papkani zaxirasiz o'chiradi.
