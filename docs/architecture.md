@@ -261,7 +261,7 @@ Sahna yorliqlar pozitsiyasini faqat chizilgan kadrlarda `transform` orqali yangi
 - `hover` — `{kind, role} | null`;
 - `ready` — asset'lar yuklandi;
 - `error` — `{stage, err}`;
-- `view` — `{zoom, azimuth}`, faqat o'zgarganda (UI yorliqlarning LOD'i uchun: kichik zoom'da qisqa yorliq).
+- `view` — `{zoom, azimuth, homeZoom}` (homeZoom 2026-12-03 qo'shildi: UI LOD'i nisbiy zoom/homeZoom bo'yicha, DS §7.5), faqat o'zgarganda (UI yorliqlarning LOD'i uchun: kichik zoom'da qisqa yorliq).
 - `activity` (ixtiyoriy, 2026-12-03 qo'shildi) — `{role, doing, game, talkTo, listenTo, walking}`, faqat o'zgarganda. Yorliqdagi faoliyat matni uchun. Eski sahna adapteri chiqaradi; yangi sahna chiqarmasa, UI "☕ tayyor" ko'rsatadi.
 
 **Ixtiyoriy metod:** `cameraCommand(action)` — `'rotate-left' | 'rotate-right' | 'zoom-in' | 'zoom-out' | 'home'` (HUD tugmalari). Bo'lmasa, HUD tugmalari yashiriladi.
