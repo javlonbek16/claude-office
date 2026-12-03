@@ -574,6 +574,8 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-agent__answer { position: absolute; right: calc(var(--co-space-4) + 1px); top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; background: var(--co-glass-bg-strong); color: var(--co-waiting); transition: opacity var(--co-dur-fast); }
 .co-agent-row:hover .co-agent__answer, .co-agent-row:focus-within .co-agent__answer { opacity: 1; pointer-events: auto; }
 .co-agent__answer:hover { background: var(--co-surface-hover); color: var(--co-waiting); }
+/* .co-btn:active transform'i markazlashni (-50%) bekor qilmasin — aks holda tugma bosilganda sakraydi va click yo'qoladi */
+.co-agent__answer:active { transform: translateY(calc(-50% + 1px)); }
 /* "Javob berish" faqat o'ng ustun joyida (QA M3): ustun tugma kengligini ko'rinmas nusxadan oladi, nom hover'da ham bir xil kesiladi */
 .co-agent__sizer { visibility: hidden; height: 0; margin-top: calc(-1 * var(--co-space-2)); padding-block: 0; border-block-width: 0; overflow: hidden; pointer-events: none; }
 .co-agent-row.has-answer:hover .co-agent__side, .co-agent-row.has-answer:focus-within .co-agent__side { visibility: hidden; }
@@ -673,6 +675,10 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
   .co-rail:not(.is-open)[data-sheet] { bottom: var(--co-inset); }
   body:has(.co-rail:not([hidden])[data-sheet]) .co-sheet { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
 }
+
+/* Sheet: ruxsat paneli joyi (terminal va composer orasida) */
+.co-sheet__permit { flex: none; position: relative; }
+.co-sheet__permit:empty { display: none; }
 
 /* Servis sheet: composer yo'q — log bloki pastdan joy qoldiradi (QA L2) */
 .co-sheet[data-kind="service"] .co-sheet__body { margin-bottom: var(--co-space-5); }
