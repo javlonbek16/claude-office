@@ -25,3 +25,15 @@
 
 ## Yaxshi
 Topbar, rail, sheet va terminal, bildirishnoma popover'i, "Ofis ochish" modali (yorliqlar scrim ostida, eski H1 tuzatilgan), login redesign (DS §7.12; JS yo'q, shuning uchun ko'rsatish/yashirish tugmasi yo'q — DS shunga moslandi).
+
+## Ikonka va mikro-tipografiya o'tishi (main `9980a6e`+, kod bo'yicha)
+
+Umumiy holat: ui3 komponentlarida emoji yo'q, hamma ikonka sprite'dan olinadi. Raqamlar (`co-num` / tabular-nums) vaqt, token, kontekst, bell soni va bildirishnoma vaqtida to'g'ri ishlatilgan. Mono shrift faqat DS §3 da ko'rsatilgan joylarda: joriy ish, chip, buyruq, terminal.
+
+| # | Daraja | Joy | Muammo → tuzatish | Egasi |
+|---|---|---|---|---|
+| I1 | Medium | `public/src/ui/hud.js:12` (servislar menyusi) | `🟢` / `🔴` emoji ishlatilgan (DS §5 da emoji taqiqlangan; signal faqat rang bilan berilgan) → `.co-dot[data-state="busy"\|"error"]` + nom + `ishlayapti` / `to'xtagan · kod N` (DS §6). Agar rack menyusi ui3'ga o'tayotgan bo'lsa — o'sha yerda | fe-2 (rack menyu) / fe-1 |
+| I2 | Low | `public/src/main.js:118` (model toast) | Matn ichida `✓` / `✗` belgisi bor, toast esa ikonkani `data-state` orqali o'zi qo'yadi → belgilar olib tashlansin, `state: busy` yoki `error` berilsin. Matn: `{rol}: endi {model} modelida ishlaydi` / `{rol}: model almashmadi — {sabab}` | fe-1 |
+| I3 | Low | rail xulosa pill'lari (`roster.js`, `N ishlayapti`) | son `co-num` siz — raqam o'zgarganda pill kengligi "sakraydi" → son `<span class="co-num">` ichida | fe-2 |
+| I4 | info | `labels.js` waiting bubble `⚠ …` | DS §6 ga mos — o'zgartirilmaydi | — |
+| I5 | info | `scene/legacy/office3d.js` canvas matnlari (🎮, ♞ …) | faqat eski sahnada — yangi sahnaga tegishli emas | — |
