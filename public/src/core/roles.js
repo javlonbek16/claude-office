@@ -19,6 +19,7 @@ export const SHORT = {
   "team-lead": "lead", "system-architect": "sys-arch", "project-manager": "PM", "business-analyst": "BA",
   "backend-developer": "backend", "frontend-developer": "frontend", "qa-engineer": "QA", "devops-engineer": "DevOps", "mobile-developer": "mobile", "database-engineer": "DB-eng",
   "database-architect": "DB-arch", "security-engineer": "security",
+  "ui-ux-designer": "UX", "technical-artist": "tech-art", "game-designer": "game-des",
 };
 
 // Eski rol nomlari
