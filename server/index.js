@@ -13,6 +13,7 @@ const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
 const { createStateServe } = require("./state-serve");
 const { createPoller } = require("./state-poller");
+const { createHealth } = require("./health");
 const { createGuestShare } = require("./guest-share");
 const { createMirror, createPaneOps } = require("./pane-mirror");
 const { createActions } = require("./actions");
@@ -72,6 +73,7 @@ const paneOps = createPaneOps();
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
+  health: createHealth({ poller, serve: stateServe }),
 }));
 
 let notifs = null;
