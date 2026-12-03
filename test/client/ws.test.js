@@ -302,7 +302,7 @@ test("visibility takrorlanmaydi", () => {
 });
 
 // --- ruxsat rad etilishi: GET /auth/status ---
-function setupAuth(statusBody) {
+function setupAuth(statusBody, { down = 0 } = {}) {
   const socks = [], fetches = [];
   class FakeWS {
     constructor() { this.readyState = 0; this.sent = []; this.closed = false; socks.push(this); }
@@ -314,7 +314,8 @@ function setupAuth(statusBody) {
   const timers = [];
   const doc = { hidden: false, addEventListener() {}, removeEventListener() {} };
   const store = createStore(initialState());
-  const fetchImpl = async (u, o) => { fetches.push([u, o]); return { ok: true, json: async () => statusBody }; };
+  // down: birinchi N ta so'rov tarmoq xatosi bilan tugaydi (server o'chiq)
+  const fetchImpl = async (u, o) => { fetches.push([u, o]); if (fetches.length <= down) throw new TypeError("fetch failed"); return { ok: true, json: async () => statusBody }; };
   const ws = createWs({ store, url: "ws://x/ws", WebSocketImpl: FakeWS, doc, statusUrl: "/auth/status", fetchImpl,
     setTimer: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; }, clearTimer: (t) => { t.cleared = true; } });
   const fire = () => { const t = timers.filter((x) => !x.cleared).pop(); t.cleared = true; t.fn(); };
@@ -400,4 +401,16 @@ test("initialOffice: ro'yxatda yo'q yoki allaqachon tanlangan bo'lsa server ofis
     assert.equal(last().sent.length, n);
     assert.equal(store.get().office.sess, "cp-a");
   }
+});
+
+test("auth: server o'chiq (fetch xato) — yana 2 ta yopilishdan keyin qayta so'raladi, ok:false → denied", async () => {
+  const { ws, store, last, fetches, fire } = setupAuth({ mode: "owner", ok: false }, { down: 1 });
+  ws.connect(); last().fail(); fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 1);
+  assert.notEqual(store.get().conn, "denied");
+  fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 1);              // 1 ta yopilish — hali so'ralmaydi
+  fire(); last().fail(); await flush();
+  assert.equal(fetches.length, 2);
+  assert.equal(store.get().conn, "denied");
 });
