@@ -65,6 +65,7 @@ export const S = {
   staffSub: (n, office) => `${n} ta · ${office}`,
   railCollapse: "Panelni yig'ish",
   railExpand: "Panelni ochish",
+  railClose: "Yopish",
   groups: {
     waiting: "Sizni kutyapti",
     waitingGuest: "Ruxsat kutyapti",   // mehmon (G3)
@@ -166,6 +167,7 @@ export const S = {
     listLabel: "Ruxsat kutayotgan xodimlar",
     open: "Ochish",
   },
+  permitCancel: "Bekor",   // ruxsat: "Ha, doim" qurollanishini bekor qilish (tor/touch ko'rinish)
   // HUD (DS §7.4): kun vaqti, kamera, "Boshqaruv ?"
   hud: {
     timeLabel: "Kun vaqti",
@@ -252,9 +254,11 @@ export const S = {
     title: "Ofis yuklanmoqda…",
     progress: "Sahna yuklanishi",
     slow: "Sahna sekin yuklanmoqda — xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin",
+    slowNarrow: "Sahna sekin yuklanmoqda — xodimlarni «Xodimlar» tugmasi orqali kuzatishingiz mumkin",   // <720: rail drawer'da
     skip: "Sahnasiz davom etish",
     errorTitle: "3D sahna ishga tushmadi",
     errorText: "Xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin.",
+    errorTextNarrow: "Xodimlarni «Xodimlar» tugmasi orqali kuzatishingiz mumkin.",
   },
   // bo'sh holat (S6)
   empty: {
