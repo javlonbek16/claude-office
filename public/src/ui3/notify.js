@@ -72,7 +72,7 @@ export function mount(el, { store, ws, actions }) {
   // ---------- render ----------
   function renderTabs() {
     const { notifs, readIds } = store.get();
-    const hasErr = notifs.some(isError);
+    const hasErr = notifs.some((n) => n && isError(n));
     if (!hasErr && filter === "error") filter = "all";
     tabs.error.hidden = !hasErr;
     for (const f of FILTERS) {
@@ -81,11 +81,11 @@ export function mount(el, { store, ws, actions }) {
       setAttr(tabs[f], "aria-selected", String(on));
       setAttr(tabs[f], "tabindex", on ? "0" : "-1");
     }
-    const unreadPerm = notifs.reduce((n, x) => n + (isPerm(x) && !readIds.has(x.id) ? 1 : 0), 0);
+    const unreadPerm = notifs.reduce((n, x) => n + (x && isPerm(x) && !readIds.has(x.id) ? 1 : 0), 0);
     permCount.hidden = !unreadPerm;
     setText(permCount, unreadPerm > 99 ? "99+" : String(unreadPerm));
     setAttr(tabs.perm, "aria-label", unreadPerm ? `${S.notif.perm}, ${unreadPerm} ${S.notif.unread}` : null);
-    readAll.disabled = !notifs.some((x) => !readIds.has(x.id));
+    readAll.disabled = !notifs.some((x) => x && !readIds.has(x.id));
     setAttr(list, "aria-labelledby", tabs[filter].id);
   }
 
@@ -109,7 +109,7 @@ export function mount(el, { store, ws, actions }) {
   function renderList() {
     if (!isOpen()) return;
     const { notifs, readIds } = store.get();
-    const items = notifs.filter(MATCH[filter]).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const items = notifs.filter((n) => n && MATCH[filter](n)).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     const shown = items.slice(0, limit);
     const now = new Date();
     const nodes = [];
@@ -216,7 +216,7 @@ export function mount(el, { store, ws, actions }) {
       beep(isPerm(n) ? 880 : 660);
     }
   }
-  for (const n of store.get().notifs) seen.add(n.id);   // sahifa ochilgandagi tarix toast bo'lmaydi
+  for (const n of store.get().notifs) if (n) seen.add(n.id);   // sahifa ochilgandagi tarix toast bo'lmaydi
   offs.push(ws.on("notifs", (m) => gotNew(m.items, m.initial)));
   offs.push(ws.on("notif-add", (m) => gotNew(m.items, false)));
 
