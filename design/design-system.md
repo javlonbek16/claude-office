@@ -32,7 +32,7 @@ Hamma qiymatlar `tokens.css` da. Bu yerda — ishlatish qoidalari.
 
 Qoida: sahna ustidagi panel → `.co-glass`; sahna ustida bo'lmagan yoki ko'p matnli panel (modal, bildirishnomalar) → `.co-solid`.
 
-**v1.2 (2026-12-03, GPU):** sahna ustida `backdrop-filter` **ishlatilmaydi**. Sahna har kadrda chiziladi, blur esa har kadrda butun ekranni qayta xiralashtirib, GPU'ni 92–119% ga, FPS'ni ~25 ga tushirgan edi. "Shisha" hissi zich yarim shaffof fon, `--co-glass-border`, yuqori ichki chiziq va soya hisobiga beriladi. Blurni sahna rejimiga qarab yoqib-o'chirish taqiqlanadi, chunki rejim almashganda panel "lip" etib o'zgaradi.
+**v1.2 (2026-12-03, GPU):** sahna ustida `backdrop-filter` **ishlatilmaydi**. Sahna har kadrda chiziladi, blur esa har kadrda butun ekranni qayta xiralashtirib, GPU'ni 92–119% ga, FPS'ni ~25 ga tushirgan edi. A/B o'lchovi (`docs/qa/perf-report.md` §2): blur o'chirilgach jim yoki ambient holatda GPU 96 → 54% va 74 → 52% ga tushdi, FPS ikkala holatda ham 30 da qoldi. "Shisha" hissi zich yarim shaffof fon, `--co-glass-border`, yuqori ichki chiziq va soya hisobiga beriladi. Blurni sahna rejimiga qarab yoqib-o'chirish taqiqlanadi, chunki rejim almashganda panel "lip" etib o'zgaradi.
 
 ### 2.2 Matn va accent — kontrast (`--co-surface-2` ustida, WCAG)
 
