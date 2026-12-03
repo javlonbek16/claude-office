@@ -92,13 +92,16 @@ function createAuth({
   delayMs = 400,
   now = Date.now,
   globalPerMin = config.LOGIN_GLOBAL_PER_MIN,
+  globalDelayMs = config.LOGIN_GLOBAL_DELAY_MS,
   maxTokens = config.GUEST_TOKENS_MAX,
   maxFails = config.LOGIN_FAILS_MAX,
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until, at}
   const loginBusy = new Set();   // hozir tekshirilayotgan /login so'rovlari (ip)
-  // Umumiy /login limiti (token bucket, barcha IP'lar uchun): sig'im globalPerMin, minutiga globalPerMin to'ladi
+  // Umumiy /login limiti (token bucket, barcha IP'lar uchun): sig'im globalPerMin, minutiga globalPerMin to'ladi.
+  // Tugasa so'rov rad etilmaydi (aks holda bir necha o'nlab IP hamma mehmonni bloklaydi) — parol tekshiruvi
+  // globalDelayMs ga sekinlashadi
   const bucket = { n: globalPerMin, at: now() };
   function takeGlobal() {
     const t = now();
@@ -148,8 +151,8 @@ function createAuth({
       // To'g'ri parol hisobni o'chiradi.
       const f = loginFails.get(ip) || { n: 0, until: 0, at: 0 };
       if (f.until > now()) return tooMany();
-      // Umumiy limit tugagan — parol tekshirilmaydi, IP hisobiga sanalmaydi (to'g'ri parol ham shu yerda to'xtaydi)
-      if (!takeGlobal()) return tooMany("Hozir urinishlar juda ko'p — bir daqiqadan keyin qayta urinib ko'ring");
+      // Umumiy limit tugagan — qo'shimcha kutish, keyin oddiy tekshiruv (IP qoidalari o'zgarmaydi)
+      const wait = delayMs + (takeGlobal() ? 0 : globalDelayMs);
       f.n += 1;
       f.at = now();
       if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
@@ -175,7 +178,7 @@ function createAuth({
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
         res.end();
-      }, delayMs));
+      }, wait));
       return true;
     }
     if (guestAuthed(req)) return false;

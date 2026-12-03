@@ -40,49 +40,42 @@ async function serve(handler, fn) {
   try { await fn(login); } finally { server.close(); }
 }
 
-test("login: umumiy limit — turli IP'lardan N urinishdan keyin 429, vaqt o'tib tiklanadi", async () => {
+test("login: umumiy limit tugasa rad etilmaydi — qo'shimcha kutishdan keyin oddiy tekshiruv (B1)", async () => {
   const { dir, file } = loginFile();
   let t = 1e12;
-  const logs = [];
+  const D = 400;
   const auth = createAuth({
-    password: PASS, trustedProxies: ["127.0.0.1", "::1"], loginFile: file, log: (l) => logs.push(l),
-    delayMs: 0, now: () => t, globalPerMin: 5,
+    password: PASS, trustedProxies: ["127.0.0.1", "::1"], loginFile: file, log: () => {},
+    delayMs: 0, now: () => t, globalPerMin: 3, globalDelayMs: D,
   });
   const handler = createHttpHandler({ publicDir: dir, xtermDir: dir, threeDir: dir, threeFiles: {}, guest: true, auth });
   await serve(handler, async (login) => {
-    const first = [];
-    for (let i = 0; i < 5; i++) first.push((await login(i % 2 ? PASS : "wrong", `10.0.0.${i + 1}`)).status);
-    assert.deepStrictEqual(first, [401, 303, 401, 303, 401], "to'g'ri parol ham sanaladi");
-    const n = logs.length;
-    const over = await login(PASS, "10.0.1.1");
-    assert.strictEqual(over.status, 429, "yangi IP, to'g'ri parol — baribir 429");
-    assert.ok(over.body.includes('data-login="locked"'));
-    assert.ok(over.body.includes("bir daqiqadan keyin"));
-    assert.strictEqual((await login("wrong", "10.0.1.2")).status, 429);
-    assert.strictEqual(logs.length, n, "parol tekshirilmadi");
-    // 12 s = 1 urinish to'ladi
-    t += 12 * 1000;
-    assert.strictEqual((await login(PASS, "10.0.1.1")).status, 303);
-    assert.strictEqual((await login(PASS, "10.0.1.3")).status, 429);
-    // to'liq daqiqa — hammasi tiklanadi, lekin sig'imdan oshmaydi
-    t += 10 * 60 * 1000;
-    const again = [];
-    for (let i = 0; i < 6; i++) again.push((await login(PASS, `10.0.2.${i + 1}`)).status);
-    assert.deepStrictEqual(again, [303, 303, 303, 303, 303, 429]);
-  });
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test("login: umumiy limit 429 IP hisobiga sanalmaydi (lock qo'ymaydi)", async () => {
-  const { dir, file } = loginFile();
-  let t = 1e12;
-  const auth = createAuth({ password: PASS, trustedProxies: ["127.0.0.1"], loginFile: file, log: () => {}, delayMs: 0, now: () => t, globalPerMin: 1 });
-  const handler = createHttpHandler({ publicDir: dir, xtermDir: dir, threeDir: dir, threeFiles: {}, guest: true, auth });
-  await serve(handler, async (login) => {
-    assert.strictEqual((await login("wrong", "10.9.9.9")).status, 401);
-    for (let i = 0; i < 10; i++) assert.strictEqual((await login("wrong", "10.9.9.9")).status, 429);
-    t += 60 * 1000;
-    assert.strictEqual((await login(PASS, "10.9.9.9")).status, 303, "IP bloklanmagan");
+    const timed = async (p, ip) => {
+      const start = Date.now();
+      const r = await login(p, ip);
+      return { status: r.status, ms: Date.now() - start };
+    };
+    // limit bor — kutishsiz
+    for (let i = 0; i < 3; i++) {
+      const r = await timed(i % 2 ? PASS : "wrong", `10.0.0.${i + 1}`);
+      assert.strictEqual(r.status, i % 2 ? 303 : 401, String(i));
+      assert.ok(r.ms < D - 100, `kutish yo'q: ${r.ms} ms`);
+    }
+    // limit tugagan — yangi IP'dan to'g'ri parol kiradi, noto'g'risi 401, ikkalasi ham kutish bilan
+    const ok = await timed(PASS, "10.0.1.1");
+    assert.strictEqual(ok.status, 303, "to'g'ri parol rad etilmaydi");
+    assert.ok(ok.ms >= D - 5, `kutish: ${ok.ms} ms`);
+    const bad = await timed("wrong", "10.0.1.2");
+    assert.strictEqual(bad.status, 401);
+    assert.ok(bad.ms >= D - 5, `kutish: ${bad.ms} ms`);
+    // 20 s = 1 urinish to'ladi — yana kutishsiz, keyingisi yana kutish bilan
+    t += 20 * 1000;
+    const fast = await timed(PASS, "10.0.1.3");
+    assert.strictEqual(fast.status, 303);
+    assert.ok(fast.ms < D - 100, `kutish yo'q: ${fast.ms} ms`);
+    const slow = await timed(PASS, "10.0.1.4");
+    assert.strictEqual(slow.status, 303);
+    assert.ok(slow.ms >= D - 5, `kutish: ${slow.ms} ms`);
   });
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -98,6 +91,19 @@ test("config: OFFICE_LOGIN_GLOBAL_PER_MIN env'dan, noto'g'ri qiymatda standart",
   assert.strictEqual(get(undefined), 30);
   assert.strictEqual(get("7"), 7);
   for (const v of ["0", "-3", "abc", "1.5", ""]) assert.strictEqual(get(v), 30, v);
+});
+
+test("config: OFFICE_LOGIN_GLOBAL_DELAY_MS env'dan, noto'g'ri qiymatda standart 3000", () => {
+  const { execFileSync } = require("child_process");
+  const get = (v) => {
+    const env = { ...process.env };
+    delete env.OFFICE_GUEST;
+    if (v === undefined) delete env.OFFICE_LOGIN_GLOBAL_DELAY_MS; else env.OFFICE_LOGIN_GLOBAL_DELAY_MS = v;
+    return Number(execFileSync(process.execPath, ["-p", `require(${JSON.stringify(path.join(__dirname, "../../server/config"))}).LOGIN_GLOBAL_DELAY_MS`], { env }).toString());
+  };
+  assert.strictEqual(get(undefined), 3000);
+  assert.strictEqual(get("500"), 500);
+  for (const v of ["0", "-3", "abc", "1.5", ""]) assert.strictEqual(get(v), 3000, v);
 });
 
 // HTTP serversiz /login: guestGate'ga soxta req/res (10k so'rov tez o'tsin)
@@ -119,6 +125,25 @@ function fakeLogin(auth, ip, p) {
 }
 const ipOf = (i) => `10.${(i >> 8) & 255}.${i & 255}.7`;
 const cookieOf = (r) => String(r.headers["set-cookie"]).split(";")[0];
+
+test("login: ko'p IP'dan parallel noto'g'ri urinishlar to'g'ri parolni bloklamaydi, IP qoidalari saqlanadi (B1)", async () => {
+  const { dir, file } = loginFile();
+  let t = 1e12;
+  const auth = createAuth({ password: PASS, trustedProxies: [], loginFile: file, log: () => {}, delayMs: 0, now: () => t, globalPerMin: 5, globalDelayMs: 50 });
+  // 45 ta parallel noto'g'ri urinish (limit 5) bilan bir vaqtda yangi IP'dan to'g'ri parol
+  const wrong = Array.from({ length: 45 }, (_, i) => fakeLogin(auth, ipOf(i), "wrong"));
+  const ok = fakeLogin(auth, "10.200.0.1", PASS);
+  assert.ok((await Promise.all(wrong)).every((r) => r.status === 401));
+  assert.strictEqual((await ok).status, 303, "to'g'ri parol 429 olmaydi");
+  // limit tugagan holda ham: bitta IP'dan bir vaqtda ikkinchi so'rov — 429
+  const first = fakeLogin(auth, "10.200.0.2", PASS);
+  assert.strictEqual((await fakeLogin(auth, "10.200.0.2", PASS)).status, 429, "bir vaqtda bitta");
+  assert.strictEqual((await first).status, 303);
+  // 5 noto'g'ri urinishdan keyin IP bloklanadi, to'g'ri parol ham 429
+  for (let i = 0; i < 5; i++) assert.strictEqual((await fakeLogin(auth, "10.200.0.3", "wrong")).status, 401, String(i));
+  assert.strictEqual((await fakeLogin(auth, "10.200.0.3", PASS)).status, 429, "blok saqlandi");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 test("xaritalar hajmi: 10k yozuvda guestTokens <= 1000, loginFails <= 5000 (L3)", async () => {
   const { GUEST_TOKENS_MAX, LOGIN_FAILS_MAX } = require("../../server/config");
