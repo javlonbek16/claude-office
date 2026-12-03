@@ -261,7 +261,8 @@ export function createScene(container, opts = {}) {
     depthRange = [lo, hi];
   }
   // To'qnashuv (art-direction §8): ustma-ust tushgan yorliqlardan ustuvorligi pasti `data-collapsed` oladi
-  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: tanlangan/hover > waiting > busy > idle > off; teng
+  // (UI CSS uni nuqtaga qisqartiradi, hover'da ochadi). Ustuvorlik: hover > waiting (hech qachon siqilmaydi) > tanlangan >
+  // busy > idle > off; teng
   // bo'lsa kameraga yaqini. Avval o'lchamlar o'qiladi, keyin yoziladi — kadr boshiga bitta reflow.
   const PRIO = { waiting: 4, busy: 3, idle: 2, off: 1 };
   function labelBox(L) {
@@ -274,7 +275,7 @@ export function createScene(container, opts = {}) {
     if (!labels.size) return;
     updateDepthRange();
     const p = new THREE.Vector3(), list = [];
-    const focusRole = (hoverT && hoverT.role) || (highlight && highlight.role) || selectedRole;
+    const hoverRole = (hoverT && hoverT.role) || (highlight && highlight.role) || null, selRole = selectedRole;
     for (const [key, L] of labels) {
       const w = anchorWorld(key, L.anchor, L.offsetY, p);
       if (!w) { if (L.vis !== false) { L.el.style.visibility = "hidden"; L.vis = false; } continue; }
@@ -282,7 +283,7 @@ export function createScene(container, opts = {}) {
       const s = toScreen(w);
       const e = agents.ents.get(key);
       L.nx = Math.round((s.x + layerOff.x) * 2) / 2; L.ny = Math.round((s.y + layerOff.y) * 2) / 2; L.nvis = s.visible; L.ndepth = Math.round(depth * 100) / 100;
-      L.prio = key === focusRole ? 9 : key === "rack" ? 2.5 : e ? PRIO[e.state] || 1 : 1;
+      L.prio = hoverRole === key ? 10 : e && e.state === "waiting" ? 9 : key === selRole ? 8 : key === "rack" ? 2.5 : e ? PRIO[e.state] || 1 : 1;
       if (!L.box || !L.collapsed) L.box = labelBox(L) || L.box;      // o'lcham faqat ochiq holatda o'lchanadi
       list.push(L);
     }
