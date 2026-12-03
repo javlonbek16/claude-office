@@ -392,3 +392,20 @@ Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtir
 - token fayli atomar 0600 bilan yaratiladi, o'qishda uid va ruxsatlar tekshiriladi;
 - token muddatsiz, qo'lda almashtirish buyrug'i bor;
 - `OFFICE_OWNER_TOKEN=off` hech qachon standart emas.
+
+### Egasi tokeni (H1 qoldig'i) — relb-owner-token 9933781, ko'rildi
+
+`git archive 9933781` nusxasi sandbox HOME bilan 127.0.0.1:7784 da end-to-end sinaldi.
+
+Hammasi o'tdi:
+- token fayli 0600, `O_NOFOLLOW` bilan ochiladi, uid/rejim tekshiriladi;
+- cookie'siz `GET /` (soxta `Sec-Fetch-*` bilan ham) → `owner.html` (CSP hash, `no-store`), cookie berilmaydi;
+- `/owner/code`: tokensiz → 403, begona Origin → 403;
+- `/owner`: form → 415, JSON kod → 204 + `co_owner` = HMAC(token), kod qayta → 401;
+- WS: cookie'siz → 403, cookie yoki `X-Office-Token` bilan → OPEN, soxta cookie → 403;
+- mehmon rejimida `/owner*` → 404.
+
+Qoldiq:
+- **O1 (Low, isbotlangan):** noto'g'ri urinishlar limiti umumiy va `/owner/code` dan oldin tekshiriladi. 10 ta noto'g'ri koddan keyin to'g'ri token bilan ham 429 qaytadi. Lokal foydalanuvchi egasining kirishini to'sib turishi mumkin. Fix: to'g'ri `X-Office-Token` limiter'dan o'tsin.
+- **O2 (Low):** cookie allaqachon bo'lsa `#c=` URL'da qoladi. Klient yuklanishda uni `replaceState` bilan o'chirsin.
+- **O3 (qabul qilingan):** `xdg-open` argv'idagi bir martalik kodni 60 s ichida `ps` dan o'g'irlash mumkin.
