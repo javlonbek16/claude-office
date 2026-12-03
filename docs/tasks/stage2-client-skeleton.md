@@ -49,6 +49,19 @@ O'lchov sanasi 2026-12-03, vosita `tools/perf/measure.js`, ofisda 12 xodim.
   - qolgani o'zgarmaydi. Yangi dizayn 3-bosqichda keladi.
 - `test/client/*.test.js` — sof modullar uchun `node:test`: store, prefs, `net/ws` dispatch (fake WebSocket bilan), format, roles.
 
+## Ish joyi va port
+- Alohida git worktree va branch: `git worktree add ../claude-office-stage2 -b stage2-client`.
+- Portlar: **7795 — 2-bosqich**. Band portlar: 7799 (1-bosqich), 7796 (mockup), 7790 (prototip), 7788 (ishlab turgan nusxa).
+
+## Keyingi bosqichga tayyorlik (3-bosqich, `design/handoff-frontend.md`)
+- Modul nomlari handoff'ning §2 bo'limiga mos.
+- 3-bosqichda quyidagilar qo'shiladi:
+  - `ui/empty.js`, `ui/guestcard.js`, `ui/tooltip.js`;
+  - `core/strings.js` — UI matnlari bitta joyda;
+  - `public/styles/*`, `public/icons.svg`.
+- 2-bosqichda bularni yaratish shart emas. Lekin `#empty` va mehmon izohini alohida funksiyaga ajratib qo'ying.
+- Shriftlar (`styles/fonts.css`, `vendor/fonts/`) foydalanuvchi qaroridan keyin ulanadi.
+
 ## Tegmaslik kerak (parallel ish bor)
 
 - `server.js`, `server/**`, `build.sh` — 1-bosqich (backend-developer).
@@ -202,8 +215,8 @@ Hozirgi xulq `office.js` dan komponentlarga ko'chiriladi. Har bir komponent `mou
 
 ## Tekshirish usuli
 
-- **Ishga tushirish:** `OFFICE_PORT=7799 node server.js`. Server 1-bosqich tugaguncha eski, keyin yangi bo'ladi.
-- **Brauzer:** Chrome'da `http://127.0.0.1:7799/`, `?demo` va `?debug` (`stats()` konsolda).
+- **Ishga tushirish:** `OFFICE_PORT=7795 node server.js`. Server 1-bosqich tugaguncha eski, keyin yangi bo'ladi.
+- **Brauzer:** Chrome'da `http://127.0.0.1:7795/`, `?demo` va `?debug` (`stats()` konsolda).
 - **O'lchovlar:** `tools/perf/README.md` bo'yicha. Bir vaqtda bitta o'lchov, oldin `uptime` bilan yuk tekshiriladi (load ≤ 16).
 - **QA'ga topshirish:** oldin/keyin jadvali, qisqa video yoki screenshot (ko'rinish o'zgarmaganini tasdiqlash uchun) va diff tavsifi.
 

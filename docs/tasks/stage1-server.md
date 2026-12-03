@@ -27,6 +27,15 @@ Sababi:
 - `test/server/*.test.js` — `node:test` testlari, yangi dependency qo'shilmaydi.
 - `build.sh` — **faqat bitta qator**: `cp -r "$src/server" "$out/server"`. Boshqa qatorlarga 5-bosqichda tegiladi.
 
+## Ish joyi va port
+- Alohida git worktree va branch: `git worktree add ../claude-office-stage1 -b stage1-server`. Shunda 2-bosqich bilan bitta ishchi papkada to'qnashuv bo'lmaydi.
+- Merge qilishni team-lead/QA'dan keyin system-architect ko'rib chiqadi.
+- Portlar: **7799 — 1-bosqich** (backend). Band portlar:
+  - 7795 — 2-bosqich (frontend);
+  - 7796 — dizayn mockup;
+  - 7790 — sahna prototipi;
+  - 7788 — ishlab turgan nusxa.
+
 ## Tegmaslik kerak (parallel ish bor)
 - `public/**` — 2-bosqich (frontend-developer) shu yerda ishlaydi.
 - `design/**`, `prototype/**`, `docs/architecture.md`.
@@ -41,8 +50,8 @@ Sababi:
 |---|---|
 | `config.js` | PORT, GUEST, HOST, parol tekshiruvi, yo'llar, MODELS, THREE_FILES whitelist |
 | `exec.js` | `run(cmd, args, opts)` o'rami: timeout, **parallellik chegarasi** (bir vaqtda ≤ 4 exec, qolganlari navbatda). Shu yerda `tmux(...)` yordamchisi |
-| `http.js` | Statik fayllar. **ETag** (`W/"<size>-<mtimeMs>"`) va `Last-Modified`; `If-None-Match`/`If-Modified-Since` → **304**. `Cache-Control: no-cache` qoladi (qayta tekshirish arzon). Path traversal himoyasi saqlanadi. `/health` saqlanadi |
-| `auth.js` | Mehmon rejimi: login, token, rate-limit, `guestAuthed`, `guestView`. Mantiqni o'zgartirmang, faqat ko'chiring. security-review fix'lari shu yerga tushadi |
+| `http.js` | Statik fayllar. `TYPES` ga `.woff2: font/woff2`, `.jpg: image/jpeg`, `.webp: image/webp`, `.json: application/json` qo'shiladi (yangi UI shriftlari va ikonalari uchun). **ETag** (`W/"<size>-<mtimeMs>"`) va `Last-Modified`; `If-None-Match`/`If-Modified-Since` → **304**. `Cache-Control: no-cache` qoladi (qayta tekshirish arzon). Path traversal himoyasi saqlanadi. `/health` saqlanadi |
+| `auth.js` | Mehmon rejimi: login, token, rate-limit, `guestAuthed`, `guestView`. Mantiqni o'zgartirmang, faqat ko'chiring. security-review fix'lari shu yerga tushadi. **Login sahifasi alohida faylga chiqariladi** — `server/login.html` shablon. Ichiga faqat xato matni qo'yiladi, oldin HTML-escape qilinadi. 3-bosqichda frontend-developer login dizaynini shu faylning o'zida yangilaydi, `auth.js` ga tegmaydi. Shablon tashqi fayl so'ramasligi kerak, chunki gate autentifikatsiyadan oldin hamma yo'lni yopadi: CSS va rasmlar inline bo'ladi |
 | `sessions.js` | `liveSessions()` va `activeHelpers()` — **async fs** (`fs.promises`). Natija 1 s TTL bilan keshlanadi va barcha ofislar uchun umumiy |
 | `state-poller.js` | Quyida, 2-band |
 | `pane-mirror.js` | `capture`, `scroll`, `fitWindow`, `restoreWindow`, `sendHex`. 4-band |

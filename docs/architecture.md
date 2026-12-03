@@ -236,7 +236,9 @@ Kontrakt `public/src/scene/index.js` da yashaydi va JSDoc bilan hujjatlanadi. te
 - Bir xil snapshot kelsa — 0 ish.
 
 **Boshqaruv:**
-- `focus(target | null)` — `target`: `{kind:'agent', role}` yoki `{kind:'rack'}`. Kamera tween.
+- `focus(target | null)` — `target`: `{kind:'agent', role}` yoki `{kind:'rack'}`. Kamera tween. UI roster'dan xodim tanlanganda ham shu metod chaqiriladi.
+- `setHighlight(target | null)` — UI roster'da kursor biror xodim ustida turganda sahnada shu xodim belgilanadi. Sahnaning o'zida hover bo'lsa, u `hover` hodisasini chiqaradi.
+- `setViewportInsets({top, left, right, bottom})` — piksel. UI paneli (rail, topbar, sheet) egallagan joy. Sahna kadrni va `focus` markazini qolgan bo'sh maydonda joylaydi. Rail yoki sheet o'lchami o'zgarganda UI qayta chaqiradi.
 - `resize()`;
 - `setQuality(level)`;
 - `invalidate()` — tashqaridan bitta kadr so'rash.
@@ -298,9 +300,11 @@ Qo'shimcha qoidalar:
 
 technical-artist taklif qilgan `projectAll()` + `camera` hodisasi o'rniga `attachLabel` tanlandi. Sababi: yorliq va kadr bitta joyda sinxronlanadi, UI har kadr 12+ ta pozitsiya Map'ini o'qishi shart emas. `projectToScreen` bir martalik ehtiyojlar uchun qoldirildi. technical-artist 2026-12-03 da tasdiqladi.
 
+Nomlar bo'yicha kelishuv: `quality` qiymatlari faqat `'low' | 'med' | 'high'`. `art-direction.md` dagi `'eco'` — bu `'low'` degani. `select`/`hover` UI chaqiradigan metod emas, sahna chiqaradigan hodisa. UI tomondan chaqiriladigan metodlar — `focus` va `setHighlight`.
+
 **Prototip va kontrakt orasidagi farqlar** (prototip: `prototype/`, `http://127.0.0.1:7790/prototype/index.html`). Prototip API'si: `createScene(canvas, opts)` → `{ setOffice, setTimeOfDay, projectToScreen, on('stats'), stats(), invalidate, dispose }`. 4-bosqichda kontraktga yetkaziladigan joylar:
 - birinchi argument `canvas` emas, `container` bo'ladi — canvas'ni sahna o'zi yaratadi;
-- `attachLabel`/`detachLabel`, `focus`, `resize`, `setQuality` qo'shiladi;
+- `attachLabel`/`detachLabel`, `focus`, `setHighlight`, `setViewportInsets`, `resize`, `setQuality` qo'shiladi;
 - `select`, `hover`, `ready`, `error`, `view` hodisalari qo'shiladi;
 - `on('stats')` ixtiyoriy qoladi.
 
