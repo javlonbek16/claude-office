@@ -1,11 +1,17 @@
 // Sahna HUD (design-system §7.4, screens S1): o'ng pastda [Avto | Kunduz | Kech] va kamera guruhi,
 // chap pastda (rail yonida) "Boshqaruv ?" — sichqoncha/touchpad/klaviatura jadvali (popover).
 // Kun vaqti → actions.setTimeOfDay('auto'|'day'|'night'); kamera → actions.camera(action).
-// Kamera tugmalari va Q/E, +/−, Home faqat ctx.scene.cameraCommand bo'lsa. Sheet ochiq — HUD ko'tariladi (data-sheet).
-import { h, icon, setAttr, plainKey } from "./dom.js";
+// Kamera tugmalari va klaviaturasi (strelkalar/WASD — surish, Q/E, +/−, Home; eski ui/hud.js o'rnida) faqat
+// ctx.scene.cameraCommand bo'lsa. Surish: actions.camera('pan', { dx, dy }). Sheet ochiq — HUD ko'tariladi (data-sheet).
+import { h, icon, setAttr, plainKey, isEditable } from "./dom.js";
 import { S } from "./strings.js";
 
 const TIMES = [["auto", "auto"], ["day", "sun"], ["night", "moon"]];
+const PAN_STEP = 60;   // bir bosishda surish, ekran pikselida (eski ui/hud.js bilan bir xil)
+const PAN = {
+  ArrowLeft: [PAN_STEP, 0], KeyA: [PAN_STEP, 0], ArrowRight: [-PAN_STEP, 0], KeyD: [-PAN_STEP, 0],
+  ArrowUp: [0, PAN_STEP], KeyW: [0, PAN_STEP], ArrowDown: [0, -PAN_STEP], KeyS: [0, -PAN_STEP],
+};
 const CAMERA = [
   ["zoom-in", "zoomin", "+"], ["zoom-out", "zoomout", "−"],
   ["rotate-left", "rotl", "Q"], ["rotate-right", "rotr", "E"], ["home", "home", "Home"],
@@ -46,6 +52,7 @@ export function mount(el, { store, actions, scene }) {
     row([K.rightDrag], K.rotate),
     row([K.click], K.open),
     h("div", { class: "co-keys__group" }, K.kbdTitle),
+    hasCamera ? row([["←"], ["↑"], ["→"], ["↓"], " / ", ["W"], ["A"], ["S"], ["D"]], K.pan) : null,
     hasCamera ? row([["Q"], " / ", ["E"]], K.rotate90) : null,
     hasCamera ? row([["+"], " / ", ["−"]], K.zoom) : null,
     hasCamera ? row([["Home"]], K.home) : null,
@@ -94,14 +101,23 @@ export function mount(el, { store, actions, scene }) {
     if (snap === "92") setHelp(false);
   }
 
-  // ---------- klaviatura: Q/E, +/−, Home (kamera), ? (boshqaruv), Esc (popover) ----------
+  // ---------- klaviatura: ? (boshqaruv), kamera (strelkalar/WASD, Q/E, +/−, Home), Esc (popover) ----------
+  // Kamera tugmalari: modifikatorsiz, tahrir joyidan (input/textarea/xterm) va sheet/popover/modal ichidan emas
+  // (u yerda strelkalar o'z ishini qiladi; 1–9, [, /, F, Y/N — boshqa komponentlarniki). Ushlab turish (repeat) — surish/zoom davom etadi.
+  const camScope = (t) => !(t instanceof Element && t.closest(".co-sheet, .co-popover, .co-scrim, .co-modal"));
   function onKey(e) {
-    if (e.defaultPrevented || !plainKey(e) || store.get().ui.modal) return;
-    if (e.key === "?" || (e.code === "Slash" && e.shiftKey)) {
+    if (e.defaultPrevented || store.get().ui.modal) return;
+    if (plainKey(e) && (e.key === "?" || (e.code === "Slash" && e.shiftKey))) {
       e.preventDefault();
       return setHelp(pop.hidden);
     }
-    if (!hasCamera) return;
+    if (!hasCamera || e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target) || !camScope(e.target)) return;
+    const pan = PAN[e.code];
+    if (pan) {
+      e.preventDefault();
+      return actions.camera("pan", { dx: pan[0], dy: pan[1] });
+    }
+    if (e.repeat && (e.code === "KeyQ" || e.code === "KeyE" || e.key === "Home")) return;
     let action = null;
     if (e.code === "KeyQ") action = "rotate-left";
     else if (e.code === "KeyE") action = "rotate-right";

@@ -662,7 +662,7 @@ body:has([data-guestcard="open"]) .co-hud__help { display: none; }
   animation: co-fade-up var(--co-dur-base) var(--co-ease-out);
 }
 @keyframes co-fade-up { from { opacity: 0; transform: translateY(6px); } }
-.co-hud__keys:focus-visible { box-shadow: var(--co-focus-ring); border-radius: var(--co-radius-lg); }
+.co-hud__keys:focus-visible { box-shadow: var(--co-shadow-inset-top), var(--co-shadow-2); }   /* fokus faqat ekran o'quvchi uchun (konteyner) */
 .co-keys__title { font: var(--co-text-heading); color: var(--co-text-strong); padding-bottom: var(--co-space-2); }
 .co-keys__group { font: var(--co-text-micro); letter-spacing: var(--co-tracking-micro); text-transform: uppercase; color: var(--co-text-muted); padding-top: var(--co-space-4); }
 .co-keys__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--co-space-5); align-items: center; font: var(--co-text-caption); color: var(--co-text); padding: 2px 0; }

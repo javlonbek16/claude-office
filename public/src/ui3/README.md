@@ -15,7 +15,7 @@ Klasslar — `styles/components.css` (`.co-*`), qiymatlar — `styles/tokens.css
 | `modal-open.js` | "Ofis ochish" (`ui.modal === 'open-office'`, faqat egasi): papka, "Oxirgi" (localStorage `claude-office-recent-dirs`, 3 ta), suhbatlar (`loadConvos` → ws `convos`, 3 skeleton), "Yangi suhbat" standart, `openOffice` → ws `opened` (ok — yopiladi + toast; xato — input qizil + matn), fokus tuzog'i, Esc | DS §7.9, S4 |
 | `empty.js` | ofis yo'q — "Ofis hali bo'sh" + CTA + `cpanel ~/loyiha` nusxa; ofisda xodim yo'q; aloqa tiklanganda toast; `conn === 'denied'` — doimiy xato banneri (`authMode` owner: `cpanel-office` + nusxa, guest: "Parol bilan qayta kiring" → `./`). `el.dataset.empty = none|office|agents`, `el.dataset.denied = 0|1` | DS §7.10–7.11, S6 |
 | `guestcard.js` | mehmon: sheet o'rnida ixcham karta (holat, qisqa ish, yordamchilar, token, model, 🔒), Esc/✕; `body.is-guest` ni boshqaradi. `el.dataset.guestcard = open|closed` | DS §7.6, S5 |
-| `hud.js` | sahna HUD: [Avto / Kunduz / Kech] (`ui.timeOfDay` `auto|day|night` → `setTimeOfDay`), kamera (`camera('zoom-in'|'zoom-out'|'rotate-left'|'rotate-right'|'home')`, `Q/E`, `+/−`, `Home`) — faqat `ctx.scene.cameraCommand` bo'lsa; "Boshqaruv ?" popover (`?`, Esc, tashqariga bosish). Sheet ochiq — `data-sheet` bilan ko'tariladi, 92vh da yashirin | DS §7.4, S1 |
+| `hud.js` | sahna HUD: [Avto / Kunduz / Kech] (`ui.timeOfDay` `auto|day|night` → `setTimeOfDay`), kamera (`camera('zoom-in'|'zoom-out'|'rotate-left'|'rotate-right'|'home')`, `Q/E`, `+/−`, `Home`; strelkalar/WASD → `camera('pan', { dx, dy })`) — faqat `ctx.scene.cameraCommand` bo'lsa; "Boshqaruv ?" popover (`?`, Esc, tashqariga bosish). Sheet ochiq — `data-sheet` bilan ko'tariladi, 92vh da yashirin | DS §7.4, S1 |
 | `dom.js` | `h(tag, attrs, ...children)`, `icon(id)`, `setText/setAttr`, `isEditable` | — |
 | `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich`; `[label, qiymat, true]` — ichki qator; `refresh()` — ochiq bo'lsa yangilaydi | — |
 | `strings.js` | barcha o'zbekcha matnlar + holat lug'ati (DS §6) | DS §6, §9 |
@@ -37,7 +37,7 @@ c.destroy();
   - notify: `openNotif(n)`, `markAllRead()`, `setUi({ notifOpen: false })`, `toast(text, opts)`
   - modal-open: `loadConvos(dir)`, `openOffice(dir, resume)`, `setUi({ modal: null })`, `toast()`; ws: `convos`, `opened`
   - empty: `setUi({ modal: 'open-office' })`, `toast()`; guestcard: `closeSheet()`
-  - hud: `setTimeOfDay(mode)`, `camera(action)`; ctx'da ixtiyoriy `scene` (faqat `cameraCommand` borligi tekshiriladi)
+  - hud: `setTimeOfDay(mode)`, `camera(action)`, `camera('pan', { dx, dy })` (core `camera` 2-argumentni `cameraCommand` ga uzatishi kerak); ctx'da ixtiyoriy `scene` (faqat `cameraCommand` borligi tekshiriladi)
 - Toast payload (bus `toast`): `{ text, warn?, ms?, onClick?, meta?, state? }` — `meta` (ikkinchi qator) va `state` (`busy|waiting|error|idle`, ikonka/rang) ixtiyoriy kengaytma.
 - Mehmonda sheet ochilmaydi (`store.current` bo'lsa ham) — guestcard ko'rsatadi.
 - `sheet.mount()` qaytargan obyektda `terminalSlot` bor (`.co-sheet__body[data-slot="terminal"]`) — xterm shu yerga joylanadi. `el.dataset.sheet = open|closed`, `el.dataset.snap = 40|64|92`.

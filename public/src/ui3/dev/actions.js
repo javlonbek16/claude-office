@@ -104,7 +104,7 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     setQuality(level) { A.setUi({ quality: level }); scene.setQuality(level); },
     setTimeOfDay(mode) { A.setUi({ timeOfDay: mode }); scene.setTimeOfDay(mode); },
     highlight(target) { scene.setHighlight(target); },
-    camera(action) { scene.cameraCommand(action); },
+    camera(action, arg) { scene.cameraCommand(action, arg); },   // arg: pan uchun { dx, dy } (hud.js)
     toast(text, opts = {}) { bus.emit("toast", { text, ...opts }); },
     loadConvos(dir) { return ws.send({ t: "convos", dir: String(dir || "").trim() }); },
     openOffice(dir, resume) {
