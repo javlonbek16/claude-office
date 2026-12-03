@@ -3,7 +3,7 @@
 // Mehmon sahifasini https + wss orqali ochib, CSP ('self' → wss), cookie (Secure) va X-Forwarded-For'ni
 // internetga ochmasdan tekshirish uchun (security-engineer, CSP enforce sharti).
 //
-//   node tools/qa/tls-proxy.cjs --target 7781 [--port 8443] [--xff 203.0.113.7]
+//   node tools/qa/tls-proxy.cjs --target 7781 [--port 7843] [--xff 203.0.113.7]
 //
 // Sertifikat o'z-o'zidan imzolangan, /tmp/co-tls-proxy/ ga openssl bilan bir marta yaratiladi
 // (brauzerda "Advanced → Proceed" kerak). Proxy Funnel kabi X-Forwarded-For / X-Forwarded-Proto qo'shadi,
@@ -20,14 +20,17 @@ const { execFileSync } = require("child_process");
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const TARGET = Number(opt("--target", 0));
-const PORT = Number(opt("--port", 8443));
+const PORT = Number(opt("--port", 7843));
+const HOST = "127.0.0.1"; // faqat lokal — boshqa interfeys taqiqlangan
 const XFF = opt("--xff", "203.0.113.7"); // TEST-NET-3: "internetdagi mehmon" manzili
 if (!TARGET) {
-  console.error("Foydalanish: node tools/qa/tls-proxy.cjs --target <mehmon server porti> [--port 8443] [--xff IP]");
+  console.error("Foydalanish: node tools/qa/tls-proxy.cjs --target <mehmon server porti> [--port 7843] [--xff IP]");
   process.exit(2);
 }
-if ([7788, 7799].includes(TARGET) || [7788, 7799].includes(PORT)) {
-  console.error("7788/7799 portlari ishlatilmaydi (jonli nusxa / Funnel)");
+// architecture.md §6.1: jonli nusxa, Funnel va boshqa band portlar — na tinglash, na ulanish
+const FORBIDDEN = [7788, 7799, 3200, 3410, 3500, 3600, 7890, 8443, 10000];
+if (FORBIDDEN.includes(TARGET) || FORBIDDEN.includes(PORT)) {
+  console.error(`Taqiqlangan port (${FORBIDDEN.join(", ")}) — §6.1`);
   process.exit(2);
 }
 
@@ -74,6 +77,11 @@ server.on("upgrade", (req, sock, head) => {
   up.end();
 });
 
-server.listen(PORT, "127.0.0.1", () => {
+server.listen(PORT, HOST, () => {
+  const a = server.address();
+  if (!a || a.address !== "127.0.0.1") {
+    console.error(`bind ${a && a.address} — faqat 127.0.0.1 ruxsat`);
+    process.exit(1);
+  }
   console.log(`TLS proxy: https://localhost:${PORT}/ → http://127.0.0.1:${TARGET} (XFF ${XFF}). To'xtatish: Ctrl+C`);
 });
