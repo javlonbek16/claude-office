@@ -36,7 +36,7 @@ Hozir cpanel'da yopish buyrug'i yo'q (tekshirildi: cpanel, cpanel-lib, cpanel-of
 - Bajarish: `execFile(config.CLOSE_CMD, ["close", office, ...(force ? ["--force"] : [])])`, timeout 20 s.
   - `CLOSE_CMD` standarti `cpanel-office`, env: `OFFICE_CLOSE_CMD`.
   - Har klient uchun bir vaqtda bitta yopish; parallel so'rovga `err:"busy-request"`.
-- Javob: `close-result {ok, office, err?: "guest"|"unknown"|"busy"|"refused"|"failed"|"timeout", busy?: [rollar]}`.
+- Javob: `close-result {ok, office, err?: "guest"|"unknown"|"busy"|"personal"|"refused"|"failed"|"timeout"|"busy-request", busy?: [rollar]}`. `personal` — shaxsiy ofis (`cp-javlonbek`: server o'zi yoki cpanel-office kod 3 `{"err":"personal"}`), `refused` — boshqa kod 3 holati (arxitektor qarori).
   - Muvaffaqiyatdan keyin poller darhol yangilanadi: ofis `offices` dan chiqadi.
   - Shu ofisda turgan klientlar mavjud qoidaga ko'ra birinchi ofisga o'tadi.
 - Yopilish davomida shu ofisga `task`/`input`/`answer_permission` rad etiladi, ochiq mirror'lar (watch) to'xtatiladi.

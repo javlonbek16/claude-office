@@ -92,8 +92,8 @@ const LIMITS = Object.freeze({
 const MODELS = ["opus", "sonnet", "haiku", "fable"]; // server/config.js MODELS
 const PERM_ERR = ["guest", "pane", "stale", "choice", "tmux"];
 // close-result.err (docs/tasks/close-office.md §2); office-closing state:"error" — faqat buyruq natijasi kodlari
-const CLOSE_ERR = ["guest", "unknown", "busy", "refused", "failed", "timeout", "busy-request"];
-const CLOSING_ERR = ["unknown", "busy", "refused", "failed", "timeout"];
+const CLOSE_ERR = ["guest", "unknown", "busy", "personal", "refused", "failed", "timeout", "busy-request"];
+const CLOSING_ERR = ["unknown", "busy", "personal", "refused", "failed", "timeout"];
 const CLOSE_OFFICE = str({ pattern: /^cp-[A-Za-z0-9._-]{1,64}$/ }); // server/ws-validate.js close_office.office
 
 const Tokens = obj({

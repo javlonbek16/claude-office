@@ -213,7 +213,7 @@ function createRouter({
   async function closeOfficeReq(client, office, force) {
     if (client.closing || closing.has(office)) return closeResult(client, office, force, { ok: false, err: "busy-request" });
     if (!poller.offices().includes(office)) return closeResult(client, office, force, { ok: false, err: "unknown" });
-    if (office === PERSONAL_OFFICE) return closeResult(client, office, force, { ok: false, err: "refused" });
+    if (office === PERSONAL_OFFICE) return closeResult(client, office, force, { ok: false, err: "personal" });
     closing.set(office, { office, warned: false });
     client.closing = office;
     let r;

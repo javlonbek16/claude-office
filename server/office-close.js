@@ -15,7 +15,7 @@ const ROLE_MAX = 64;
 
 // cpanel-office stdout'ga bitta JSON qator chiqaradi; chiqish kodlari: 0 — yopildi, 2 — topilmadi, 3 — rad etildi
 // ({"err":"personal"} yoki {"err":"busy","busy":[rollar]}), 1 — xato ({"err":"usage"|"failed"}).
-// Kod 3: busy (rollar: satr 1–64, ko'pi bilan 32), boshqa har qanday holat (personal, buzilgan JSON) — refused
+// Kod 3: busy (rollar: satr 1–64, ko'pi bilan 32), personal — personal, boshqa har qanday holat (buzilgan JSON) — refused
 function parseRefusal(stdout) {
   for (const line of String(stdout || "").split("\n").reverse()) {
     let o;
@@ -25,6 +25,7 @@ function parseRefusal(stdout) {
       const busy = o.busy.filter((r) => typeof r === "string" && r.length > 0 && r.length <= ROLE_MAX).slice(0, MAX_ROLES);
       return { ok: false, err: "busy", busy };
     }
+    if (o.err === "personal") return { ok: false, err: "personal" };
     break;
   }
   return { ok: false, err: "refused" };
@@ -34,7 +35,8 @@ function parseRefusal(stdout) {
 // Bolaga env o'zgarmaydi, faqat CPANEL_CLOSE_BY=ui qo'shiladi (cpanel-office audit'idagi `by`)
 function createOfficeCloser({ runFull = exec.runFull, cmd = config.CLOSE_CMD, timeout = TIMEOUT_MS, env = process.env } = {}) {
   return async function closeOffice(office, force = false) {
-    if (typeof office !== "string" || !OFFICE_RE.test(office) || office === PERSONAL_OFFICE) return { ok: false, err: "refused" };
+    if (office === PERSONAL_OFFICE) return { ok: false, err: "personal" };
+    if (typeof office !== "string" || !OFFICE_RE.test(office)) return { ok: false, err: "refused" };
     const args = ["close", office, ...(force === true ? ["--force"] : [])];
     const r = await runFull(cmd, args, {
       timeout, unlimited: true, keepOutput: true, env: { ...env, CPANEL_CLOSE_BY: "ui" },

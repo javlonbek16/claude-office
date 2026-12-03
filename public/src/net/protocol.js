@@ -23,7 +23,7 @@ export const PROTOCOL_VERSION = 2;
  * @typedef {{t:'convos', dir:string, list:{id:string, title:string, when:string}[]}} ConvosMsg
  * @typedef {{t:'opened', ok:boolean, err:string}} OpenedMsg
  * @typedef {{t:'toast', text:string}} ToastMsg
- * @typedef {{t:'close-result', ok:boolean, office:string, err?:'guest'|'unknown'|'busy'|'refused'|'failed'|'timeout'|'busy-request', busy?:string[]}} CloseResultMsg
+ * @typedef {{t:'close-result', ok:boolean, office:string, err?:'guest'|'unknown'|'busy'|'personal'|'refused'|'failed'|'timeout'|'busy-request', busy?:string[]}} CloseResultMsg
  *   faqat so'rovchiga; busy — faqat err:'busy' da (rollar)
  * @typedef {{t:'office-closing', office:string, state:'closing'|'closed'|'error', err?:string}} OfficeClosingMsg
  *   barcha egasi klientlariga: bajarish boshlanganda closing, oxirida closed yoki error (+ err)

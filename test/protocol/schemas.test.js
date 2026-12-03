@@ -82,7 +82,9 @@ test("server sxemalari: to'g'ri namunalar o'tadi, buzilganlari ushlanadi", () =>
   ok("server", { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: ["coder", "qa"] });
   ok("server", { t: "close-result", ok: false, office: "cp-a", err: "busy-request" });
   bad("server", { t: "close-result", ok: false, office: "cp-a" }, /err shart/);
-  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "personal" }, /err/);
+  ok("server", { t: "close-result", ok: false, office: "cp-javlonbek", err: "personal" });
+  ok("server", { t: "office-closing", office: "cp-javlonbek", state: "error", err: "personal" });
+  bad("server", { t: "close-result", ok: false, office: "cp-a", err: "usage" }, /err/);
   bad("server", { t: "close-result", ok: false, office: "cp-a", err: "failed", busy: [] }, /busy faqat/);
   bad("server", { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: ["x".repeat(65)] }, /busy/);
   bad("server", { t: "close-result", ok: false, office: "cp-a", err: "busy", busy: Array(33).fill("r") }, /33 > 32/);

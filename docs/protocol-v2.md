@@ -61,7 +61,7 @@ Tekshiruv faqat tur va uzunlikni ko'radi. Pane egaligi (`authorizePane`), `fit` 
 | `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa yoki bo'sh bo'lsa `.` ishlatiladi; satr bo'lmasa so'rov e'tiborsiz |
 | `open` | `dir`: satr, `resume?`: suhbat UUID'si \| `null` | yo'q | — | `opened`, keyin shu ofisga obuna va `state` | `resume` UUID bo'lmasa — `opened {ok:false}`; papka topilmasa — `opened {ok:false}` |
 | `answer_permission` | `pane`, `id`: 1–64 belgi, `choice`: 1–8 belgi (`options[].key`), `confirm?`: `"always"` | yo'q → `err:"guest"` | agentsOnly | `permission-result` | `id` noto'g'ri bo'lsa `stale`, `choice` noto'g'ri bo'lsa `choice`; `confirm` faqat aynan `"always"`, boshqa qiymat — `choice` |
-| `close_office` | `office`: `cp-*` (≤ 64 belgi), `confirm`: `"close"`, `force?`: boolean | yo'q → `err:"guest"` | — | hammaga `office-closing` (closing, keyin closed/error), so'rovchiga `close-result` | `confirm` aynan `"close"` bo'lmasa — kadr tashlanadi. Ofis joriy `offices` da bo'lmasa — `unknown`, `cp-javlonbek` — `refused` (buyruq chaqirilmaydi). Klient boshiga va ofis boshiga bir vaqtda bitta yopish, ikkinchisi — `busy-request`. Server faqat `cpanel-office close <ofis> [--force]` ni chaqiradi (`OFFICE_CLOSE_CMD`, 20 s). Yopilish davomida shu ofis pane'lariga `watch`/`fit`/`scroll`/`input`/`task`/`model` jim rad etiladi, `answer_permission` — `err:"pane"`, ochiq ko'zgular (`screen`) to'xtaydi. Muvaffaqiyatdan keyin darhol poll — ofis `offices` dan chiqadi (`docs/tasks/close-office.md` §2) |
+| `close_office` | `office`: `cp-*` (≤ 64 belgi), `confirm`: `"close"`, `force?`: boolean | yo'q → `err:"guest"` | — | hammaga `office-closing` (closing, keyin closed/error), so'rovchiga `close-result` | `confirm` aynan `"close"` bo'lmasa — kadr tashlanadi. Ofis joriy `offices` da bo'lmasa — `unknown`, `cp-javlonbek` — `personal` (buyruq chaqirilmaydi). Klient boshiga va ofis boshiga bir vaqtda bitta yopish, ikkinchisi — `busy-request`. Server faqat `cpanel-office close <ofis> [--force]` ni chaqiradi (`OFFICE_CLOSE_CMD`, 20 s). Yopilish davomida shu ofis pane'lariga `watch`/`fit`/`scroll`/`input`/`task`/`model` jim rad etiladi, `answer_permission` — `err:"pane"`, ochiq ko'zgular (`screen`) to'xtaydi. Muvaffaqiyatdan keyin darhol poll — ofis `offices` dan chiqadi (`docs/tasks/close-office.md` §2) |
 
 ## 3. Server → klient
 
@@ -78,7 +78,7 @@ Tekshiruv faqat tur va uzunlikni ko'radi. Pane egaligi (`authorizePane`), `fit` 
 | `opened` | `ok`: boolean, `err`: satr (tekshiruv xatosi yoki `cpanel` stderr'i; `ok:true` da odatda `""`) | `open` javobi: tekshiruv xatosi yoki `cpanel` tugaganda | yo'q | bir xil |
 | `toast` | `text`: satr | `task`: uyg'otish boshlandi yoki yuborishda xato | yo'q | bir xil |
 | `close-result` | `ok`, `office`: so'ralgan ofis; `ok:false` — `err` (§5); `busy?`: rollar (satr 1–64, ≤ 32) — faqat `err:"busy"` da | `close_office` javobi, faqat so'rovchiga. Buyruq stdout/stderr'i hech qachon uzatilmaydi | faqat `err:"guest"` (o'zi yuborgan `office` bilan) | bir xil |
-| `office-closing` | `office`, `state`: `closing` \| `closed` \| `error`; `state:"error"` — `err` (`unknown`, `busy`, `refused`, `failed`, `timeout`) | barcha egasi klientlariga: `cpanel-office close` boshlanganda `closing`, tugaganda `closed` yoki `error` (so'rovchi bundan tashqari `close-result` oladi) | yo'q | bir xil (v1 klient noma'lum `t` ni e'tiborsiz qoldiradi) |
+| `office-closing` | `office`, `state`: `closing` \| `closed` \| `error`; `state:"error"` — `err` (`unknown`, `busy`, `personal`, `refused`, `failed`, `timeout`) | barcha egasi klientlariga: `cpanel-office close` boshlanganda `closing`, tugaganda `closed` yoki `error` (so'rovchi bundan tashqari `close-result` oladi) | yo'q | bir xil (v1 klient noma'lum `t` ni e'tiborsiz qoldiradi) |
 
 Boshqa turlar yuborilmaydi.
 
@@ -129,14 +129,15 @@ Boshqa turlar yuborilmaydi.
 | `choice` | `choice` variantlarda yo'q, faqat terminaldan beriladigan variant (trust, auto mode / accept edits) yoki `allow_always` uchun `confirm:"always"` yo'q | — |
 | `tmux` | tmux xatosi yoki server ichki xatosi | qayta urinish yoki terminal |
 
-`close-result.err` (`office-closing.err` — shulardan `unknown`, `busy`, `refused`, `failed`, `timeout`):
+`close-result.err` (`office-closing.err` — shulardan `unknown`, `busy`, `personal`, `refused`, `failed`, `timeout`):
 
 | `err` | Ma'nosi |
 |---|---|
 | `guest` | mehmon ofisni yopa olmaydi |
 | `unknown` | ofis serverning `offices` ro'yxatida yo'q yoki `cpanel-office` topmadi (kod 2) — allaqachon yopilgan |
 | `busy` | `force` siz, ofisda `busy`/`waiting` xodim bor (kod 3); `busy` — rollar |
-| `refused` | shaxsiy ofis (`cp-javlonbek`) yoki boshqa rad (kod 3) |
+| `personal` | shaxsiy ofis (`cp-javlonbek`): server buyruqni chaqirmaydi; `cpanel-office` kod 3 `{"err":"personal"}` bo'lsa ham |
+| `refused` | boshqa rad (kod 3, masalan buzilgan JSON) |
 | `failed` | `cpanel-office` xatosi (kod 1), topilmadi yoki boshqa chiqish kodi |
 | `timeout` | 20 s ichida tugamadi |
 | `busy-request` | shu klient boshqa yopishni kutyapti yoki shu ofis boshqa klient tomonidan yopilmoqda |

@@ -104,13 +104,13 @@ test("closer: chiqish kodlari va stdout xato kodlariga aylanadi; args — faqat 
     assert.deepStrictEqual(await close("cp-gone"), { ok: false, err: "unknown" });
     assert.deepStrictEqual(await close("cp-busy"), { ok: false, err: "busy", busy: ["coder", "qa"] });
     assert.deepStrictEqual(await close("cp-busy", true), { ok: true });
-    assert.deepStrictEqual(await close("cp-personal"), { ok: false, err: "refused" });
+    assert.deepStrictEqual(await close("cp-personal"), { ok: false, err: "personal" });
     assert.deepStrictEqual(await close("cp-junk"), { ok: false, err: "refused" });
     assert.deepStrictEqual(await close("cp-fail"), { ok: false, err: "failed" });
     assert.deepStrictEqual(await close("cp-usage"), { ok: false, err: "failed" });
     // shaxsiy ofis va noto'g'ri nom — buyruq umuman chaqirilmaydi
     const n = fake.calls().length;
-    assert.deepStrictEqual(await close("cp-javlonbek", true), { ok: false, err: "refused" });
+    assert.deepStrictEqual(await close("cp-javlonbek", true), { ok: false, err: "personal" });
     assert.deepStrictEqual(await close("--force"), { ok: false, err: "refused" });
     assert.strictEqual(fake.calls().length, n);
     assert.deepStrictEqual(fake.calls(), [
@@ -135,11 +135,12 @@ test("closer: timeout (soxta buyruq uxlaydi, qisqa test timeout'i)", async () =>
   }
 });
 
-test("parseRefusal: busy rollari tekshiriladi (satr 1–64, ko'pi bilan 32), boshqa JSON — refused", () => {
+test("parseRefusal: busy rollari tekshiriladi (satr 1–64, ko'pi bilan 32), personal — personal, boshqa JSON — refused", () => {
   const roles = Array.from({ length: 40 }, (_, i) => `r${i}`);
   const r = parseRefusal(JSON.stringify({ ok: false, err: "busy", busy: ["x".repeat(65), 7, "", null, { a: 1 }, ...roles] }) + "\n");
   assert.deepStrictEqual(r, { ok: false, err: "busy", busy: roles.slice(0, 32) });
-  assert.deepStrictEqual(parseRefusal('{"ok":false,"err":"personal"}\n'), { ok: false, err: "refused" });
+  assert.deepStrictEqual(parseRefusal('{"ok":false,"err":"personal"}\n'), { ok: false, err: "personal" });
+  assert.deepStrictEqual(parseRefusal('{"ok":false,"err":"boshqa"}\n'), { ok: false, err: "refused" });
   assert.deepStrictEqual(parseRefusal('{"ok":false,"err":"busy","busy":"coder"}'), { ok: false, err: "refused" });
   assert.deepStrictEqual(parseRefusal(""), { ok: false, err: "refused" });
   assert.deepStrictEqual(parseRefusal("[1]\nnull"), { ok: false, err: "refused" });
@@ -181,19 +182,19 @@ test("mehmon: close-result err guest, buyruq chaqirilmaydi, guest-audit'da close
   }
 });
 
-test("egasi: noma'lum ofis — unknown, cp-javlonbek — refused; ikkalasida buyruq chaqirilmaydi, broadcast yo'q", async () => {
+test("egasi: noma'lum ofis — unknown, cp-javlonbek — personal; ikkalasida buyruq chaqirilmaydi, broadcast yo'q", async () => {
   const s = setup();
   try {
     const c = s.client();
     await s.close(c, "cp-yoq");
     await s.close(c, "cp-javlonbek", { force: true });
     assert.deepStrictEqual(results(c).map(strip), [
-      { ok: false, office: "cp-yoq", err: "unknown" }, { ok: false, office: "cp-javlonbek", err: "refused" },
+      { ok: false, office: "cp-yoq", err: "unknown" }, { ok: false, office: "cp-javlonbek", err: "personal" },
     ]);
     assert.deepStrictEqual(c.msgs("office-closing"), []);
     assert.deepStrictEqual(s.fake.calls(), []);
     assert.deepStrictEqual(s.kicks, []);
-    assert.deepStrictEqual(s.warns, ["close_office cp-yoq force=false -> unknown", "close_office cp-javlonbek force=true -> refused"]);
+    assert.deepStrictEqual(s.warns, ["close_office cp-yoq force=false -> unknown", "close_office cp-javlonbek force=true -> personal"]);
   } finally {
     s.fake.rm();
   }
@@ -250,7 +251,7 @@ test("egasi: busy (rollar bilan), keyin force — --force uzatiladi; failed/time
     assert.deepStrictEqual(results(a).map(strip), [
       { ok: false, office: "cp-busy", err: "busy", busy: ["coder", "qa"] },
       { ok: true, office: "cp-busy" },
-      { ok: false, office: "cp-personal", err: "refused" },
+      { ok: false, office: "cp-personal", err: "personal" },
       { ok: false, office: "cp-junk", err: "refused" },
       { ok: false, office: "cp-fail", err: "failed" },
       { ok: false, office: "cp-slow", err: "timeout" },
@@ -258,17 +259,17 @@ test("egasi: busy (rollar bilan), keyin force — --force uzatiladi; failed/time
     ]);
     assert.deepStrictEqual(b.msgs("office-closing").filter((m) => m.state !== "closing").map(strip), [
       { office: "cp-busy", state: "error", err: "busy" }, { office: "cp-busy", state: "closed" },
-      { office: "cp-personal", state: "error", err: "refused" }, { office: "cp-junk", state: "error", err: "refused" },
+      { office: "cp-personal", state: "error", err: "personal" }, { office: "cp-junk", state: "error", err: "refused" },
       { office: "cp-fail", state: "error", err: "failed" }, { office: "cp-slow", state: "error", err: "timeout" },
       { office: "cp-gone", state: "error", err: "unknown" },
     ]);
     assert.deepStrictEqual(s.kicks, ["all"], "faqat muvaffaqiyatdan keyin");
     const raw = a.sent.join("\n") + b.sent.join("\n");
-    assert.ok(!raw.includes("maxfiy") && !raw.includes("\"err\":\"personal\"") && !raw.includes("usage"), "stdout/stderr uzatilmaydi");
+    assert.ok(!raw.includes("maxfiy") && !raw.includes("usage") && !raw.includes("\"ok\":false,\"err\":\"personal\"}"), "stdout/stderr uzatilmaydi");
     assert.ok(s.fake.calls().every((l) => /^ui\tclose\tcp-[a-z]+(\t--force)?$/.test(l)), s.fake.calls().join("; "));
     assert.ok(s.fake.calls().includes("ui\tclose\tcp-busy\t--force"));
     assert.deepStrictEqual(s.warns, [
-      "close_office cp-busy force=false -> busy", "close_office cp-personal force=false -> refused",
+      "close_office cp-busy force=false -> busy", "close_office cp-personal force=false -> personal",
       "close_office cp-junk force=false -> refused", "close_office cp-fail force=false -> failed",
       "close_office cp-slow force=false -> timeout", "close_office cp-gone force=false -> unknown",
     ]);
