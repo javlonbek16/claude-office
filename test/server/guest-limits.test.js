@@ -1,5 +1,5 @@
 "use strict";
-// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi, IP bo'yicha WS ulanishlar
+// Mehmon rejimi limitlari (Reliz B): umumiy login limiti, xaritalar hajmi, IP bo'yicha WS ulanishlar, xabar tezligi
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -185,7 +185,12 @@ async function startWs(opts = {}) {
   return { open, close, clients: ws.clients, calls };
 }
 
-const until = async (cond) => { while (!cond()) await new Promise((r) => setTimeout(r, 5)); };
+// shart bajarilguncha kutish (ko'pi bilan 3 s — test osilib qolmasin)
+const until = async (cond) => {
+  for (const end = Date.now() + 3000; !cond(); await new Promise((r) => setTimeout(r, 5))) {
+    if (Date.now() > end) throw new Error("until: vaqt tugadi");
+  }
+};
 
 test("mehmon WS: bitta IP'dan 3 tadan ortiq ulanish rad etiladi, boshqa IP ulanadi, yopilgach joy bo'shaydi (L2)", async () => {
   const { GUEST_MAX_PER_IP } = require("../../server/config");
@@ -212,5 +217,50 @@ test("mehmon WS: umumiy limit IP limitidan alohida saqlanadi", async () => {
   try {
     for (let i = 0; i < 4; i++) assert.strictEqual((await open(`9.9.9.${i}`)).res, "open", String(i));
     assert.notStrictEqual((await open("9.9.8.1")).res, "open", "umumiy 4 to'lgan");
+  } finally { close(); }
+});
+
+// Server freymlarni tartib bilan ishlaydi: pong kelsa, oldingi barcha xabarlar ishlangan (ishlangan yoki tashlangan)
+const flush = (sock) => new Promise((r) => { sock.once("pong", r); sock.ping(); });
+
+test("mehmon WS: xabar oqimi — ortiqchasi jim tashlanadi, ko'p tashlansa 1008 bilan yopiladi (L2)", async () => {
+  let t = 1e12;
+  const { open, close, calls } = await startWs({ now: () => t });
+  try {
+    const { sock } = await open("1.2.3.4");
+    let code = null;
+    sock.on("close", (c) => { code = c; });
+    const vis = JSON.stringify({ t: "visibility", hidden: false });
+    for (let i = 0; i < 100; i++) sock.send(vis);
+    await flush(sock);
+    assert.strictEqual(calls.length, 20, "zaxira 20, 80 tasi tashlandi");
+    // 1 s — 10 ta to'ladi
+    t += 1000;
+    sock.send(vis);
+    await flush(sock);
+    assert.strictEqual(calls.length, 21);
+    assert.strictEqual(code, null, "80 ta tashlanish — ulanish ochiq");
+    for (let i = 0; i < 200; i++) sock.send(vis);
+    await until(() => code !== null);
+    assert.strictEqual(code, 1008);
+    assert.strictEqual(calls.length, 30, "qolgan 9 tasi ishlandi, qolgani tashlandi");
+  } finally { close(); }
+});
+
+test("mehmon WS: tashlanishlar 10 s oynasidan tashqarida yig'ilmaydi", async () => {
+  let t = 1e12;
+  const { open, close, calls } = await startWs({ now: () => t });
+  try {
+    const { sock } = await open("1.2.3.4");
+    let code = null;
+    sock.on("close", (c) => { code = c; });
+    const vis = JSON.stringify({ t: "visibility", hidden: true });
+    for (let round = 0; round < 3; round++) {
+      t += 11 * 1000;
+      for (let i = 0; i < 170; i++) sock.send(vis); // 20 ishlanadi, 150 tashlanadi
+      await flush(sock);
+    }
+    assert.strictEqual(code, null, "jami 450 tashlandi, lekin har oynada 200 dan kam");
+    assert.strictEqual(calls.length, 60);
   } finally { close(); }
 });

@@ -85,4 +85,10 @@ Object.assign(module.exports, {
   LOGIN_FAILS_MAX: 5000,
   // Mehmon WS: bitta klient IP'sidan bir vaqtdagi ulanishlar (umumiy limit ws.js MAX_GUESTS)
   GUEST_MAX_PER_IP: envInt("OFFICE_GUEST_MAX_PER_IP", 3),
+  // Mehmon WS xabar tezligi (har ulanishga token bucket): sekundiga 10, zaxira 20; ortiqchasi jim tashlanadi,
+  // 10 s ichida 200 dan ko'p tashlansa ulanish 1008 bilan yopiladi
+  GUEST_MSG_PER_SEC: 10,
+  GUEST_MSG_BURST: 20,
+  GUEST_MSG_DROP_CLOSE: 200,
+  GUEST_MSG_DROP_WINDOW_MS: 10 * 1000,
 });

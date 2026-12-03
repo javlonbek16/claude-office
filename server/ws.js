@@ -173,7 +173,7 @@ const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PRO
 
 function attachWs({
   server, guest, guestAuthed, home, poller, actions, answerPermission, notifs, makeMirror, warn = console.warn, port,
-  maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp,
+  maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
 }) {
   const clients = new Set();
   const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
@@ -208,7 +208,24 @@ function attachWs({
 
     // protokol xatosi (masalan maxPayload'dan katta xabar) — ws ulanishni o'zi yopadi, process tushmasin
     ws.on("error", (err) => warn(`ws: ${err && err.message}`));
+    // Mehmon xabar tezligi (config.GUEST_MSG_*): token bucket; ortiqchasi jim tashlanadi, ko'p tashlansa 1008
+    const rate = guest ? { n: config.GUEST_MSG_BURST, at: now(), dropped: 0, since: now() } : null;
     ws.on("message", (raw) => {
+      if (rate) {
+        if (ws.readyState !== 1) return;
+        const t = now();
+        rate.n = Math.min(config.GUEST_MSG_BURST, rate.n + ((t - rate.at) * config.GUEST_MSG_PER_SEC) / 1000);
+        rate.at = t;
+        if (rate.n < 1) {
+          if (t - rate.since > config.GUEST_MSG_DROP_WINDOW_MS) { rate.since = t; rate.dropped = 0; }
+          if (++rate.dropped > config.GUEST_MSG_DROP_CLOSE) {
+            warn(`ws: mehmon xabar tezligi oshdi (${client.ip}) — ulanish yopildi`);
+            ws.close(1008, "rate limit");
+          }
+          return;
+        }
+        rate.n -= 1;
+      }
       router.handle(client, raw).catch((err) => warn(`ws: ${err && err.message}`));
     });
     ws.on("close", () => {
