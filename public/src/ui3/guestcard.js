@@ -5,7 +5,7 @@
 // el ga data-guestcard="open|closed" qo'yiladi (HUD kartadan yuqoriga ko'tariladi).
 import { h, icon, setText, setAttr } from "./dom.js";
 import { S, STATE_LABEL } from "./strings.js";
-import { fmtTok, initials, personVar, tokensOf, agentWhat } from "./util.js";
+import { fmtTok, agentInitials, personVar, tokensOf, agentWhat } from "./util.js";
 
 export function mount(el, { store, actions }) {
   const offs = [];
@@ -66,7 +66,7 @@ export function mount(el, { store, actions }) {
     setAttr(root, "aria-label", title);
     avIni.hidden = !isAgent;
     setAttr(avIcon, "hidden", isAgent);
-    setText(avIni, isAgent ? initials(d.role) : "");
+    setText(avIni, isAgent ? agentInitials(store.get().office, d.role) : "");
     setText(pillT, isAgent ? STATE_LABEL[st] : d.running ? S.serviceRunning : S.serviceStopped(d.code));
     setText(pillTime, isAgent && d.when && st !== "off" ? ` · ${d.when}` : "");
 

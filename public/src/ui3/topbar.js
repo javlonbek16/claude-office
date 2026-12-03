@@ -51,11 +51,11 @@ export function mount(el, { store, actions }) {
     return [
       S.tokTitle,
       [S.tip.today, fmtInt(t.today)],
-      [S.tip.helpers, fmtInt(t.helpers)],
-      [S.tip.in, fmtInt(tin)],
-      [S.tip.cacheWrite, fmtInt(tcw)],
-      [S.tip.cacheRead, fmtInt(tcr)],
-      [S.tip.out, fmtInt(tout)],
+      [S.tip.helpers, fmtInt(t.helpers), true],
+      [S.tip.in, fmtInt(tin), true],
+      [S.tip.cacheWrite, fmtInt(tcw), true],
+      [S.tip.cacheRead, fmtInt(tcr), true],
+      [S.tip.out, fmtInt(tout), true],
     ];
   });
 
@@ -138,6 +138,7 @@ export function mount(el, { store, actions }) {
   function renderTokens() {
     const o = store.get().office;
     setText(tokB, fmtTok(sumTokens(o ? o.agents : []).today));
+    tip.refresh();
   }
 
   let wasOpen = false;

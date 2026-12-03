@@ -530,12 +530,15 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-rail[hidden] { display: none; }
 .co-agent-row { position: relative; }
 .co-agent__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.co-agent__answer { position: absolute; right: var(--co-space-4); top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; background: var(--co-glass-bg-strong); color: var(--co-waiting); transition: opacity var(--co-dur-fast); }
+.co-agent__answer { position: absolute; right: calc(var(--co-space-4) + 1px); top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; background: var(--co-glass-bg-strong); color: var(--co-waiting); transition: opacity var(--co-dur-fast); }
 .co-agent-row:hover .co-agent__answer, .co-agent-row:focus-within .co-agent__answer { opacity: 1; pointer-events: auto; }
 .co-agent__answer:hover { background: var(--co-surface-hover); color: var(--co-waiting); }
+/* "Javob berish" faqat o'ng ustun joyida (QA M3): ustun tugma kengligini ko'rinmas nusxadan oladi, nom hover'da ham bir xil kesiladi */
+.co-agent__sizer { visibility: hidden; height: 0; margin-top: calc(-1 * var(--co-space-2)); padding-block: 0; border-block-width: 0; overflow: hidden; pointer-events: none; }
+.co-agent-row.has-answer:hover .co-agent__side, .co-agent-row.has-answer:focus-within .co-agent__side { visibility: hidden; }
 .co-avatar > .co-icon { width: var(--co-icon-md); height: var(--co-icon-md); }
 .co-rail.is-collapsed .co-agent, .co-rail.is-collapsed .co-rail__head { justify-content: center; padding-left: var(--co-space-2); padding-right: var(--co-space-2); }
-.co-rail.is-collapsed .co-rail__headtext, .co-rail.is-collapsed .co-agent__answer { display: none; }
+.co-rail.is-collapsed .co-rail__headtext, .co-rail.is-collapsed .co-agent__answer, .co-rail.is-collapsed .co-rail__filter { display: none; }
 .co-rail.is-collapsed .co-rail__foot { justify-content: center; }
 /* sheet ochiq: rail sheet ustida qoladi (92vh da sheet uni yopadi) */
 .co-rail[data-sheet="40"] { bottom: calc(var(--co-sheet-snap-sm) + var(--co-space-4)); }
@@ -543,11 +546,11 @@ body.is-guest .co-owner-only { display: none !important; }
 .co-rail { transition: width var(--co-dur-slow) var(--co-ease-out), bottom var(--co-dur-slow) var(--co-ease-out); }
 @media (max-width: 1100px) {
   .co-rail:not(.is-open) .co-agent, .co-rail:not(.is-open) .co-rail__head { justify-content: center; padding-left: var(--co-space-2); padding-right: var(--co-space-2); }
-  .co-rail:not(.is-open) .co-rail__headtext, .co-rail:not(.is-open) .co-agent__answer { display: none; }
+  .co-rail:not(.is-open) .co-rail__headtext, .co-rail:not(.is-open) .co-agent__answer, .co-rail:not(.is-open) .co-rail__filter { display: none; }
 }
 
 /* Sheet: snap balandliklari (data-snap) va sudrash */
-.co-sheet { transition: height var(--co-dur-slow) var(--co-ease-spring); }
+.co-sheet { transition: height var(--co-dur-slow) var(--co-ease-spring), left var(--co-dur-slow) var(--co-ease-out); }
 .co-sheet[data-snap="40"] { height: var(--co-sheet-snap-sm); }
 .co-sheet[data-snap="64"] { height: var(--co-sheet-snap-md); }
 .co-sheet[data-snap="92"] { height: var(--co-sheet-snap-lg); }
@@ -609,3 +612,30 @@ body:has(.co-popover:not([hidden])) .co-toasts { right: calc(var(--co-inset) * 2
 .co-guestcard__head { display: flex; align-items: center; gap: var(--co-space-5); }
 .co-guestcard__id { flex: 1; min-width: 0; }
 .co-guestcard .co-chip { flex: none; }
+
+/* Rail: xulosa pill'lari sig'masa o'raladi; qidiruv (10+ xodim, QA M4) */
+.co-rail__summary { flex-wrap: wrap; }
+.co-rail__filter { padding: 0 var(--co-space-4) var(--co-space-4); }
+.co-input-wrap--sm { height: var(--co-control-sm); padding: 0 var(--co-space-3) 0 var(--co-space-4); }
+.co-input-wrap--sm .co-input { font: var(--co-text-small); }
+.co-rail__filter .co-input:not(:placeholder-shown) + .co-kbd { display: none; }
+.co-rail__nomatch { padding: var(--co-space-6) var(--co-space-4); font: var(--co-text-small); color: var(--co-text-muted); text-align: center; }
+
+/* Sheet ochiq, rail yig'ilgan (pref, ≥64vh avto yoki ≤1100px): rail to'liq balandlikda, sheet uning yonidan boshlanadi (QA M5).
+   Vaqtinchalik ochilgan (peek) rail 64/92 da sheet ustida, to'liq balandlikda. To'liq rail 40vh da — sheet ustida (yuqoridagi qoida). */
+.co-rail.is-collapsed[data-sheet] { bottom: var(--co-inset); }
+.co-rail.is-open[data-sheet="64"], .co-rail.is-open[data-sheet="92"] { bottom: var(--co-inset); z-index: calc(var(--co-z-sheet) + 1); }
+@media (min-width: 721px) {
+  body:has(.co-rail:not([hidden]):is(.is-collapsed, [data-sheet="64"], [data-sheet="92"])) .co-sheet { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .co-rail:not(.is-open)[data-sheet] { bottom: var(--co-inset); }
+  body:has(.co-rail:not([hidden])[data-sheet]) .co-sheet { left: calc(var(--co-inset) * 2 + var(--co-rail-w-collapsed)); }
+}
+
+/* Servis sheet: composer yo'q — log bloki pastdan joy qoldiradi (QA L2) */
+.co-sheet[data-kind="service"] .co-sheet__body { margin-bottom: var(--co-space-5); }
+.co-sheet__tools > .co-topbar__sep[hidden] { display: none; }
+
+/* Token tooltip: "Bugun" tarkibiy qismlari chapdan siljiydi (QA L3) */
+.co-tip__row--sub > span:first-child { padding-left: var(--co-space-4); }

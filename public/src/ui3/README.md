@@ -8,17 +8,17 @@ Klasslar — `styles/components.css` (`.co-*`), qiymatlar — `styles/tokens.css
 | Fayl | Nima | Spec |
 |---|---|---|
 | `topbar.js` | brend, ofis tablari (amber nuqta — o'qilmagan warn), branch/token chip (+ boy tooltip), ulanish pill, bell + son, "Ofis ochish", mehmon chipi | DS §7.1, §7.11 |
-| `roster.js` | rail: guruhlar (Sizni kutyapti → To'xtagan → Ishlayapti → Bo'sh → Servislar), qatorlar role bo'yicha saqlanadi, hover → `highlight`, `1–9`, `[` | DS §7.3 |
-| `sheet.js` | pastki sheet: grip (sudrash/↑↓ → 40/64/92vh), header (pill, joriy ish, kontekst o'lchagich, token chip, model select, ⤢, ✕), yordamchilar, terminal joyi, composer; servis varianti; mehmon varianti | DS §7.6 |
+| `roster.js` | rail: xulosa pill'lari (0 — yashirin), guruhlar (Sizni kutyapti → To'xtagan → Ishlayapti → Bo'sh → Servislar), qatorlar role bo'yicha saqlanadi, hover/fokus → `highlight`, `1–9`, `[`; 10+ xodimda qidiruv (`/` fokus, Esc tozalaydi, Enter — birinchisi); "Javob berish" faqat o'ng ustun joyida | DS §7.3 |
+| `sheet.js` | pastki sheet: grip (sudrash/↑↓ → 40/64/92vh, `F` — max), header (pill, joriy ish, kontekst o'lchagich, token chip, model select, ⤢, ✕), yordamchilar, terminal joyi, composer; servis varianti; mehmon varianti | DS §7.6 |
 | `notify.js` | bildirishnomalar popover (`ui.notifOpen`): filtr Hammasi / Ruxsat (`warn` yoki `kind=permission`) / Tugatdi / Xato (faqat `kind=error` bo'lsa), Bugun / Kecha / sana guruhlari, 50 tadan + "Oldingilarini ko'rsatish", "Hammasi o'qildi"; Esc / tashqariga bosish yopadi. Yangi bildirishnoma (ws `notif-add`, `notifs` initial emas) → toast + signal | DS §7.7, S3 |
 | `toast.js` | bus `toast` + ws `toast`: max 3, muddat `ms` yoki CSS (`--co-toast-dur` 6s / `--co-toast-dur-warn` 12s), hover/fokus — pauza, ✕, bosish → `onClick` ("Ochish") | DS §7.8 |
 | `modal-open.js` | "Ofis ochish" (`ui.modal === 'open-office'`, faqat egasi): papka, "Oxirgi" (localStorage `claude-office-recent-dirs`, 3 ta), suhbatlar (`loadConvos` → ws `convos`, 3 skeleton), "Yangi suhbat" standart, `openOffice` → ws `opened` (ok — yopiladi + toast; xato — input qizil + matn), fokus tuzog'i, Esc | DS §7.9, S4 |
 | `empty.js` | ofis yo'q — "Ofis hali bo'sh" + CTA + `cpanel ~/loyiha` nusxa; ofisda xodim yo'q; aloqa tiklanganda toast. `el.dataset.empty = none|office|agents` | DS §7.10–7.11, S6 |
 | `guestcard.js` | mehmon: sheet o'rnida ixcham karta (holat, qisqa ish, yordamchilar, token, model, 🔒), Esc/✕; `body.is-guest` ni boshqaradi. `el.dataset.guestcard = open|closed` | DS §7.6, S5 |
 | `dom.js` | `h(tag, attrs, ...children)`, `icon(id)`, `setText/setAttr`, `isEditable` | — |
-| `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich` | — |
+| `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich`; `[label, qiymat, true]` — ichki qator; `refresh()` — ochiq bo'lsa yangilaydi | — |
 | `strings.js` | barcha o'zbekcha matnlar + holat lug'ati (DS §6) | DS §6, §9 |
-| `util.js` | sof yordamchilar: `fmtTok`, `initials`, `personVar` (tmux rang → `--co-person-*`), `ctxInfo` (200k / `[1m]` → 1M; 70% warn, 90% high) | — |
+| `util.js` | sof yordamchilar: `fmtTok`, `initials` / `initialsFor` (to'qnashuvda DE → DV), `personVar` (tmux rang → `--co-person-*`), `ctxInfo` (200k / `[1m]` → 1M; 70% warn, 90% high) | — |
 
 ## Mount kontrakti (`docs/tasks/store-api.md`)
 
@@ -40,7 +40,7 @@ c.destroy();
 - Mehmonda sheet ochilmaydi (`store.current` bo'lsa ham) — guestcard ko'rsatadi.
 - `sheet.mount()` qaytargan obyektda `terminalSlot` bor (`.co-sheet__body[data-slot="terminal"]`) — xterm shu yerga joylanadi. `el.dataset.sheet = open|closed`, `el.dataset.snap = 40|64|92`.
 - Sheet ochiq = `store.current != null`. Balandlik = `ui.sheetMax ? 92 : ui.sheetSnap`.
-- Rail sheet ≥64vh da o'zi yig'iladi (store'ga yozmaydi, `data-sheet` atributi bilan sheet ustiga ko'tariladi).
+- Rail sheet ≥64vh da o'zi yig'iladi (store'ga yozmaydi, `data-sheet` atributi qo'yadi). Yig'ilgan rail sheet ochiq bo'lsa ham to'liq balandlikda, sheet uning yonidan boshlanadi (CSS `body:has(.co-rail…)`); to'liq rail 40vh da sheet ustiga ko'tariladi.
 
 ## Harness
 
