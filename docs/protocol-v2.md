@@ -1,0 +1,107 @@
+# WS protokoli v2 — yagona jadval
+
+Kim uchun: frontend va QA. Server tomoni shu jadvalga mos bo'lishi shart.
+
+Bajariladigan versiyasi: `test/protocol/schemas.cjs`. U har xabar uchun sxema va kichik validatordan iborat. Tekshirish: `timeout 60 node --test test/protocol` (~1 s). Bu testlar haqiqiy server modullarini soxta tmux bilan ishga tushiradi. Server yuborgan har xabar sxemaga mos kelishi va turi ma'lum bo'lishi shart. Jadval va sxema bir-biriga zid bo'lsa, sxema to'g'ri hisoblanadi. Ikkalasini bitta commit'da yangilang: test har bir `t` shu hujjatda borligini ham tekshiradi.
+
+Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dialoglarining naqshlari — `docs/tasks/permission-protocol.md`, qarorlar — `docs/architecture.md` §3.6.
+
+## 1. Umumiy qoidalar
+
+- Kadr — JSON matn, har birida `t` maydoni bor. Bitta kadr ≤ 64 KiB (`ws.js MAX_PAYLOAD`). Kattaroq kadr kelsa, ulanish `1009` bilan yopiladi, boshqa klientlarga ta'sir qilmaydi.
+- JSON bo'lmagan, obyekt bo'lmagan yoki `t` noma'lum kadr jim tashlanadi, ulanish ochiq qoladi.
+- Versiya: ulanganda server birinchi bo'lib doim `hello {guest, v: 2}` yuboradi. Klient `hello {v: 2}` (yoki undan katta) yubormasa, v1 hisoblanadi. v1 va v2 farqi faqat bildirishnomalarda (§3).
+- Klient xabaridagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy papkasiga nisbatan yo'l.
+- Pane tekshiruvi (`authorizePane`): pane joriy ofisning `agents[].pane` yoki `services[].pane` ro'yxatida bo'lishi kerak. **agentsOnly** — faqat `agents[].pane`. Rad etilsa javob yuborilmaydi, faqat server logiga yoziladi. Istisno — `answer_permission`: unga `err: "pane"` qaytadi.
+- Mehmon (`OFFICE_GUEST=1`) faqat `hello`, `visibility` va `office` xabarlarini yubora oladi (`ws.js GUEST_OK`). `answer_permission` ga `permission-result {err: "guest"}` qaytadi, qolgan xabarlar jim tashlanadi.
+
+## 2. Klient → server
+
+| `t` | Maydonlar (tur, chegara) | Mehmon | Pane tekshiruvi | Javob | Chegaradan tashqari qiymat |
+|---|---|---|---|---|---|
+| `hello` | `v`: son | ha | — | yo'q; `v >= 2` bo'lsa klient v2 | son bo'lmasa — v1 |
+| `visibility` | `hidden`: boolean | ha | — | `hidden:true` — ko'zgu to'xtaydi, poller klientni hisobga olmaydi; `false` — oxirgi `state` darhol | truthy/falsy deb o'qiladi |
+| `office` | `sess`: `cp-*` satr \| `null` | ha | — | `state` | noma'lum yoki mehmonga ulashilmagan ofis — birinchi ruxsat etilgan ofis |
+| `watch` | `pane`: satr \| `null` \| `""` (drawer yopildi) | yo'q | bor (bo'sh pane tekshirilmaydi) | `screen` | begona pane — javobsiz. Ofis hali tanlanmagan va pane boshqa ofisda bo'lsa, klient o'sha ofisga o'tadi (qayta ulanish) |
+| `fit` | `pane`, `cols`: 40–400, `rows`: 10–200 (butun) | yo'q | bor; faqat kuzatilayotgan pane | `screen` | o'lcham oraliqdan tashqarida yoki pane kuzatilmayotgan bo'lsa — e'tiborsiz (butunligi tekshirilmaydi, §6) |
+| `scroll` | `pane`, `up`: boolean, `n?`, `x?`, `y?`: son ≥ 1 | yo'q | bor; faqat kuzatilayotgan pane | `screen` (`back` > 0 — tarix, `cursor: 0`) | `n` ≤ 10 hodisa (sichqoncha) yoki `back` ≤ tmux `history_size` |
+| `input` | `pane`, `data`: satr | yo'q | bor | `screen` (tezlashgan capture) | `data` satr bo'lmasa — e'tiborsiz; uzunligi faqat kadr chegarasi bilan cheklangan |
+| `task` | `pane`, `text`: bo'sh bo'lmagan satr | yo'q | agentsOnly | `toast` (uyg'otish yoki xato) | bo'sh `text` — e'tiborsiz |
+| `model` | `pane`, `model`: `opus` \| `sonnet` \| `haiku` \| `fable` | yo'q | agentsOnly | `model-result` | noma'lum model — `model-result {ok:false, err:"noma'lum model"}` |
+| `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa `.` ishlatiladi (javobdagi `dir` haqida §6) |
+| `open` | `dir`: satr, `resume?`: suhbat UUID'si | yo'q | — | `opened`, keyin shu ofisga obuna va `state` | `resume` UUID bo'lmasa — `opened {ok:false}`; papka topilmasa — `opened {ok:false}` |
+| `answer_permission` | `pane`, `id`: 1–64 belgi, `choice`: 1–8 belgi (`options[].key`), `confirm?`: `"always"` | yo'q → `err:"guest"` | agentsOnly | `permission-result` | `id` noto'g'ri bo'lsa `stale`, `choice` noto'g'ri bo'lsa `choice`; `confirm` faqat aynan `"always"` bo'lsa uzatiladi |
+
+## 3. Server → klient
+
+| `t` | Maydonlar | Qachon | Mehmon | v1 / v2 |
+|---|---|---|---|---|
+| `hello` | `guest`: boolean, `v`: `2` | ulanganda, doim birinchi | ha (`guest:true`) | bir xil |
+| `state` | `offices`: `cp-*` satrlar; `office`: Office \| `null`; `guestShare?` (§4) | obuna bo'lganda, ofis almashganda, tab ko'ringanda, holat yoki ro'yxat o'zgarganda (o'zgarmasa yuborilmaydi) | ha: `office` — guestView (§4), `offices` — faqat `OFFICE_GUEST_OFFICES` | bir xil |
+| `notifs` | `items`: Notif[] (≤ 200), `initial?`: `true` | ulanganda (`initial:true`); v1 ga har yangi yozuvda; hammaga fayl almashganda (rotate) | yo'q | ikkalasi |
+| `notif-add` | `items`: Notif[] (≥ 1, faqat yangilari) | yangi yozuv paydo bo'lganda | yo'q | faqat v2 |
+| `screen` | `pane`, `screen`: satr (ANSI), `cols`, `rows`, `cx`, `cy`: butun son, `cursor`: `0`\|`1`, `dead`: `0`\|`1`, `back`: butun ≥ 0 | kuzatilayotgan pane ekrani o'zgarganda (100/250/1000 ms) | yo'q | bir xil |
+| `model-result` | `ok`, `role`: satr; `ok:true` — `model`; `ok:false` — `err`: matn | `model` javobi | yo'q | bir xil |
+| `permission-result` | `ok`, `pane`, `id`, `choice`: klient yuborgan qiymat (≤ 64 belgili satr bo'lmasa `null`); `ok:false` — `err` (§5) | `answer_permission` javobi | faqat `err:"guest"` | bir xil |
+| `convos` | `dir`: satr, `list`: `[{id, when, title}]` (satrlar) | `convos` javobi | yo'q | bir xil |
+| `opened` | `ok`: boolean, `err`: satr (tekshiruv xatosi yoki `cpanel` stderr'i; `ok:true` da odatda `""`) | `open` javobi: tekshiruv xatosi yoki `cpanel` tugaganda | yo'q | bir xil |
+| `toast` | `text`: satr | `task`: uyg'otish boshlandi yoki yuborishda xato | yo'q | bir xil |
+
+Boshqa turlar yuborilmaydi.
+
+## 4. Obyektlar
+
+- **Office**: `{sess, repo, dir, branch, agents: Agent[] (≥ 1), services: Service[]}`. Bo'sh holat (`agents` bo'sh) yuborilmaydi — oxirgi holat qoladi.
+- **Agent**: `{role, pane, state: busy|waiting|idle|off, when, what, model?, color?, tokens: {today, total, ctx, helpers, parts: son[]}, helpers: [{type, desc}] (≤ 4), permission?}`. `model` va `color` tmux meta'si topilmasa yo'q bo'ladi. `state` qiymatini server tekshirmaydi, u `cpanel-state` dan keladi.
+- **Service**: `{name, pane, running: boolean, code: satr}` — faqat `srv:*` oynalar.
+- **Permission** (`agents[i].permission`): faqat `waiting` agentda va dialog aniq tanilganda bo'ladi, aks holda maydonning o'zi yo'q.
+  - `{id: 12 ta hex, type: tool|trust|question|plan, prompt: 1–200, detail: 0–200, options: [{key, label: 1–120, kind}] (≤ 9), truncated?: true}`.
+  - Uzunliklar belgi (code point) bilan o'lchanadi. Kesilgan matn `…` bilan tugaydi va `truncated: true` qo'yiladi.
+  - `key` — `1`–`9`, `y` yoki `n`, takrorlanmaydi. Dialogdagi asl raqam saqlanadi, shuning uchun bo'shliq bo'lishi mumkin (1, 2, 4).
+  - `kind`: `allow` \| `allow_always` \| `deny` \| `other`.
+  - `trust` dialogida `options` doim `[]`: javob faqat terminaldan beriladi. Boshqa turlarda kamida 1 ta variant bo'ladi.
+  - `prompt`, `detail` va `label` — ishonchsiz matn. Ularni faqat `textContent` bilan chizing.
+- **Notif**: cpanel-hook JSONL qatori — `{id, ts, sess, pane, role, msg, warn?, kind?}`. Server maydonlarni tekshirmaydi, istalgan JSON obyekt o'zgarishsiz o'tadi. Mehmonga yuborilmaydi.
+- **guestView** (mehmon `state.office`):
+  - `dir: ""`, `pane: ""` (agent va servisda), `helpers[].desc: ""`.
+  - `branch: ""`. Faqat `OFFICE_GUEST_SHOW_BRANCH=1` bo'lsa branch nomi ko'rinadi.
+  - `what` qisqartiriladi: birinchi so'z; `waiting` bo'lsa "ruxsat kutyapti".
+  - `tokens` ixtiyoriy. `permission` va allowlist'da (`auth.js`) yo'q boshqa maydonlar umuman bo'lmaydi.
+  - Mehmonga yuborilgan hech bir kadrda ulashilmagan ofis nomi, pane id yoki papka yo'li bo'lmaydi. Istisno: `permission-result` mehmonning o'zi yuborgan `pane` ni qaytaradi.
+- **guestShare** (`state.guestShare`, faqat egasi klientiga): `{enabled, offices, showBranch} | null` — `docs/architecture.md` §3.6.2. Hozirgi server bu maydonni yubormaydi (§6).
+
+## 5. Xato kodlari
+
+`permission-result.err`:
+
+| `err` | Ma'nosi | UI |
+|---|---|---|
+| `guest` | mehmon javob bera olmaydi | tugmalar mehmonda umuman ko'rsatilmaydi |
+| `pane` | pane joriy ofis agentlari orasida yo'q (servis pane'i ham) | holatni yangilash |
+| `stale` | `id` eskirgan yoki noto'g'ri, dialog ekranda yo'q, javob allaqachon ketmoqda | "Dialog yopilgan" |
+| `choice` | `choice` variantlarda yo'q, faqat terminaldan beriladigan variant (trust, auto mode / accept edits) yoki `allow_always` uchun `confirm:"always"` yo'q | — |
+| `tmux` | tmux xatosi yoki server ichki xatosi | qayta urinish yoki terminal |
+
+`model-result.err`, `opened.err`, `toast.text` — foydalanuvchiga ko'rsatiladigan o'zbekcha matn, kod emas.
+
+Ulanish:
+
+| Kod | Qayerda | Sabab |
+|---|---|---|
+| HTTP `401` (upgrade) | mehmon | mehmon kirmagan (`co_guest` yo'q yoki eskirgan) |
+| HTTP `403` (upgrade) | ikkalasi | egasi: so'rov lokal emas (proxy sarlavhasi, begona Host), begona Origin yoki egasi tokeni yo'q; mehmon: Origin sahifa host'idan emas yoki umuman yo'q |
+| HTTP `429` (upgrade) | mehmon | bitta IP'dan ulanishlar soni `OFFICE_GUEST_MAX_PER_IP` (3) ga yetgan |
+| HTTP `503` (upgrade) | mehmon | jami mehmonlar 20 tadan (`MAX_GUESTS`) oshgan |
+| WS `1009` | ikkalasi | kadr 64 KiB dan katta |
+| WS `1008` | mehmon | xabar tezligi: 10/s, zaxira 20; 10 s ichida 200 tadan ortiq xabar tashlansa ulanish yopiladi |
+
+Brauzer upgrade rad kodini ko'rmaydi, unga `1006` keladi. Klient ketma-ket 2 ta muvaffaqiyatsiz ulanishdan keyin `GET /auth/status` → `{mode, ok}` so'raydi.
+
+## 6. Ma'lum farqlar (ochiq)
+
+Testlarda `test.todo` sifatida yozilgan. Server tuzatilgach todo olib tashlanadi.
+
+- `fit`: `cols`/`rows` butun son ekani tekshirilmaydi, masalan `80.5` tmux'ga boradi va tmux uni rad etadi. Xavfsizlikka ta'siri yo'q.
+- `convos`: javobdagi `dir` — so'rovdagi qiymatning o'zi. `dir` yuborilmasa javobda bu maydon bo'lmaydi, satr bo'lmasa o'sha qiymat qaytadi.
+- `state.guestShare`: klient (`public/src/net/ws.js`) va `docs/architecture.md` §3.6.2 bu maydonni kutadi, lekin server hali yubormaydi.
+- `trust`: `docs/architecture.md` §3.6.1 (M7) da "faqat 'No, exit' qoladi" deyilgan. Kod va `docs/tasks/permission-protocol.md` esa `options: []` beradi. Shu hujjat kodga mos.
