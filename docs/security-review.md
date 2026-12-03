@@ -352,3 +352,8 @@ Topilmalar:
 ### Jonli nusxani yangilash
 
 Tartib: `docs/deploy-checklist.md` (staging build, smoke, zaxira bilan almashtirish, restart, tekshiruv, bitta buyruqli rollback). `docs/ops.md` §7 dagi `./build.sh ~/.local/share/claude-office` ishlatilmasin: u jonli papkani zaxirasiz o'chiradi.
+
+**D1/D2 holati:** build-fix 5a93831 da yopildi, ko'rildi (merge kutilmoqda).
+- three ro'yxati `THREE_FILES` dan olinadi.
+- Build oxirida whitelist, xterm, server va index fayllari tekshiriladi, biror fayl yo'q bo'lsa exit 1.
+- `ui-dev*.html` va `src/ui3/dev/` build'dan chiqarib tashlangan.
