@@ -9,6 +9,7 @@ const security = require("./security");
 const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
 const log = require("./log").createLogger("ws");
 const { validateClientFrame } = require("./ws-validate");
+const { sidFromReq, NOOP } = require("./guest-audit");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -211,6 +212,7 @@ const guestIp = (req) => security.clientIp(req, { trustProxy: config.TRUSTED_PRO
 function attachWs({
   server, guest, guestAuthed, owner, home, poller, actions, answerPermission, notifs, makeMirror, warn = log.warn, port,
   maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
+  audit = NOOP, // server/guest-audit.js (faqat mehmon rejimi): ws_reject, ws_close
 }) {
   if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");
   const clients = new Set();
@@ -225,10 +227,14 @@ function attachWs({
     // Egasi rejimida lokal tekshiruvdan keyin co_owner cookie yoki X-Office-Token ham shart (aks holda 403)
     verifyClient: ({ origin, req }, cb) => {
       if (guest) {
-        if (!guestAuthed(req)) return cb(false, 401);
-        if (!sameHostOrigin(origin, req.headers.host)) return cb(false, 403);
-        if (clients.size >= maxGuests) return cb(false, 503);
-        if ((perIp.get(clientIp(req)) || 0) >= maxPerIp) return cb(false, 429);
+        const reject = (code, reason, extra) => {
+          audit.record("ws_reject", { ip: clientIp(req), code, reason, sid: sidFromReq(req), ...extra });
+          return cb(false, code);
+        };
+        if (!guestAuthed(req)) return reject(401, "auth");
+        if (!sameHostOrigin(origin, req.headers.host)) return reject(403, "origin", { origin });
+        if (clients.size >= maxGuests) return reject(503, "max_guests");
+        if ((perIp.get(clientIp(req)) || 0) >= maxPerIp) return reject(429, "per_ip");
         return cb(true);
       }
       const p = port || req.socket.localPort;
@@ -243,6 +249,7 @@ function attachWs({
     // verifyClient va connection bir xil tick'da (sinxron) — tekshiruv va hisob orasida boshqa ulanish kirmaydi
     if (guest) {
       client.ip = clientIp(req);
+      client.sid = sidFromReq(req);
       perIp.set(client.ip, (perIp.get(client.ip) || 0) + 1);
     }
     client.send = (obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
@@ -253,7 +260,12 @@ function attachWs({
     poller.subscribe(client, null);
 
     // protokol xatosi (masalan maxPayload'dan katta xabar) — ws ulanishni o'zi yopadi, process tushmasin
-    ws.on("error", (err) => warn(`ws: ${err && err.message}`));
+    ws.on("error", (err) => {
+      warn(`ws: ${err && err.message}`);
+      if (guest && err && err.code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") {
+        audit.record("ws_close", { ip: client.ip, sid: client.sid, code: 1009, reason: "size" });
+      }
+    });
     // Mehmon xabar tezligi (config.GUEST_MSG_*): token bucket; ortiqchasi jim tashlanadi, ko'p tashlansa 1008
     const rate = guest ? { n: config.GUEST_MSG_BURST, at: now(), dropped: 0, since: now() } : null;
     ws.on("message", (raw) => {
@@ -267,6 +279,7 @@ function attachWs({
           if (++rate.dropped > config.GUEST_MSG_DROP_CLOSE) {
             warn(`ws: mehmon xabar tezligi oshdi (${client.ip}) — ulanish yopildi`);
             ws.close(1008, "rate limit");
+            audit.record("ws_close", { ip: client.ip, sid: client.sid, code: 1008, reason: "rate" });
           }
           return;
         }

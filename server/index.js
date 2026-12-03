@@ -23,6 +23,7 @@ const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
 const { createServiceWatcher, composeEnrich } = require("./service-watch");
 const { createLogger, announce } = require("./log");
+const { createGuestAudit } = require("./guest-audit");
 
 const log = createLogger("server");
 
@@ -40,7 +41,20 @@ if (!process.listenerCount("uncaughtException")) {
   });
 }
 
-const auth = GUEST ? createAuth() : null;
+// Mehmon audit izi (OFFICE_GUEST_AUDIT) — faqat mehmon serverida; egasi rejimida hech narsa yozmaydigan obyekt.
+// Kutilayotgan (birlashtirilgan) qatorlar to'xtashda yoziladi
+const guestAudit = createGuestAudit({ guest: GUEST });
+if (GUEST) {
+  guestAudit.record("start", { offices: config.GUEST_OFFICES, showBranch: config.GUEST_SHOW_BRANCH, trustedProxy: config.TRUSTED_PROXIES.length > 0 });
+  process.on("exit", () => guestAudit.stop());
+  for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {
+    process.once(sig, () => {
+      guestAudit.stop();
+      process.exit(128 + n);
+    });
+  }
+}
+const auth = GUEST ? createAuth({ audit: guestAudit }) : null;
 // Egasi tokeni (OFFICE_OWNER_TOKEN=on bo'lsa); fayl huquqlari noto'g'ri bo'lsa yoki on+mehmon — ishga tushmaydi
 let owner;
 try {
@@ -73,6 +87,7 @@ const poller = createPoller({
   interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS, warn: createLogger("state-poller").warn,
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
   guestShare: GUEST ? null : createGuestShare().read,
+  onGuestDenied: GUEST ? (client, sess) => guestAudit.record("office_denied", { ip: client.ip, sid: client.sid, req: sess }) : null,
 });
 const actions = createActions({ sessions, poller });
 const paneOps = createPaneOps();
@@ -86,7 +101,7 @@ const server = http.createServer(createHttpHandler({
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
   poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
-  makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT,
+  makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT, audit: guestAudit,
 });
 
 // Bildirishnomalar mehmonga yuborilmaydi — mehmon rejimida umuman kuzatilmaydi

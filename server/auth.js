@@ -6,9 +6,11 @@ const crypto = require("crypto");
 const config = require("./config");
 const security = require("./security");
 const logger = require("./log").createLogger("auth");
+const { sidOf, NOOP } = require("./guest-audit");
 
 const TOKEN_TTL = 12 * 3600 * 1000;
-const LOCK_MS = 10 * 60 * 1000;   // 5 noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
+const LOCK_MS = 10 * 60 * 1000;   // LOCK_FAILS noto'g'ri urinishdan keyingi blok; shuncha vaqt urinish bo'lmasa hisob o'chadi
+const LOCK_FAILS = 5;
 const SWEEP_MS = 60 * 1000;       // eskirgan yozuvlarni tozalash — ko'pi bilan minutiga bir marta
 // Faqat login sahifasi uchun (ichida inline script/style bor); asosiy ilova CSP'si — http.js (OFFICE_CSP)
 const LOGIN_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; "
@@ -103,6 +105,7 @@ function createAuth({
   globalDelayMs = config.LOGIN_GLOBAL_DELAY_MS,
   maxTokens = config.GUEST_TOKENS_MAX,
   maxFails = config.LOGIN_FAILS_MAX,
+  audit = NOOP,                    // server/guest-audit.js: login_ok/login_fail/token_expired
 } = {}) {
   const guestTokens = new Map(); // token -> amal qilish muddati (ms)
   const loginFails = new Map();  // ip -> {n, until, at}
@@ -123,13 +126,20 @@ function createAuth({
   try { template = fs.readFileSync(loginFile, "utf8"); } catch (e) { logger.error(`login sahifasi o'qilmadi: ${loginFile}`); }
   const page = (state, err) => renderLogin(template, state, err);
 
+  const cookieTok = (req) => {
+    const m = /(?:^|;\s*)co_guest=([a-f0-9]{64})/.exec(req.headers.cookie || "");
+    return m && m[1];
+  };
+  // Token muddati tugadi (audit): ip — shu token bilan kelgan so'rovniki, boshqa so'rov paytida tozalangan bo'lsa "-"
+  const expired = (tok, req) => audit.record("token_expired", { ip: tok === cookieTok(req) ? clientIp(req) : "-", sid: sidOf(tok) });
+
   // Muddati o'tgan tokenlar va eski urinishlar o'chiriladi (xaritalar cheksiz o'smasin); so'rov kelganda chaqiriladi
   let sweptAt = 0;
-  function sweep() {
+  function sweep(req) {
     const t = now();
     if (t - sweptAt < SWEEP_MS) return;
     sweptAt = t;
-    for (const [tok, exp] of guestTokens) if (exp < t) guestTokens.delete(tok);
+    for (const [tok, exp] of guestTokens) if (exp < t) { guestTokens.delete(tok); expired(tok, req); }
     for (const [ip, f] of loginFails) if (f.until <= t && t - f.at >= LOCK_MS) loginFails.delete(ip);
   }
 
@@ -137,19 +147,21 @@ function createAuth({
   const clientIp = (req) => security.clientIp(req, { trustProxy: trustedProxies });
 
   function guestAuthed(req) {
-    sweep();
-    const m = /(?:^|;\s*)co_guest=([a-f0-9]{64})/.exec(req.headers.cookie || "");
-    const exp = m && guestTokens.get(m[1]);
+    sweep(req);
+    const tok = cookieTok(req);
+    const exp = tok && guestTokens.get(tok);
     if (!exp) return false;
-    if (exp < now()) { guestTokens.delete(m[1]); return false; }
+    if (exp < now()) { guestTokens.delete(tok); expired(tok, req); return false; }
     return true;
   }
 
   function guestGate(req, res, url) {
-    sweep();
+    sweep(req);
     if (url.pathname === "/login" && req.method === "POST") {
       const ip = clientIp(req);
-      const tooMany = (err = "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring") => {
+      const ua = req.headers["user-agent"] || "";
+      const tooMany = (reason, fails, err = "Ko'p noto'g'ri urinish — 10 daqiqadan keyin qayta urinib ko'ring") => {
+        audit.record("login_fail", { ip, ua, reason, fails });
         req.resume();
         res.writeHead(429, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": LOGIN_CSP });
         res.end(page("locked", err));
@@ -158,15 +170,17 @@ function createAuth({
       // Lock tekshiruvi va urinish hisobi so'rov boshida (kutishdan oldin) — parallel so'rovlar limitni chetlab o'tmasin.
       // To'g'ri parol hisobni o'chiradi.
       const f = loginFails.get(ip) || { n: 0, until: 0, at: 0 };
-      if (f.until > now()) return tooMany();
+      if (f.until > now()) return tooMany("locked", LOCK_FAILS);
       // Umumiy limit tugagan — qo'shimcha kutish, keyin oddiy tekshiruv (IP qoidalari o'zgarmaydi)
-      const wait = delayMs + (takeGlobal() ? 0 : globalDelayMs);
+      const throttled = !takeGlobal();
+      const wait = delayMs + (throttled ? globalDelayMs : 0);
       f.n += 1;
       f.at = now();
-      if (f.n >= 5) { f.n = 0; f.until = f.at + LOCK_MS; }
+      const fails = f.n;
+      if (f.n >= LOCK_FAILS) { f.n = 0; f.until = f.at + LOCK_MS; }
       capSet(loginFails, ip, f, maxFails, (x) => x.until > now());
       // IP bo'yicha bir vaqtda bitta /login; ikkinchisi darhol 429 (urinish sifatida sanalgan)
-      if (loginBusy.has(ip)) return tooMany();
+      if (loginBusy.has(ip)) return tooMany("busy", fails);
       loginBusy.add(ip);
       res.on("close", () => loginBusy.delete(ip));
       let body = "";
@@ -177,12 +191,15 @@ function createAuth({
         const p = new URLSearchParams(body).get("p") || "";
         if (!crypto.timingSafeEqual(sha(p), sha(password))) {
           log(`mehmon: noto'g'ri parol (${ip})`);
+          // global_limit — noto'g'ri parol umumiy limit tugagan paytda (sekinlashtirilgan urinish)
+          audit.record("login_fail", { ip, ua, reason: throttled ? "global_limit" : "password", fails });
           res.writeHead(401, { "Content-Security-Policy": LOGIN_CSP }); return res.end(page("error", "Parol noto'g'ri. Qayta urinib ko'ring."));
         }
         loginFails.delete(ip);
         const tok = crypto.randomBytes(32).toString("hex");
         capSet(guestTokens, tok, now() + TOKEN_TTL, maxTokens);
         log(`mehmon: kirdi (${ip})`);
+        audit.record("login_ok", { ip, ua, sid: sidOf(tok) });
         const secure = req.headers["x-forwarded-proto"] === "https" || /\.ts\.net$/.test(String(req.headers.host || "").split(":")[0]) ? "; Secure" : "";
         // G5: Location doim qat'iy "./" (Funnel /office/ prefiksi saqlanadi); next/redirect/returnTo/Referer o'qilmaydi — ochiq redirect yo'q
         res.writeHead(303, { "Set-Cookie": `co_guest=${tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${TOKEN_TTL / 1000}${secure}`, Location: "./" });
