@@ -27,6 +27,18 @@ node tools/qa/measure.js --port 7781 --sandbox --path '/?debug' --office cp-qa-s
 kill %1; tools/qa/sandbox.sh down
 ```
 
+## Ruxsat paneli (Reliz B) sandbox'da
+
+Sandbox'da haqiqiy Claude yo'q, shuning uchun dialogni fixture bilan chiqaramiz:
+
+```bash
+tools/qa/sandbox.sh permission team-lead bash-mkdir     # rol waiting, pane'da dialog matni (test/fixtures/permission/*)
+# ... brauzerda ruxsat paneli / ws-probe --sandbox bilan answer_permission ...
+tools/qa/sandbox.sh keys team-lead                      # pane'ga kelgan tugmalar (hex): "31" = 1, "0a" = Enter, "1b 5b 42" = ↓
+tools/qa/sandbox.sh permission team-lead off            # dialogni olib tashlash, rol off
+```
+Audit log: `$QA_SANDBOX_ROOT/home/.cache/cpanel/permission-audit.jsonl`.
+
 ## Eslatmalar
 - **Perf (PF-S) haqiqiy HOME bilan** o'lchanadi: shim (python) har `cpanel-state` chaqiruviga narx qo'shadi. Sandbox HOME — funksional va xavfsizlik testlari uchun.
 - Sandbox alohida tmux serverida: socket `TMUX_TMPDIR=/tmp/qa-co/tmux`, label `qa-co`. 7788 dagi ishlab turgan ofisda ko'rinmaydi, QA serveri esa jonli ofislarni ko'rmaydi — shim'lar yo'qolsa ham (TMUX_TMPDIR sandbox ichida). Sandbox pane'lari bilan qo'lda ishlash: `TMUX= TMUX_TMPDIR=/tmp/qa-co/tmux tmux -L qa-co …`.
