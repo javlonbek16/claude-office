@@ -185,17 +185,18 @@ test("answer_permission: xatolar — begona pane, noto'g'ri id/choice, answer xa
   assert.deepStrictEqual(warns.filter((w) => w.startsWith("answer_permission stale")), ["answer_permission stale pane=%1 type=- kind=- id=-"]);
 });
 
-test("answer_permission: confirm faqat \"always\" bo'lsa uzatiladi", async () => {
+test("answer_permission: confirm faqat \"always\"; boshqa qiymat — kadr tekshiruvida err choice", async () => {
   const got = [];
-  const { send } = setup({ answerPermission: async (msg) => (got.push(msg), { ok: true }) });
+  const { client, send } = setup({ answerPermission: async (msg) => (got.push(msg), { ok: true }) });
   await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" });
+  await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2" });
   await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "yes" });
   await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: { x: 1 } });
   assert.deepStrictEqual(got, [
     { pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" },
     { pane: "%1", id: "abc123abc123", choice: "2" },
-    { pane: "%1", id: "abc123abc123", choice: "2" },
   ]);
+  assert.deepStrictEqual(client.msgs("permission-result").map((r) => [r.ok, r.err]), [[true, undefined], [true, undefined], [false, "choice"], [false, "choice"]]);
 });
 
 test("answer_permission: mehmonga err guest; answerPermission yo'q — err tmux", async () => {
@@ -218,7 +219,8 @@ test("input: begona yoki noto'g'ri shakldagi pane isOfficePane orqali rad etilad
   await send({ t: "input", pane: "1", data: "x" });  // % siz
   await send({ t: "input", pane: "cp-a:1", data: "x" });
   assert.deepStrictEqual(calls, []);
-  assert.strictEqual(warns.length, 3);
+  // %5 — authorizePane; "1" va "cp-a:1" — kadr tekshiruvi (bir sabab — bitta log)
+  assert.deepStrictEqual(warns.slice(1), ["ws: kadr rad etildi: bad_field:pane"]);
 });
 
 test("answer_permission: servis pane'iga rad (faqat agentlar)", async () => {
@@ -245,9 +247,8 @@ test("router.handle: buzilgan JSON, obyekt bo'lmagan xabarlar va noto'g'ri turda
     { t: "convos", dir: 42 }, { t: "convos", dir: "   " },
   ];
   for (const m of msgs) await router.handle(client, JSON.stringify(m));
-  assert.deepStrictEqual(calls, [
-    ["subscribe", null], ["subscribe", null], ["pause"], ["visible", false], ["convos", "."],
-  ]);
+  // noto'g'ri turdagi maydonlar kadr tekshiruvida tashlanadi (sess obyekt/son, hidden satr) — faqat bo'sh dir "." bo'ladi
+  assert.deepStrictEqual(calls, [["convos", "."]]);
   assert.strictEqual(client.v, 1);
   assert.ok(warns.every((w) => w.length < 200), "log qisqa");
 });
@@ -261,9 +262,8 @@ test("router.handle: ulkan satrli maydonlar (64 KiB gacha) — throw yo'q, log q
   await router.handle(client, JSON.stringify({ t: "convos", dir: "d/".repeat(30000) }));
   await router.handle(client, JSON.stringify({ t: "answer_permission", pane: big, id: big, choice: big }));
   assert.deepStrictEqual(calls.map((c) => c[0]), ["task", "convos"]);
-  assert.strictEqual(warns.length, 4);
-  assert.ok(warns.every((w) => w.length < 200 && !w.includes("\n") && !w.includes("\u001b")), warns.map((w) => w.length).join(","));
-  assert.match(warns[0], /pane rad etildi: %9{31}… \(ofis: cp-a\)/);
+  // pane > 16 belgi — kadr tekshiruvi (bir sabab — bitta log); answer_permission — permission-result va o'z logi
+  assert.deepStrictEqual(warns, ["ws: kadr rad etildi: bad_field:pane", "answer_permission pane pane=- type=- kind=- id=-"]);
   const r = client.msgs("permission-result").pop();
   assert.deepStrictEqual([r.ok, r.err, r.pane, r.id], [false, "pane", null, null], "ulkan satr klientga qaytarilmaydi");
 });
@@ -273,7 +273,7 @@ test("hello: chuqur ichma-ich v (massiv) — xato tashlamaydi, v1 qoladi; son/sa
   let deep = "2";
   for (let i = 0; i < 30000; i++) deep = `[${deep}]`;
   await router.handle(client, `{"t":"hello","v":${deep}}`);
-  assert.strictEqual(warns.length, 0, "xato/warn yo'q");
+  assert.deepStrictEqual(warns, ["ws: kadr rad etildi: too_deep"], "xato yo'q, faqat kadr tekshiruvi logi");
   assert.strictEqual(client.v, 1);
   await send({ t: "hello", v: "2" });
   assert.strictEqual(client.v, 2);

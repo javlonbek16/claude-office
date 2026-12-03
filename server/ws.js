@@ -7,9 +7,15 @@ const { WebSocketServer } = require("ws");
 const config = require("./config");
 const security = require("./security");
 const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
+const { validateClientFrame } = require("./ws-validate");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
+// Rad etilgan kadr logi: klient boshiga 10 s da ko'pi bilan bitta, har sabab bir marta (ko'pi bilan REJECT_REASONS xil)
+const REJECT_WARN_MS = 10000;
+const REJECT_REASONS = 16;
+// answer_permission maydoni tekshiruvdan o'tmasa — permission-result xato kodi (pane alohida, authorizePane bilan)
+const PERM_FIELD_ERR = new Map([["id", "stale"], ["choice", "choice"], ["confirm", "choice"]]);
 
 // Papka yo'li: "~/x", "/abs/x" yoki uy papkasiga nisbatan ("Desktop/x")
 function normalizeDir(d, home) {
@@ -33,7 +39,7 @@ function sameHostOrigin(origin, host) {
   try { return new URL(origin).host === host; } catch { return false; }
 }
 
-function createRouter({ guest = false, home, poller, actions, answerPermission = null, warn = console.warn }) {
+function createRouter({ guest = false, home, poller, actions, answerPermission = null, warn = console.warn, now = Date.now }) {
   // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
   const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
   const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
@@ -55,14 +61,30 @@ function createRouter({ guest = false, home, poller, actions, answerPermission =
     return false;
   }
 
-  async function handle(client, raw) {
-    let m;
-    try {
-      m = JSON.parse(raw);
-    } catch {
-      return;
+  // Rad etilgan kadr jim tashlanadi, ulanish ochiq. answer_permission — javob kutadi: permission-result bilan
+  const rejectLog = new WeakMap(); // client -> { at, seen }
+  async function rejected(client, r) {
+    if (r.t === "answer_permission" && r.msg) {
+      let err = "guest";
+      if (!(guest || client.guest)) {
+        const paneOk = r.field !== "pane" && (await authorizePane(client, r.msg.pane, { agentsOnly: true }));
+        err = paneOk ? PERM_FIELD_ERR.get(r.field) || "choice" : "pane";
+      }
+      return permissionResult(client, r.msg, { ok: false, err });
     }
-    if (!m || typeof m !== "object") return;
+    let st = rejectLog.get(client);
+    if (!st) rejectLog.set(client, (st = { at: -Infinity, seen: new Set() }));
+    const t = now();
+    if (st.seen.has(r.reason) || st.seen.size >= REJECT_REASONS || t - st.at < REJECT_WARN_MS) return;
+    st.seen.add(r.reason);
+    st.at = t;
+    warn(`ws: kadr rad etildi: ${r.reason}`);
+  }
+
+  async function handle(client, raw) {
+    const r = validateClientFrame(raw);
+    if (!r.ok) return rejected(client, r);
+    const m = r.msg;
     if (typeof m.dir === "string" && m.dir.trim()) m.dir = normalizeDir(m.dir, home);
     if ((guest || client.guest) && !GUEST_OK.has(m.t)) {
       // Ruxsatga javob natija kutadi — mehmonga jim tashlash o'rniga rad javobi
@@ -192,7 +214,7 @@ function attachWs({
   if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");
   const clients = new Set();
   const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
-  const router = createRouter({ guest, home, poller, actions, answerPermission, warn });
+  const router = createRouter({ guest, home, poller, actions, answerPermission, warn, now });
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_PAYLOAD,

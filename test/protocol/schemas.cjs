@@ -219,8 +219,9 @@ const CLIENT = {
   input: obj({ t: lit("input"), pane: PANE, data: str() }),
   task: obj({ t: lit("task"), pane: PANE, text: str({ min: 1 }) }),
   model: obj({ t: lit("model"), pane: PANE, model: str({ enum: MODELS }) }),
-  convos: obj({ t: lit("convos"), dir: str({ min: 1 }) }),
-  open: obj({ t: lit("open"), dir: str({ min: 1 }), resume: opt(str({ pattern: UUID })) }),
+  // klient (core/actions.js loadConvos/openOffice): bo'sh dir — "." (convos); resume yo'q bo'lsa null
+  convos: obj({ t: lit("convos"), dir: str() }),
+  open: obj({ t: lit("open"), dir: str({ min: 1 }), resume: opt(any(nul(), str({ pattern: UUID }))) }),
   answer_permission: obj({
     t: lit("answer_permission"), pane: PANE, id: str({ min: 1, max: LIMITS.id }),
     choice: str({ min: 1, max: LIMITS.choice, pattern: /^[1-9yn]$/ }), confirm: opt(lit("always")),

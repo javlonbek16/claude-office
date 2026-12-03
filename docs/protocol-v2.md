@@ -9,19 +9,45 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 ## 1. Umumiy qoidalar
 
 - Kadr — JSON matn, har birida `t` maydoni bor. Bitta kadr ≤ 64 KiB (`ws.js MAX_PAYLOAD`). Kattaroq kadr kelsa, ulanish `1009` bilan yopiladi, boshqa klientlarga ta'sir qilmaydi.
-- JSON bo'lmagan, obyekt bo'lmagan yoki `t` noma'lum kadr jim tashlanadi, ulanish ochiq qoladi.
+- JSON bo'lmagan, obyekt bo'lmagan, `t` noma'lum yoki maydonlari tekshiruvdan o'tmagan kadr jim tashlanadi, ulanish ochiq qoladi (quyidagi "Kiruvchi kadr tekshiruvi").
 - Versiya: ulanganda server birinchi bo'lib doim `hello {guest, v: 2}` yuboradi. Klient `hello {v: 2}` (yoki undan katta) yubormasa, v1 hisoblanadi. v1 va v2 farqi faqat bildirishnomalarda (§3).
 - Klient xabaridagi `dir` serverda yo'lga aylantiriladi: `~/x`, mutlaq yo'l yoki uy papkasiga nisbatan yo'l.
 - Pane tekshiruvi (`authorizePane`): pane joriy ofisning `agents[].pane` yoki `services[].pane` ro'yxatida bo'lishi kerak. **agentsOnly** — faqat `agents[].pane`. Rad etilsa javob yuborilmaydi, faqat server logiga yoziladi. Istisno — `answer_permission`: unga `err: "pane"` qaytadi.
 - Holat yangilanish tezligi (adaptiv poll): kuzatilayotgan ofisda `busy`/`waiting` agent bo'lsa yoki klient amalidan keyin 5 s davomida `state` ~1 s da (`OFFICE_POLL_BUSY_MS`), hamma bo'sh bo'lsa ~2 s da (`OFFICE_POLL_IDLE_MS`) keladi. `task`, `model`, `open` va `answer_permission` dan keyin darhol poll bo'ladi, `input` dan keyin esa sekundiga ko'pi bilan bir marta. Shu tezlik `guestShare` va "servis to'xtadi" hodisasiga ham tegishli. Holat manbai (`cpanel-state --serve` yoki bir martalik chaqiruv) protokolga ta'sir qilmaydi.
 - Mehmon (`OFFICE_GUEST=1`) faqat `hello`, `visibility` va `office` xabarlarini yubora oladi (`ws.js GUEST_OK`). `answer_permission` ga `permission-result {err: "guest"}` qaytadi, qolgan xabarlar jim tashlanadi.
 
+### Kiruvchi kadr tekshiruvi
+
+`server/ws-validate.js`, `router.handle` boshida, har kadr uchun (egasi va mehmon). Tartib:
+
+1. Hajm — `MAX_PAYLOAD` (yuqorida, `1009`).
+2. `JSON.parse`, natija oddiy obyekt (massiv, `null`, son, satr emas).
+3. Tuzilma: ichma-ichlik ≤ 4 daraja (yuqori obyekt — 1), barcha darajalardagi kalit va massiv elementlari jami ≤ 64. Rekursiyasiz tekshiriladi, qiymatlarga undan keyin tegiladi.
+4. `t` — satr va §2 jadvalidagi 12 turdan biri.
+5. Maydonlar: faqat shu turning maydonlari, har biri ixtiyoriy, lekin bor bo'lsa turi va uzunligi quyidagicha. Boshqa maydon (`__proto__`, `constructor` ham) — rad.
+
+| Maydon | Qabul qilinadi |
+|---|---|
+| `pane` | satr ≤ 16, `^%\d+$`; `watch` da `null` va `""` ham |
+| `hello.v` | son yoki satr ≤ 16 |
+| `visibility.hidden`, `scroll.up` | boolean |
+| `office.sess` | satr ≤ 128 yoki `null` |
+| `fit.cols`, `fit.rows`, `scroll.n/x/y` | son yoki `null` (oraliq — §2, server jim e'tiborsiz qoldiradi) |
+| `input.data`, `task.text`, `convos.dir`, `open.dir` | satr (uzunligi faqat kadr chegarasi bilan) |
+| `model.model` | satr ≤ 32 (noma'lum model — §2 dagi `model-result` xatosi) |
+| `open.resume` | satr ≤ 64 yoki `null` (UUID tekshiruvi — §2) |
+| `answer_permission` | `id`: 1–64, `choice`: 1–8 belgili satr, `confirm`: faqat `"always"` |
+
+Rad etilgan kadr: javob yo'q, ulanish ochiq, yopish kodlari o'zgarmaydi. Server logiga faqat sabab yoziladi (`json`, `not_object`, `too_deep`, `too_many_keys`, `bad_t`, `unknown_t`, `bad_field:<nom>`, `unknown_field:<nom>`), qiymat hech qachon. Klient boshiga 10 s da ko'pi bilan bitta log, har sabab bir marta. Istisno — `answer_permission` (tuzilmasi to'g'ri, faqat maydoni buzilgan): javob kutiladi, shuning uchun `permission-result` qaytadi — pane noto'g'ri yoki begona bo'lsa `pane`, `id` — `stale`, `choice`, `confirm` yoki noma'lum maydon — `choice`, mehmonga doim `guest`.
+
+Tekshiruv faqat tur va uzunlikni ko'radi. Pane egaligi (`authorizePane`), `fit` oralig'i, model ro'yxati va `resume` UUID'si avvalgidek §2 bo'yicha tekshiriladi.
+
 ## 2. Klient → server
 
 | `t` | Maydonlar (tur, chegara) | Mehmon | Pane tekshiruvi | Javob | Chegaradan tashqari qiymat |
 |---|---|---|---|---|---|
-| `hello` | `v`: son | ha | — | yo'q; `v >= 2` bo'lsa klient v2 | son bo'lmasa — v1 |
-| `visibility` | `hidden`: boolean | ha | — | `hidden:true` — ko'zgu to'xtaydi, poller klientni hisobga olmaydi; `false` — oxirgi `state` darhol | truthy/falsy deb o'qiladi |
+| `hello` | `v`: son | ha | — | yo'q; `v >= 2` bo'lsa klient v2 | `"2"` kabi satr ham o'qiladi; son bo'lmasa — v1 |
+| `visibility` | `hidden`: boolean | ha | — | `hidden:true` — ko'zgu to'xtaydi, poller klientni hisobga olmaydi; `false` — oxirgi `state` darhol | boolean bo'lmasa — kadr tashlanadi |
 | `office` | `sess`: `cp-*` satr \| `null` | ha | — | `state` | noma'lum yoki mehmonga ulashilmagan ofis — birinchi ruxsat etilgan ofis |
 | `watch` | `pane`: satr \| `null` \| `""` (drawer yopildi) | yo'q | bor (bo'sh pane tekshirilmaydi) | `screen` | begona pane — javobsiz. Ofis hali tanlanmagan va pane boshqa ofisda bo'lsa, klient o'sha ofisga o'tadi (qayta ulanish) |
 | `fit` | `pane`, `cols`: 40–400, `rows`: 10–200 (butun) | yo'q | bor; faqat kuzatilayotgan pane | `screen` | o'lcham butun son emas, oraliqdan tashqarida yoki pane kuzatilmayotgan bo'lsa — e'tiborsiz |
@@ -29,9 +55,9 @@ Qo'shimcha manbalar: klient tiplari — `public/src/net/protocol.js`, ruxsat dia
 | `input` | `pane`, `data`: satr | yo'q | bor | `screen` (tezlashgan capture) | `data` satr bo'lmasa — e'tiborsiz; uzunligi faqat kadr chegarasi bilan cheklangan |
 | `task` | `pane`, `text`: bo'sh bo'lmagan satr | yo'q | agentsOnly | `toast` (uyg'otish yoki xato) | bo'sh `text` — e'tiborsiz |
 | `model` | `pane`, `model`: `opus` \| `sonnet` \| `haiku` \| `fable` | yo'q | agentsOnly | `model-result` | noma'lum model — `model-result {ok:false, err:"noma'lum model"}` |
-| `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa `.` ishlatiladi; satr bo'lmasa so'rov e'tiborsiz |
-| `open` | `dir`: satr, `resume?`: suhbat UUID'si | yo'q | — | `opened`, keyin shu ofisga obuna va `state` | `resume` UUID bo'lmasa — `opened {ok:false}`; papka topilmasa — `opened {ok:false}` |
-| `answer_permission` | `pane`, `id`: 1–64 belgi, `choice`: 1–8 belgi (`options[].key`), `confirm?`: `"always"` | yo'q → `err:"guest"` | agentsOnly | `permission-result` | `id` noto'g'ri bo'lsa `stale`, `choice` noto'g'ri bo'lsa `choice`; `confirm` faqat aynan `"always"` bo'lsa uzatiladi |
+| `convos` | `dir`: satr | yo'q | — | `convos` | `dir` bo'lmasa yoki bo'sh bo'lsa `.` ishlatiladi; satr bo'lmasa so'rov e'tiborsiz |
+| `open` | `dir`: satr, `resume?`: suhbat UUID'si \| `null` | yo'q | — | `opened`, keyin shu ofisga obuna va `state` | `resume` UUID bo'lmasa — `opened {ok:false}`; papka topilmasa — `opened {ok:false}` |
+| `answer_permission` | `pane`, `id`: 1–64 belgi, `choice`: 1–8 belgi (`options[].key`), `confirm?`: `"always"` | yo'q → `err:"guest"` | agentsOnly | `permission-result` | `id` noto'g'ri bo'lsa `stale`, `choice` noto'g'ri bo'lsa `choice`; `confirm` faqat aynan `"always"`, boshqa qiymat — `choice` |
 
 ## 3. Server → klient
 
@@ -122,3 +148,4 @@ Tuzatilganlar:
 - Notif yozuvlarida `office`/`kind`/`key`, "servis to'xtadi" hodisasi va `permission.since` qo'shildi (feat-notifs-kind).
 - Noma'lum model endi javobsiz qolmaydi: `model-result {ok:false, err:"noma'lum model"}` qaytadi.
 - `trust`: `docs/architecture.md` §3.6.1 (M7) endi kod bilan bir xil — `options: []`, javob faqat terminaldan.
+- Kiruvchi kadr tekshiruvi (§1, feat-ws-validate): noto'g'ri turdagi maydonli kadrlar endi tashlanadi. Masalan, `office.sess` son yoki obyekt bo'lsa standart ofisga o'tilmaydi, `visibility.hidden` satr bo'lsa truthy deb o'qilmaydi. `answer_permission` da `confirm` `"always"` bo'lmasa javob `err: "choice"`. Haqiqiy klientlar (ui3, core, eski `office.js`) bunday kadr yubormaydi.
