@@ -2,23 +2,36 @@
 export const PROTOCOL_VERSION = 2;
 
 /**
+ * Manba: server/README.md §3 (server tomoni) — shu yerdagi tiplar unga mos bo'lishi shart.
+ *
  * Server → klient
  * @typedef {{t:'hello', guest:boolean, v?:number}} HelloMsg
- * @typedef {{t:'state', offices:string[], office:import('../core/store.js').Office|null}} StateMsg
- * @typedef {{t:'notifs', items:Notif[], initial?:boolean}} NotifsMsg   v1 va v2: to'liq ro'yxat
+ * @typedef {{t:'state', offices:string[], office:Office|null}} StateMsg
+ * @typedef {{sess:string, repo:string, dir:string, branch:string, agents:Agent[], services:Service[]}} Office
+ *   mehmonga (guestView): dir, pane bo'sh; what qisqartirilgan; helpers[].desc bo'sh; permission yo'q
+ * @typedef {{role:string, pane:string, state:'busy'|'waiting'|'idle'|'off', when:string, what:string, model:string, color:string,
+ *   tokens:{today:number, total:number, ctx:number, helpers:number, parts:number[]}, helpers:{type:string, desc:string}[], permission?:Permission}} Agent
+ * @typedef {{name:string, pane:string, running:boolean, code:string}} Service
+ * @typedef {{id:string, type:'tool'|'trust'|'question'|'plan', prompt:string, detail:string, truncated?:boolean,
+ *   options:{key:string, label:string, kind:'allow'|'allow_always'|'deny'|'other'}[]}} Permission
+ * @typedef {{t:'notifs', items:Notif[], initial?:boolean}} NotifsMsg   ulanganda initial; v1 — har o'zgarishda, v2 — faqat fayl almashganda
  * @typedef {{t:'notif-add', items:Notif[]}} NotifAddMsg               faqat v2: yangilari
- * @typedef {{t:'screen', pane:string, screen:string, cols:number, rows:number, cx:number, cy:number, cursor:boolean, back:number}} ScreenMsg
+ * @typedef {{t:'screen', pane:string, screen:string, cols:number, rows:number, cx:number, cy:number, cursor:0|1, dead:boolean|0|1, back:number}} ScreenMsg
+ *   cursor — 0/1 (boolean emas); dead — pane o'lgan
  * @typedef {{t:'model-result', ok:boolean, role:string, model?:string, err?:string}} ModelResultMsg
- * @typedef {{t:'permission-result', ok:boolean, pane:string, id:string, choice:string, err?:string}} PermissionResultMsg
+ * @typedef {{t:'permission-result', ok:boolean, pane:string, id:string, choice:string, err?:'guest'|'pane'|'stale'|'choice'|'tmux'}} PermissionResultMsg
  * @typedef {{t:'convos', dir:string, list:{id:string, title:string, when:string}[]}} ConvosMsg
- * @typedef {{t:'opened', ok:boolean, err?:string}} OpenedMsg
+ * @typedef {{t:'opened', ok:boolean, err:string}} OpenedMsg
  * @typedef {{t:'toast', text:string}} ToastMsg
  * @typedef {{id:string, ts:number, sess:string, pane:string, role:string, msg:string, warn?:boolean, kind?:string}} Notif
  *
- * Klient → server
- * hello {v}, visibility {hidden}, office {sess}, watch {pane|null}, fit {pane, cols, rows},
- * scroll {pane, up, n, x, y}, input {pane, data}, task {pane, text}, model {pane, model},
- * convos {dir}, open {dir, resume}, answer_permission {pane, id, choice}
+ * Klient → server (mehmonga faqat hello, office, visibility; answer_permission — rad javobi bilan)
+ * hello {v}, visibility {hidden}, office {sess}, watch {pane|null}, fit {pane, cols 40–400, rows 10–200},
+ * scroll {pane, up, n, x, y}, input {pane, data}, task {pane, text}, model {pane, model: opus|sonnet|haiku|fable},
+ * convos {dir}, open {dir, resume?}, answer_permission {pane, id ≤64, choice ≤8, confirm?: "always"}
+ *
+ * Ulanish rad kodlari (brauzer ko'rmaydi, 1006): 401 mehmon kirmagan, 403 lokal emas/Origin/egasi tokeni yo'q,
+ * 429 IP limiti, 503 mehmonlar to'lgan. Egasi/mehmon sessiyasi tekshiruvi: GET /auth/status → {mode, ok}.
  */
 
 export const NOTIF_LIMIT = 200;
