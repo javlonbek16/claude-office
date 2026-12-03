@@ -36,7 +36,12 @@ function createActions({
   }
 
   async function model(client, m) {
-    if (!m.pane || !models.includes(m.model)) return;
+    if (!m.pane) return;
+    // Noma'lum model — klient javobsiz qolmasin
+    if (typeof m.model !== "string" || !models.includes(m.model)) {
+      const st = ((poller.stateOf(client.office || "") || {}).agents || []).find((a) => a.pane === m.pane);
+      return client.send({ t: "model-result", ok: false, role: (st && st.role) || "", err: "noma'lum model" });
+    }
     const ctx = { role: "" };
     try {
       await switchModel(client, m, ctx);

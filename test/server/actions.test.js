@@ -97,3 +97,19 @@ test("open: cpanel topilmasa (spawn ENOENT) — opened ok:false, throw yo'q", as
   await new Promise((r) => setImmediate(r));
   assert.deepStrictEqual(c.msgs("opened"), [{ t: "opened", ok: false, err: "spawn cpanel ENOENT" }]);
 });
+
+test("model: noma'lum model nomi — model-result ok:false, tmux chaqirilmaydi", async () => {
+  const sent = [];
+  let tmuxCalls = 0;
+  const poller = { stateOf: () => ({ agents: [{ pane: "%1", role: "dev" }] }), kick: async () => {} };
+  const a = createActions({ runFull: async () => { tmuxCalls++; return { ok: true, stdout: "" }; }, tmux: async () => { tmuxCalls++; return ""; },
+    sessions: {}, poller, models: ["opus"], sleep: async () => {} });
+  const client = { office: "cp-a", send: (m) => sent.push(m) };
+  await a.model(client, { pane: "%1", model: "gpt-9" });
+  await a.model(client, { pane: "%1", model: 42 });
+  assert.deepStrictEqual(sent, [
+    { t: "model-result", ok: false, role: "dev", err: "noma'lum model" },
+    { t: "model-result", ok: false, role: "dev", err: "noma'lum model" },
+  ]);
+  assert.strictEqual(tmuxCalls, 0);
+});
