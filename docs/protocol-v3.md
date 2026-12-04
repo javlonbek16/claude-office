@@ -24,9 +24,11 @@ v3 v2 bilan **parallel** ishlaydi: lokal UI v2 da qolishi mumkin, hub faqat v3 d
 
 ## 3. Kadr o'zgarishlari
 
-Klient → server. Quyidagi xabarlarda `pane` o'rniga `agentId` keladi, qolgan maydonlar v2 dagi kabi:
-`watch`, `fit`, `scroll`, `input`, `task`, `model`, `answer_permission`.
-`watch` da `agentId: null` yoki `""` — drawer yopildi (v2 dagi bo'sh pane kabi).
+Klient → server. `pane` o'rniga:
+- `task`, `model`, `answer_permission` — `agentId`;
+- `watch`, `fit`, `scroll`, `input` — `agentId` yoki `serviceId`, aynan bittasi (§6, §7-1). `watch` da ikkalasi bo'sh — drawer yopildi.
+
+Qolgan maydonlar v2 dagi kabi.
 
 Server → klient:
 
@@ -34,12 +36,12 @@ Server → klient:
 |---|---|---|
 | `hello` | `{guest, v: 2}` | `{guest, v: 3, caps, catalogVersion}` |
 | `state.office.agents[]` | `pane` | `agentId`, `pane` yo'q |
-| `state.office.services[]` | `pane` | ochiq savol (§7, 1-savol) |
-| `screen` | `pane` | `agentId` |
+| `state.office.services[]` | `pane` | `serviceId`, `pane` yo'q |
+| `screen` | `pane` | `agentId` yoki `serviceId` |
 | `permission-result` | `pane` | `agentId` |
-| Notif (`notifs`, `notif-add`) | `pane` | `agentId`; `key` o'zgarmaydi |
+| Notif (`notifs`, `notif-add`) | `pane` | `agentId` yoki `serviceId`; `key` o'zgarmaydi |
 
-Server tekshiruvi v2 dagi `authorizePane` o'rniga `agentId` → shu ofisdagi agent bo'yicha bo'ladi. Qoidalar o'sha: begona id bo'lsa — javob yo'q, `answer_permission` ga esa `err: "pane"`. Xato kodining nomi ochiq savol (§7, 3-savol).
+Server tekshiruvi v2 dagi `authorizePane` o'rniga id → shu ofisdagi agent yoki servis bo'yicha bo'ladi. Qoidalar o'sha: begona id bo'lsa — javob yo'q. Faqat `answer_permission` ga `err: "agent"` qaytadi (v2 da `"pane"`, §7-3).
 
 ## 4. Capabilities (`caps`)
 
@@ -62,11 +64,11 @@ Server tekshiruvi v2 dagi `authorizePane` o'rniga `agentId` → shu ofisdagi age
 ## 5. Klient adapteri (`public/src/net/protocol.js`)
 
 - Versiya faqat ikki joyda tekshiriladi:
-  - `normalize(frame)` — kelgan kadrni ichki shaklga keltiradi. v2 kadrida `agentId := pane`, v3 kadri o'zgarishsiz o'tadi.
-  - `wire(msg)` — yuboriladigan xabarni tayyorlaydi: v3 da `{agentId}`, v2 da `{pane: agentId}`.
-- Klient ichida (store, UI, sahna) kalit faqat `agentId`. `pane` faqat adapter ichida qoladi.
+  - `normalize(frame)` — kelgan kadrni ichki shaklga keltiradi. v2 kadrida agent uchun `agentId := pane`, servis uchun `serviceId := pane`; `err: "pane"` → `"agent"`. v3 kadri o'zgarishsiz o'tadi.
+  - `wire(msg)` — yuboriladigan xabarni tayyorlaydi: v3 da `{agentId}` yoki `{serviceId}`, v2 da `{pane: <shu id>}`.
+- Klient ichida (store, UI, sahna) kalit faqat `agentId`/`serviceId`. `pane` faqat adapter ichida qoladi. Klient `a_`/`s_` prefiksiga tayanmaydi.
 - `store.caps`:
-  - v3 da — `hello.caps` dan olinadi;
+  - v3 da — `hello.caps` dan olinadi. `err: "cap"` kelsa, klient toast ko'rsatadi va `caps` ni yangilashni kutadi;
   - v2 da — `guest ? ["view"] : barcha cap'lar`.
 - Hozirgi `.guest` tekshiruvlari (17 fayl) `can(x)` ga o'tadi. `guest` faqat matn va ko'rinish uchun qoladi (masalan mehmon kartasi).
 - Eski sahna (`scene/legacy/office3d.js`) F-5 da o'chirilmaydi: u ham adapter orqali `agentId` oladi. Uni o'chirish alohida ish (ADR-0016, `docs/tasks/legacy-removal.md`).
