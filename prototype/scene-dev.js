@@ -1,7 +1,7 @@
 // Yangi sahna uchun dev harness (UI'siz). Parametrlar:
 //  ?n=12 (xodimlar) · ?q=low|med|high · ?tod=day|evening|auto · ?hud=0 · ?labels=0 · ?focus=<role> · ?zoom=2.2&az=45
 //  ?insets=76,304,16,16 (top,left,right,bottom) · ?cycle=1 (holatlar 4 s da almashadi) · ?mail=1 (SendMessage konverti)
-//  ?ow=<glb url>[,<glb url>…] (Office Worker prototipi: bir nechta asos — xodimga rol xeshi bo'yicha) · ?helpers=1 · ?services=1 (bittasi to'xtagan) · ?rm=1 (reduced motion) · ?states=busy,waiting,idle,off …
+//  ?ow=<glb url>[,<glb url>…] (erkak OW asoslari o'rniga; ?ow=0 — UBC personajlari) · ?owf=<glb url>[,…] (ayol asoslari) · ?helpers=1 · ?services=1 (bittasi to'xtagan) · ?rm=1 (reduced motion) · ?states=busy,waiting,idle,off …
 import * as THREE from "three";
 import { createScene } from "../public/src/scene/new.js";
 
@@ -16,7 +16,7 @@ const STATES = (qs.get("states") || "busy,busy,waiting,idle,busy,off,busy,idle,b
 const labelLayer = document.getElementById("labels");
 const scene = createScene(document.getElementById("stage"), {
   assetsBase: "../public/models/", quality: qs.get("q") || "med", labelLayer, reducedMotion: qs.has("rm"),
-  timeOfDay: qs.get("tod") || "day", autoQuality: false, debug: true, owUrl: qs.get("ow") || undefined,
+  timeOfDay: qs.get("tod") || "day", autoQuality: false, debug: true, ow: qs.get("ow") !== "0", owUrl: (qs.get("ow") !== "0" && qs.get("ow")) || undefined, owFemaleUrl: qs.get("owf") || undefined,
 });
 window.__scene = scene;
 window.__THREE = THREE;   // tools/qa/pose-probe.js (cho'qqi skinning)

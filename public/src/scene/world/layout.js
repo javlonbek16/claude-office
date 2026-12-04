@@ -142,7 +142,9 @@ export function computeLayout(nPods) {
 
   // ---- o'ng zona: team-lead shisha xonasi
   const lx0 = x1 - RIGHT_W, lz1 = z0 + 3.3;
-  const lead = station(x1 - RIGHT_W / 2 + 0.15, z0 + 1.25, 0, "lampRoundTable", true);
+  // stul shkaf (bookcaseClosedWide, x1−1.53..x1) bilan x bo'yicha ustma-ust tushmasin — kamera kadrida "yopishgan" ko'rinmaydi;
+  // z bo'yicha suyanchiq–shkaf ~41 sm
+  const lead = station(x1 - RIGHT_W / 2, z0 + 1.25, 0, "lampRoundTable", true);
   put("bookcaseClosedWide", x1 - 0.75, z0 + 0.27, 0);
   put("pottedPlant", lx0 + 0.45, z0 + 0.38, 0);
   const glass = [

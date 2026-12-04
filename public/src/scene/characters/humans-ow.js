@@ -6,10 +6,30 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { renameMixamo, ubcName } from "./rig-map.js";
 
-// UBC tanasi ~1.75 m; OW ~1.85 m — bir xil stol/stul uchun kichraytiriladi
-export const OW_SCALE = 0.95;
+// Asoslarning bind bo'yi har xil (OW2 ~1.85 m, OW6 ~1.81 m) — stol/stul uchun bo'y shu qiymatlarga keltiriladi
+// (keyin look.height bilan ±4 % variatsiya). 1.76 m = oldingi OW2 × 0.95 kalibrlashi.
+export const OW_HEIGHT = { male: 1.76, female: 1.66 };
+/** Sukut asoslar (models/ow/): erkak — xodimga seed bo'yicha, ayol — look.style long/bun rollari. Birinchi klipli asos
+ *  (OW2, "stulda yozish") klipsiz asoslarga (OW3, OW6) donor bo'ladi — tartib muhim. */
+export const OW_FILES = { male: ["ow2", "ow1", "ow3"], female: ["ow6"] };
+
+/**
+ * Hamma asoslarni yuklaydi: { ow: [erkak kitlar], owF: [ayol kitlar] }. Klipsiz asoslar klipni boshqasidan oladi.
+ * @param male/female URL ro'yxatlari
+ */
+export async function loadOWKits(male, female = [], onProgress) {
+  let done = 0;
+  const total = male.length + female.length;
+  const one = (u) => loadOWKit(u).then((k) => { onProgress && onProgress(++done, total); return k; });
+  const [m, f] = await Promise.all([Promise.all(male.map(one)), Promise.all(female.map(one))]);
+  shareOWClips([...m, ...f]);
+  return { ow: m, owF: f };
+}
 // Klipdagi o'tirish: chanoq o'rindiq tepasidan shuncha yuqorida va o'rindiq markazidan shuncha oldinda bo'lsin (m)
 const PELVIS_ABOVE_SEAT = 0.085, PELVIS_FWD = -0.06;
+// Qo'l uzunligi (yelka→tirsak→bilak, masshtab bilan) shundan kalta bo'lsa chanoq farq qadar oldinga suriladi — klaviaturaga
+// tik cho'zilmaydi (OW6: ~0.42 m, erkak asoslar ~0.47–0.52 m)
+const ARM_REF = 0.49;
 
 /** GLB → kit: sahna (klonlanadi), kliplar (treklar UBC nomlarida), "o'tirish" kalibrlashi. LOD1 — "<nom>-lod1.glb" (ixtiyoriy). */
 export async function loadOWKit(url) {
@@ -32,15 +52,63 @@ export async function loadOWKit(url) {
     }
     return k;
   });
-  return { scene, clips, report, lod1, partStep: partStep(scene) };
+  return { scene, clips, report, lod1, partStep: partStep(scene), height: bindHeight(scene) };
+}
+
+/**
+ * Klipsiz asoslar (masalan OW3: asl klipi sm birligida va tik turgan) klipni boshqa asosdan oladi (treklar UBC nomlarida).
+ * Suyak lokal o'qlari asoslarda farq qiladi (OW3 Mixamo'dan qayta eksport: bo'yin/bosh ~19°, yelka ~25°), tinch pozaning
+ * shakli esa bir xil — shuning uchun lokal kvaternion to'g'ridan-to'g'ri ko'chirilsa bosh oldinga egiladi. Retarget: dunyo
+ * tizimida tinch pozaga nisbatan bir xil burilish: q_B = C_p⁻¹ · q_A · C, C = W_A⁻¹ · W_B (tinch dunyo kvaternionlari,
+ * p — ota-suyak). Asosda yo'q suyak treklari (ko'z, *_end) tashlanadi.
+ */
+export function shareOWClips(kits) {
+  const donor = kits.find((k) => k.clips.length);
+  if (!donor) return kits;
+  const RA = restWorld(donor.scene);
+  for (const k of kits) {
+    if (k.clips.length) continue;
+    const RB = restWorld(k.scene), C = new Map();
+    for (const [n, b] of RB) {
+      const a = RA.get(n);
+      if (a) C.set(n, { c: a.q.clone().invert().multiply(b.q), cpi: a.pq.clone().invert().multiply(b.pq).invert() });
+    }
+    const q = new THREE.Quaternion(), v = new THREE.Vector3();
+    k.clips = donor.clips.map((clip) => {
+      const x = clip.clone();
+      x.tracks = x.tracks.filter((t) => C.has(t.name.slice(0, t.name.lastIndexOf("."))));
+      for (const t of x.tracks) {
+        const r = C.get(t.name.slice(0, t.name.lastIndexOf("."))), V = t.values;
+        if (t.name.endsWith(".quaternion")) {
+          for (let i = 0; i < V.length; i += 4) {
+            q.fromArray(V, i).premultiply(r.cpi).multiply(r.c).normalize();
+            q.toArray(V, i);
+          }
+        } else if (t.name.endsWith(".position")) {
+          for (let i = 0; i < V.length; i += 3) v.fromArray(V, i).applyQuaternion(r.cpi).toArray(V, i);
+        }
+      }
+      return x;
+    });
+  }
+  return kits;
+}
+
+// Bind (tinch) pozadagi suyaklarning dunyo kvaternionlari: q — suyak, pq — ota-ona
+function restWorld(scene) {
+  scene.updateMatrixWorld(true);
+  const m = new Map();
+  scene.traverse((o) => { if (o.isBone) m.set(o.name, { q: o.getWorldQuaternion(new THREE.Quaternion()), pq: o.parent.getWorldQuaternion(new THREE.Quaternion()) }); });
+  return m;
 }
 
 /**
  * @param ow loadOWKit natijasi
- * @param look lookFor(role) — hozircha bo'y (height) ishlatiladi; kiyim OW teksturasidan
- * @param tone rol rangi → ko'ylak rangi (humans.js clothTones: to'yingan, teri tusidan uzoq)
+ * @param look lookFor(role) — bo'y (height)
+ * @param shirt rol rangi (UI rangi; H.shirt — indikatorlar uchun)
+ * @param cloth owRoleLook(role): { shirt, pants, tie } — atlasdagi neytral kulrang qismlar shu ranglarga tint qilinadi
  */
-export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
+export function makeHumanOW(ow, look, shirt, cloth, female = false) {
   const model = SkeletonUtils.clone(ow.scene);
   const root = new THREE.Group();
   root.add(model);
@@ -56,7 +124,7 @@ export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
     if (o.morphTargetDictionary && (!head || o.material.name === "head")) head = o;
     if (o.morphTargetDictionary) morphs.push(o);
     if (o.geometry.attributes.uv1) {          // atlas + qism id (TEXCOORD_1.x = id/8): rol rangi ko'ylakka
-      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, tone(shirt), ow.partStep));
+      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, cloth, ow.partStep));
       o.material = mats.get(o.material);
     }
   });
@@ -70,9 +138,10 @@ export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
     mesh.visible = false;
     lod1.push(mesh); meshes.push(mesh);
   }
-  model.scale.setScalar(OW_SCALE * (look.height || 1));
+  model.scale.setScalar((OW_HEIGHT[female ? "female" : "male"] / (ow.height || 1.85)) * (look.height || 1));
   model.updateMatrixWorld(true);
-  const H = { kind: "ow", root, model, bones, body: head, female: false, shirt: new THREE.Color(shirt), mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0 };
+  const ankleH = ankleHeight(model, bones, lod0);
+  const H = { kind: "ow", root, model, bones, body: head, female, shirt: new THREE.Color(shirt), mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0, ankleH };
   // bitta klip (stulda yozish) — agents.js nomlari bilan
   const clip = ow.clips[0];
   if (clip) for (const n of ["Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Typing"]) H.actions[n] = H.mixer.clipAction(clip);
@@ -95,11 +164,28 @@ export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
     set("browInnerUp", Math.max(0, up, inn));
     set("browDownLeft", Math.max(0, -up, -inn)); set("browDownRight", Math.max(0, -up, -inn));
   };
-  H.setShirt = (c) => { H.shirt.set(c); const t = tone(c); for (const m of mats.values()) m.userData.uRole.value.copy(t); };
+  H.setShirt = (c) => { H.shirt.set(c); };   // kiyim rangi rol jadvalidan (ow-roles.js), UI rangi o'zgarsa ham o'zgarmaydi
   H.setBreath = () => {};
   H.setShadow = (on) => meshes.forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set(meshes.map((m) => m.material))];
   return H;
+}
+
+// Bind pozadagi bo'y (m): skinlangan mesh'larning balandligi (taglikdan tepagacha)
+function bindHeight(scene) {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  scene.traverse((o) => { if (o.isSkinnedMesh) box.union(new THREE.Box3().setFromObject(o, true)); });
+  return Number.isFinite(box.min.y) ? box.max.y - box.min.y : 0;
+}
+
+// To'piq (foot suyagi) poldan qancha balandda — bind pozada (tik), dunyo metrida (model masshtabi bilan). Taglik = tana
+// mesh'ining eng pastki cho'qqisi (skinlangan holda).
+function ankleHeight(model, bones, meshes) {
+  const box = new THREE.Box3();
+  for (const m of meshes) box.union(new THREE.Box3().setFromObject(m, true));
+  const f = bones.foot_l || bones.foot_r;
+  return f && Number.isFinite(box.min.y) ? f.getWorldPosition(new THREE.Vector3()).y - box.min.y : 0;
 }
 
 // Qism id qadami: TA-2 id/8 yozadi, lekin gltfpack TEXCOORD_1'ni qayta kvantlashi mumkin (amalda id/128 keladi).
@@ -113,31 +199,30 @@ function partStep(scene) {
   return Number.isFinite(d) ? d / 1e5 : 1 / 8;
 }
 
-// Rol rangi: qism id 1 (ko'ylak/galstuk) — faqat oq/kulrang (to'yinmagan) piksellar bo'yaladi, galstuk va naqsh o'z rangida
-// qoladi; yorqinlik saqlanadi. Bir xil shader (customProgramCacheKey) — har odamda faqat uniform farq qiladi.
-export const OW_PART = { shirt: 1, pants: 2, shoes: 3, hair: 4, skin: 5, eyes: 6, teeth: 7 };
-const TINT = 0.92;
-function tintMaterial(src, color, step) {
+// Kiyim tinti (TA-2, ow-roles.js): atlasda ko'ylak (id 1) va shim (id 2) neytral kulrang, galstuk (id 8) o'z naqshida —
+// rang × yorqinlik (burma/soya saqlanadi). Bir xil shader (customProgramCacheKey) — odamlarda faqat uniform farq qiladi.
+export const OW_PART = { shirt: 1, pants: 2, shoes: 3, hair: 4, skin: 5, eyes: 6, teeth: 7, tie: 8, glasses: 9 };
+function tintMaterial(src, cloth, step) {
   const m = src.clone();
-  const uRole = { value: new THREE.Color(color) };
-  m.userData.uRole = uRole;
+  const u = { uShirt: { value: new THREE.Color(cloth.shirt) }, uPants: { value: new THREE.Color(cloth.pants) }, uTie: { value: new THREE.Color(cloth.tie || cloth.shirt) } };
+  m.userData.u = u;
   m.userData.shared = false;          // odamga xos klon — disposeHuman o'chiradi (teksturalar umumiy qoladi)
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uRole = uRole;
+    Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\n#ifndef USE_UV1\nattribute vec2 uv1;\n#endif\nvarying float vPart;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvPart = floor(uv1.x * ${(1 / step).toFixed(3)} + 0.5);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uRole;\nvarying float vPart;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uTie;\nvarying float vPart;")
       .replace("#include <map_fragment>", `#include <map_fragment>
-      if (abs(vPart - 1.0) < 0.5) {
-        vec3 c = diffuseColor.rgb;
-        float lum = dot(c, vec3(0.299, 0.587, 0.114)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-        float k = (1.0 - smoothstep(0.12, 0.3, sat)) * ${TINT.toFixed(2)};
-        diffuseColor.rgb = mix(c, uRole * (0.3 + 0.8 * lum), k);   // rol rangi to'yingan qoladi, burma/soya yorqinlikda
+      {
+        float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        if (abs(vPart - 1.0) < 0.5) diffuseColor.rgb = uShirt * (0.3 + 0.8 * lum);
+        else if (abs(vPart - 2.0) < 0.5) diffuseColor.rgb = uPants * (0.45 + 1.1 * lum);
+        else if (abs(vPart - 8.0) < 0.5) diffuseColor.rgb = uTie * (0.35 + 0.9 * lum);
       }`);
   };
-  m.customProgramCacheKey = () => "ow-tint-" + step.toFixed(5);
+  m.customProgramCacheKey = () => "ow-cloth-" + step.toFixed(5);
   return m;
 }
 
@@ -152,5 +237,7 @@ function sitCalibration(H) {
   a.stop();
   for (const [b, q, v] of saved) { b.quaternion.copy(q); b.position.copy(v); }   // skelet bind pozaga qaytadi
   H.model.updateMatrixWorld(true);
-  return { pelvisY: p.y, pelvisZ: p.z, above: PELVIS_ABOVE_SEAT, fwd: PELVIS_FWD };
+  const B = H.bones, w = (b) => b.getWorldPosition(new THREE.Vector3());
+  const arm = w(B.upperarm_l).distanceTo(w(B.lowerarm_l)) + w(B.lowerarm_l).distanceTo(w(B.hand_l));
+  return { pelvisY: p.y, pelvisZ: p.z, above: PELVIS_ABOVE_SEAT, fwd: PELVIS_FWD + Math.max(0, ARM_REF - arm), arm };
 }

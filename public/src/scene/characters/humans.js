@@ -8,6 +8,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { addAccessories } from "./accessories.js";
 import { makeHumanOW } from "./humans-ow.js";
+import { owRoleLook } from "./ow-roles.js";
 
 // O'tirish animatsiyasida chanoq ildizdan 0.33 m orqada va stul o'rindig'i ~7 sm balandroq
 export const SIT_BACK = 0.331, SIT_LIFT = 0.07;
@@ -62,7 +63,6 @@ const GEO2 = { male: [0.706, 0.108, 0.463, 0], female: [0.641, 0.094, 0.392, 0] 
 // Kontrast: sukut kamerada (~30–70 px) ko'ylak teridan, shim ko'ylakdan ajralib tursin. Rol rangi (tani) saqlanadi —
 // faqat yorug'ligi siljiydi: teriga yaqin ton (masalan clay #F0916B) chuqurroq qilinadi.
 const _hs = {}, _hk = {};
-const OW_SKIN = "#e2b48f";   // OW2 terisi (atlas o'rtachasi)
 /** Bir nechta OW asosi bo'lsa xodimga seed (rol xeshi) bo'yicha — har yuklashda bir xil */
 export const owBaseFor = (bases, seed) => bases[(seed >>> 7) % bases.length];
 export function clothTones(shirt, skin, pants) {
@@ -366,10 +366,13 @@ function bindTo(src, bones, material, parent) {
  * @param look { style, hair, skin, pants, acc[] }
  * @param shirt ko'ylak rangi (xodimning shaxsiy rangi)
  */
-export function makeHuman(kit, look, shirt, seed = 0) {
-  // Office Worker (Mixamo) prototipi: rol rangi UBC kiyimidagidek tonlanadi (to'yingan, teri tusidan uzoq)
-  if (kit.ow && kit.ow.length) return makeHumanOW(owBaseFor(kit.ow, seed), look, shirt, (c) => clothTones(c, OW_SKIN).shirt);
+export function makeHuman(kit, look, shirt, seed = 0, role = "") {
+  // Office Worker (Fab): asos seed bo'yicha, kiyim ranglari rol jadvalidan (ow-roles.js, TA-2)
   const female = look.style === "long" || look.style === "bun";
+  if (kit.ow && kit.ow.length) {
+    const fb = female && kit.owF && kit.owF.length;    // ayol asosi bo'lmasa — erkak asosda (rol ranglari bilan)
+    return makeHumanOW(owBaseFor(fb ? kit.owF : kit.ow, seed), look, shirt, owRoleLook(role, seed), !!fb);
+  }
   const model = SkeletonUtils.clone(female ? kit.female : kit.male);
   const root = new THREE.Group();
   root.add(model);
@@ -539,7 +542,29 @@ function wpos(b, out) { return b.getWorldPosition(out); }
 
 // Ikki bo'g'inli IK (yelka → tirsak → bilak): bilak nishonga, tirsak "pole" tomonga qaraydi. w — ta'sir (0..1)
 export function armIK(H, side, target, pole, w = 1) {
-  const a = H.bones["upperarm_" + side], b = H.bones["lowerarm_" + side], c = H.bones["hand_" + side];
+  limbIK(H.bones["upperarm_" + side], H.bones["lowerarm_" + side], H.bones["hand_" + side], target, pole, w);
+}
+
+// Oyoqlar polga: to'piq nishoni — joriy (klipdagi) joyi, balandligi bind pozadagi to'piq balandligi (H.ankleH, dunyo
+// metrida, poldan). Klip bitta bo'y uchun yozilgan — boshqa bo'yda chanoq o'rindiqqa qo'yilganda oyoq osilib qoladi yoki
+// polga kiradi. Tizza joriy tomonga (oldinga) qaraydi, panja dunyo yo'nalishi saqlanadi (taglik tekis qoladi).
+export function plantFeet(H, floor = 0) {
+  if (!H.ankleH) return;
+  for (const sd of ["l", "r"]) {
+    const hip = H.bones["thigh_" + sd], knee = H.bones["calf_" + sd], foot = H.bones["foot_" + sd];
+    const A = wpos(hip, new THREE.Vector3()), K = wpos(knee, new THREE.Vector3()), F = wpos(foot, new THREE.Vector3());
+    const T = F.clone().setY(floor + H.ankleH);
+    if (Math.abs(T.y - F.y) < 0.002) continue;
+    const pole = K.sub(_v1.copy(A).add(F).multiplyScalar(0.5)).normalize();
+    const q = foot.getWorldQuaternion(new THREE.Quaternion());
+    limbIK(hip, knee, foot, T, pole);
+    foot.parent.getWorldQuaternion(_rq1);
+    foot.quaternion.copy(_rq1.invert().multiply(q));
+    foot.updateMatrixWorld(true);
+  }
+}
+
+function limbIK(a, b, c, target, pole, w = 1) {
   const A = wpos(a, new THREE.Vector3()), B = wpos(b, new THREE.Vector3()), C = wpos(c, new THREE.Vector3());
   const T = new THREE.Vector3().lerpVectors(C, target, w);
   const l1 = A.distanceTo(B), l2 = B.distanceTo(C);

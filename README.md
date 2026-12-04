@@ -179,4 +179,4 @@ A `CONTRIBUTING.md` will follow with the open-source release.
 
 **TBD** — not chosen yet.
 
-Third-party parts keep their own licences: three.js (MIT), xterm.js (MIT), ws (MIT), Quaternius character models and animations (CC0), fonts Inter and JetBrains Mono (SIL OFL), Lucide icons (ISC). See the `LICENSE.txt` / `README.md` files next to the assets.
+Third-party parts keep their own licences: three.js (MIT), xterm.js (MIT), ws (MIT), Office Worker characters by Tony Flanagan (CC BY, modified — see `public/models/ow/LICENSE.txt`), Quaternius character models and animations (CC0), fonts Inter and JetBrains Mono (SIL OFL), Lucide icons (ISC). See the `LICENSE.txt` / `README.md` files next to the assets.

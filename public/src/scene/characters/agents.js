@@ -2,7 +2,7 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — stolga engashgan. Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { lookFor, personaOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
@@ -212,7 +212,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     if (e.H) { disposeHuman(e.H); e.H = null; }
     if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); e.ph = null; }
     if (kit) {
-      const H = makeHuman(kit, e.look, e.color, e.seed);
+      const H = makeHuman(kit, e.look, e.color, e.seed, alias[e.role] || e.role);
       headShapeAtBind(H);                         // bind pozada (tik) — idle pozalar uchun iyak/bosh shakli
       H.model.position.z = sitBack(H); H.model.position.y = sitLift(H, null);
       H.setShadow(shadows);
@@ -374,6 +374,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           H.setLod(lod);
           updateAnim(H, dt);
           H.root.updateMatrixWorld(true);
+          plantFeet(H);          // OW: bo'y farqi — taglik polda (UBC'da ankleH yo'q, o'zgarmaydi)
           const r = H.root;
           const L = (x, y, z) => r.localToWorld(_v.set(x, y, z)).clone();
           const dirW = (x, y, z) => _d.set(x, y, z).applyQuaternion(r.quaternion).clone();
