@@ -116,25 +116,25 @@ const GUEST_AUDIT_FILE = process.env.OFFICE_GUEST_AUDIT || path.join(DATA_DIR, "
 // yo'l, DATA_DIR ichida emas (~/.cache/), shuning uchun OFFICE_DATA_DIR unga ta'sir qilmaydi
 const GUEST_SHARE_FILE = process.env.OFFICE_GUEST_SHARE_FILE || path.join(HOME, ".cache", "claude-office-guest.json");
 
-// Runtime (tmux + cpanel-*) tashqi buyruq nomlari. OFFICE_CMD_* ustun; OFFICE_STATE_CMD / OFFICE_CLOSE_CMD — eski nomlar,
+// Runtime (tmux + cpanel-*) tashqi buyruq nomlari — server/index.js runtime adapteriga beradi (modullar o'qimaydi). OFFICE_CMD_* ustun; OFFICE_STATE_CMD / OFFICE_CLOSE_CMD — eski nomlar,
 // ishlashda davom etadi. Standart — hozirgi nomlar (PATH'dan, yuqorida ~/.local/bin qo'shilgan)
 const envCmd = (names, def) => names.map((n) => process.env[n]).find((v) => v) || def;
 const runtime = {
   commands: {
-    // Ofis holati: `<state> --all --json [--serve]` yoki `<state> <sess>` (server/state-source.js, state-serve.js)
+    // Ofis holati: `<state> --all --json [--serve]` yoki `<state> <sess>` (server/runtime/tmux-cpanel/state.js, state-serve.js)
     state: envCmd(["OFFICE_CMD_STATE", "OFFICE_STATE_CMD"], "cpanel-state"),
-    // Uxlayotgan xodimni uyg'otish: `<wake> --pane %N --wait 45` (server/actions.js task)
+    // Uxlayotgan xodimni uyg'otish: `<wake> --pane %N --wait 45` (server/runtime/tmux-cpanel/agent-ops.js wake)
     wake: envCmd(["OFFICE_CMD_WAKE"], "cpanel-wake"),
-    // Suhbatlar ro'yxati: `<sessions> <dir> 15` (server/actions.js convos)
+    // Suhbatlar ro'yxati: `<sessions> <dir> 15` (agent-ops.js listConversations)
     sessions: envCmd(["OFFICE_CMD_SESSIONS"], "cpanel-sessions"),
-    // "Hammasi" ko'rinishidan agentni o'z oynasiga: `<view> <sess>` (server/pane-mirror.js fitWindow)
+    // "Hammasi" ko'rinishidan agentni o'z oynasiga: `<view> <sess>` (server/runtime/tmux-cpanel/pane-ops.js fitWindow)
     view: envCmd(["OFFICE_CMD_VIEW"], "cpanel-view"),
-    // Ofis ochish: `<open> <dir> [-r <uuid>]` (server/actions.js open)
+    // Ofis ochish: `<open> <dir> [-r <uuid>]` (agent-ops.js openOffice)
     open: envCmd(["OFFICE_CMD_OPEN"], "cpanel"),
     // Ofisni yopish (UI'dan close_office): `<close> close <sess> [--force]` — tmux'ga faqat shu buyruq tegadi
     // (docs/tasks/close-office.md §1–2; QA sandbox o'z nusxasini beradi)
     close: envCmd(["OFFICE_CMD_CLOSE", "OFFICE_CLOSE_CMD"], "cpanel-office"),
-    // tmux: capture-pane, send-keys, display, list-sessions (exec.js, actions.js, state-source.js, permission-wire.js)
+    // tmux: capture-pane, send-keys, display, list-sessions (faqat server/runtime/tmux-cpanel/*)
     tmux: envCmd(["OFFICE_CMD_TMUX"], "tmux"),
   },
 };
@@ -178,7 +178,7 @@ Object.assign(module.exports, {
 Object.assign(module.exports, {
   POLL_BUSY_MS: envInt("OFFICE_POLL_BUSY_MS", 1000),
   POLL_IDLE_MS: envInt("OFFICE_POLL_IDLE_MS", 2000),
-  // Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` (server/state-serve.js); 0 — har tikda
+  // Holat manbasi: bitta uzoq yashovchi `cpanel-state --all --json --serve` (server/runtime/tmux-cpanel/state-serve.js); 0 — har tikda
   // bir martalik `--all --json` (avvalgidek)
   STATE_SERVE: process.env.OFFICE_STATE_SERVE !== "0",
   // (Qayta) ishga tushgan bolaning birinchi javobini kutish (ms); kechiksa shu tik bir martalik yo'l, bola o'ldirilmaydi

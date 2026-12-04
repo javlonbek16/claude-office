@@ -11,6 +11,7 @@ const log = require("./log").createLogger("ws");
 const { validateClientFrame } = require("./ws-validate");
 const { sidFromReq, NOOP } = require("./guest-audit");
 const { PROTECTED, isProtected } = require("./office-name");
+const { ERR_RUNTIME } = require("./runtime/port");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -154,7 +155,7 @@ function createRouter({
         break;
       }
       case "fit": {
-        // faqat butun son va pane-mirror.fitWindow bilan bir xil oraliq (40–400 × 10–200); aks holda jim e'tiborsiz
+        // faqat butun son va runtime fit (fitWindow) bilan bir xil oraliq (40–400 × 10–200); aks holda jim e'tiborsiz
         const cols = Number(m.cols), rows = Number(m.rows);
         if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 40 || cols > 400 || rows < 10 || rows > 200) break;
         if (mirror && (await authorizePane(client, m.pane))) await mirror.fit(m.pane, cols, rows);
@@ -176,7 +177,7 @@ function createRouter({
         if (await authorizePane(client, m.pane, { agentsOnly: true })) await actions.model(client, m);
         break;
       case "convos":
-        // dir satr bo'lmasa so'rov e'tiborsiz (cpanel-sessions'ga faqat satr); berilmasa "."
+        // dir satr bo'lmasa so'rov e'tiborsiz (suhbatlar ro'yxatiga faqat satr); berilmasa "."
         if (m.dir !== undefined && typeof m.dir !== "string") break;
         if (typeof m.dir !== "string" || !m.dir.trim()) m.dir = ".";
         await actions.convos(client, m);
@@ -241,7 +242,7 @@ function createRouter({
     if (!(await authorizePane(client, m.pane, { agentsOnly: true }))) return { ok: false, err: "pane" };
     if (!short(m.id, 64)) return { ok: false, err: "stale" };
     if (!short(m.choice, 8)) return { ok: false, err: "choice" };
-    if (!answerPermission) return { ok: false, err: "tmux" };
+    if (!answerPermission) return { ok: false, err: ERR_RUNTIME };
     // confirm faqat aniq "always" bo'lsa uzatiladi (allow_always ikkinchi tasdig'i)
     const msg = { pane: m.pane, id: m.id, choice: m.choice };
     if (m.confirm === "always") msg.confirm = "always";
@@ -249,9 +250,9 @@ function createRouter({
       const office = client.office;
       const r = await answerPermission(msg, { guest: false, state: poller.stateOf(office), kick: () => poller.activity(office), office });
       // answerPermission har urinishni o'zi logga yozadi
-      return r && typeof r === "object" ? { ok: !!r.ok, err: r.err, logged: true } : { ok: false, err: "tmux" };
+      return r && typeof r === "object" ? { ok: !!r.ok, err: r.err, logged: true } : { ok: false, err: ERR_RUNTIME };
     } catch {
-      return { ok: false, err: "tmux" };
+      return { ok: false, err: ERR_RUNTIME };
     }
   }
 
@@ -259,7 +260,7 @@ function createRouter({
   function permissionResult(client, m, r) {
     const out = { t: "permission-result", ok: !!r.ok, pane: echo(m.pane), id: echo(m.id), choice: echo(m.choice) };
     if (!out.ok) {
-      out.err = r.err || "tmux";
+      out.err = r.err || ERR_RUNTIME;
       if (!r.logged) {
         const pane = /^%\d+$/.test(out.pane || "") ? out.pane : "-";
         const id = /^[0-9a-f]{12}$/.test(out.id || "") ? out.id : "-";

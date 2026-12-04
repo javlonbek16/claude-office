@@ -1,5 +1,5 @@
 // Egasi uchun "mehmonga nima ulashilgan" holati (architecture.md §3.6.2, B9).
-// cpanel-office guest start/stop ~/.cache/claude-office-guest.json ni atomik yozadi:
+// Ofis boshqaruv CLI (guest start/stop) ~/.cache/claude-office-guest.json ni atomik yozadi:
 //   {enabled, port, offices: [sess], showBranch, since}
 // Server faylni mtime keshi bilan o'qiydi va faqat egasi klientlariga
 // state.guestShare = {enabled, offices, showBranch} | null sifatida beradi (fayl yo'q/buzilgan — null).

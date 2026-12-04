@@ -3,8 +3,12 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { EventEmitter } = require("events");
-const { createStateServe, MAX_LINE } = require("../../server/state-serve");
+const { createStateServe, MAX_LINE } = require("../../server/runtime/tmux-cpanel/state-serve");
 const { createSource } = require("../../server/state-source");
+const { tmuxRuntime } = require("../helpers");
+// R2b: manba runtime porti orqali — avvalgi injeksiya (runFull, tmux, serve, stateCmd, warn) adapterga beriladi
+const sourceOf = ({ sessions, stateCmd, ...deps }) => createSource({ runtime: tmuxRuntime(deps, stateCmd ? { commands: { state: stateCmd } } : {}), sessions });
+
 
 // Qo'lda boshqariladigan taymerlar: pending() — osilib qolgan taymerlar soni (handle leak tekshiruvi)
 function scheduler() {
@@ -280,7 +284,7 @@ test("createSource + serve: serve javobi ishlatiladi; error/yaroqsiz JSON — ma
     return { ok: true, stdout: "qa|%2|busy|1m|x|0|0|0|0\n", timedOut: false };
   };
   const sessions = { liveSessions: async () => ({}), activeHelpers: async () => [] };
-  const src = createSource({ runFull, tmux: async () => "", sessions, serve, warn: () => {} });
+  const src = sourceOf({ runFull, tmux: async () => "", sessions, serve, warn: () => {} });
   const got = [];
   for (let i = 0; i < 3; i++) got.push((await src.fetchStates(["cp-a"])).get("cp-a").agents[0].state);
   assert.deepStrictEqual(got, ["idle", "busy", "busy"], "1 — serve JSON, 2-3 — matn yo'li");
@@ -290,7 +294,7 @@ test("createSource + serve: serve javobi ishlatiladi; error/yaroqsiz JSON — ma
   serve.shutdown();
   // serve null qaytarsa — bir martalik --all --json
   calls.length = 0;
-  const off = createSource({ runFull, tmux: async () => "", sessions, serve: { request: async () => null }, warn: () => {} });
+  const off = sourceOf({ runFull, tmux: async () => "", sessions, serve: { request: async () => null }, warn: () => {} });
   assert.strictEqual((await off.fetchStates(["cp-a"])).get("cp-a").agents[0].state, "idle");
   assert.deepStrictEqual(calls, ["--all --json"]);
 });

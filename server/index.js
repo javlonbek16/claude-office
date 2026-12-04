@@ -1,21 +1,22 @@
-// Claude Office — cpanel agentlari uchun piksel ofis.
-// Dvigatel o'zgarmaydi: agentlar tmux ichidagi Claude Code sessiyalari (cpanel), holat cpanel-state'dan.
-// Bu server faqat ko'rinish: holatni brauzerga uzatadi, tanlangan agent ekranini (capture-pane) oynaga
-// ko'chiradi va klaviaturani (send-keys) qaytaradi. Faqat 127.0.0.1 da tinglaydi — terminal = to'liq shell.
+// Claude Office — Claude Code agentlari uchun piksel ofis.
+// Dvigatel o'zgarmaydi: agentlar va ularning holati runtime adapteridan (AgentRuntime porti, server/runtime/port.js).
+// Bu server faqat ko'rinish: holatni brauzerga uzatadi, tanlangan agent ekranini oynaga ko'chiradi va klaviaturani
+// qaytaradi. Faqat 127.0.0.1 da tinglaydi — terminal = to'liq shell.
+// Yig'ish nuqtasi: muayyan runtime adapterini faqat shu fayl tanlaydi (chegara testi, §7.2).
 "use strict";
 
 const http = require("http");
 const config = require("./config");
-const exec = require("./exec");
+const { OFFICE_PREFIX } = require("./office-name");
+const { createTmuxCpanelRuntime } = require("./runtime/tmux-cpanel");
 const { createHttpHandler } = require("./http");
 const { createAuth, guestView } = require("./auth");
 const { createSessions } = require("./sessions");
 const { createSource } = require("./state-source");
-const { createStateServe } = require("./state-serve");
 const { createPoller } = require("./state-poller");
 const { createHealth } = require("./health");
 const { createGuestShare } = require("./guest-share");
-const { createMirror, createPaneOps } = require("./pane-mirror");
+const { createMirror } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
@@ -65,46 +66,49 @@ try {
   process.exit(1);
 }
 const sessions = createSessions();
-// Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
-const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.runtime.commands.state, firstTimeout: config.STATE_SERVE_FIRST_MS }) : null;
-if (stateServe) {
-  process.on("exit", () => stateServe.killAll());
+// Runtime: buyruq nomlari va holat bolasi sozlamalari config'dan; uzoq yashovchi holat bolasi server to'xtaganda
+// stdin yopiladi va o'ldiriladi
+const runtime = createTmuxCpanelRuntime({
+  commands: config.runtime.commands, officePrefix: OFFICE_PREFIX,
+  stateServe: config.STATE_SERVE, stateServeFirstMs: config.STATE_SERVE_FIRST_MS,
+}, { log: createLogger });
+if (config.STATE_SERVE) {
+  process.on("exit", () => runtime.killAll());
   // SIGTERM'ni e'tiborsiz qoldirgan bola uchun ko'pi bilan exitGraceMs (5 s) kutiladi, keyin SIGKILL
   for (const [sig, n] of [["SIGINT", 2], ["SIGTERM", 15]]) {
     process.once(sig, () => {
-      stateServe.shutdown().then(() => process.exit(128 + n));
+      runtime.shutdown().then(() => process.exit(128 + n));
     });
   }
 }
-const source = createSource({ runFull: exec.runFull, tmux: exec.tmux, sessions, serve: stateServe });
+const source = createSource({ runtime, sessions });
 // Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
 // Servis to'xtashi (running true -> false) — bildirishnoma (faqat egasi serverida, faylga yozilmaydi).
 // Mehmon faqat OFFICE_GUEST_OFFICES dagi ofislarni ko'radi
 let notifs = null;
 const serviceWatch = createServiceWatcher({ onEvents: (items) => { if (notifs) notifs.add(items); } });
 const poller = createPoller({
-  source, guestView, enrich: GUEST ? undefined : composeEnrich([createPermissionEnricher(), serviceWatch.observe]),
+  source, guestView, enrich: GUEST ? undefined : composeEnrich([createPermissionEnricher({ runtime }), serviceWatch.observe]),
   guestOffices: GUEST ? config.GUEST_OFFICES : null,
   interval: config.POLL_BUSY_MS, idleInterval: config.POLL_IDLE_MS, warn: createLogger("state-poller").warn,
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
   guestShare: GUEST ? null : createGuestShare().read,
   onGuestDenied: GUEST ? (client, sess) => guestAudit.record("office_denied", { ip: client.ip, sid: client.sid, req: sess }) : null,
 });
-const actions = createActions({ sessions, poller });
-const paneOps = createPaneOps();
+const actions = createActions({ runtime, sessions, poller });
 
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
   guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
-  health: createHealth({ poller, serve: stateServe, ws: () => ws.stats() }),
+  health: createHealth({ poller, serve: config.STATE_SERVE ? { health: () => runtime.status().serve } : null, ws: () => ws.stats() }),
 }));
 
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
-  poller, actions, answerPermission: createAnswerHandler({ audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
-  makeMirror: (send) => createMirror({ send, ops: paneOps }), port: PORT, audit: guestAudit,
+  poller, actions, answerPermission: createAnswerHandler({ runtime, audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
+  makeMirror: (send) => createMirror({ send, runtime }), port: PORT, audit: guestAudit,
   // ofisni yopish (close_office) — faqat egasi serverida; mehmonga baribir err:"guest"
-  closeOffice: GUEST ? null : createOfficeCloser(),
+  closeOffice: GUEST ? null : createOfficeCloser({ runtime }),
 });
 
 // Bildirishnomalar mehmonga yuborilmaydi — mehmon rejimida umuman kuzatilmaydi

@@ -140,7 +140,7 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
     }
     if (!guest && owner && owner.handle(req, res, url)) return;
     if (guest) {
-      // Egasi yo'llari mehmon rejimida yo'q (cpanel-office 404 da oddiy URL'ga qaytadi)
+      // Egasi yo'llari mehmon rejimida yo'q (ofis boshqaruv CLI 404 da oddiy URL'ga qaytadi)
       if (url.pathname === "/owner" || url.pathname === "/owner/code") {
         req.resume();
         res.writeHead(404);

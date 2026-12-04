@@ -17,7 +17,7 @@ const { attachWs } = require("../../server/ws");
 const { createPoller } = require("../../server/state-poller");
 const { createSource } = require("../../server/state-source");
 const { createSessions } = require("../../server/sessions");
-const { createMirror, createPaneOps } = require("../../server/pane-mirror");
+const { createMirror } = require("../../server/pane-mirror");
 const { createActions } = require("../../server/actions");
 const { createNotifs } = require("../../server/notifs");
 const { createPermissionEnricher, createAnswerHandler } = require("../../server/permission-wire");
@@ -25,6 +25,7 @@ const { guestView } = require("../../server/auth");
 const { createGuestShare } = require("../../server/guest-share");
 const { createServiceWatcher, composeEnrich } = require("../../server/service-watch");
 const { createOfficeCloser } = require("../../server/office-close");
+const { tmuxRuntime } = require("../helpers");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
 const fx = (name) => fs.readFileSync(path.join(FX, name), "utf8");
@@ -215,7 +216,11 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   const warns = [];
   const warn = (s) => warns.push(String(s));
   const sessions = createSessions({ claudeDir: fakeClaudeDir(tmp, world.repo) });
-  const source = createSource({ runFull: world.runFull, tmux: world.tmux, sessions, stateCmd: "cpanel-state", warn });
+  // index.js kabi: bitta runtime (haqiqiy tmux-cpanel adapteri, soxta exec/spawn) hamma modulga beriladi
+  const runtime = tmuxRuntime({
+    runFull: world.runFull, run: world.run, tmux: world.tmux, tmuxNow: world.tmux, spawn: world.spawn, sleep: async () => {}, warn,
+  }, { commands: { state: "cpanel-state" } });
+  const source = createSource({ runtime, sessions });
   const shareFile = path.join(tmp, "claude-office-guest.json");
   // index.js kabi: permission enricher + servis kuzatuvchisi (to'xtash -> notifs.add). Mehmonda ham ulanadi (qat'iyroq)
   let notifs = null;
@@ -224,16 +229,12 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
     source, interval: 5000, warn,
     guestShare: createGuestShare({ file: shareFile, warn }).read,
     guestView: (s) => guestView(s, { showBranch: false }),
-    enrich: composeEnrich([createPermissionEnricher({ capture: async (p) => world.captures[p] || "" }), serviceWatch.observe], { warn }),
+    enrich: composeEnrich([createPermissionEnricher({ runtime, capture: async (p) => world.captures[p] || "" }), serviceWatch.observe], { warn }),
     guestOffices: guest ? ["cp-a"] : null,
   });
   const audits = [];
-  const answerPermission = createAnswerHandler({ exec: { runFull: world.runFull }, audit: (r) => audits.push(r), log: warn });
-  const actions = createActions({
-    run: world.run, tmux: world.tmux, runFull: world.runFull, sessions, poller,
-    modelsFile: path.join(tmp, "models.json"), spawn: world.spawn, sleep: async () => {},
-  });
-  const ops = createPaneOps({ tmux: world.tmux, tmuxNow: world.tmux, run: world.run });
+  const answerPermission = createAnswerHandler({ runtime, audit: (r) => audits.push(r), log: warn });
+  const actions = createActions({ runtime, sessions, poller, modelsFile: path.join(tmp, "models.json") });
   const notifFile = path.join(tmp, "notifications.jsonl");
   fs.writeFileSync(notifFile, NOTIF(1) + "\n" + NOTIF(2) + "\n");
   let api = null;
@@ -246,9 +247,9 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   api = attachWs({
     server, guest, guestAuthed, owner: false, home: tmp, poller, actions, answerPermission,
     notifs: { items: () => notifs.items() }, warn, port,
-    makeMirror: (send) => createMirror({ send, ops, intervals: { fast: 5, active: 10, idle: 40, boost: 50, change: 100 } }),
+    makeMirror: (send) => createMirror({ send, runtime, intervals: { fast: 5, active: 10, idle: 40, boost: 50, change: 100 } }),
     // index.js kabi: yopish faqat egasi serverida (haqiqiy exec, soxta CLOSE_CMD)
-    closeOffice: guest ? null : createOfficeCloser({ cmd: closeCmd.cmd }), info: warn,
+    closeOffice: guest ? null : createOfficeCloser({ runtime: tmuxRuntime({}, { commands: { close: closeCmd.cmd } }) }), info: warn,
     ...(maxGuests ? { maxGuests } : {}), ...(maxPerIp ? { maxPerIp } : {}),
   });
 

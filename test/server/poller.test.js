@@ -3,6 +3,10 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { createPoller, panesOf } = require("../../server/state-poller");
 const { createSource } = require("../../server/state-source");
+const { tmuxRuntime } = require("../helpers");
+// R2b: manba runtime porti orqali — avvalgi injeksiya (runFull, tmux, serve, stateCmd, warn) adapterga beriladi
+const sourceOf = ({ sessions, stateCmd, ...deps }) => createSource({ runtime: tmuxRuntime(deps, stateCmd ? { commands: { state: stateCmd } } : {}), sessions });
+
 const { sleep, fakeClient } = require("./helpers");
 
 const agent = (pane, state = "idle") => ({ role: "dev" + pane, pane, state, when: "", what: "", tokens: {} });
@@ -172,7 +176,7 @@ test("ofis-darajali xato (--all --json) oxirgi holatni saqlaydi", async () => {
     if (args[0] === "--all") return { ok: true, stdout: JSON.stringify(json), timedOut: false };
     return { ok: true, stdout: "", timedOut: false };
   };
-  const source = createSource({ runFull, tmux: async () => "", sessions: { liveSessions: async () => ({}), activeHelpers: async () => [] }, stateCmd: "x" });
+  const source = sourceOf({ runFull, tmux: async () => "", sessions: { liveSessions: async () => ({}), activeHelpers: async () => [] }, stateCmd: "x" });
   const p = mk(source, { interval: 10000 });
   const c = fakeClient();
   p.subscribe(c, "cp-a");

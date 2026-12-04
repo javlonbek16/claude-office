@@ -3,7 +3,6 @@
 "use strict";
 
 const { execFile } = require("child_process");
-const { runtime } = require("./config");
 
 const LIMIT = 4;
 let active = 0;
@@ -48,16 +47,21 @@ async function runFull(cmd, args, opts = {}) {
 
 // Xato bo'lsa "" (avvalgidek)
 const run = (cmd, args, opts) => runFull(cmd, args, opts).then((r) => r.stdout);
-const TMUX = runtime.commands.tmux;
-const tmux = (...args) => run(TMUX, args);
-// Interaktiv amallar (klaviatura, g'ildirak, kiritishdan keyingi capture) — poll navbatini kutmaydi
-const tmuxNow = (...args) => run(TMUX, args, { unlimited: true });
-// Pane tarixidan oxirgi `lines` qator (ranglar bilan)
-const capture = (pane, lines) => tmux("capture-pane", "-p", "-e", "-t", pane, "-S", `-${Math.max(0, Number(lines) || 0)}`);
-const sendKeysLiteral = (pane, key) => tmux("send-keys", "-t", pane, "-l", "--", key);
+
+// tmux yordamchilari; cmd — config.runtime.commands.tmux (OFFICE_CMD_TMUX), index.js beradi
+function createTmux(cmd) {
+  const tmux = (...args) => run(cmd, args);
+  // Interaktiv amallar (klaviatura, g'ildirak, kiritishdan keyingi capture) — poll navbatini kutmaydi
+  const tmuxNow = (...args) => run(cmd, args, { unlimited: true });
+  // Pane tarixidan oxirgi `lines` qator (ranglar bilan)
+  const capture = (pane, lines) => tmux("capture-pane", "-p", "-e", "-t", pane, "-S", `-${Math.max(0, Number(lines) || 0)}`);
+  const sendKeysLiteral = (pane, key) => tmux("send-keys", "-t", pane, "-l", "--", key);
+  return { tmux, tmuxNow, capture, sendKeysLiteral };
+}
+
 // Nomli tugmalar (literal emas) — faqat ruxsat etilgan ro'yxatdan; boshqasi bo'lsa tmux chaqirilmaydi
 const SEND_KEYS = new Set(["Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "y", "n", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-async function sendKeys(pane, keys, { tmuxFn = tmux } = {}) {
+async function sendKeys(pane, keys, { tmuxFn }) {
   if (!Array.isArray(keys) || !keys.length || !keys.every((k) => SEND_KEYS.has(k))) return false;
   await tmuxFn("send-keys", "-t", pane, ...keys);
   return true;
@@ -65,4 +69,4 @@ async function sendKeys(pane, keys, { tmuxFn = tmux } = {}) {
 
 const stats = () => ({ active, queued: queue.length });
 
-module.exports = { run, runFull, tmux, tmuxNow, capture, sendKeysLiteral, sendKeys, SEND_KEYS, stats, LIMIT };
+module.exports = { run, runFull, createTmux, sendKeys, SEND_KEYS, stats, LIMIT };

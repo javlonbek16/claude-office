@@ -1,4 +1,4 @@
-// Bildirishnomalar tarixi (cpanel-hook yozadi, JSONL). Fayl to'liq o'qilmaydi: offset saqlanadi, faqat
+// Bildirishnomalar tarixi (tashqi hook yozadi, JSONL). Fayl to'liq o'qilmaydi: offset saqlanadi, faqat
 // qo'shilgan baytlar o'qiladi, yarim qator keyingi o'qishga qoladi. Fayl qisqarsa yoki almashsa (rotate) —
 // qayta to'liq o'qiladi. O'sha inode'da bo'shatilib qayta yozilgani (hajmi eskisidan katta bo'lsa ham) fayl boshidagi
 // baytlar o'zgarganidan aniqlanadi. Kuzatish: papkaga fs.watch + 2 s'lik fs.stat poll (watch ba'zan uziladi).

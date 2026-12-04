@@ -1,6 +1,6 @@
-// Egasi rejimi (mehmon emas) autentifikatsiyasi: token fayli, bir martalik kod (cpanel-office -> brauzer),
+// Egasi rejimi (mehmon emas) autentifikatsiyasi: token fayli, bir martalik kod (ofis boshqaruv CLI -> brauzer),
 // co_owner cookie va cookie'siz ochilganda egasi sahifasi (owner.html).
-// Token muddatsiz; faqat tashqaridan almashtiriladi (cpanel-office owner-token new) — fayl o'zgarsa qayta o'qiladi.
+// Token muddatsiz; faqat tashqaridan almashtiriladi (ofis boshqaruv CLI: owner-token new) — fayl o'zgarsa qayta o'qiladi.
 "use strict";
 
 const fs = require("fs");
