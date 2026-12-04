@@ -19,4 +19,10 @@ for (const g of ["male", "female"]) {
     { cwd: homedir(), stdio: ["ignore", "ignore", "inherit"] });
   execFileSync("node", [join(HERE, "garments-post.mjs"), raw, join(HERE, `src/humans/${g}.glb`), join(DST, `${g}.glb`)], { stdio: "inherit" });
   copyFileSync(raw.replace(/\.glb$/, ".json"), join(DST, `${g}.json`));
+  // sochlar (blender/hair.py) — xuddi shu yo'l bilan src/hair/
+  const hraw = join(OUT, `hair_${g}_raw.glb`), HDST = join(HERE, "src/hair"); mkdirSync(HDST, { recursive: true });
+  execFileSync(BLENDER, ["-b", "--factory-startup", "--python", join(HERE, "blender/hair.py"), "--", join(HERE, `src/humans/${g}.glb`), hraw, g],
+    { cwd: homedir(), stdio: ["ignore", "ignore", "inherit"] });
+  execFileSync("node", [join(HERE, "garments-post.mjs"), hraw, join(HERE, `src/humans/${g}.glb`), join(HDST, `${g}.glb`)], { stdio: "inherit" });
+  copyFileSync(hraw.replace(/\.glb$/, ".json"), join(HDST, `${g}.json`));
 }

@@ -31,6 +31,8 @@ Z_NB = bone("neck_01").z + 0.012                       # bo'yin asosi
 CROTCH = min(p.z for p, b in PTS if b == "pelvis" and abs(p.x) < 0.03)
 Z_WAIST = bone("spine_01").z
 SH_X = bone("upperarm_l").x
+# etak balandligi (chotdan) — kamar to'qasi etak ostida qolsin
+HEM_UP = {"top_hoodie": 0.06 if F else 0.05, "top_long": 0.075}
 NECK_HW = max(abs(p.x) for p, b in PTS if b == "neck_01" and abs(p.z - Z_NB) < 0.03)
 TRUNK = {"pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"}
 
@@ -313,12 +315,12 @@ def blazer():
 
 # ================= XUDI
 def hoodie():
-    hem = CROTCH + (0.06 if F else 0.05)
+    hem = CROTCH + HEM_UP["top_hoodie"]
     zs = [hem, hem + 0.05, Z_WAIST - 0.03, Z_WAIST + 0.04, Z_WAIST + 0.12, Z_WAIST + 0.20, Z_WAIST + 0.28,
           Z_NB - 0.14, Z_NB - 0.09, Z_NB - 0.05, Z_NB - 0.025]
     zs = sorted(set(round(z, 4) for z in zs))
     def extra(z, t):  # bo'sh-bo'sh, pastki rezinka tor
-        return -0.004 if z < hem + 0.01 else 0.012 * (1 - abs(math.cos(t)) * 0.3)
+        return 0.008 if z < hem + 0.01 else 0.012 * (1 - abs(math.cos(t)) * 0.3)   # etak kamar/to'qa ustidan o'tadi
     rings = torso_rings(zs, 0.020, N=28, extra=extra)
     for r in rings: r[-1] = r[0]
     b = Builder(); b.add_grid(rings, colf=lambda i, j: (0, 1, 0) if i == 0 else (1, 0, 0))
@@ -340,11 +342,12 @@ def hoodie():
     ry_b = max(q[1] - cy for q in pts) + 0.03; ry_f = max(cy - q[1] for q in pts) + 0.02
     hb = Builder(); segs = 18; nside = 10; path = []
     for k in range(segs + 1):
-        phi = -math.radians(118) + math.radians(236) * k / segs      # 0 = orqa
-        back = math.cos(phi * 0.75) ** 2
+        phi = -math.radians(150) + math.radians(300) * k / segs      # 0 = orqa; oldida uchlari yaqinlashib V hosil qiladi
+        back = math.cos(min(abs(phi), math.radians(118)) * 0.75) ** 2
+        front = max(0.0, (abs(phi) - math.radians(110)) / math.radians(40))
         y = cy + (ry_b if abs(phi) < math.pi / 2 else ry_f) * math.cos(phi)
         x = rx * math.sin(phi) * (1.0 + 0.15 * back)
-        z = zr + 0.012 - 0.045 * back
+        z = zr + 0.012 - 0.045 * back - 0.035 * front
         path.append((Vector((x, y, z)), back))
     rings = []
     for k, (p, back) in enumerate(path):
@@ -451,12 +454,13 @@ def sneakers():
 # ================= OLDI YOPIQ USTKI KIYIM (uzun yengli / futbolka)
 ELBOW_X = abs(bone("lowerarm_l").x)
 TEE_X = 0.29 if F else 0.34
-def crew_top(name, sleeve_end_x=None, offset=0.010, hem_up=0.075):
-    hem = CROTCH + hem_up
+def crew_top(name, sleeve_end_x=None, offset=0.010, hem_up=None):
+    hem = CROTCH + HEM_UP["top_long"]
     zs = [hem, hem + 0.04, Z_WAIST - 0.03, Z_WAIST + 0.04, Z_WAIST + 0.12, Z_WAIST + 0.20, Z_WAIST + 0.28,
           Z_NB - 0.14, Z_NB - 0.09, Z_NB - 0.05, Z_NB - 0.03, Z_NB - 0.012]
     zs = sorted(set(round(z, 4) for z in zs))
-    rings = torso_rings(zs, offset, N=26, extra=lambda z, t: 0.004 if z < Z_WAIST else 0.0)
+    zbelt = 0.97 if F else 1.0     # etak kamar/to'qa ustidan bo'sh o'tadi
+    rings = torso_rings(zs, offset, N=26, extra=lambda z, t: 0.012 if z < zbelt + 0.03 else (0.004 if z < Z_WAIST else 0.0))
     for r in rings: r[-1] = r[0]
     nz = len(rings)
     for i, dip in ((nz - 1, 0.035), (nz - 2, 0.02)):   # old tomonda yoqa pastroq (crew)
@@ -528,9 +532,9 @@ def pants():
     rings = torso_rings(zs, 0.013, N=26)
     for r in rings: r[-1] = r[0]
     bb = Builder(); bb.add_grid(rings, colf=lambda i, j: (0, 1, 0))
-    c = rings[1][0]; f = Vector((0, -1, 0)) * 0.003
+    c = rings[1][0]; f = Vector((0, -1, 0)) * 0.0015
     q = [c + Vector((-0.02, 0, -0.016)) + f, c + Vector((0.02, 0, -0.016)) + f, c + Vector((0.02, 0, 0.016)) + f, c + Vector((-0.02, 0, 0.016)) + f]
-    i0 = len(bb.v); bb.v.extend(q); bb.coll.extend([0.0] * 4); bb.f.append((i0, i0 + 1, i0 + 2, i0 + 3)); bb.col.append((0, 0, 1))
+    # to'qa olib tashlandi (2026-12-04): ustki kiyim etagi ostidan oltin to'rtburchak bo'lib chiqib turardi
     belt = bb.obj("belt", rim=0.004, gap=0.0)
     bpy.ops.object.select_all(action="DESELECT"); belt.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.join()
@@ -563,7 +567,7 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True,
                           export_vertex_color="ACTIVE", export_yup=True, export_materials="EXPORT", export_texcoords=False)
 # belgilar (bind poza, glTF: y yuqori, old +z) — runtime cull chegaralari uchun
 import json
-HEM = {"top_blazer": CROTCH - (0.03 if F else 0.06), "top_hoodie": CROTCH + (0.06 if F else 0.05), "top_long": CROTCH + 0.075, "top_tee": CROTCH + 0.075}
+HEM = {"top_blazer": CROTCH - (0.03 if F else 0.06), "top_hoodie": CROTCH + HEM_UP["top_hoodie"], "top_long": CROTCH + HEM_UP["top_long"], "top_tee": CROTCH + HEM_UP["top_long"]}
 json.dump({"neckY": round(Z_NB, 4), "neckCullY": round(Z_NB - 0.05, 4), "neckHalfW": round(NECK_HW + 0.02, 4), "crotchY": round(CROTCH, 4), "waistY": round(Z_WAIST, 4), "beltY": Z_BELT, "ankleY": ANKLE,
            "teeSleeveX": TEE_X, "hemY": {k: round(v, 4) for k, v in HEM.items()},
            "tris": {o.name: len(o.data.loop_triangles) for o in made}}, open(OUT[:-4] + ".json", "w"), indent=1)

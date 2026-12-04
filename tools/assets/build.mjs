@@ -102,6 +102,18 @@ if (what === "all" || what === "garments") {
     looks.genders[g] = { file: `garments/${g}.glb`, landmarks: meta, items: GARMENTS(meta) };
     report.garments.files[`garments/${g}.glb`] = await stats(join(dst, `${g}.glb`));
   }
+  // sochlar: src/hair → public/models/humans/hair/{male,female}.glb; tint runtime'da (COLOR_0.g tola izi, b rezinka)
+  const hdst = join(ROOT, "public/models/humans/hair"); mkdirSync(hdst, { recursive: true });
+  for (const g of ["male", "female"]) {
+    pack(join(HERE, "src/hair", `${g}.glb`), join(hdst, `${g}.glb`), ["-vpf"]);
+    const meta = JSON.parse(readFileSync(join(HERE, "src/hair", `${g}.json`), "utf8"));
+    looks.genders[g].hair = { file: `hair/${g}.glb`, bone: "Head", styles: meta.styles, tris: meta.tris };
+    report.garments.files[`hair/${g}.glb`] = await stats(join(hdst, `${g}.glb`));
+  }
+  looks.hairColors = { black: "#1c1714", darkBrown: "#3b2417", brown: "#5a3a22", blond: "#c9a55a", auburn: "#8a3a22", grey: "#9a9690" };
+  looks.hairShading = "rang = tint × (0.62 + 0.38 × COLOR_0.g); COLOR_0.b > 0.5 — rezinka (to'q)";
+  writeFileSync(join(hdst, "LICENSE.txt"), "Sochlar: claude-office loyihasida protsedurali yasalgan (tools/assets/blender/hair.py), " +
+    "Quaternius Universal Base Characters (CC0 1.0) boshiga moslangan. Litsenziya: CC0 1.0.\n");
   writeFileSync(join(ROOT, "public/models/humans/looks.json"), JSON.stringify(looks, null, 1) + "\n");
   writeFileSync(join(dst, "LICENSE.txt"), "Kiyimlar: claude-office loyihasida protsedurali yasalgan (tools/assets/blender/garments.py), " +
     "Quaternius Universal Base Characters (CC0 1.0) tanasi va skeletiga moslangan. Litsenziya: CC0 1.0.\n");

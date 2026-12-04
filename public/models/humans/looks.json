@@ -27,7 +27,7 @@
      "shoes_sneaker": 624,
      "top_long": 1352,
      "top_tee": 1352,
-     "pants": 1391,
+     "pants": 1381,
      "top_blazer_lod1": 770,
      "top_hoodie_lod1": 607,
      "hood_hoodie_lod1": 184,
@@ -35,7 +35,7 @@
      "shoes_sneaker_lod1": 280,
      "top_long_lod1": 608,
      "top_tee_lod1": 608,
-     "pants_lod1": 624
+     "pants_lod1": 620
     }
    },
    "items": {
@@ -105,6 +105,35 @@
       "foot"
      ]
     }
+   },
+   "hair": {
+    "file": "hair/male.glb",
+    "bone": "Head",
+    "styles": [
+     "hair_quiff",
+     "hair_curly_short",
+     "hair_afro",
+     "hair_bob",
+     "hair_long",
+     "hair_ponytail",
+     "hair_bun_top"
+    ],
+    "tris": {
+     "hair_quiff": 756,
+     "hair_curly_short": 920,
+     "hair_afro": 1100,
+     "hair_bob": 1016,
+     "hair_long": 1148,
+     "hair_ponytail": 1056,
+     "hair_bun_top": 1030,
+     "hair_quiff_lod1": 339,
+     "hair_curly_short_lod1": 413,
+     "hair_afro_lod1": 494,
+     "hair_bob_lod1": 456,
+     "hair_long_lod1": 515,
+     "hair_ponytail_lod1": 475,
+     "hair_bun_top_lod1": 463
+    }
    }
   },
   "female": {
@@ -132,15 +161,15 @@
      "shoes_sneaker": 636,
      "top_long": 1352,
      "top_tee": 1352,
-     "pants": 1394,
+     "pants": 1384,
      "top_blazer_lod1": 794,
-     "top_hoodie_lod1": 607,
+     "top_hoodie_lod1": 608,
      "hood_hoodie_lod1": 184,
      "collar_shirt_lod1": 87,
      "shoes_sneaker_lod1": 286,
-     "top_long_lod1": 607,
-     "top_tee_lod1": 607,
-     "pants_lod1": 626
+     "top_long_lod1": 608,
+     "top_tee_lod1": 608,
+     "pants_lod1": 621
     }
    },
    "items": {
@@ -210,7 +239,45 @@
       "foot"
      ]
     }
+   },
+   "hair": {
+    "file": "hair/female.glb",
+    "bone": "Head",
+    "styles": [
+     "hair_quiff",
+     "hair_curly_short",
+     "hair_afro",
+     "hair_bob",
+     "hair_long",
+     "hair_ponytail",
+     "hair_bun_top"
+    ],
+    "tris": {
+     "hair_quiff": 756,
+     "hair_curly_short": 920,
+     "hair_afro": 1100,
+     "hair_bob": 1016,
+     "hair_long": 1148,
+     "hair_ponytail": 1056,
+     "hair_bun_top": 1030,
+     "hair_quiff_lod1": 340,
+     "hair_curly_short_lod1": 413,
+     "hair_afro_lod1": 494,
+     "hair_bob_lod1": 456,
+     "hair_long_lod1": 516,
+     "hair_ponytail_lod1": 474,
+     "hair_bun_top_lod1": 462
+    }
    }
   }
- }
+ },
+ "hairColors": {
+  "black": "#1c1714",
+  "darkBrown": "#3b2417",
+  "brown": "#5a3a22",
+  "blond": "#c9a55a",
+  "auburn": "#8a3a22",
+  "grey": "#9a9690"
+ },
+ "hairShading": "rang = tint × (0.62 + 0.38 × COLOR_0.g); COLOR_0.b > 0.5 — rezinka (to'q)"
 }

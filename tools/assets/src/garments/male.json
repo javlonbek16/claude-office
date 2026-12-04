@@ -21,7 +21,7 @@
   "shoes_sneaker": 624,
   "top_long": 1352,
   "top_tee": 1352,
-  "pants": 1391,
+  "pants": 1381,
   "top_blazer_lod1": 770,
   "top_hoodie_lod1": 607,
   "hood_hoodie_lod1": 184,
@@ -29,6 +29,6 @@
   "shoes_sneaker_lod1": 280,
   "top_long_lod1": 608,
   "top_tee_lod1": 608,
-  "pants_lod1": 624
+  "pants_lod1": 620
  }
 }

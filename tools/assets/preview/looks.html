@@ -37,6 +37,19 @@ const SETS = {
     ["xudi + shim", "male", null, "Hair_Buzzed", ["/public/models/humans/garments/male.glb", { top_hoodie: ["#7a8a6a", "#6b7a5c"], hood_hoodie: ["#7a8a6a", "#6b7a5c", "#eeeeee"], pants: ["#3d5170", "#2a2522", "#c9b27a"], shoes_sneaker: ["#e9e6df", "#ffffff"] }]],
     ["futbolka + shim", "male", null, "Hair_SimpleParted", ["/public/models/humans/garments/male.glb", { top_tee: ["#c45c4a", "#b04f40"], pants: ["#c2b59b", "#4a3a2c", "#c9b27a"], shoes_sneaker: ["#59606b", "#f2f0ea"] }]],
   ],
+  HM: [
+    ["quiff · qora", "male", null, ["hair_quiff", "#1c1714"], ["/public/models/humans/garments/male.glb", { top_tee: ["#c45c4a", "#b04f40"], pants: ["#c2b59b", "#4a3a2c", "#c9b27a"], shoes_sneaker: ["#59606b", "#f2f0ea"] }]],
+    ["jingalak · to'q jigar", "male", null, ["hair_curly_short", "#3b2417"], ["/public/models/humans/garments/male.glb", { top_hoodie: ["#7a8a6a", "#6b7a5c"], hood_hoodie: ["#7a8a6a", "#6b7a5c", "#eeeeee"], pants: ["#3d5170", "#2a2522", "#c9b27a"], shoes_sneaker: ["#e9e6df", "#ffffff"] }]],
+    ["afro · qora", "male", null, ["hair_afro", "#16110e"], ["/public/models/humans/garments/male.glb", { top_long: ["#d8cbb5", "#c4b59c"], pants: ["#40444f", "#2a2522", "#c9b27a"], shoes_sneaker: ["#2b2d33", "#f2f0ea"] }]],
+    ["quiff · sariq", "male", null, ["hair_quiff", "#c9a55a"], ["/public/models/humans/garments/male.glb", { top_blazer: ["#3b4a63", "#2f3b52", "#f1eee8"], collar_shirt: ["#f1eee8"], pants: ["#40444f", "#2a2522", "#c9b27a"], shoes_sneaker: ["#2b2d33", "#f2f0ea"] }]],
+  ],
+  HF: [
+    ["kare · qizg'ish", "female", null, ["hair_bob", "#8a3a22"], ["/public/models/humans/garments/female.glb", { top_blazer: ["#3b4a63", "#2f3b52", "#f1eee8"], collar_shirt: ["#f1eee8"], pants: ["#2f3138", "#1f1b19", "#c9b27a"], shoes_sneaker: ["#1d1d22", "#efe9e2"] }]],
+    ["dumcha · sariq", "female", null, ["hair_ponytail", "#d1ad62"], ["/public/models/humans/garments/female.glb", { top_long: ["#d8cbb5", "#c4b59c"], pants: ["#3d5170", "#2a2522", "#c9b27a"], shoes_sneaker: ["#f2efe9", "#ffffff"] }]],
+    ["uzun · to'q jigar", "female", null, ["hair_long", "#3b2417"], ["/public/models/humans/garments/female.glb", { top_hoodie: ["#c9a46a", "#b8945c"], hood_hoodie: ["#c9a46a", "#b8945c", "#f2efe9"], pants: ["#55505a", "#2a2522", "#c9b27a"], shoes_sneaker: ["#8a4b3c", "#f2efe9"] }]],
+    ["tugun · qora", "female", null, ["hair_bun_top", "#1c1714"], ["/public/models/humans/garments/female.glb", { top_tee: ["#5a7d9a", "#4b6a84"], pants: ["#c2b59b", "#4a3a2c", "#c9b27a"], shoes_sneaker: ["#59606b", "#f2f0ea"] }]],
+    ["afro · to'q jigar", "female", null, ["hair_afro", "#2a1a10"], ["/public/models/humans/garments/female.glb", { top_long: ["#7b3b46", "#6a3240"], pants: ["#2f3138", "#1f1b19", "#c9b27a"], shoes_sneaker: ["#1d1d22", "#efe9e2"] }]],
+  ],
   CF: [
     ["oldin", "female", null, "Hair_Long"],
     ["blazer + shim", "female", null, "Hair_Buns", ["/public/models/humans/garments/female.glb", { top_blazer: ["#7b3b46", "#6a3240", "#f1eee8"], collar_shirt: ["#f1eee8"], pants: ["#2f3138", "#1f1b19", "#c9b27a"], shoes_sneaker: ["#1d1d22", "#efe9e2"] }]],
@@ -141,7 +154,17 @@ for (let i = 0; i < cols.length; i++) {
       root.add(m);
     });
   }
-  if (hairName && hairNodes[hairName]) root.add(rebind(hairNodes[hairName], root));
+  if (Array.isArray(hairName)) {
+    const hg = await load(`/public/models/humans/hair/${base}.glb`); const tint = new THREE.Color(hairName[1]);
+    hg.scene.traverse((o) => {
+      if (!o.isSkinnedMesh || o.name !== hairName[0]) return;
+      const m = rebind(o, root), ca = m.geometry.getAttribute("color"), geo = m.geometry.clone(), out = new Float32Array(ca.count * 3);
+      for (let k = 0; k < ca.count; k++) { const g = ca.getY(k), b = ca.getZ(k), f = 0.62 + 0.38 * g;
+        out.set(b > 0.5 ? [0.05, 0.05, 0.06] : [tint.r * f, tint.g * f, tint.b * f], k * 3); }
+      geo.setAttribute("color", new THREE.BufferAttribute(out, 3)); m.geometry = geo;
+      m.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }); root.add(m);
+    });
+  } else if (hairName && hairNodes[hairName]) root.add(rebind(hairNodes[hairName], root));
   root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
   root.position.x = (i - (cols.length - 1) / 2) * span;
   scene.add(root);
@@ -152,6 +175,7 @@ for (let i = 0; i < cols.length; i++) {
 }
 const cam = new THREE.PerspectiveCamera(view === "close" ? 18 : 30, W / H, 0.05, 50);
 if (view === "close") { cam.position.set(0, 1.55, 6.2); cam.lookAt(0, 1.45, 0); }
+else if (view === "back") { cam.fov = 20; cam.updateProjectionMatrix(); cam.position.set(2.6, 1.75, -5.2); cam.lookAt(0, 1.45, 0); }
 else if (view === "feet") { cam.fov = 14; cam.updateProjectionMatrix(); cam.position.set(1.2, 0.9, 4.5); cam.lookAt(0.3, 0.08, 0); }
 else { cam.position.set(0, 1.2, 4.6); cam.lookAt(0, 0.9, 0); }
 renderer.render(scene, cam);
