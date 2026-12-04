@@ -249,6 +249,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const A = e.st.anchors || ANCHOR_STUB;
           const fc = FACE[s] || FACE.idle, P = e.persona;
           H.setFace(s === "off" ? 1 : Math.max(Math.max(0, fc[0] + P.lid), motion ? blink(t, e.phase) : 0), fc[1] + P.brow, fc[2]);
+          // nafas: ko'krak qafasi (shader, normal bo'yicha) — faqat kadr baribir chizilganda; uxlayotgan sekinroq va chuqurroq
+          H.setBreath(motion ? (s === "off" ? 0.004 : 0.0025) * (0.5 + 0.5 * Math.sin(t * (s === "off" ? 1.5 : 2.4) * P.tempo + e.phase * 5)) : 0.0012);
           if (s === "busy") {
             leanForward(H, 0.28 + P.lean);
             // sichqoncha (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan sichqonchaga o'tadi (silliq)

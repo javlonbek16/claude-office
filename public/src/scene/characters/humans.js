@@ -40,12 +40,23 @@ export async function loadHumanKit(base, onProgress) {
   return kit;
 }
 
+// Kiyim turlari (look.outfit): bitta tana qobig'ida shader zonalari bilan — yangi geometriya/draw call yo'q.
+// Zonalar bind pozadan (T-poza, metr, +z — old): qo'l |x| > 0.19, bo'yin asosi va bel balandligi jinsga qarab (uG).
+export const OUTFITS = { sweater: 0, tshirt: 1, shirt: 2, blazer: 3 };
+const GEO = { male: [1.535, 1.0, 0.34, 0], female: [1.487, 0.97, 0.29, 1] };   // bo'yin asosi y, bel y, kalta yeng uchi |x|, ayol
+
 function clothMaterial(src, look, shirt, female) {
   const m = src.clone();
   const u = {
     uShirt: { value: new THREE.Color(shirt) },
     uPants: { value: new THREE.Color(look.pants || "#2b2f3a") },
-    uShoes: { value: new THREE.Color("#1b1b20") },
+    uShoes: { value: new THREE.Color(look.shoes || "#1b1b20") },
+    uInner: { value: new THREE.Color(look.inner || "#eef0f2") },     // kurtka/sviter ostidagi ko'ylak
+    uTie: { value: new THREE.Color(look.tie || "#000000") },          // qora = galstuk yo'q
+    uOutfit: { value: OUTFITS[look.outfit] ?? 0 },
+    uBuild: { value: look.build || 0 },                               // to'lalik, metr (normal bo'yicha): −0.006…+0.02
+    uBreath: { value: 0 },
+    uG: { value: new THREE.Vector4(...(female ? GEO.female : GEO.male)) },
     uSkin: { value: new THREE.Color(look.skin || "#d9a77c") },
     // teksturaning o'rtacha (chiziqli) rangi: ayollarda aniq o'lchangan — teri berilgan rangda chiqadi
     uSkinRef: { value: female ? new THREE.Vector3(0.37, 0.2, 0.1) : new THREE.Vector3(0.8, 0.6, 0.47) },
@@ -54,17 +65,50 @@ function clothMaterial(src, look, shirt, female) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 aCloth;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloth = aCloth;\nvObj = position;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 aCloth;\nvarying vec3 vCloth;\nvarying vec3 vObj;\nuniform float uBuild, uBreath;\nuniform vec4 uG;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vCloth = aCloth;
+        vObj = position;
+        // tana shakli va nafas: bind pozada normal bo'yicha (skinning'dan oldin) — kiyim qobig'i ham birga siljiydi
+        float arm = smoothstep(0.17, 0.22, abs(position.x)) * step(uG.x - 0.3, position.y);
+        float torso = (1.0 - arm) * smoothstep(0.8, 0.9, position.y) * (1.0 - smoothstep(uG.x - 0.02, uG.x + 0.03, position.y));
+        float thigh = (1.0 - arm) * smoothstep(0.5, 0.6, position.y) * (1.0 - smoothstep(0.85, 0.95, position.y));
+        float upper = arm * (1.0 - smoothstep(0.4, 0.62, abs(position.x)));
+        float belly = torso * smoothstep(0.0, 0.07, position.z) * exp(-pow((position.y - uG.y - 0.13) / 0.13, 2.0)) * (1.0 - 0.6 * uG.w);
+        float chest = torso * smoothstep(uG.y + 0.18, uG.y + 0.3, position.y) * (1.0 - smoothstep(uG.x - 0.1, uG.x - 0.02, position.y));
+        transformed += normal * (uBuild * (0.55 * torso + 0.45 * upper + 0.5 * thigh + 1.5 * belly) + uBreath * chest);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         float clothAmt = clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0);
         vec3 cw = pow(vCloth / max(clothAmt, 1e-3), vec3(6.0));   // chegaralar keskin (kamar, yeng uchi)
         cw /= max(cw.x + cw.y + cw.z, 1e-4);
+        // --- kiyim turi ---
+        float isT = 1.0 - step(0.5, abs(uOutfit - 1.0)), isShirt = 1.0 - step(0.5, abs(uOutfit - 2.0)), isBlazer = 1.0 - step(0.5, abs(uOutfit - 3.0));
+        float isSweater = 1.0 - step(0.5, uOutfit);
+        float ax = abs(vObj.x), armF = smoothstep(0.17, 0.22, ax) * step(uG.x - 0.3, vObj.y);
+        // futbolka: yeng tirsakdan yuqorida tugaydi — bilak teri, yeng uchida qayrilgan hoshiya
+        float cut = isT * armF * smoothstep(uG.z - 0.004, uG.z + 0.004, ax);
+        float hem = isT * armF * (1.0 - smoothstep(0.0, 0.022, abs(ax - uG.z + 0.012)));
+        clothAmt *= 1.0 - cut * cw.x;
+        // old tomondagi V: kurtka (keng, ichida ko'ylak + galstuk), sviter (tor, ko'ylak yoqasi), ko'ylak (yoqa)
+        float front = smoothstep(0.0, 0.03, vObj.z) * (1.0 - armF);
+        float vBot = uG.x - mix(0.07, 0.3, isBlazer);
+        float vHalf = (vObj.y - vBot) * mix(0.55, 0.24, isBlazer) + 0.003;
+        float inV = front * step(vBot, vObj.y) * step(vObj.y, uG.x + 0.01) * (1.0 - smoothstep(vHalf - 0.0015, vHalf + 0.0015, ax)) * (isBlazer + isSweater) * cw.x;
+        float lapel = front * step(vBot, vObj.y) * step(vObj.y, uG.x) * (1.0 - smoothstep(0.004, 0.016, ax - vHalf)) * step(vHalf, ax) * isBlazer * cw.x;
+        float tie = inV * isBlazer * step(0.05, dot(uTie, vec3(1.0))) * (1.0 - smoothstep(0.011, 0.015, ax + max(0.0, (vObj.y - uG.x + 0.05)) * 0.2)) * step(vObj.y, uG.x - 0.005);
+        float collar = (isShirt + isSweater) * cw.x * smoothstep(uG.x - 0.045, uG.x - 0.03, vObj.y) * (1.0 - armF);
+        float placket = isShirt * front * cw.x * (1.0 - smoothstep(0.003, 0.006, ax)) * step(vObj.y, uG.x - 0.03) * step(uG.y, vObj.y);
+        float rib = (isSweater + isBlazer * 0.5) * cw.x * (1.0 - smoothstep(0.0, 0.035, vObj.y - uG.y - 0.01)) * step(uG.y, vObj.y);
         // mato: mayda to'qima va choklar uchun sezilar-sezilmas shovqin
         float weave = 0.93 + 0.07 * fract(sin(dot(floor(vObj * 260.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-        vec3 clothCol = (uShirt * cw.x + uPants * cw.y + uShoes * cw.z) * weave;
+        vec3 shirtCol = uShirt;
+        shirtCol = mix(shirtCol, mix(uShirt, vec3(0.93), 0.65), collar * isShirt);            // ko'ylak yoqasi och
+        shirtCol = mix(shirtCol, uInner, max(inV, collar * isSweater));                       // ostidagi oq ko'ylak
+        shirtCol = mix(shirtCol, uTie, tie);
+        shirtCol *= 1.0 - 0.35 * lapel - 0.25 * placket - 0.22 * rib - 0.3 * hem;
+        vec3 clothCol = (shirtCol * cw.x + uPants * cw.y + uShoes * cw.z) * weave;
         vec3 skinCol = diffuseColor.rgb * uSkin / uSkinRef;
         // choklar: yoqa, yeng uchi, kamar, pocha — kiyim chegarasida to'qroq tasma (kiyim terida "bo'yalgan"dek ko'rinmasin)
         float edge = smoothstep(0.5, 0.6, clothAmt) * (1.0 - smoothstep(0.62, 0.82, clothAmt));
@@ -76,7 +120,7 @@ function clothMaterial(src, look, shirt, female) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, smoothstep(0.35, 0.65, clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0)));")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, smoothstep(0.35, 0.65, clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0))));");
   };
-  m.customProgramCacheKey = () => "office-cloth-v4";
+  m.customProgramCacheKey = () => "office-cloth-v5";
   return m;
 }
 
@@ -172,8 +216,9 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     else if (/Hair/.test(o.material.name)) { o.material = browMaterial(hairMat(o.material), o.geometry); face.brow = o.material.userData.face; }   // qoshlar
   });
   // soch turmagi (va soqol)
-  const hairName = female ? "Hair_Long" : (seed % 3 === 0 ? "Hair_Buzzed" : "Hair_SimpleParted");
-  const extras = [hairName];
+  const HAIR = { parted: "Hair_SimpleParted", buzz: "Hair_Buzzed", long: "Hair_Long", bun: "Hair_Buns", bald: null };
+  const hs = look.hairStyle || (female ? (look.style === "bun" ? "bun" : "long") : (seed % 3 === 0 ? "buzz" : "parted"));
+  const extras = HAIR[hs] ? [HAIR[hs]] : [];
   if ((look.acc || []).includes("beard")) extras.push("Hair_Beard");
   let hm = null;
   for (const name of extras) {
@@ -187,6 +232,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   const lsrc = kit.lod && kit.lod[female ? "female" : "male"];
   if (lsrc) lod1.unshift(bindTo(lsrc, bones, body.material, body.parent));
   lod1.forEach((m) => (m.visible = false));
+  model.scale.setScalar(look.height || 1);   // bo'y (0.95…1.05): o'tirgan pozada IK nishonlari o'zi moslashadi
   model.updateMatrixWorld(true);
   const H = { root, model, bones, body, female, shirt: body.material.userData.u.uShirt.value, mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0 };
   for (const [n, c] of Object.entries(kit.clips)) H.actions[n] = H.mixer.clipAction(c);
@@ -203,6 +249,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     if (face.eye) face.eye.uLid.value = lid;
     if (face.brow) { face.brow.uBrow.value = brow; face.brow.uBrowIn.value = browIn; }
   };
+  H.setBreath = (v) => { body.material.userData.u.uBreath.value = v; };
   H.setShadow = (on) => [...lod0, ...lod1].forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set([...lod0, ...lod1].map((m) => m.material))];
   return H;
