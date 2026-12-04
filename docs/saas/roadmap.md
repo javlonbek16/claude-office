@@ -127,7 +127,7 @@ Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat te
 | F-4 | backend-developer-2 | f0-e1-cpanel | 05.12 | 11.12 | **bajarildi**: QA 05.12, main fcdc3cc |
 | F-3 | backend-developer-2 | f0-f3-workspaces | 05.12 | 16.12 | ishlanmoqda (kataloglar ko'chirilmaydi, F-2 ni kutmaydi) |
 | F-5 | backend-developer + frontend-developer | — | 13.12 | 18.12 | F-1 merge'idan keyin karta |
-| F-6 | technical-artist + frontend-developer-2 | f6-commercial-assets (+ f6-credits) | 05.12 | 09.12 | ishlanmoqda |
+| F-6 | technical-artist + frontend-developer-2 | f6-commercial-assets (+ f6-credits) | 05.12 | 09.12 | QA'da (05.12, @ 5510d21; manifest sxemasi, litsenziya majburiy, fe-2 credits ichida) |
 
 Baho: BA V1–V6 qo'shimchalari bilan +2.5 (F-1, F-2, F-5 +0.5; F-6 +1, manifestda litsenziya majburiy — ADR-0029). Faza 0 ≈ 24 kishi-kun.
 
