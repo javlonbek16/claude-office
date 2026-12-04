@@ -12,7 +12,7 @@ const path = require("path");
 const { OPS, TERMINAL_OPS, PERMISSION_OPS, EVENTS, CAPABILITIES, RuntimeError } = require("../../server/runtime/port");
 const { tmuxRuntime } = require("../helpers");
 const { createFakeRuntime } = require("../helpers/fake-runtime");
-const { agentIdOf, serviceIdOf } = require("../../server/runtime/tmux-cpanel/ids");
+const { agentIdOf, serviceIdOf, createIdRegistry } = require("../../server/runtime/tmux-cpanel/ids");
 
 // ikkala dunyoda: cp-a ofisi, dev agenti (%1), app servisi (%9)
 const A1 = agentIdOf("cp-a", "dev");
@@ -476,4 +476,19 @@ test("legacyPaneMap: port kontraktidan tashqari (OPS'da yo'q), faqat tmux adapte
   assert.strictEqual(rt.legacyPaneMap.idOfPane("cp-b", "%1"), null, "boshqa ofis");
   assert.strictEqual(rt.legacyPaneMap.localRef(NOID), null);
   assert.strictEqual(fakeRuntime().legacyPaneMap, undefined, "soxta (masofaviy o'rnidagi) runtime'da yo'q");
+});
+
+test("id registry: kech kelgan listOffices yangiroq tombstone'ni o'chirmaydi (security F-5a nit)", () => {
+  const reg = createIdRegistry();
+  const snap = { "cp-x": { agents: [{ role: "dev", pane: "%1" }], services: [], dir: "/x" } };
+  reg.observe(snap, 1);
+  reg.forget([], 4); // ofis yopildi (yangi ro'yxat)
+  reg.forget(["cp-x"], 2); // eski ro'yxat kech keldi
+  assert.strictEqual(reg.observe(snap, 3).offices["cp-x"], null, "seq 4 dan eski snapshot qabul qilinmaydi");
+  assert.deepStrictEqual(reg.known(), [], "yopilgan ofis qaytmadi");
+  assert.strictEqual(reg.resolve(agentIdOf("cp-x", "dev")), null);
+  // yangiroq ro'yxat va snapshot ofisni qaytara oladi
+  reg.forget(["cp-x"], 5);
+  reg.observe(snap, 6);
+  assert.deepStrictEqual(reg.known(), ["cp-x"]);
 });

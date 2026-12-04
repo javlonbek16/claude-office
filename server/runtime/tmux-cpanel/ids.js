@@ -97,7 +97,8 @@ function createIdRegistry({ warn = () => {} } = {}) {
       goneAt.set(office, seq);
       if (goneAt.size > MAX_GONE) goneAt.delete(goneAt.keys().next().value);
     }
-    for (const office of list) goneAt.delete(office);
+    // kech kelgan ro'yxat yangiroq tombstone'ni o'chirmasin (security F-5a nit)
+    for (const office of list) if ((goneAt.get(office) || 0) <= seq) goneAt.delete(office);
   }
 
   const entry = (id) => (typeof id === "string" && byId.get(id)) || null;
