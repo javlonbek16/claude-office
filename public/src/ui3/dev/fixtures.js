@@ -107,7 +107,12 @@ function notifs(now = Date.now() / 1000) {
   const day = 86400;
   const today0 = new Date(); today0.setHours(9, 0, 0, 0);
   const t0 = Math.min(now - 60, today0.getTime() / 1000 + 2 * 3600);
-  const n = (id, ts, sess, role, msg, warn = false, kind) => ({ id, ts: Math.round(ts), sess, pane: "%3", role, msg, warn, ...(kind ? { kind } : {}) });
+  // server kontrakti (feat-notifs-kind): office (= sess), kind, key = "office:role|service:kind"; to'xtagan servis — role "" + service
+  const n = (id, ts, sess, role, msg, warn = false, kind) => {
+    const svc = kind === "error" ? role : "";
+    return { id, ts: Math.round(ts), sess, office: sess, pane: svc ? "%22" : "%3", role: svc ? "" : role, msg: svc ? `${svc} to'xtadi` : msg, warn,
+      ...(kind ? { kind } : {}), ...(svc ? { service: svc } : {}), key: `${sess}:${role}:${kind || (warn ? "permission" : "done")}` };
+  };
   return [
     n("n01", t0 - 2 * day, "cp-mms", "qa-engineer", "qa-engineer ishini tugatdi", false, "done"),
     n("n02", t0 - 2 * day + 1800, "cp-auth-service", "backend-developer", "backend-developer ruxsat kutyapti", true, "permission"),
@@ -124,6 +129,10 @@ function notifs(now = Date.now() / 1000) {
     n("n13", t0 - 900, "cp-claude-office", "frontend-developer", "frontend-developer ruxsat kutyapti", true, "permission"),
     n("n14", t0 - 300, "cp-auth-service", "frontend-developer", "frontend-developer ruxsat kutyapti", true, "permission"),
     n("n15", t0 - 120, "cp-oos-service", "backend-developer", "backend-developer ishini tugatdi", false, "done"),
+    // chekka holatlar: ts kasr soniya; eski yozuvlar sess'siz (office yo'q, key "::done") — id bo'yicha alohida
+    { ...n("n16", 0, "cp-mms", "team-lead", "team-lead ishini tugatdi", false, "done"), ts: t0 - 60 + 0.123 },
+    { id: "n17", ts: t0 - 3 * day + 0.5, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
+    { id: "n18", ts: t0 - 3 * day + 60.25, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
   ];
 }
 const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];

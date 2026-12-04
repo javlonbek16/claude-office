@@ -81,7 +81,7 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
 Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; depcheck — o'rnatilgan node_modules versiyalari =
 package-lock.json; testlar, load < $MAX_LOAD) → staging build → buildcheck (tools/buildcheck.cjs, joriy repodan; lock —
 build manbasidagi package-lock.json) → staging smoke → cpanel-office stop (eski pid chiqmasa — to'xtaydi,
-almashtirishsiz) → zaxira + almashtirish → cpanel-office start → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+almashtirishsiz) → zaxira + almashtirish (ikkita rename, soniyadan kam; nusxa stop'dan oldin olingan) → cpanel-office start → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
 --ref berilmasa ishchi daraxt (HEAD) ishlatiladi — ogohlantirish chiqadi.
 /tmp dagi eksport va staging papkalari chiqishda (har qanday rejimda) o'chiriladi.
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
