@@ -371,7 +371,7 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
   const female = look.style === "long" || look.style === "bun";
   if (kit.ow && kit.ow.length) {
     const fb = female && kit.owF && kit.owF.length;    // ayol asosi bo'lmasa — erkak asosda (rol ranglari bilan)
-    return makeHumanOW(owBaseFor(fb ? kit.owF : kit.ow, seed), look, shirt, owRoleLook(role, seed), !!fb);
+    return makeHumanOW(owBaseFor(fb ? kit.owF : kit.ow, seed), look, shirt, owRoleLook(role, seed), !!fb, seed);
   }
   const model = SkeletonUtils.clone(female ? kit.female : kit.male);
   const root = new THREE.Group();

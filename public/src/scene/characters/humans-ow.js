@@ -52,7 +52,8 @@ export async function loadOWKit(url) {
     }
     return k;
   });
-  return { scene, clips, report, lod1, partStep: partStep(scene), height: bindHeight(scene) };
+  const step = partStep(scene);
+  return { scene, clips, report, lod1, partStep: step, height: bindHeight(scene), ref: partRefs(scene, step) };
 }
 
 /**
@@ -108,7 +109,8 @@ function restWorld(scene) {
  * @param shirt rol rangi (UI rangi; H.shirt — indikatorlar uchun)
  * @param cloth owRoleLook(role): { shirt, pants, tie } — atlasdagi neytral kulrang qismlar shu ranglarga tint qilinadi
  */
-export function makeHumanOW(ow, look, shirt, cloth, female = false) {
+export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
+  const vary = owVariation(ow, seed);
   const model = SkeletonUtils.clone(ow.scene);
   const root = new THREE.Group();
   root.add(model);
@@ -124,7 +126,7 @@ export function makeHumanOW(ow, look, shirt, cloth, female = false) {
     if (o.morphTargetDictionary && (!head || o.material.name === "head")) head = o;
     if (o.morphTargetDictionary) morphs.push(o);
     if (o.geometry.attributes.uv1) {          // atlas + qism id (TEXCOORD_1.x = id/8): rol rangi ko'ylakka
-      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, cloth, ow.partStep));
+      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, cloth, ow.partStep, vary));
       o.material = mats.get(o.material);
     }
   });
@@ -202,9 +204,10 @@ function partStep(scene) {
 // Kiyim tinti (TA-2, ow-roles.js): atlasda ko'ylak (id 1) va shim (id 2) neytral kulrang, galstuk (id 8) o'z naqshida —
 // rang × yorqinlik (burma/soya saqlanadi). Bir xil shader (customProgramCacheKey) — odamlarda faqat uniform farq qiladi.
 export const OW_PART = { shirt: 1, pants: 2, shoes: 3, hair: 4, skin: 5, eyes: 6, teeth: 7, tie: 8, glasses: 9 };
-function tintMaterial(src, cloth, step) {
+function tintMaterial(src, cloth, step, vary) {
   const m = src.clone();
-  const u = { uShirt: { value: new THREE.Color(cloth.shirt) }, uPants: { value: new THREE.Color(cloth.pants) }, uTie: { value: new THREE.Color(cloth.tie || cloth.shirt) } };
+  const u = { uShirt: { value: new THREE.Color(cloth.shirt) }, uPants: { value: new THREE.Color(cloth.pants) }, uTie: { value: new THREE.Color(cloth.tie || cloth.shirt) },
+    uSkinK: { value: vary.skinK }, uHair: { value: vary.hair }, uHairRef: { value: vary.hairRef }, uGlass: { value: vary.glasses ? 1 : 0 } };
   m.userData.u = u;
   m.userData.shared = false;          // odamga xos klon — disposeHuman o'chiradi (teksturalar umumiy qoladi)
   m.onBeforeCompile = (sh) => {
@@ -213,17 +216,76 @@ function tintMaterial(src, cloth, step) {
       .replace("#include <common>", "#include <common>\n#ifndef USE_UV1\nattribute vec2 uv1;\n#endif\nvarying float vPart;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvPart = floor(uv1.x * ${(1 / step).toFixed(3)} + 0.5);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uTie;\nvarying float vPart;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uTie, uSkinK, uHair;\nuniform float uHairRef, uGlass;\nvarying float vPart;")
       .replace("#include <map_fragment>", `#include <map_fragment>
       {
         float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         if (abs(vPart - 1.0) < 0.5) diffuseColor.rgb = uShirt * (0.3 + 0.8 * lum);
         else if (abs(vPart - 2.0) < 0.5) diffuseColor.rgb = uPants * (0.45 + 1.1 * lum);
         else if (abs(vPart - 8.0) < 0.5) diffuseColor.rgb = uTie * (0.35 + 0.9 * lum);
+        else if (abs(vPart - 5.0) < 0.5) diffuseColor.rgb *= uSkinK;                       // teri: kanal nisbati (lab/qosh tusi saqlanadi)
+        else if (abs(vPart - 4.0) < 0.5 && uHairRef > 0.0) diffuseColor.rgb = uHair * clamp(lum / uHairRef, 0.0, ${HAIR_MAX.toFixed(2)});
+        else if (abs(vPart - 9.0) < 0.5 && uGlass < 0.5) discard;                            // ko'zoynaksiz variant
       }`);
   };
-  m.customProgramCacheKey = () => "ow-cloth-" + step.toFixed(5);
+  m.customProgramCacheKey = () => "ow-cloth2-" + step.toFixed(5);
   return m;
+}
+
+// Tashqi ko'rinish variatsiyasi (seed=role, barqaror): bir asos bir necha xodimda takrorlanganda (masalan 4 ayol — bitta
+// OW6) teri tusi, soch rangi va ko'zoynak farq qiladi. null — asosning o'z rangi. Teri: maqsad/asos median rangi nisbati
+// (chiziqli), soch: maqsad rang × (yorqinlik / asos median yorqinligi) — tola izi saqlanadi.
+export const OW_SKINS = ["#f1cdb0", "#deb08a", "#c48b5c", "#9a6844", "#6f4a33"];
+export const OW_HAIRS = [null, "#151210", "#3a2818", "#5a3820", "#6a2e1e", "#9a7448"];
+// Teri: asos tusidan uzoq ton olinmaydi — to'q asosni oqartirish teksturadagi shovqin/soyani kuchaytiradi (yuz "bo'r"dek),
+// shuning uchun yorqinlik nisbati SKIN_RANGE ichidagi tonlar + asosning o'zi; kanal nisbati SKIN_K bilan cheklanadi.
+const SKIN_RANGE = [0.6, 1.5], SKIN_K = [0.45, 1.6], HAIR_MAX = 1.6;
+export function owVariation(ow, seed) {
+  const s = seed >>> 0, ref = ow.ref || {};
+  const skinK = new THREE.Vector3(1, 1, 1);
+  let skin = null;
+  if (ref.skin) {
+    const ok = OW_SKINS.filter((c) => { const r = lumOf(new THREE.Color(c)) / Math.max(1e-3, lumOf(ref.skin)); return r >= SKIN_RANGE[0] && r <= SKIN_RANGE[1]; });
+    const opts = [null, ...ok];
+    skin = opts[(s >>> 3) % opts.length];
+    if (skin) {
+      // kanal nisbati yarmi yorqinlik nisbatiga tortiladi — asos tusi (pushti/sariq) ko'p siljimaydi, asosan yorug'lik o'zgaradi
+      const t = new THREE.Color(skin), L = lumOf(t) / Math.max(1e-3, lumOf(ref.skin));
+      const k = (a, b) => THREE.MathUtils.clamp(0.5 * (a / Math.max(b, 1e-3)) + 0.5 * L, SKIN_K[0], SKIN_K[1]);
+      skinK.set(k(t.r, ref.skin.r), k(t.g, ref.skin.g), k(t.b, ref.skin.b));
+    }
+  }
+  const hair = OW_HAIRS[(s >>> 11) % OW_HAIRS.length];
+  const h = hair && ref.hair ? new THREE.Color(hair) : null;
+  return { skin, hairName: hair, skinK, hair: h || new THREE.Color(0, 0, 0), hairRef: h ? Math.max(0.004, lumOf(ref.hair)) : 0,
+    glasses: ((s >>> 17) & 1) === 0 };
+}
+const lumOf = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+
+// Asos atlasidan soch (id 4) va teri (id 5) median rangi (chiziqli) — variatsiya nisbatlari uchun. Atlas 256 px'ga
+// kichraytirib o'qiladi (bir marta, kit yuklanganda). Brauzer bo'lmasa (node testlari) — null, variatsiya o'chadi.
+function partRefs(scene, step) {
+  let map = null;
+  scene.traverse((o) => { if (o.isMesh && o.material.map && !map) map = o.material.map; });
+  const img = map && map.image;
+  if (!img || typeof OffscreenCanvas === "undefined") return {};
+  const N = 256, cv = new OffscreenCanvas(N, N), g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, N, N);
+  const px = g.getImageData(0, 0, N, N).data, acc = { 4: [[], [], []], 5: [[], [], []] };
+  scene.traverse((o) => {
+    const a = o.isMesh && o.geometry.attributes, uv = a && a.uv, id = a && a.uv1;
+    if (!uv || !id) return;
+    for (let i = 0; i < uv.count; i += 3) {
+      const part = Math.round(id.getX(i) / step);
+      if (!acc[part]) continue;
+      const x = Math.min(N - 1, Math.max(0, Math.floor(uv.getX(i) * N))), y = Math.min(N - 1, Math.max(0, Math.floor(uv.getY(i) * N)));
+      const k = (y * N + x) * 4;
+      for (let c = 0; c < 3; c++) acc[part][c].push(px[k + c]);
+    }
+  });
+  const med = (v) => { if (!v.length) return null; v.sort((a, b) => a - b); return v[v.length >> 1] / 255; };
+  const col = (p) => { const r = med(p[0]), gg = med(p[1]), b = med(p[2]); return r == null ? null : new THREE.Color().setRGB(r, gg, b, THREE.SRGBColorSpace); };
+  return { hair: col(acc[4]), skin: col(acc[5]) };
 }
 
 // Klipning 0-kadrida chanoq model ildiziga nisbatan qayerda — agents.js model.position'ni shunga qarab qo'yadi:

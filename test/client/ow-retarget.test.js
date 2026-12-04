@@ -53,3 +53,19 @@ test("rol kiyim ranglari: jadvaldagi rol o'z rangini, notanish rol barqaror fall
   assert.deepEqual(a, b);
   for (const k of ["shirt", "pants", "tie"]) assert.match(a[k], /^#[0-9A-Fa-f]{6}$/);
 });
+
+test("ko'rinish variatsiyasi: seed bo'yicha barqaror, teri asosdan uzoq tonga o'tmaydi", async () => {
+  const { owVariation } = await import("../../public/src/scene/characters/humans-ow.js");
+  const dark = { ref: { skin: new THREE.Color().setRGB(0.37, 0.09, 0.033), hair: new THREE.Color(0.017, 0.017, 0.017) } };
+  const lumOf = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  const seen = new Set();
+  for (let seed = 0; seed < 4096; seed += 37) {
+    const a = owVariation(dark, seed), b = owVariation(dark, seed);
+    assert.deepEqual([a.skin, a.hairName, a.glasses], [b.skin, b.hairName, b.glasses]);
+    if (a.skin) { const r = lumOf(new THREE.Color(a.skin)) / lumOf(dark.ref.skin); assert.ok(r >= 0.6 && r <= 1.5, `${a.skin}: ${r}`); }
+    for (const k of a.skinK.toArray()) assert.ok(k >= 0.45 && k <= 1.6);
+    seen.add(`${a.skin}|${a.hairName}|${a.glasses}`);
+  }
+  assert.ok(seen.size >= 6, "variantlar yetarli");
+  assert.deepEqual(owVariation({}, 5).skinK.toArray(), [1, 1, 1], "atlas o'qilmasa variatsiya o'chadi");
+});

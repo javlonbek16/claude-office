@@ -222,7 +222,7 @@ export const S = {
       help: "shu oyna",
     },
     creditsTitle: "3D modellar",
-    credits: "Personajlar: Office Worker 1, 2, 3, 6 — Tony Flanagan (CC BY 4.0, o'zgartirilgan). Mebel: Kenney (CC0).",
+    credits: "Personajlar va ish joyi qurilmalari: Office Worker 1, 2, 3, 6 — Tony Flanagan (CC BY 4.0, o'zgartirilgan). Mebel: Kenney (CC0).",
     creditsLink: "Litsenziya",
   },
   // bildirishnomalar (S3)
