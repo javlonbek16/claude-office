@@ -71,19 +71,63 @@ Server tekshiruvi v2 dagi `authorizePane` o'rniga `agentId` → shu ofisdagi age
 - Hozirgi `.guest` tekshiruvlari (17 fayl) `can(x)` ga o'tadi. `guest` faqat matn va ko'rinish uchun qoladi (masalan mehmon kartasi).
 - Eski sahna (`scene/legacy/office3d.js`) F-5 da o'chirilmaydi: u ham adapter orqali `agentId` oladi. Uni o'chirish alohida ish (ADR-0016, `docs/tasks/legacy-removal.md`).
 
-## 6. Server tomoni (backend-developer to'ldiradi)
+## 6. Server tomoni
 
-- `agentId` qanday yasaladi, uzunligi va belgilar to'plami, lokal `pane` ga qayta tarjima qilinishi.
-- `catalogVersion` nima va qachon o'zgaradi.
-- `server/ws-validate.js` dagi v3 RULES.
-- Versiyaga qarab kadr yuborish: v2 va v3 klientlar bir serverda.
-- `caps` hisobi: runtime ∩ AccessPolicy.
+R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane` faqat `server/runtime/tmux-cpanel/` ichida qoladi.
+
+### 6.1 `agentId`
+
+- Barqaror manba — `(office, role)`. `role` = tmux oyna nomi = `@role`, ofis ichida yagona (ikkinchi nusxa `-2` oladi, `liveSessions` kaliti ham `<repo>-<role>`). `pane` (`%12`) tmux yoki xodim qayta ishga tushsa o'zgaradi — kalit bo'la olmaydi.
+- Shakli: `a_` + `sha256(office + "\0" + role)` ning birinchi 16 hex belgisi (jami 18). Sabab: `cp-<64>` + rol 64 dan oshadi; xesh uzunligi qat'iy, klient parse qila olmaydi. Id sir emas: himoya egalik tekshiruviga tayanadi, taxmin qilib bo'lmasligiga emas.
+- Servis: `s_` + `sha256(office + "\0srv:" + name)` 16 hex (§7, 1-savol).
+- Simdagi qoida: `^[A-Za-z0-9_-]{1,64}$`. Hub o'z shaklini (`device, office, role`) shu chegara ichida tanlaydi.
+- Teskari jadval runtime'da: `tmux-cpanel` har `snapshot()` da `Map<id, {office, kind, pane}>` ni qayta quradi. Port `resolve(id)` → `{office, kind: agent|service} | null` beradi, pane'ni bermaydi. `capture`/`sendInput`/`scroll`/`fit`/`sendTask`/`setModel`/`answerPermission` id oladi, pane'ni o'zi topadi. ws.js va poller pane'ni ko'rmaydi.
+- Kolliziya (64 bit, amalda yo'q): runtime snapshot qurishda tekshiradi, ikkinchisini tashlaydi, `warn`.
+- Noma'lum yoki eskirgan id: `authorizeAgent(client, id, {agentsOnly})` (`authorizePane` o'rniga). `resolve()` null, boshqa ofis yoki ofis yopilmoqda → v2 qoidasi: javobsiz + `warn` (id qisqartirilgan), `answer_permission` → `err: "agent"`. `agentsOnly` = `kind === "agent"`. `watch` dagi qayta ulanish qoidasi (`!client.chosen`, id boshqa ofisda → o'sha ofisga o'tish) `resolve().office` bilan qoladi.
+- Xodim qayta ishga tushsa id o'zgarmaydi: ko'zgu id'ni saqlaydi, pane'ni har capture'da runtime'dan oladi, drawer uzilmaydi. Yangi snapshot'gacha (≤ 2 s) `screen` kelmasligi mumkin.
+- `permission.since` kaliti `${pane}:${id}` → `${agentId}:${id}`.
+
+### 6.2 `catalogVersion`
+
+- `GET /catalog.json` baytlarining (repo standarti + foydalanuvchi qoplamasi, birlashtirilgan) `sha256` idan birinchi 12 hex. Javobning `ETag` i ham shu; klient `/catalog.json?v=<catalogVersion>` ni uzoq keshlaydi.
+- O'zgaradi: server ishga tushganda (deploy) va qoplama fayli o'zgarganda (mtime+size, `guest-share` kabi). Faqat `hello` da ketadi: sessiya ichidagi o'zgarishni klient qayta ulanishda biladi. Alohida kadr kerak bo'lsa — keyin, qo'shimcha sifatida.
+- R3 (katalog) gacha `catalogVersion: ""` — klient ichki jadvallarini ishlatadi. SA tasdiqlasin.
+
+### 6.3 `ws-validate.js` v3 RULES
+
+- `validateClientFrame(raw, v)`: `v === 3` bo'lsa `RULES_V3`, aks holda hozirgi RULES. Tartib, chuqurlik, kalitlar soni, sabab logi o'zgarmaydi.
+- Yangi: `LIMITS.agentId: 64`, `ID_RE = /^[A-Za-z0-9_-]{1,64}$/`; `id = isStr(64, 1) && ID_RE`.
+- `watch`: `{agentId: null|""|id, serviceId: null|""|id}`. `fit`: `{agentId, serviceId, cols, rows}`. `scroll`: `{agentId, serviceId, up, n, x, y}`. `input`: `{agentId, serviceId, data}`.
+- `task`, `model`: `pane` → `agentId`, qolgani o'sha. `answer_permission`: `{agentId, id, choice, confirm}`, tartib `agentId → id → choice`; buzilgan `agentId` → `err: "agent"` (`PERM_FIELD_ERR`).
+- `hello`, `visibility`, `office`, `convos`, `open`, `close_office` — o'zgarishsiz.
+- v3 kadrida `pane` → `unknown_field:pane`, v2 kadrida `agentId` → `unknown_field:agentId`. Aralash kadr yo'q.
+- `agentId` xor `serviceId` va id egaligi — ws.js da (validator faqat tur va uzunlik).
+- Klient `hello.v`: `Number(v) >= 3` → 3, `>= 2` → 2, aks holda 1. hello `await` siz qayta ishlanadi — keyingi kadr yangi RULES bilan tekshiriladi.
+
+### 6.4 v2 va v3 klientlar bitta serverda
+
+- Server `hello` hammaga bir xil: `{guest, v: 3, caps, catalogVersion}` (v2 klient ortiqcha maydonni e'tiborsiz qoldiradi). Klient obyektida `v: 1|2|3`; klient hello'sigacha v2 shakli (hozirgi standart). hello v3 kelsa `poller.refresh(client)` — `state` darhol v3 shaklida qayta ketadi.
+- Ichki model bitta: runtime snapshot'ida agent/servis `agentId`/`serviceId` bilan, pane'siz. Serializer faqat chekkada (`server/protocol/v2.js`, `v3.js`). v2 uchun `pane := runtime.localRef(id)`, kiruvchi v2 `pane` → `runtime.idOfPane(office, pane)`, keyin umumiy handler. Bu ikki metod faqat in-process runtime'da, v2 bilan birga o'chadi. SA tasdiqlasin.
+- Broadcast: har variant ko'pi bilan bir marta. `state-poller` keshidagi `e.msg[kind]`: `full|guest` → `full2|full3|guest2|guest3`. `broadcastNotifs` dagi `full`/`add` — versiya bo'yicha. `screen` va `permission-result` klientga xos: klient yuborgan id qaytadi (`echo`), jadval kerak emas.
+- Notif: hook yozuvidagi `pane` v3 da `agentId` (`sess`+`role`) yoki `serviceId` (`sess`+`service`) bo'ladi, `key` o'zgarmaydi.
+- Mehmon — alohida jarayon (`OFFICE_GUEST=1`), xuddi shu serializer `guestView` dan keyin. v3 mehmon `agentId` oladi (ofis va rol unga baribir ko'rinadi), `pane: ""` maydoni yo'qoladi. SA tasdiqlasin.
+- v2 standart bo'lib qoladi. Deprecation (v2 serializer, `localRef`, `idOfPane` ni o'chirish) — alohida ADR. Hub faqat v3.
+
+### 6.5 `caps`
+
+- `caps = CAPS.filter((c) => runtimeHas(c) && policy.can(principal, c, office))`. Runtime xaritasi: `mirror` → `watch`, `input` → `input`, `permissions` → `permit`; `task`, `model`, `open`, `close`, `convos` tmux-cpanel'da doim bor (port `capabilities` iga qo'shiladi). `view` — doim.
+- `policy`: egasi — hammasi, mehmon — `["view"]`. Hozirgi `GUEST_OK` shu qoidaning xususiy holiga aylanadi.
+- Server `hello` yasalganda hisoblanadi, `client.caps` da saqlanadi (principal ulanish davomida o'zgarmaydi). Ofisga qarab farq kerak bo'lsa (ofis turlari) — keyin `state.office.caps` qo'shimcha maydon. SA tasdiqlasin.
+- Validatordan keyin `CAP_OF[t]` (§4 jadvali) `client.caps` da bo'lmasa xabar bajarilmaydi (§7, 2-savol). Tekshiruv v2 klientlarga ham ishlaydi: caps hisoblanadi, faqat yuborilmaydi.
 
 ## 7. Ochiq savollar
 
 1. Servislar: `services[]` ham `agentId` oladimi? Yoki alohida `serviceId`, va `watch`/`fit`/`scroll`/`input` ikkalasidan aynan bittasini qabul qiladimi? Klient uchun ikkalasi ham bir xil oson.
+   - **Backend fikri:** alohida `serviceId`; `watch`/`fit`/`scroll`/`input` aynan bittasini oladi (ikkalasi yoki hech biri — jim tashlanadi; `watch` da ikkalasi bo'sh — drawer yopildi). Sabab: servis agent emas (task/model/permission yo'q, `agentsOnly` tur tekshiruviga aylanadi), kalit manbai ham boshqa (`srv:<name>` oyna).
 2. `cap` yo'q xabar uchun javob: v2 dagi kabi jim tashlanadimi, yoki `permission-result`/`close-result` ga yangi `err: "cap"` qaytadimi?
+   - **Backend fikri:** `permission-result`/`close-result` → `err: "cap"`; mehmonga avvalgidek `err: "guest"` (audit `close_denied` o'zgarmaydi). Qolganlari jim tashlanadi, `debug` log. Sabab: v2 da ham mehmonga faqat shu ikkisiga javob ketadi, qolganlari jim; boshqa tugmalarni UI `can()` bilan yashiradi.
 3. v3 da `err: "pane"` nomi qoladimi yoki `"agent"` bo'ladimi?
+   - **Backend fikri:** v3 da `"agent"`, v2 da `"pane"` qoladi, adapter `normalize` da `pane` → `agent`. Sabab: v3 da pane tushunchasi yo'q, kod nomi maydon nomiga mos bo'lsin.
 
 ## 8. Testlar
 
