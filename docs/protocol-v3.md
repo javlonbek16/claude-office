@@ -84,7 +84,7 @@ R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane`
 - SA sharti: id shaffof — ichida pane, yo'l yoki qurilma ma'lumoti yo'q; base64url alifbosi (`[A-Za-z0-9_-]`), ≤ 22 belgi, `ID_RE` ga mos. `a_` + 16 hex shu shartga to'g'ri keladi. Hub'da manba `(tenant, device, office, role)`. `agentId` auth emas, egalik baribir serverda tekshiriladi.
 - Servis: `s_` + `sha256(office + "\0srv:" + name)` 16 hex (§7, 1-savol).
 - Simdagi qoida: `^[A-Za-z0-9_-]{1,64}$`. Hub o'z shaklini (`device, office, role`) shu chegara ichida tanlaydi.
-- Teskari jadval runtime'da: `tmux-cpanel` har `snapshot()` da `Map<id, {office, kind, pane}>` ni qayta quradi. Port `resolve(id)` → `{office, kind: agent|service} | null` beradi, pane'ni bermaydi. `capture`/`sendInput`/`scroll`/`fit`/`sendTask`/`setModel`/`answerPermission` id oladi, pane'ni o'zi topadi. ws.js va poller pane'ni ko'rmaydi.
+- Teskari jadval runtime'da: `tmux-cpanel` har `snapshot()` da `Map<id, {office, kind, pane}>` ni qayta quradi. Port `resolve(id)` → `{office, kind: agent|service}` beradi, pane'ni bermaydi; noma'lum id → `{office: null, kind: null}` (transport uchun doim obyekt), ws.js `resolve()` uni `null` ga keltiradi — `if (r)` tekshiruvi faqat ws.js qatlamida (F-5a). `detectPermission` → `{office, agentIds}`. Audit va log'larda pane o'rniga `agentId`. `capture`/`sendInput`/`scroll`/`fit`/`sendTask`/`setModel`/`answerPermission` id oladi, pane'ni o'zi topadi. ws.js va poller pane'ni ko'rmaydi.
 - Egalik adapterda ham (security, R2c nit 2, 2026-12-05): id oladigan har op (`capture`/`sendInput`/`scroll`/`fit`/`sendTask`/`setModel`/`wake`/`answerPermission`) adapter ichida `resolve(id).office` ni chaqiruvchining ofisi bilan va `isOfficePane` bilan tekshiradi; server `authorizeAgent` ham qoladi (ikki qatlam). Runner transporti (§7.6) shunga tayanadi — F-5 qabul mezoni.
 - Kolliziya (64 bit, amalda yo'q): runtime snapshot qurishda tekshiradi, ikkinchisini tashlaydi, `warn`.
 - Noma'lum yoki eskirgan id: `authorizeAgent(client, id, {agentsOnly})` (`authorizePane` o'rniga). `resolve()` null, boshqa ofis yoki ofis yopilmoqda → v2 qoidasi: javobsiz + `warn` (id qisqartirilgan), `answer_permission` → `err: "agent"`. `agentsOnly` = `kind === "agent"`. `watch` dagi qayta ulanish qoidasi (`!client.chosen`, id boshqa ofisda → o'sha ofisga o'tish) `resolve().office` bilan qoladi.
@@ -110,10 +110,10 @@ R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane`
 
 ### 6.4 v2 va v3 klientlar bitta serverda
 
-- Server `hello` hammaga bir xil: `{guest, v: 3, caps, catalogVersion}` (v2 klient ortiqcha maydonni e'tiborsiz qoldiradi). Klient obyektida `v: 1|2|3`; klient hello'sigacha v2 shakli (hozirgi standart). hello v3 kelsa `poller.refresh(client)` — `state` darhol v3 shaklida qayta ketadi.
+- Server `hello` hammaga bir xil: `{guest, v: 3, caps, catalogVersion}` (v2 klient ortiqcha maydonni e'tiborsiz qoldiradi). Klient obyektida `v: 1|2|3`; klient hello'sigacha v2 shakli (hozirgi standart). hello v3 kelsa `poller.refresh(client)` — `state` va `notifs {initial: true}` darhol v3 shaklida qayta ketadi. Klient hello yubormasa `v: 1` (shakli v2 bilan bir xil).
 - Ichki model bitta: runtime snapshot'ida agent/servis `agentId`/`serviceId` bilan, pane'siz. Serializer faqat chekkada (`server/protocol/v2.js`, `v3.js`). v2 uchun `pane := runtime.localRef(id)`, kiruvchi v2 `pane` → `runtime.idOfPane(office, pane)`, keyin umumiy handler. Bu ikki metod AgentRuntime port kontraktiga **kirmaydi**: ular alohida `legacyPaneMap` interfeysida, faqat in-process tmux runtime'da bo'ladi va v2 bilan birga o'chadi. Remote runtime va hub uni hech qachon implement qilmaydi (SA).
 - Broadcast: har variant ko'pi bilan bir marta. `state-poller` keshidagi `e.msg[kind]`: `full|guest` → `full2|full3|guest2|guest3`. `broadcastNotifs` dagi `full`/`add` — versiya bo'yicha. `screen` va `permission-result` klientga xos: klient yuborgan id qaytadi (`echo`), jadval kerak emas.
-- Notif: hook yozuvidagi `pane` v3 da `agentId` (`sess`+`role`) yoki `serviceId` (`sess`+`service`) bo'ladi, `key` o'zgarmaydi.
+- Notif: hook yozuvidagi `pane` v3 da `agentId` (`sess`+`role`) yoki `serviceId` (`sess`+`service`) bo'ladi, `key` o'zgarmaydi. Ofis holati poller keshida bo'lmasa v3 notif id'siz ketadi (pane chiqmaydi).
 - Mehmon — alohida jarayon (`OFFICE_GUEST=1`), xuddi shu serializer `guestView` dan keyin. v3 mehmon `agentId` oladi (ofis va rol unga baribir ko'rinadi), `pane: ""` maydoni yo'qoladi (SA tasdiqladi, §6.1 shaffoflik sharti bilan).
 - v2 standart bo'lib qoladi. Deprecation (v2 serializer, `localRef`, `idOfPane` ni o'chirish) — alohida ADR. Hub faqat v3.
 
@@ -122,7 +122,7 @@ R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane`
 - `caps = CAPS.filter((c) => runtimeHas(c) && policy.can(principal, c, office))`. Runtime xaritasi: `mirror` → `watch`, `input` → `input`, `permissions` → `permit`; `task`, `model`, `open`, `close`, `convos` tmux-cpanel'da doim bor (port `capabilities` iga qo'shiladi). `view` — doim.
 - `policy`: egasi — hammasi, mehmon — `["view"]`. Hozirgi `GUEST_OK` shu qoidaning xususiy holiga aylanadi.
 - Server `hello` yasalganda hisoblanadi, `client.caps` da saqlanadi (principal ulanish davomida o'zgarmaydi). Ofisga qarab farq kerak bo'lsa (ofis turlari) — keyin `state.office.caps` qo'shimcha maydon (SA tasdiqladi: hozir ulanish bo'yicha).
-- Validatordan keyin `CAP_OF[t]` (§4 jadvali) `client.caps` da bo'lmasa xabar bajarilmaydi (§7, 2-savol). Tekshiruv v2 klientlarga ham ishlaydi: caps hisoblanadi, faqat yuborilmaydi.
+- Validatordan keyin `CAP_OF[t]` (§4 jadvali) `client.caps` da bo'lmasa xabar bajarilmaydi (§7, 2-savol). Tekshiruv v2 klientlarga ham ishlaydi: caps hisoblanadi, faqat yuborilmaydi; `err: "cap"` v2 sxemasida ham bor (`protocol-v2.md`).
 
 ## 7. Ochiq savollar
 
