@@ -138,7 +138,7 @@
     "clips": []
    },
    "computerScreen.glb": {
-    "bytes": 3344,
+    "bytes": 3352,
     "tris": {
      "computerScreen_graphite": 70,
      "computerScreen_screen": 2
@@ -154,7 +154,7 @@
     "clips": []
    },
    "computerMouse.glb": {
-    "bytes": 2484,
+    "bytes": 2476,
     "tris": {
      "computerMouse_metalDark": 71
     },
