@@ -10,6 +10,7 @@ TIE_STRIPES = "--tie-stripes" in args   # OW2 galstugidagi brend-monogramma (LV 
 TIE_ID = 8
 MORPHS = args[args.index("--morphs") + 1] if "--morphs" in args else None    # ow_morphs_dump.py npz (morph'siz RPM boshi uchun)
 STRIP_PREFIX = "--strip-prefix" in args
+NEUTRAL = "--neutral" in args             # ko'ylak (id 1) va shim (id 2) teksturasi neytral kulrang — rol tinti har asosda bir xil tushsin
 APPLY_XFORM = "--apply-xform" in args     # Mixamo FBX: armatura 0.01 masshtab + X 90° → transformlar qo'llanadi (suyaklar metrda, OW2 kabi)
 NO_ANIM = "--no-anim" in args             # o'z klipi kerak emas yoki eski birlikda (OW3: sm) — eksport qilinmaydi   # "mixamorig:Hips" → "Hips" (OW2/RPM nomlari bilan bir xil)
 # --lod1: uzoq kadr uchun ~3.5k tri, bitta mesh (1 draw call), morph'siz, tishsiz, sochi silliqlanmaydi; UV — LOD0 atlasi bilan bir xil
@@ -162,6 +163,17 @@ def box(x, r):
         x = (np.take(c, range(2 * r + 1, n + 2 * r + 1), axis=ax) - np.take(c, range(0, n), axis=ax)) / (2 * r + 1)
     return x
 
+def neutralize(px, keep=None, target=0.8):
+    """Rangni olib tashlaydi (yorqinlik, burma, tikuvlar qoladi), median yorqinlik = target. keep — o'zgarmaydigan joy niqobi (0..1)."""
+    rgb = px[..., :3]; L = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    sel = (keep < 0.5) if keep is not None else np.ones(L.shape, bool)
+    sel &= px[..., 3] > 0.5
+    k = target / max(float(np.median(L[sel])), 1e-4)
+    g = np.clip(L * k, 0, 1)[..., None].repeat(3, -1)
+    a = (1 - keep)[..., None] if keep is not None else 1.0
+    out = px.copy(); out[..., :3] = rgb * (1 - a) + g * a
+    return out
+
 def restripe(px):
     """Pushti galstuk piksellari: monogramma o'rniga 45° yo'l-yo'l, burma soyasi (katta radiusli yorqinlik) saqlanadi.
     Qaytaradi: yangi piksellar va galstuk niqobi (0..1)."""
@@ -221,6 +233,9 @@ for o in meshes:
             px = pixels(b, n)
             if part == "top" and TIE_STRIPES:
                 px, TIE_MASK = restripe(px)
+            if NEUTRAL and part in ("top", "bottom"):
+                px = neutralize(px, TIE_MASK if part == "top" else None, 0.8 if part == "top" else 0.5)
+                print("neutral", part)
             put(col, px, u0, v0, s)
         else:   # tekis rang (tana: 1×1 tekstura)
             c = (np.array(list(b.pixels[:4])) if b and len(b.pixels) >= 4 else np.array(list(bsdf_of(mat).inputs["Base Color"].default_value)))
