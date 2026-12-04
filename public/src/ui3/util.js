@@ -66,12 +66,21 @@ export const MODEL_LIST = ["opus", "sonnet", "haiku", "fable"];
 /** CSS qiymati `--person` uchun: "var(--co-person-blue)" yoki null (standart rang). */
 export const personVar = (color) => (PERSON_TOKEN[color] ? `var(--co-person-${PERSON_TOKEN[color]})` : null);
 
-/** Kontekst limiti: "[1m]" li modellar — 1M, qolganlari — 200k. */
-export const ctxLimit = (model) => (/\[1m\]/i.test(String(model || "")) ? 1e6 : 2e5);
+/**
+ * Kontekst limiti — `cpanel-team` ctx_limit() bilan bir xil: override (CPANEL_CTX_LIMIT) > 0 bo'lsa o'sha;
+ * sonnet/haiku ("[1m]"siz) — 200k; qolganlari (opus, fable, "[1m]", bo'sh/noma'lum) — 1M.
+ */
+export function ctxLimit(model, override) {
+  const o = Number(override);
+  if (Number.isFinite(o) && o > 0) return o;
+  const m = String(model || "").toLowerCase();
+  if (m.includes("[1m]")) return 1e6;
+  return /sonnet|haiku/.test(m) ? 2e5 : 1e6;
+}
 
 /** Kontekst ulushi (0..100) va daraja: <70 ok, 70–90 warn, ≥90 high. */
-export function ctxInfo(tokens, model) {
-  const limit = ctxLimit(model);
+export function ctxInfo(tokens, model, override) {
+  const limit = ctxLimit(model, override);
   const ctx = (tokens && tokens.ctx) || 0;
   const pct = Math.max(0, Math.min(100, Math.round((ctx / limit) * 100)));
   return { ctx, limit, pct, level: pct >= 90 ? "high" : pct >= 70 ? "warn" : "ok" };

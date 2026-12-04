@@ -30,7 +30,7 @@ Klasslar — `styles/components.css` (`.co-*`), qiymatlar — `styles/tokens.css
 | `dom.js` | `h(tag, attrs, ...children)`, `icon(id)`, `setText/setAttr`, `isEditable` | — |
 | `tooltip.js` | `richTip(wrap, anchor, build)` — `.co-tip--rich`; `[label, qiymat, true]` — ichki qator; `refresh()` — ochiq bo'lsa yangilaydi | — |
 | `strings.js` | barcha o'zbekcha matnlar + holat lug'ati (DS §6) | DS §6, §9 |
-| `util.js` | sof yordamchilar: `fmtTok`, `initials` / `initialsFor` (to'qnashuvda DE → DV), `personVar` (tmux rang → `--co-person-*`), `ctxInfo` (200k / `[1m]` → 1M; 70% warn, 90% high) | — |
+| `util.js` | sof yordamchilar: `fmtTok`, `initials` / `initialsFor` (to'qnashuvda DE → DV), `personVar` (tmux rang → `--co-person-*`), `ctxInfo` (cpanel-team bilan bir xil: sonnet/haiku → 200k, opus/fable/`[1m]` → 1M; 70% warn, 90% high) | — |
 
 ## Mount kontrakti (`docs/tasks/store-api.md`)
 
