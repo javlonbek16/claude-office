@@ -21,6 +21,9 @@ packs_args=()
 node "$src/tools/packs-filter.mjs" "$out/public" ${packs_args[@]+"${packs_args[@]}"}
 # Dev sahifalar tarqatilmaydi (ichida lokal yo'llar bor, mehmon ko'ra oladi)
 rm -rf "$out/public/ui-dev.html" "$out/public/ui-dev-permit.html" "$out/public/src/ui3/dev"
+# npm workspace manifesti (@co/public) ham — public/ statik xizmat qilinadi, /package.json ochilib qolmasin.
+# node_modules/@co/* (workspace symlinklari) build'ga olinmaydi: server/ va public/ to'g'ridan-to'g'ri ko'chiriladi.
+rm -f "$out/public/package.json"
 cp -r "$src/node_modules/ws" "$out/node_modules/ws"
 x="$src/node_modules/@xterm/xterm"
 cp "$x/package.json" "$x/LICENSE" "$out/node_modules/@xterm/xterm/"
