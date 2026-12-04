@@ -5,6 +5,7 @@
 import { h, icon, setText, setAttr, plainKey } from "./dom.js";
 import { S, STATE_LABEL, stateLabel } from "./strings.js";
 import { officeName, initialsFor, personVar, groupOf, GROUP_ORDER, agentWhat } from "./util.js";
+import { can } from "../core/store.js";
 
 const FILTER_MIN = 10;   // DS §7.3: 10+ xodimda qidiruv
 
@@ -86,12 +87,13 @@ export function mount(el, { store, actions, bus }) {
     // zone — tugma atrofidagi bosilmaydigan hoshiya: qatorning asosiy maydonidan ≥ 8 masofa (tasodifan xodim ochilmasin)
     const zone = h("span", { class: "co-agent__answerzone" }, answer);
     const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, zone);
-    return { wrap, btn, ini, num, name, what, helpers, when, model, answer, agent: null, n: 0, guest: null, iniTxt: "" };
+    return { wrap, btn, ini, num, name, what, helpers, when, model, answer, agent: null, n: 0, guest: null, permit: null, iniTxt: "" };
   }
 
-  function updateRec(r, a, n, guest, ini) {
-    if (r.agent === a && r.n === n && r.guest === guest && r.iniTxt === ini) return;
-    r.agent = a; r.n = n; r.guest = guest; r.iniTxt = ini;
+  // guest — faqat matn (holat yorlig'i); "Javob berish" tugmasi — "permit" cap
+  function updateRec(r, a, n, guest, permit, ini) {
+    if (r.agent === a && r.n === n && r.guest === guest && r.permit === permit && r.iniTxt === ini) return;
+    r.agent = a; r.n = n; r.guest = guest; r.permit = permit; r.iniTxt = ini;
     const st = STATE_LABEL[a.state] ? a.state : "off";
     setAttr(r.btn, "data-state", st);
     setAttr(r.btn, "data-hint-anchor", st === "waiting" ? "waiting" : null);   // hints.js: banner yo'q bo'lsa shu qator
@@ -109,7 +111,7 @@ export function mount(el, { store, actions, bus }) {
     const hs = st === "busy" && Array.isArray(a.helpers) ? a.helpers : [];
     r.helpers.hidden = !hs.length;
     r.helpers.replaceChildren(...hs.map((x) => h("span", { class: "co-helper", title: x.desc || null }, icon("robot"), x.type || "")));
-    r.answer.hidden = guest || !(st === "waiting" && a.permission);
+    r.answer.hidden = !permit || !(st === "waiting" && a.permission);
     r.wrap.classList.toggle("has-answer", !r.answer.hidden);
   }
 
@@ -151,6 +153,7 @@ export function mount(el, { store, actions, bus }) {
 
   function renderList() {
     const { office, guest } = store.get();
+    const permit = can(store.get(), "permit");
     const agents = office ? office.agents : [];
     const services = office ? office.services || [] : [];
     root.hidden = !office || (!agents.length && !services.length);
@@ -169,7 +172,7 @@ export function mount(el, { store, actions, bus }) {
       seen.add(a.role);
       let r = recs.get(a.role);
       if (!r) { r = createRec(a.role); recs.set(a.role, r); }
-      updateRec(r, a, i + 1, !!guest, inis.get(a.role));
+      updateRec(r, a, i + 1, !!guest, permit, inis.get(a.role));
       if (match(a.role)) groups[groupOf(a.state)].push(r.wrap);
     });
     for (const role of [...recs.keys()]) if (!seen.has(role)) { recs.get(role).wrap.remove(); recs.delete(role); }
@@ -321,6 +324,7 @@ export function mount(el, { store, actions, bus }) {
   renderCollapse();
   sub((s) => s.office, renderList);
   sub((s) => s.guest, () => { renderList(); renderCollapse(); });
+  sub((s) => s.caps, renderList);
   sub((s) => s.current, (c) => { peek = false; if (c) closeDrawer(); renderSelection(); renderCollapse(); });
   sub((s) => s.ui.railDrawer, renderCollapse);
   // keng ekranga qaytilsa drawer yopiladi

@@ -10,6 +10,7 @@
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
+import { capsFrom } from "../../net/protocol.js";
 import { createMockActions, createMockScene } from "./actions.js";
 import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS, SCENE_STATE, creditsFiles } from "./fixtures.js";
 import { h } from "../dom.js";
@@ -285,8 +286,9 @@ const scenSel = sel(SCENARIOS, scen, applyScenario);
 const guestBox = h("input", { type: "checkbox", class: "dev-check", onchange: () => {
   const g = guestBox.checked;
   const o = store.get().office;
-  if (g) { ownerOffice = o; store.set({ guest: true, current: null, office: guestView(o) }); }
-  else store.set({ guest: false, office: ownerOffice || (o ? officeFor(o.sess) : null) });
+  // caps — v2 server kabi guest bo'yicha (protocol-v3 §5)
+  if (g) { ownerOffice = o; store.set({ guest: true, caps: capsFrom({ guest: true }, 2), current: null, office: guestView(o) }); }
+  else store.set({ guest: false, caps: capsFrom({ guest: false }, 2), office: ownerOffice || (o ? officeFor(o.sess) : null) });
 } });
 guestBox.checked = !!store.get().guest;
 const connSel = sel(["open", "connecting", "closed", "denied"], store.get().conn, (v) => store.set({ conn: v }));
@@ -325,7 +327,7 @@ function addNotif(kind) {
   if (!sess) return;
   const role = { permission: "backend-developer", done: "qa-engineer", error: "worker" }[kind];
   // haqiqiy net/ws.js kabi: avval store, keyin ws.on tinglovchilari (emitNotif)
-  emitNotif(notifFor(kind, sess, role, kind === "error" ? "%22" : "%2"));
+  emitNotif(notifFor(kind, sess, role, kind === "error" ? "s_dev22" : "a_dev2"));
 }
 
 // ---------- bildirishnoma UX sinovi: joriy/boshqa ofis, portlash, javob, soxta soat, tab yashirin ----------
@@ -336,11 +338,12 @@ function emitNotif(item) {
   store.set({ notifs: [...store.get().notifs, item] });
   ws.emit("notif-add", { items: [item] });
 }
-// server kontrakti: office, kind, key = "office:role|service:kind"; xato — to'xtagan servis (role "", service)
-function notifFor(kind, sess, role, pane) {
-  const base = { id: `dev-${Date.now()}-${++nid}`, ts: Math.round(Date.now() / 1000), sess, office: sess, pane, warn: kind === "permission", kind, key: `${sess}:${role}:${kind}` };
-  if (kind === "error") return { ...base, role: "", service: role, msg: `${role} to'xtadi` };
-  return { ...base, role, msg: kind === "permission" ? `${role} ruxsat kutyapti` : `${role} ishini tugatdi` };
+// server kontrakti: office, kind, key = "office:role|service:kind"; xato — to'xtagan servis (role "", service, serviceId)
+// id — ichki shakl (normalize'dan keyin): xodimga agentId, servisga serviceId
+function notifFor(kind, sess, role, id) {
+  const base = { id: `dev-${Date.now()}-${++nid}`, ts: Math.round(Date.now() / 1000), sess, office: sess, warn: kind === "permission", kind, key: `${sess}:${role}:${kind}` };
+  if (kind === "error") return { ...base, serviceId: id, role: "", service: role, msg: `${role} to'xtadi` };
+  return { ...base, agentId: id, role, msg: kind === "permission" ? `${role} ruxsat kutyapti` : `${role} ishini tugatdi` };
 }
 function setAgent(role, state, since = Date.now()) {
   const o = store.get().office;
@@ -359,17 +362,17 @@ function setAgent(role, state, since = Date.now()) {
 function permHere(ago = 0) {
   const o = store.get().office;
   const a = setAgent(agentSel.value, "waiting", devClock.now() - ago * MIN);
-  if (o && a) emitNotif(notifFor("permission", o.sess, a.role, a.pane));
+  if (o && a) emitNotif(notifFor("permission", o.sess, a.role, a.agentId));
 }
 function doneBurst(n) {
   const o = store.get().office;
   if (!o) return;
-  o.agents.slice(0, n).forEach((a, i) => setTimeout(() => emitNotif(notifFor("done", o.sess, a.role, a.pane)), i * BURST_STEP));
+  o.agents.slice(0, n).forEach((a, i) => setTimeout(() => emitNotif(notifFor("done", o.sess, a.role, a.agentId)), i * BURST_STEP));
 }
 function otherOffice(kind) {
   const s = store.get();
   const sess = s.offices.find((x) => !s.office || x !== s.office.sess);
-  if (sess) emitNotif(notifFor(kind, sess, kind === "error" ? "worker" : "qa-engineer", kind === "error" ? "%22" : "%4"));
+  if (sess) emitNotif(notifFor(kind, sess, kind === "error" ? "worker" : "qa-engineer", kind === "error" ? "s_dev22" : "a_dev4"));
 }
 const clockOut = h("span", { class: "dev-row__q" });
 const renderClock = () => { clockOut.textContent = devClock.offset ? `+${Math.round(devClock.offset / MIN)}m` : "real"; };
@@ -408,7 +411,7 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
       btn("Yopish", () => actions.closeSheet())),
     row("Bildirishnoma", btn("+ ruxsat", () => addNotif("permission")), btn("+ tugatdi", () => addNotif("done")), btn("+ xato", () => addNotif("error"))),
     row("Joriy ofis", btn("+ ruxsat (xodim)", () => permHere()), btn("ruxsat 4.5m oldin", () => permHere(4.5)), btn("Javob berildi", () => setAgent(agentSel.value, "busy")), btn("+5 tugatdi", () => doneBurst(5))),
-    row("Eski yozuv", btn("sess'siz ×2", () => { for (let i = 0; i < 2; i++) emitNotif({ id: `dev-old-${Date.now()}-${++nid}`, ts: Date.now() / 1000, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" }); }),
+    row("Eski yozuv", btn("sess'siz ×2", () => { for (let i = 0; i < 2; i++) emitNotif({ id: `dev-old-${Date.now()}-${++nid}`, ts: Date.now() / 1000, sess: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" }); }),
       btn("ruxsat qayta (since)", () => { const o = store.get().office; const a = o && o.agents.find((x) => x.role === agentSel.value);
         if (a && a.permission) store.set({ office: { ...o, agents: o.agents.map((x) => (x === a ? { ...a, permission: { ...a.permission, since: devClock.now() } } : x)) } }); })),
     row("Boshqa ofis", btn("boshqa: tugatdi", () => otherOffice("done")), btn("boshqa: ruxsat", () => otherOffice("permission")), btn("boshqa: xato", () => otherOffice("error"))),

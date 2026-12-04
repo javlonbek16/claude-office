@@ -9,6 +9,7 @@ import { fmtTok, fmtInt, officeName, sumTokens, warnOffices, unreadCount } from 
 import { richTip } from "./tooltip.js";
 import { mount as mountCloseOffice } from "./closeoffice.js";
 import { closingTracker } from "./closing.js";
+import { can } from "../core/store.js";
 
 export function mount(el, ctx) {
   const { store, actions } = ctx;
@@ -114,7 +115,7 @@ export function mount(el, ctx) {
     const active = office ? office.sess : null;
     tabMap.clear();
     const g = shareOf();
-    const owner = !store.get().guest;
+    const canClose = can(store.get(), "close");   // ofis menyusi (yopish) — "close" cap
     const list = (offices || []).map((sess) => {
       const dot = h("span", { class: "co-dot", "data-state": "waiting", title: S.tabWarn, hidden: true });
       const spin = h("span", { class: "co-spin co-tab__spin", "aria-hidden": "true", hidden: true });
@@ -125,11 +126,11 @@ export function mount(el, ctx) {
         title: shared ? S.share.tab(officeName(sess)) : sess, "data-sess": sess,
         onclick: () => { if (store.get().office?.sess !== sess) actions.switchOffice(sess); },
         // o'ng tugma / uzoq bosish / Shift+F10 — shu ofis menyusi, ofis almashmaydi (mehmonda — brauzer menyusi)
-        oncontextmenu: owner ? (e) => { e.preventDefault(); closer.openMenu(sess, btn); } : null,
+        oncontextmenu: canClose ? (e) => { e.preventDefault(); closer.openMenu(sess, btn); } : null,
       }, spin, dot, h("span", { class: "co-tab__name" }, officeName(sess)),   // uzun nom ellipsis, to'liq — title (E3)
       shared ? icon("eye", "co-icon--sm co-tab__shared") : null);
       tabMap.set(sess, { btn, dot, spin });
-      if (!isActive || !owner) return btn;
+      if (!isActive || !canClose) return btn;
       const more = h("button", {
         type: "button", class: "co-tab__more", "aria-haspopup": "menu", "aria-expanded": "false", "data-close-trigger": "", "data-sess": sess,
         "aria-label": S.closeOffice.more(officeName(sess)), title: S.closeOffice.more(officeName(sess)),
@@ -243,13 +244,13 @@ export function mount(el, ctx) {
   function renderGuest() {
     const g = !!store.get().guest;
     const o = store.get().office;
-    officeMore.hidden = g || !o;
+    officeMore.hidden = !can(store.get(), "close") || !o;
     setAttr(officeMore, "aria-label", o ? S.closeOffice.more(officeName(o.sess)) : null);
     setAttr(officeMore, "title", o ? S.closeOffice.more(officeName(o.sess)) : null);
     setAttr(officeMore, "data-sess", o ? o.sess : null);
     guestChip.hidden = !g;
     bell.hidden = g;
-    openBtn.hidden = g;
+    openBtn.hidden = !can(store.get(), "open");
   }
 
   function renderStaff() {
@@ -276,6 +277,7 @@ export function mount(el, ctx) {
   sub((s) => (s.office ? s.office.agents : null), renderTokens);
   sub((s) => s.conn, renderConn);
   sub((s) => s.guest, () => { renderGuest(); renderTabs(); renderShare(); });
+  sub((s) => s.caps, () => { renderGuest(); renderTabs(); });
   sub((s) => s.guestShare, () => { renderTabs(); renderShare(); });
   sub((s) => s.ui.notifOpen, renderNotifOpen);
   sub((s) => s.ui.railDrawer, renderStaff);

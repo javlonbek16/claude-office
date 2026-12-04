@@ -267,6 +267,7 @@ export const S = {
   // toast
   toastOpen: "Ochish",
   toastClose: "Yopish",
+  capDenied: "Bu amalga ruxsatingiz yo'q — ofis egasi bilan bog'laning.",   // server err:"cap" (protocol-v3 §7-2)
   // "Ofis ochish" modal (S4)
   modal: {
     title: "Ofis ochish",

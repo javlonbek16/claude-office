@@ -7,6 +7,7 @@
 // yoki klient timeout. Natija §4: ok/unknown — toast, qolgan xatolar modal ichida. Boshqa joydan yopilsa — modal yopiladi + toast.
 import { h, icon, setText, setAttr, onScrimClick } from "./dom.js";
 import { S } from "./strings.js";
+import { can } from "../core/store.js";
 import { officeName } from "./util.js";
 import { shortRole } from "../ui/labels.js";
 import { closingTracker } from "./closing.js";
@@ -41,7 +42,7 @@ export function mount(el, { store, ws, actions }) {
   let menuOpener = null;
 
   function openMenu(sess, anchor) {
-    if (st().guest || !sess) return;
+    if (!can(st(), "close") || !sess) return;
     if (!menu.hidden && menuSess === sess && menuOpener === anchor) return closeMenu();   // ⋯ qayta bosildi
     closeMenu(false);
     if (st().ui.notifOpen) actions.setUi({ notifOpen: false });   // bir vaqtda bitta popover
@@ -257,7 +258,7 @@ export function mount(el, { store, ws, actions }) {
   }
 
   function openModal(target, from) {
-    if (st().guest || !target) return;
+    if (!can(st(), "close") || !target) return;
     sess = target;
     opener = from || null;
     pending = false; error = null; retry = false; forceOk = false;
@@ -356,7 +357,7 @@ export function mount(el, { store, ws, actions }) {
       return;
     }
     closing.set(office, null);
-    if (m.err === "guest") { console.warn("close_office: mehmon rad etildi"); render(); return; }
+    if (m.err === "guest" || m.err === "cap") { console.warn(`close_office: rad etildi (${m.err})`); render(); return; }   // cap — toast ui3/toast.js da
     if (m.err === "unknown") {
       if (here) closeModal();
       actions.toast(T.already, { state: "idle" });
@@ -434,7 +435,7 @@ export function mount(el, { store, ws, actions }) {
     }
     render();
   });
-  sub((s) => s.guest, (g) => { if (g) { closeMenu(false); finishPending(); closeModal(); } });
+  sub((s) => can(s, "close"), (ok) => { if (!ok) { closeMenu(false); finishPending(); closeModal(); } });
   sub((s) => s.ui.modal, (m) => {
     if (m) closeMenu(false);
     if (m !== MODAL && isOpen() && !pending) closeModal();

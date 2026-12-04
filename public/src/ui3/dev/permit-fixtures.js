@@ -94,7 +94,7 @@ export function officeWith(role, permission) {
   return {
     sess: "cp-preview", repo: "preview", dir: "/tmp/preview", branch: "main", services: [],
     agents: [{
-      role, pane: "%9", state: "waiting", when: "1m", what: "", model: "opus", color: "yellow", helpers: [],
+      role, agentId: "a_dev9", state: "waiting", when: "1m", what: "", model: "opus", color: "yellow", helpers: [],
       tokens: { today: 0, total: 0, ctx: 0, helpers: 0, parts: [0, 0, 0, 0] },
       ...(permission ? { permission } : {}),
     }],

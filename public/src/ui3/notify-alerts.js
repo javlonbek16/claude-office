@@ -45,10 +45,10 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
 
   // ---------- kalitlar ----------
   const office = () => store.get().office;
-  function agentOf(sess, pane, role) {
+  function agentOf(sess, agentId, role) {
     const o = office();
     if (!o || o.sess !== sess) return null;
-    return o.agents.find((a) => pane && a.pane === pane) || o.agents.find((a) => role && a.role === role) || null;
+    return o.agents.find((a) => agentId && a.agentId === agentId) || o.agents.find((a) => role && a.role === role) || null;
   }
   // eski yozuvlar (sess yo'q, key "::done") — kalit id bo'yicha, bir-biriga birlashmaydi
   function keyOf(n) {
@@ -57,7 +57,7 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
     const kWho = parts.slice(1, -1).join(":");
     if (parts.length >= 3 && kOffice && kWho) return `${kOffice}:${kWho}`;
     const sess = sessOf(n);
-    const who = n.service || (agentOf(sess, n.pane, n.role) || {}).role || n.role || "";
+    const who = n.service || (agentOf(sess, n.agentId, n.role) || {}).role || n.role || "";
     return sess && who ? `${sess}:${who}` : `id:${n.id}`;
   }
   const agentKey = (sess, role) => `${sess}:${role}`;
@@ -174,7 +174,7 @@ export function mountAlerts({ store, bus, ws, actions }, { openDone } = {}) {
   function lastPermTs(sess, a) {
     let ts = 0;
     for (const n of store.get().notifs) {
-      if (n && sessOf(n) === sess && isPerm(n) && (n.pane === a.pane || n.role === a.role)) ts = Math.max(ts, (n.ts || 0) * SECOND);
+      if (n && sessOf(n) === sess && isPerm(n) && ((a.agentId && n.agentId === a.agentId) || n.role === a.role)) ts = Math.max(ts, (n.ts || 0) * SECOND);
     }
     return ts;
   }
