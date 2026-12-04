@@ -1,7 +1,7 @@
 // Yangi sahna uchun dev harness (UI'siz). Parametrlar:
 //  ?n=12 (xodimlar) · ?q=low|med|high · ?tod=day|evening|auto · ?hud=0 · ?labels=0 · ?focus=<role> · ?zoom=2.2&az=45
 //  ?insets=76,304,16,16 (top,left,right,bottom) · ?cycle=1 (holatlar 4 s da almashadi) · ?mail=1 (SendMessage konverti)
-//  ?ow=<glb url> (Office Worker prototipi: hamma xodim shu model) · ?helpers=1 · ?services=1 (bittasi to'xtagan) · ?rm=1 (reduced motion) · ?states=busy,waiting,idle,off …
+//  ?ow=<glb url>[,<glb url>…] (Office Worker prototipi: bir nechta asos — xodimga rol xeshi bo'yicha) · ?helpers=1 · ?services=1 (bittasi to'xtagan) · ?rm=1 (reduced motion) · ?states=busy,waiting,idle,off …
 import * as THREE from "three";
 import { createScene } from "../public/src/scene/new.js";
 

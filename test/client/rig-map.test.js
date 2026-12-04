@@ -45,3 +45,13 @@ test("barmoqlarsiz skelet: yetishmayotgan suyaklar ro'yxatda", () => {
   const r = renameMixamo(root);
   assert.ok(r.missing.includes("hand_l") && r.missing.includes("index_01_r"));
 });
+
+test("OW asosi seed bo'yicha barqaror va hammasi ishlatiladi", async () => {
+  const { owBaseFor } = await import("../../public/src/scene/characters/humans.js");
+  const { hashStr } = await import("../../public/src/scene/world/palette.js");
+  const bases = ["ow1", "ow2", "ow3"];
+  const roles = ["team-lead", "system-architect", "backend-developer", "frontend-developer", "qa-engineer", "ui-ux-designer", "technical-artist", "project-manager", "business-analyst", "database-engineer", "database-architect", "security-engineer"];
+  const pick = roles.map((r) => owBaseFor(bases, hashStr(r)));
+  assert.deepEqual(pick, roles.map((r) => owBaseFor(bases, hashStr(r))));
+  assert.equal(new Set(pick).size, 3);
+});

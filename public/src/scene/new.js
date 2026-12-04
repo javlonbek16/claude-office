@@ -206,7 +206,8 @@ export function createScene(container, opts = {}) {
     try {
       if (opts.debug) console.log("[scene] humans…");
       const kit = await loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
-      if (opts.owUrl) kit.ow = await loadOWKit(opts.owUrl);   // dev: Office Worker prototipi (?ow=)
+      // dev: Office Worker prototipi (?ow=url[,url…]) — bir nechta asos, xodimga seed bo'yicha
+      if (opts.owUrl) kit.ow = await Promise.all(String(opts.owUrl).split(",").filter(Boolean).map((u) => loadOWKit(u)));
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
       // 1) bitta vaqtinchalik odam bilan shader'lar parallel kompilyatsiya (asosiy oqim to'silmaydi)
