@@ -65,6 +65,95 @@ function restOnLap(H, dirW, only) {
   }
 }
 
+// Bosh shakli (Head suyagi lokal tizimida): iyak nuqtasi va bosh ellipsoidi (markaz + yarim o'qlar). Tana mesh'ining bind
+// pozasidagi Head'ga bog'langan cho'qqilaridan bir marta hisoblanadi (geometriya bo'yicha kesh) — bosh qanday egilmasin, suyak bilan yuradi.
+// Iyak: o'rta chiziq (|x| < 2 sm), yuz old qismi (z > 6 sm), eng pastki cho'qqi.
+const HEAD_SHAPE = new WeakMap();
+function headShapeOf(H) {
+  const m = H.body;
+  if (!m || !m.skeleton) return null;
+  const hi = m.skeleton.bones.findIndex((b) => b.name === "Head");
+  if (hi < 0) return null;
+  let sh = HEAD_SHAPE.get(m.geometry);
+  if (!sh) {
+    const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const inv = m.skeleton.boneInverses[hi], v = new THREE.Vector3(), box = new THREE.Box3();
+    let chin = null;
+    for (let i = 0; i < pos.count; i++) {
+      let bi = -1, bw = 0;
+      for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bi = si.getComponent(i, c); } }
+      if (bi !== hi) continue;
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix);
+      if (Math.abs(v.x) < 0.02 && v.z > 0.06 && (!chin || v.y < chin.y)) chin = v.clone();
+      box.expandByPoint(v.applyMatrix4(inv));
+    }
+    if (!chin) return null;
+    sh = { chin: chin.applyMatrix4(inv), c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
+    HEAD_SHAPE.set(m.geometry, sh);
+  }
+  return { bone: m.skeleton.bones[hi], ...sh };
+}
+
+// Barmoqlar bosh/soch va bo'yin ichiga kirmasin: bo'g'in bosh ellipsoidi (+ soch qalinligi) yoki bo'yin kapsulasi
+// (neck_01 → Head, NECK_R) ichida bo'lsa, eng chuqur kirish bo'yicha bilakni tashqariga surish vektori qaytadi.
+// Soch qalinligi turmak bo'yicha (m).
+const HAIR_PAD = { afro: 0.06, long: 0.03, bob: 0.03, curly: 0.025, bald: 0.006, buzz: 0.008 };
+const NECK_R = 0.058, NECK_PAD = 0.018;
+// Yoqa/kapyushon bo'yin atrofida qalinroq (m): blazer va ko'ylak yoqasi, xudi kapyushoni
+const COLLAR_PAD = { blazer: 0.022, shirt: 0.012, hoodie: 0.025 };
+const PROBE_BONES = ["thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand"];
+const _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
+function headPush(H, sd, sh, pad, collar, out) {
+  const s = sh.bone.getWorldScale(_hp).x;
+  sh.bone.localToWorld(_hc.copy(sh.c));
+  _ns.set(H.bones.neck_01.getWorldPosition(_n0), sh.bone.getWorldPosition(_n1));
+  out.set(0, 0, 0);
+  let worst = 0;
+  for (const n of PROBE_BONES) {
+    const b = H.bones[`${n}_${sd}`];
+    if (!b) continue;
+    const w = b.getWorldPosition(new THREE.Vector3());
+    sh.bone.worldToLocal(_hl.copy(w)).sub(sh.c);
+    const q = Math.hypot(_hl.x / (sh.r.x + pad / s), _hl.y / (sh.r.y + pad / s), _hl.z / (sh.r.z + pad / s));
+    if (q < 1) {
+      const depth = (1 - q) * _hl.length() * s;
+      if (depth > worst) { worst = depth; out.copy(w).sub(_hc).normalize().multiplyScalar(depth); }
+    }
+    const c = _ns.closestPointToPoint(w, true, _hp), d = w.distanceTo(c), depth = (NECK_R + NECK_PAD + collar) * s - d;
+    if (depth > worst && d > 1e-5) { worst = depth; out.copy(w).sub(c).normalize().multiplyScalar(depth); }
+  }
+  return worst;
+}
+
+// "Iyak kaftda" (idle 2): o'ng qo'l mushti iyak OSTIDA — barmoqlarning o'rta bo'g'inlari (musht tepasi) iyakka tegib turadi,
+// kaft bo'yinga qaragan, bilak pastda va bo'yindan oldinda. Bilak nishoni 3 iteratsiyada musht tepasi bo'yicha tuzatiladi.
+const FIST = 3.4, CHIN_GAP = 0.016, CHIN_FWD = 0.012;
+const _c = new THREE.Vector3(), _k = new THREE.Vector3();
+function chinOnFist(H, dirW, sd = "r") {
+  const ch = headShapeOf(H);
+  if (!ch) return false;
+  const chin = ch.bone.localToWorld(_c.copy(ch.chin));
+  const up = dirW(0, 1, 0), fwdW = dirW(0, 0, 1);
+  const goal = chin.clone().addScaledVector(up, -CHIN_GAP * H.model.scale.y).addScaledVector(fwdW, CHIN_FWD);
+  const sg = sd === "l" ? 1 : -1;
+  const fingers = dirW(-0.25 * sg, 1, -0.15), palm = dirW(-0.35 * sg, 0, -1), pole = dirW(0.5 * sg, -1, 0.35);
+  const w = goal.clone().addScaledVector(up, -0.085).addScaledVector(fwdW, -0.01);
+  for (let i = 0; i < 3; i++) {
+    armIK(H, sd, w, pole);
+    orientHand(H, sd, fingers, palm);
+    resetFingers(H, sd);
+    curlFingers(H, sd, () => FIST, 0.5);
+    // musht tepasi: ko'rsatkich va o'rta barmoq o'rta bo'g'inlari o'rtasi
+    H.bones["index_02_" + sd].getWorldPosition(_k).add(H.bones["middle_02_" + sd].getWorldPosition(_p)).multiplyScalar(0.5);
+    w.add(_d2.copy(goal).sub(_k));
+  }
+  armIK(H, sd, w, pole);
+  orientHand(H, sd, fingers, palm);
+  resetFingers(H, sd);
+  curlFingers(H, sd, () => FIST, 0.5);
+  return true;
+}
+
 // Yuz ifodasi: holat → qovoq/qosh; ko'z qisish faqat sahna baribir chizilayotganda (idle 0 fps qoidasi saqlanadi)
 const FACE = { busy: [0.22, -0.0006, -0.0022], waiting: [0.0, 0.0028, 0.0012], idle: [0.12, 0, 0], off: [1, -0.001, 0] };
 function blink(t, phase) {
@@ -302,20 +391,23 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             if (P.idle === 1) {
               leanForward(H, -0.16);
               const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
+              const sh = headShapeOf(H), pad = HAIR_PAD[e.look.hairStyle] ?? 0.015, collar = COLLAR_PAD[e.look.outfit] || 0;
               for (const sd of ["l", "r"]) {
                 const sg = sd === "l" ? 1 : -1;
-                armIK(H, sd, hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), dirW(sg, 0.9, 0.1));
-                orientHand(H, sd, dirW(-sg, 0.3, 0), dirW(0, 0, 1));
-                resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
+                const w = hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1), fwd = dirW(-sg, 0.3, 0), palm = dirW(0, 0, 1);
+                for (let i = 0; ; i++) {
+                  armIK(H, sd, w, pole);
+                  orientHand(H, sd, fwd, palm);
+                  resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
+                  if (i === 4 || !sh || headPush(H, sd, sh, pad, collar, _d2) < 0.002) break;
+                  w.add(_d2.multiplyScalar(1.1));
+                }
               }
               lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
             } else if (P.idle === 2) {
               leanForward(H, 0.3);
               restOnLap(H, dirW, "l");
-              const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
-              armIK(H, "r", hd.clone().add(dirW(-0.01, -0.13, 0.07)), dirW(-0.3, -1, 0.2));
-              orientHand(H, "r", dirW(0, 1, 0.2), dirW(0.6, 0, 0.8));
-              resetFingers(H, "r"); curlFingers(H, "r", () => 0.8, 0.3);
+              if (!chinOnFist(H, dirW, "r")) restOnLap(H, dirW, "r");
               lookAt(H, L(A.screen.x + Math.sin(t * 0.25 + e.phase) * 0.4, A.screen.y, A.screen.z), 0.5);
             } else {
               restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
