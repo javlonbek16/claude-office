@@ -38,7 +38,7 @@ test("dry-run (plain and --with-smoke --with-guest) changes nothing", async (t) 
   const r2 = await h.runDeploy(sb, ["--dry-run", "--with-smoke", "--with-guest"]);
   check(r2, "--with-smoke --with-guest");
   assert.match(r2.stdout, /Dev\/test fayllar build'da yo'q/);
-  assert.match(r2.stdout, /WS → \{"t":"hello"/);
+  assert.match(r2.stdout, /WS \(X-Office-Token\) → \{"t":"hello"/);
   assert.match(r2.stdout, /Staging smoke: OK/);
   assert.match(r2.stdout, /ulashish fayli .*ofislar: cp-alpha; showBranch: true/);
   assert.match(r2.stdout, /\[dry-run\] env -u OFFICE_GUEST_LAN \S*cpanel-office guest start cp-alpha --show-branch/);

@@ -1,6 +1,6 @@
 "use strict";
-// Egasi tokeni (OFFICE_OWNER_TOKEN=on): token fayli, bir martalik kod -> co_owner cookie, egasi sahifasi, WS, /auth/status,
-// mehmon rejimi va standart (flag yo'q) holat
+// Egasi tokeni (standart yoqilgan): token fayli, bir martalik kod -> co_owner cookie, egasi sahifasi, WS, /auth/status,
+// mehmon rejimi, OFFICE_OWNER_TOKEN=off (dev/test) va index.js ishga tushishi (vaqtinchalik HOME bilan)
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -8,13 +8,70 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
-const { spawnSync, execFileSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const { createHttpHandler } = require("../../server/http");
 const { attachWs } = require("../../server/ws");
 const { createAuth } = require("../../server/auth");
 const { createOwner, setupOwner, ensureToken, cookieFor, pageCsp, PAGE_FILE, COOKIE_MAX_AGE } = require("../../server/owner");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "co-owner-"));
+const INDEX = path.join(__dirname, "../../server/index.js");
+
+// HTTP so'rov, JSON POST va WS upgrade (101 — qabul, aks holda status kodi) berilgan portga
+function client(port) {
+  const req = (p, { method = "GET", headers = {}, body } = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ host: "127.0.0.1", port, path: p, method, headers: { Host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+      let data = "";
+      res.on("data", (d) => (data += d));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
+    });
+    r.on("error", reject);
+    r.end(body);
+  });
+  const json = (p, obj, headers = {}) => req(p, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: obj === undefined ? "" : JSON.stringify(obj) });
+  const upgrade = (headers = {}) => new Promise((resolve, reject) => {
+    const r = http.request({
+      host: "127.0.0.1", port, path: "/",
+      headers: {
+        Host: `127.0.0.1:${port}`, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Key": crypto.randomBytes(16).toString("base64"), ...headers,
+      },
+    });
+    r.on("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
+    r.on("response", (res) => { res.resume(); resolve(res.statusCode); });
+    r.on("error", reject);
+    r.end();
+  });
+  return { req, json, upgrade };
+}
+
+// Haqiqiy index.js: vaqtinchalik HOME (haqiqiy ~/.config/cpanel ga tegilmaydi), tasodifiy bo'sh port, cpanel-state yo'q
+async function spawnServer(extra = {}) {
+  const home = tmp();
+  const port = await new Promise((resolve) => {
+    const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => resolve(p)); });
+  });
+  const child = spawn(process.execPath, [INDEX], {
+    env: { PATH: process.env.PATH, HOME: home, OFFICE_PORT: String(port), OFFICE_STATE_SERVE: "0", OFFICE_STATE_CMD: path.join(home, "no-state"), ...extra },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = "", err = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stderr.on("data", (d) => (err += d));
+  const exited = new Promise((resolve) => child.on("exit", resolve));
+  await new Promise((resolve, reject) => {
+    const done = (f) => { clearInterval(t); clearTimeout(limit); f(); };
+    const t = setInterval(() => { if (/Claude Office.*http:/.test(out)) done(resolve); }, 20);
+    const limit = setTimeout(() => done(() => reject(new Error(`server ishga tushmadi: ${err}`))), 10000);
+    exited.then((code) => done(() => reject(new Error(`server chiqdi (${code}): ${err}`))));
+  });
+  const stop = async () => {
+    child.kill("SIGTERM");
+    await exited;
+    fs.rmSync(home, { recursive: true, force: true });
+  };
+  return { port, home, file: path.join(home, ".config", "cpanel", "office-owner.token"), logs: () => out + err, stop, ...client(port) };
+}
 
 // Tokenni tashqaridan almashtirish (cpanel-office owner-token new kabi): 0600 vaqtinchalik fayl -> rename
 function writeToken(file, tok = crypto.randomBytes(32).toString("hex")) {
@@ -47,30 +104,7 @@ async function start({ guest = false, owner: ownerOpt } = {}) {
     poller: { subscribe() {}, unsubscribe() {} }, actions: {}, notifs: { items: () => [] },
     makeMirror: () => ({ close: async () => {} }), warn: log,
   });
-  const req = (p, { method = "GET", headers = {}, body } = {}) => new Promise((resolve, reject) => {
-    const r = http.request({ host: "127.0.0.1", port, path: p, method, headers: { Host: `127.0.0.1:${port}`, ...headers } }, (res) => {
-      let data = "";
-      res.on("data", (d) => (data += d));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
-    });
-    r.on("error", reject);
-    r.end(body);
-  });
-  const json = (p, obj, headers = {}) => req(p, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: obj === undefined ? "" : JSON.stringify(obj) });
-  // WS upgrade: 101 — qabul, aks holda status kodi
-  const upgrade = (headers = {}) => new Promise((resolve, reject) => {
-    const r = http.request({
-      host: "127.0.0.1", port, path: "/",
-      headers: {
-        Host: `127.0.0.1:${port}`, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
-        "Sec-WebSocket-Key": crypto.randomBytes(16).toString("base64"), ...headers,
-      },
-    });
-    r.on("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
-    r.on("response", (res) => { res.resume(); resolve(res.statusCode); });
-    r.on("error", reject);
-    r.end();
-  });
+  const { req, json, upgrade } = client(port);
   const token = () => fs.readFileSync(file, "utf8").trim();
   const close = () => {
     for (const c of ws.clients) c.ws.terminate();
@@ -118,9 +152,9 @@ test("token fayli: 0644, symlink yoki buzilgan format rad etiladi; index.js exit
     fs.writeFileSync(path.join(dir, "bad"), "qisqa", { mode: 0o600 });
     assert.throws(() => createOwner({ file: path.join(dir, "bad") }), /format/);
     fs.chmodSync(file, 0o640);
-    // server o'zi ishga tushmaydi (listen'dan oldin chiqadi); port faqat 7804 (ruxsat etilgan dev port)
-    const r = spawnSync(process.execPath, [path.join(__dirname, "../../server/index.js")], {
-      env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "", OFFICE_OWNER_TOKEN: "on", OFFICE_OWNER_TOKEN_FILE: file },
+    // server o'zi ishga tushmaydi (listen'dan oldin chiqadi); port faqat 7804 (ruxsat etilgan dev port). Standart (flag'siz)
+    const r = spawnSync(process.execPath, [INDEX], {
+      env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "", OFFICE_OWNER_TOKEN: "", OFFICE_OWNER_TOKEN_FILE: file },
       timeout: 10000, encoding: "utf8",
     });
     assert.strictEqual(r.status, 1, r.stderr);
@@ -130,15 +164,22 @@ test("token fayli: 0644, symlink yoki buzilgan format rad etiladi; index.js exit
 
 test("config: token fayli yo'li HOME/XDG_CONFIG_HOME'dan ishga tushganda olinadi", () => {
   const cfg = (extra) => {
-    const env = { ...process.env, OFFICE_GUEST: "", ...extra };
+    const env = { ...process.env, OFFICE_GUEST: "", OFFICE_LOG_FORMAT: "text", ...extra };
     for (const k of ["XDG_CONFIG_HOME", "OFFICE_OWNER_TOKEN_FILE", "OFFICE_OWNER_TOKEN"]) if (!(k in extra)) delete env[k];
-    const out = execFileSync(process.execPath, ["-p", `const c = require(${JSON.stringify(path.join(__dirname, "../../server/config"))}); JSON.stringify([c.OWNER_TOKEN_FILE, c.OWNER_TOKEN_ON])`], { env });
-    return JSON.parse(out.toString());
+    const r = spawnSync(process.execPath, ["-p", `const c = require(${JSON.stringify(path.join(__dirname, "../../server/config"))}); JSON.stringify([c.OWNER_TOKEN_FILE, c.OWNER_TOKEN])`], { env, encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stderr);
+    return [...JSON.parse(r.stdout), r.stderr];
   };
-  assert.deepStrictEqual(cfg({ HOME: "/tmp/qa-co/home" }), ["/tmp/qa-co/home/.config/cpanel/office-owner.token", false]);
-  assert.deepStrictEqual(cfg({ HOME: "/tmp/qa-co/home", XDG_CONFIG_HOME: "/tmp/x" }), ["/tmp/x/cpanel/office-owner.token", false]);
-  assert.deepStrictEqual(cfg({ OFFICE_OWNER_TOKEN_FILE: "/tmp/t.token", OFFICE_OWNER_TOKEN: "on" }), ["/tmp/t.token", true]);
-  for (const v of ["off", "1", "true", "ON", ""]) assert.strictEqual(cfg({ OFFICE_OWNER_TOKEN: v })[1], false, `faqat aniq 'on': ${v}`);
+  assert.deepStrictEqual(cfg({ HOME: "/tmp/qa-co/home" }), ["/tmp/qa-co/home/.config/cpanel/office-owner.token", "default", ""]);
+  assert.deepStrictEqual(cfg({ HOME: "/tmp/qa-co/home", XDG_CONFIG_HOME: "/tmp/x" }), ["/tmp/x/cpanel/office-owner.token", "default", ""]);
+  assert.deepStrictEqual(cfg({ OFFICE_OWNER_TOKEN_FILE: "/tmp/t.token", OFFICE_OWNER_TOKEN: "on" }), ["/tmp/t.token", "on", ""]);
+  assert.deepStrictEqual(cfg({ OFFICE_OWNER_TOKEN: "off" }).slice(1), ["off", ""], "faqat aniq 'off' o'chiradi");
+  assert.deepStrictEqual(cfg({ OFFICE_OWNER_TOKEN: "" }).slice(1), ["default", ""], "bo'sh — berilmagan");
+  for (const v of ["OFF", "0", "false", "no", "ON", "1"]) {
+    const [, mode, err] = cfg({ OFFICE_OWNER_TOKEN: v });
+    assert.strictEqual(mode, "default", `noma'lum qiymat — yoqilgan: ${v}`);
+    assert.ok(err.includes(`OFFICE_OWNER_TOKEN="${v}" noma'lum`), `ogohlantirish: ${v}`);
+  }
 });
 
 test("kod -> cookie: 200 JSON kod, 204 + Set-Cookie atributlari; cookie bilan ilova va WS", async () => {
@@ -348,15 +389,14 @@ test("mehmon rejimi: egasi tokeni ishlamaydi, co_owner qabul qilinmaydi va logga
   } finally { g.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("standart (OFFICE_OWNER_TOKEN=on emas): token fayli yaratilmaydi, ilova va WS tokensiz, /owner* 404", async () => {
+test("OFFICE_OWNER_TOKEN=off: token fayli yaratilmaydi, bitta ogohlantirish; ilova va WS tokensiz, /owner* 404", async () => {
   const dir = tmp();
   try {
-    const logs = [];
-    for (const on of [undefined, false]) {
-      assert.strictEqual(setupOwner({ on, file: path.join(dir, "x", "office-owner.token"), warn: (m) => logs.push(m), info: (m) => logs.push(m) }), false);
-    }
+    const warns = [], info = [];
+    assert.strictEqual(setupOwner({ mode: "off", file: path.join(dir, "x", "office-owner.token"), warn: (m) => warns.push(m), info: (m) => info.push(m) }), false);
     assert.ok(!fs.existsSync(path.join(dir, "x")), "token fayli (va papkasi) yaratilmaydi");
-    assert.deepStrictEqual(logs, [], "standartda hech narsa chiqarilmaydi");
+    assert.deepStrictEqual(warns, ["egasi tokeni o'chirilgan (OFFICE_OWNER_TOKEN=off) — faqat dev/test uchun"]);
+    assert.deepStrictEqual(info, []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const s = await start({ owner: false });
   try {
@@ -374,20 +414,28 @@ test("standart (OFFICE_OWNER_TOKEN=on emas): token fayli yaratilmaydi, ilova va 
   } finally { s.close(); }
 });
 
-test("OFFICE_OWNER_TOKEN=on: bitta info qatori; mehmon bilan birga ishga tushmaydi; owner majburiy", () => {
+test("standart va OFFICE_OWNER_TOKEN=on: bitta info qatori; aniq on + mehmon ishga tushmaydi; owner majburiy", () => {
   const dir = tmp();
   try {
-    const info = [];
-    const file = path.join(dir, "office-owner.token");
-    assert.ok(setupOwner({ on: true, file, info: (m) => info.push(m), warn: () => {} }));
-    assert.strictEqual(info.length, 1);
-    assert.match(info[0], /OFFICE_OWNER_TOKEN=on/);
-    assert.ok(!info[0].includes(fs.readFileSync(file, "utf8").trim()), "token chiqarilmaydi");
-    assert.throws(() => setupOwner({ guest: true, on: true, file: path.join(dir, "g") }), /OFFICE_GUEST=1/);
+    for (const mode of [undefined, "default", "on"]) {
+      const info = [], warns = [];
+      const file = path.join(dir, `${mode}.token`);
+      assert.ok(setupOwner({ mode, file, info: (m) => info.push(m), warn: (m) => warns.push(m) }), String(mode));
+      assert.deepStrictEqual(info, [`egasi tokeni yoqilgan: ${file}`], String(mode));
+      assert.deepStrictEqual(warns, [], String(mode));
+      assert.ok(!info[0].includes(fs.readFileSync(file, "utf8").trim()), "token chiqarilmaydi");
+      assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
+    }
+    assert.throws(() => setupOwner({ guest: true, mode: "on", file: path.join(dir, "g") }), /OFFICE_GUEST=1/);
     assert.ok(!fs.existsSync(path.join(dir, "g")));
-    assert.strictEqual(setupOwner({ guest: true, on: false }), false, "mehmon, flag yo'q — avvalgidek");
+    for (const mode of [undefined, "default", "off"]) {
+      const logs = [];
+      assert.strictEqual(setupOwner({ guest: true, mode, file: path.join(dir, "g"), warn: (m) => logs.push(m), info: (m) => logs.push(m) }), false, `mehmon: ${mode}`);
+      assert.deepStrictEqual(logs, [], `mehmon: ${mode} — jim`);
+    }
+    assert.ok(!fs.existsSync(path.join(dir, "g")), "mehmon rejimida token fayli yaratilmaydi");
     // listen'dan oldin chiqadi; port faqat 7804
-    const r = spawnSync(process.execPath, [path.join(__dirname, "../../server/index.js")], {
+    const r = spawnSync(process.execPath, [INDEX], {
       env: { ...process.env, OFFICE_PORT: "7804", OFFICE_GUEST: "1", OFFICE_PASSWORD: "parol-1234567", OFFICE_OWNER_TOKEN: "on", OFFICE_OWNER_TOKEN_FILE: path.join(dir, "g") },
       timeout: 10000, encoding: "utf8",
     });
@@ -397,4 +445,59 @@ test("OFFICE_OWNER_TOKEN=on: bitta info qatori; mehmon bilan birga ishga tushmay
     assert.throws(() => createHttpHandler({ publicDir: "/x", xtermDir: "/x", threeDir: "/x", threeFiles: {} }), /owner/);
     assert.throws(() => attachWs({ server: http.createServer(), guest: false }), /owner/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("index.js standart (OFFICE_OWNER_TOKEN berilmagan): HOME'da 0600 token fayli, / — egasi sahifasi, WS tokensiz 403, kod oqimi", async () => {
+  const s = await spawnServer();
+  try {
+    assert.strictEqual(fs.statSync(s.file).mode & 0o777, 0o600, "token fayli test HOME'ida 0600");
+    const tok = fs.readFileSync(s.file, "utf8").trim();
+    assert.match(tok, /^[0-9a-f]{64}$/);
+    assert.ok(s.logs().includes(`egasi tokeni yoqilgan: ${s.file}`));
+    assert.ok(!s.logs().includes(tok), "token logga yozilmaydi");
+    const page = await s.req("/");
+    assert.strictEqual(page.status, 200);
+    assert.strictEqual(page.body, fs.readFileSync(PAGE_FILE, "utf8"), "cookie'siz / — owner.html");
+    assert.strictEqual(await s.upgrade(), 403, "WS tokensiz");
+    assert.strictEqual(await s.upgrade({ Origin: `http://127.0.0.1:${s.port}` }), 403);
+    assert.deepStrictEqual(JSON.parse((await s.req("/auth/status")).body), { mode: "owner", ok: false });
+    assert.strictEqual((await s.json("/owner/code", {})).status, 403, "tokensiz kod yo'q");
+    const c = await s.json("/owner/code", {}, { "X-Office-Token": tok });
+    assert.strictEqual(c.status, 200);
+    const r = await s.json("/owner", { code: JSON.parse(c.body).code }, { Origin: `http://127.0.0.1:${s.port}` });
+    assert.strictEqual(r.status, 204);
+    const cookie = r.headers["set-cookie"][0].split(";")[0];
+    const app = await s.req("/", { headers: { Cookie: cookie } });
+    assert.strictEqual(app.status, 200);
+    assert.notStrictEqual(app.body, page.body, "cookie bilan — ilova");
+    assert.deepStrictEqual(JSON.parse((await s.req("/auth/status", { headers: { Cookie: cookie } })).body), { mode: "owner", ok: true });
+  } finally { await s.stop(); }
+});
+
+test("index.js OFFICE_OWNER_TOKEN=off: token fayli yo'q, ogohlantirish, ilova va WS tokensiz, /owner* 404", async () => {
+  const s = await spawnServer({ OFFICE_OWNER_TOKEN: "off" });
+  try {
+    assert.ok(!fs.existsSync(s.file), "token fayli yaratilmaydi");
+    assert.ok(s.logs().includes("egasi tokeni o'chirilgan (OFFICE_OWNER_TOKEN=off) — faqat dev/test uchun"));
+    assert.ok(!s.logs().includes("egasi tokeni yoqilgan"));
+    const page = await s.req("/");
+    assert.strictEqual(page.status, 200);
+    assert.notStrictEqual(page.body, fs.readFileSync(PAGE_FILE, "utf8"), "egasi sahifasi emas — ilova");
+    assert.strictEqual(await s.upgrade(), 101, "WS tokensiz");
+    assert.strictEqual((await s.json("/owner/code", {})).status, 404);
+    assert.deepStrictEqual(JSON.parse((await s.req("/auth/status")).body), { mode: "owner", ok: true });
+  } finally { await s.stop(); }
+});
+
+test("index.js mehmon + standart (flag'siz): ishga tushadi, token fayli yaratilmaydi, /owner* 404", async () => {
+  const s = await spawnServer({ OFFICE_GUEST: "1", OFFICE_PASSWORD: "parol-1234567" });
+  try {
+    assert.ok(!fs.existsSync(s.file), "mehmon rejimida token fayli yaratilmaydi");
+    assert.ok(!/egasi tokeni/.test(s.logs()), "mehmon: egasi tokeni haqida hech narsa");
+    const page = await s.req("/");
+    assert.strictEqual(page.status, 200);
+    assert.ok(page.body.includes("data-login"), "mehmon login sahifasi");
+    assert.strictEqual((await s.json("/owner/code", {})).status, 404);
+    assert.deepStrictEqual(JSON.parse((await s.req("/auth/status")).body), { mode: "guest", ok: false });
+  } finally { await s.stop(); }
 });

@@ -15,7 +15,7 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 | `exec.js` | Tashqi buyruqlar: timeout 8 s, bir vaqtda ≤ 4 (FIFO navbat); `unlimited` — navbatsiz | `runFull`, `run`, `tmux`, `tmuxNow`, `capture`, `sendKeys`, `sendKeysLiteral`, `SEND_KEYS` | — |
 | `http.js` | Statik fayllar (ETag/304), vendor (xterm, three whitelist), `/health`, `/auth/status`, CSP va xavfsizlik sarlavhalari | `createHttpHandler`, `serveFile`, `appCsp`, `inlineScriptHashes` | `security`; `auth`/`owner` beriladi |
 | `auth.js` | Mehmon rejimi: `/login` (parol, limitlar), `co_guest` token, `PREAUTH` fayllar, `guestView` allowlist'i | `createAuth`, `guestView`, `renderLogin`, `PREAUTH`, `LOGIN_CSP` | `config`, `security`, `login.html` |
-| `owner.js` | Egasi tokeni (`OFFICE_OWNER_TOKEN=on`): token fayli, bir martalik kod, `co_owner`, egasi sahifasi | `setupOwner`, `createOwner`, `readToken`, `ensureToken`, `cookieFor` | `security`, `owner.html` |
+| `owner.js` | Egasi tokeni (standart yoqilgan, `OFFICE_OWNER_TOKEN=off` — dev/QA): token fayli, bir martalik kod, `co_owner`, egasi sahifasi | `setupOwner`, `createOwner`, `readToken`, `ensureToken`, `cookieFor` | `security`, `owner.html` |
 | `security.js` | Sof modul: pane allowlist, klient IP (XFF faqat ishonchli proxy'dan), lokal so'rov va Origin | `isOfficePane`, `clientIp`, `isLocalRequest`, `isLocalOrigin`, `PROXY_HEADERS` | — |
 | `sessions.js` | Tirik Claude sessiyalari (`sessions/*.json`) va subagentlar (`projects/.../subagents`), 1 s kesh | `createSessions` → `liveSessions`, `activeHelpers` | `config` |
 | `state-source.js` | Ofislar ro'yxati (`tmux list-sessions`, `cp-*`) va holat: `cpanel-state --all --json`, bo'lmasa har ofisga matn; tmux meta (tikda 2 exec), git branch exec'siz | `createSource` → `listOffices`, `fetchStates`; parserlar | `config`; `runFull`/`tmux`/`sessions` beriladi |
@@ -79,8 +79,8 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | `config` → `actions` | Rol bo'yicha modellar; model almashganda yoziladi |
 | `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | `permission-wire` | Ruxsat javoblari audit'i. `config` da emas: modul yuklanganda `os.homedir()` dan |
 | `OFFICE_GUEST_AUDIT` | `~/.cache/cpanel/guest-audit.jsonl` | `guest-audit` → `index` (`auth`, `ws`, `state-poller` ga) | Mehmon audit izi; faqat `OFFICE_GUEST=1` da yoziladi. `config` da emas: modul yuklanganda `os.homedir()` dan |
-| `OFFICE_OWNER_TOKEN` | o'chiq | `config` → `owner` | Faqat `on` yoqadi; `on` + `OFFICE_GUEST=1` — `exit 1` |
-| `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | `config` → `owner` | Faqat `OFFICE_OWNER_TOKEN=on` da (`docs/ops.md` "Egasi tokeni") |
+| `OFFICE_OWNER_TOKEN` | yoqilgan | `config` → `owner` | Faqat aniq `off` o'chiradi (dev/QA, ogohlantirish bilan); `on` — qabul qilinadi; noma'lum qiymat — ogohlantirish, yoqilgan. Mehmon rejimida token yo'q; aniq `on` + `OFFICE_GUEST=1` — `exit 1` |
+| `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | `config` → `owner` | Mehmonsiz rejimda, `OFFICE_OWNER_TOKEN=off` bo'lmasa (`docs/ops.md` "Egasi tokeni") |
 | `XDG_CONFIG_HOME` | `~/.config` | `config` | `models.json` va token fayli standart yo'li |
 | `OFFICE_LOG_LEVEL` | `info` | `log` | `debug` \| `info` \| `warn` \| `error`; noma'lum — `info` + ogohlantirish |
 | `OFFICE_LOG_FORMAT` | `json` | `log` | `json` (bitta JSON qator) \| `text` (`mod: msg`) |

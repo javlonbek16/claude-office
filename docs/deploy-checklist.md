@@ -11,7 +11,9 @@ Jonli nusxa — `~/.local/share/claude-office`, port 7788 (`cpanel-office`). Meh
 - [ ] Qaysi commit chiqayotgani yozib olinsin: `git -C ~/Desktop/claude-office log -1 --format='%h %s'`. QA va security sign-off shu commit uchun berilgan bo'lsin.
 - [ ] `build.sh` `server/config.js` `THREE_FILES` dagi hamma faylni ko'chirsin. a991288 da 3 ta fayl yo'q (`meshopt_decoder`, `UnrealBloomPass`, `LuminosityHighPassShader`) — tuzatilmasa yangi 3D sahna o'rniga eski (legacy) sahna ochiladi — yangi sahna chiqishi kerak bo'lsa, avval tuzatilsin.
 - [ ] Vaqt belgisi: `TS=$(date +%Y%m%d-%H%M)`
-- [ ] OFFICE_OWNER_TOKEN=on qilishdan oldin jonli cpanel-office owner-token qo'llab-quvvatlaydigan versiyada bo'lishi shart (`cpanel-office owner-token` buyrug'i mavjud).
+- [ ] **Majburiy (egasi tokeni standart yoqilgan reliz):** deploydan oldin jonli `cpanel-office` egasi tokenini qo'llab-quvvatlaydigan versiyada bo'lishi shart: `cpanel-office owner-token` buyrug'i mavjud va brauzerni `/owner/code` → `/#c=<kod>` orqali ochadi. Aks holda yangi server cookie'siz brauzerga faqat egasi sahifasini ("Ofisni cpanel-office orqali oching") beradi va ofisga kirib bo'lmaydi — deploy qilinmasin.
+- [ ] Deploydan keyin ochiq turgan brauzer oynalari "Sessiya eskirgan" bannerini oladi (WS 403) — ularni yopib, `cpanel-office` orqali qayta oching. Foydalanuvchi oldindan ogohlantirilsin.
+- [ ] Jonli muhitda `OFFICE_OWNER_TOKEN=off` berilmagan bo'lsin (`off` — faqat dev/QA).
 
 ## 1. Staging build
 
@@ -25,7 +27,7 @@ Jonli nusxa — `~/.local/share/claude-office`, port 7788 (`cpanel-office`). Meh
 - [ ] `curl -s 127.0.0.1:7802/health` → `ok`
 - [ ] `curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test:7802' 127.0.0.1:7802/` → 403. `-H 'X-Forwarded-For: 1.2.3.4'` → 403
 - [ ] `THREE_FILES` dagi har bir `/vendor/three/<kalit>` → 200 (hech biri 404 emas)
-- [ ] Brauzerda `http://127.0.0.1:7802/` ni oching: sandbox ofisi va 3D sahna ochiladi, konsolda 404/modul xatosi yo'q.
+- [ ] Brauzerda `http://127.0.0.1:7802/` ni oching: sandbox ofisi va 3D sahna ochiladi, konsolda 404/modul xatosi yo'q. Egasi tokeni yoqilgan: sandbox HOME'da token fayli o'zi yaratiladi (`$HOME/.config/cpanel/office-owner.token`, sandbox env'dagi `HOME`), cookie'siz egasi sahifasi chiqadi — kirish uchun QA vositasi (`tools/qa/owner.js` `ownerGoto`) yoki `X-Office-Token` bilan `/owner/code` → `/#c=<kod>`. QA vositalari `X-Office-Token` ni o'zi yuboradi. `tools/deploy.sh --with-smoke` WS tekshiruviga sandbox tokenini o'zi qo'shadi.
 - [ ] Serverni to'xtating, `tools/qa/sandbox.sh down` bajaring.
 
 ## 3. Almashtirish
@@ -50,7 +52,7 @@ cp -a /tmp/co-build-$TS ~/.local/share/claude-office.new-$TS \
 
 - [ ] `curl -s 127.0.0.1:7788/health` → `ok`
 - [ ] Host-guard: `curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test:7788' 127.0.0.1:7788/` → 403. `-H 'X-Forwarded-For: 1.2.3.4'` → 403. `-H 'Tailscale-Funnel-Request: ?1'` → 403
-- [ ] Brauzer: `cpanel-office`. **Bitta** ofis ochilsin, agentlar va 3D sahna ko'rinsin, drawer'da bitta agent ekrani ochilsin. **Hech narsa yozmang** va raqam tugmalarini bosmang.
+- [ ] Brauzer: `cpanel-office` (egasi sahifasi emas, ofis ochilishi kerak — kod orqali kirish ishladi). **Bitta** ofis ochilsin, agentlar va 3D sahna ko'rinsin, drawer'da bitta agent ekrani ochilsin. **Hech narsa yozmang** va raqam tugmalarini bosmang.
 - [ ] Log: `tail -20 ~/.cache/claude-office.log` — `Error`/`TypeError` yo'q.
 - [ ] Mehmon yoqilgan bo'lsa:
   - `curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:7799/` → 200 (login sahifasi);

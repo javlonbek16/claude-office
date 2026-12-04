@@ -22,10 +22,13 @@ test("config: defaults are the pre-refactor values; legacy env vars still apply"
   assert.equal(d.GUEST_SHAREF, `${home}/.cache/claude-office-guest.json`);
   assert.equal(d.CPANEL, `${home}/.local/bin/cpanel-office`);
   assert.equal(d.MAX_LOAD, "14");
+  assert.equal(d.LIVE_TOKEN_FILE, `${home}/.config/cpanel/office-owner.token`);
   const l = parse(sh(DEPLOY, ["--print-config"], { env: {
     PATH: SAFE_PATH, HOME: home, CLAUDE_OFFICE_HOME: "/x/live", OFFICE_PORT: "7001", OFFICE_GUEST_PORT: "7002", XDG_CACHE_HOME: "/x/cache",
   } }));
   assert.deepEqual([l.LIVE, l.LIVE_PORT, l.GUEST_PORT, l.PIDF], ["/x/live", "7001", "7002", "/x/cache/claude-office-7001.pid"]);
+  assert.equal(parse(sh(DEPLOY, ["--print-config"], { env: { PATH: SAFE_PATH, HOME: home, XDG_CONFIG_HOME: "/x/cfg" } })).LIVE_TOKEN_FILE,
+    "/x/cfg/cpanel/office-owner.token");
 });
 
 test("config: DEPLOY_* overrides need DEPLOY_CPANEL_OFFICE; sandbox config is fully inside the sandbox", async (t) => {

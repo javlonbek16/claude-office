@@ -12,7 +12,7 @@ async function assertLiveServes(sb, pid) {
   assert.match(h.cmdline(pid), new RegExp(`node ${sb.live}/server\\.js`));
   assert.equal((await h.httpGet(sb.port, "/health")).body, "ok");
   assert.equal((await h.httpGet(sb.port, "/")).status, 200);
-  const hello = await h.wsHello(sb.port);
+  const hello = await h.wsHello(sb.port, sb.tokenFile);
   assert.equal(hello.guest, false);
 }
 

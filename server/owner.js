@@ -224,13 +224,19 @@ function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = P
   return { handle, authed, cookieOk, headerOk, token, csp, sizes: () => ({ codes: codes.size, fails: fails.length }) };
 }
 
-// index.js uchun. Feature flag: on=false (standart) — egasi tokeni yo'q (false, fayl yaratilmaydi, avvalgi xatti-harakat).
-// on + mehmon — throw (mehmon serverida egasi rejimi yo'q). Xatoda throw — index.js chiqib ketadi
-function setupOwner({ guest = false, on = false, warn = log.warn, info = log.info, ...opts }) {
-  if (!on) return false;
-  if (guest) throw new Error("OFFICE_OWNER_TOKEN=on mehmon serveri (OFFICE_GUEST=1) bilan ishlatilmaydi — mehmon serverida egasi rejimi yo'q");
+// index.js uchun. mode (config.OWNER_TOKEN): "default"/"on" — egasi tokeni yoqilgan; "off" — yo'q (false, fayl yaratilmaydi,
+// ogohlantirish). Mehmon rejimida hech qachon yo'q (false); faqat aniq "on" + mehmon — throw. Xatoda throw — index.js chiqib ketadi
+function setupOwner({ guest = false, mode = "default", warn = log.warn, info = log.info, ...opts }) {
+  if (guest) {
+    if (mode === "on") throw new Error("OFFICE_OWNER_TOKEN=on mehmon serveri (OFFICE_GUEST=1) bilan ishlatilmaydi — mehmon serverida egasi rejimi yo'q");
+    return false;
+  }
+  if (mode === "off") {
+    warn("egasi tokeni o'chirilgan (OFFICE_OWNER_TOKEN=off) — faqat dev/test uchun");
+    return false;
+  }
   const owner = createOwner({ warn, ...opts });
-  info(`egasi tokeni yoqilgan (OFFICE_OWNER_TOKEN=on): ${opts.file}`);
+  info(`egasi tokeni yoqilgan: ${opts.file}`);
   return owner;
 }
 
