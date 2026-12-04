@@ -445,12 +445,12 @@
  "garments": {
   "files": {
    "garments/male.glb": {
-    "bytes": 123160,
+    "bytes": 124592,
     "tris": {
      "belt": 208,
      "belt_lod1": 93,
-     "collar_shirt": 194,
-     "collar_shirt_lod1": 87,
+     "collar_shirt": 376,
+     "collar_shirt_lod1": 169,
      "hood_hoodie": 410,
      "hood_hoodie_lod1": 184,
      "pants": 1173,
@@ -469,12 +469,12 @@
     "clips": []
    },
    "garments/female.glb": {
-    "bytes": 123500,
+    "bytes": 124964,
     "tris": {
      "belt": 208,
      "belt_lod1": 93,
-     "collar_shirt": 194,
-     "collar_shirt_lod1": 87,
+     "collar_shirt": 376,
+     "collar_shirt_lod1": 168,
      "hood_hoodie": 410,
      "hood_hoodie_lod1": 184,
      "pants": 1176,
@@ -493,7 +493,7 @@
     "clips": []
    },
    "hair/male.glb": {
-    "bytes": 81840,
+    "bytes": 81940,
     "tris": {
      "hair_afro": 1100,
      "hair_afro_lod1": 494,
@@ -506,14 +506,14 @@
      "hair_long": 1148,
      "hair_long_lod1": 515,
      "hair_ponytail": 1056,
-     "hair_ponytail_lod1": 475,
+     "hair_ponytail_lod1": 474,
      "hair_quiff": 756,
-     "hair_quiff_lod1": 339
+     "hair_quiff_lod1": 340
     },
     "clips": []
    },
    "hair/female.glb": {
-    "bytes": 82604,
+    "bytes": 82692,
     "tris": {
      "hair_afro": 1100,
      "hair_afro_lod1": 494,

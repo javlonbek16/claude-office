@@ -23,7 +23,7 @@
      "top_blazer": 1712,
      "top_hoodie": 1352,
      "hood_hoodie": 410,
-     "collar_shirt": 194,
+     "collar_shirt": 376,
      "shoes_sneaker": 624,
      "top_long": 1352,
      "top_tee": 1352,
@@ -32,7 +32,7 @@
      "top_blazer_lod1": 770,
      "top_hoodie_lod1": 607,
      "hood_hoodie_lod1": 184,
-     "collar_shirt_lod1": 87,
+     "collar_shirt_lod1": 169,
      "shoes_sneaker_lod1": 280,
      "top_long_lod1": 608,
      "top_tee_lod1": 608,
@@ -110,9 +110,10 @@
      "hideUnder": [
       "top_hoodie",
       "top_long",
-      "top_tee"
+      "top_tee",
+      "top_blazer"
      ],
-     "note": "faqat blazer bilan (yoki tuck) ko'rinadi"
+     "note": "faqat ustki kiyimsiz ko'rinadi (blazer orqasidan chiqib turardi)"
     },
     "shoes_sneaker": {
      "slot": "shoes",
@@ -141,12 +142,12 @@
      "hair_long": 1148,
      "hair_ponytail": 1056,
      "hair_bun_top": 1030,
-     "hair_quiff_lod1": 339,
+     "hair_quiff_lod1": 340,
      "hair_curly_short_lod1": 413,
      "hair_afro_lod1": 494,
      "hair_bob_lod1": 456,
      "hair_long_lod1": 515,
-     "hair_ponytail_lod1": 475,
+     "hair_ponytail_lod1": 474,
      "hair_bun_top_lod1": 463
     }
    }
@@ -172,7 +173,7 @@
      "top_blazer": 1768,
      "top_hoodie": 1352,
      "hood_hoodie": 410,
-     "collar_shirt": 194,
+     "collar_shirt": 376,
      "shoes_sneaker": 636,
      "top_long": 1352,
      "top_tee": 1352,
@@ -181,7 +182,7 @@
      "top_blazer_lod1": 794,
      "top_hoodie_lod1": 607,
      "hood_hoodie_lod1": 184,
-     "collar_shirt_lod1": 87,
+     "collar_shirt_lod1": 168,
      "shoes_sneaker_lod1": 286,
      "top_long_lod1": 608,
      "top_tee_lod1": 608,
@@ -259,9 +260,10 @@
      "hideUnder": [
       "top_hoodie",
       "top_long",
-      "top_tee"
+      "top_tee",
+      "top_blazer"
      ],
-     "note": "faqat blazer bilan (yoki tuck) ko'rinadi"
+     "note": "faqat ustki kiyimsiz ko'rinadi (blazer orqasidan chiqib turardi)"
     },
     "shoes_sneaker": {
      "slot": "shoes",

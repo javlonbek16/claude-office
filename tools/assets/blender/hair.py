@@ -150,11 +150,15 @@ def groove(a, k=26, depth=0.004):
     return depth * g, g
 
 # ---------------- turmaklar
-def T_short(base, top_extra=0.0, front_extra=0.0, k=26, gd=0.004):
+def T_short(base, top_extra=0.0, front_extra=0.0, k=26, gd=0.004, roll=0.0, side=0.0):
     def T(a, v, be):
         gz, g = groove(a, k, gd)
         fr = math.cos(wrapa(a) / 2) ** 6
-        return base + top_extra * (1 - v) + front_extra * fr * (1 - v) ** 0.5 + gz * v, g
+        # roll: soch chizig'i bo'ylab hajmli chekka (peshona va chakka) — "suzish qalpog'i" bo'lmasin
+        fa = max(0.0, 1 - abs(wrapa(a)) / math.radians(110))
+        e = min(1.0, max(0.0, (v - 0.55) / 0.35))
+        sd = abs(math.sin(a)) ** 2
+        return base + top_extra * (1 - v) + front_extra * fr * (1 - v) ** 0.5 + gz * v + roll * fa * e * e * (3 - 2 * e) + side * sd * v, g
     return T
 
 STYLES = {}
@@ -163,7 +167,7 @@ STYLES = {}
 def quiff_shape(q, a, v):
     fr = math.cos(wrapa(a) / 2) ** 3
     return q + Vector((0, -0.008 * fr * (1 - v) ** 0.7, 0.006 * fr * (1 - v) ** 0.5))
-STYLES["hair_quiff"] = dict(hairline=hairline(52, 68, 92, 120), T=T_short(0.011, 0.012, 0.022), shape=quiff_shape, M=36, R=10)
+STYLES["hair_quiff"] = dict(hairline=hairline(54, 70, 92, 120), T=T_short(0.013, 0.010, 0.020, roll=0.012, side=0.006), shape=quiff_shape, M=36, R=10, taper=0.15)
 
 # kalta jingalak
 def T_curly(base, amp, top_extra=0.0):
@@ -186,10 +190,10 @@ STYLES["hair_long"] = dict(hairline=hairline(56, 66, 82, 110), T=T_short(0.016, 
                                              rows=7, spine=0.4))   # yelkagacha: kapyushon/yoqa bilan to'qnashmaydi
 
 # dumcha (ponytail): silliq qopqoq + orqadan osilgan tutam + rezinka
-STYLES["hair_ponytail"] = dict(hairline=hairline(50, 66, 90, 120), T=T_short(0.010, 0.005, 0.0, k=34, gd=0.003), M=36, R=10, extra="ponytail", taper=0.5)
+STYLES["hair_ponytail"] = dict(hairline=hairline(50, 66, 90, 120), T=T_short(0.012, 0.006, 0.0, k=34, gd=0.003, roll=0.013, side=0.006), M=36, R=10, extra="ponytail", taper=0.12)
 
 # tepa tugun (bun)
-STYLES["hair_bun_top"] = dict(hairline=hairline(50, 66, 90, 120), T=T_short(0.010, 0.005, 0.0, k=34, gd=0.003), M=36, R=10, extra="bun", taper=0.5)
+STYLES["hair_bun_top"] = dict(hairline=hairline(50, 66, 90, 120), T=T_short(0.012, 0.006, 0.0, k=34, gd=0.003, roll=0.013, side=0.006), M=36, R=10, extra="bun", taper=0.12)
 
 def extras(b, style):
     e = style.get("extra")
