@@ -43,3 +43,4 @@ Bir qaror — bir qator. Format:
 
 - 2026-12-05 · business-analyst · SaaS mahsulot talablari qoralamasi: agentlar mijoz mashinasida, SaaS = hosted panel + chiquvchi connector, bulutda terminal/task/ruxsat matni saqlanmaydi; tarif taklifi Free / Pro $12 / Team $20·o'rin (foydalanuvchi tasdiqlamagan) · qaytarish mumkin · docs/saas/product.md
 - 2026-12-05 · frontend-developer · UI kontekst limiti cpanel-team ctx_limit() bilan bir xil (sonnet/haiku 200k, qolgani 1M); CPANEL_CTX_LIMIT ni serverdan uzatish hozircha qilinmadi (WS hello'ga tegadi → security ko'rigi), ctxLimit(model, override) parametri tayyor · qaytarish mumkin · public/src/ui3/util.js
+- 2026-12-05 · business-analyst · Kengaytirilgan vizyon (dasturchi bo'lmagan segmentlar): MVP o'zgarmaydi; arxitektura qoidalari V1–V9 (ofis paketi, rollar ma'lumot sifatida, kod emas vazifa, umumiy tasdiq, runtime terminalga bog'lanmaydi); Q4 tavsiyasi o'zgarmaydi · qaytarish mumkin · docs/saas/product.md §10

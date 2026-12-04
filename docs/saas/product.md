@@ -201,8 +201,62 @@ Men, Owner sifatida, workspace va ma'lumotlarimni butunlay o'chirmoqchiman.
 1. **Biznes modeli:** yopiq SaaS yoki open-core (lokal versiya ochiq va bepul, bulut/jamoa pullik)? README va ROADMAP §4 hozir "open source" deydi.
 2. **Mahsulot chegarasi:** biz o'z rollar/jamoa freymvorkimizni (cpanel + rollar) sotamizmi yoki **istalgan** Claude Code sessiyasini kuzatadigan panelni? Ikkinchisi bozorni kengaytiradi, lekin Agent View bilan to'g'ridan-to'g'ri raqobat.
 3. **Narx va to'lov:** Free / Pro $12 / Team $20·o'rin ma'qulmi? Provayder: Paddle/Lemon Squeezy (global, soliqni o'zi hal qiladi) yoki Payme/Click (UZ)? Qaysi yuridik shaxs nomidan sotiladi?
-4. **Masofadan boshqarish MVP'dami:** BA+security tavsiyasi — MVP'da ruxsat javobi/task bor, lekin connector'da sukut bo'yicha o'chiq (mijoz lokal yoqadi), terminal ko'zgusi yo'q, E2E ko'zgu beta'da. Muqobil: MVP butunlay faqat-ko'rish (xavfsizroq, qiymati past) yoki ko'zgu MVP'dayoq E2E'siz (tezroq, xavfliroq).
+4. **Masofadan boshqarish MVP'dami:** BA+security tavsiyasi — MVP'da ruxsat javobi/task bor, lekin connector'da sukut bo'yicha o'chiq (mijoz lokal yoqadi), terminal ko'zgusi yo'q, E2E ko'zgu beta'da. Muqobil: MVP butunlay faqat-ko'rish (xavfsizroq, qiymati past) yoki ko'zgu MVP'dayoq E2E'siz (tezroq, xavfliroq). Kengaytirilgan vizyon bilan tavsiya o'zgarmaydi — §10.4.
 5. **Birinchi segment:** yakka dasturchi (Pro) yoki jamoa/kompaniya (Team)? Ustuvorlik va marketing shunga qarab.
+
+## 10. Kengaytirilgan vizyon — dasturchilardan tashqari (2026-12-05)
+
+> Manba: foydalanuvchi yo'nalishi (team-lead orqali, 2026-12-05): "mahsulot kichik bo'lmaydi, ancha keng bo'ladi — faqat dasturchilar uchun emas, hamma uchun foydali". ROADMAP §3 (Business office) shu yo'nalishning birinchi qadami. Holat: qoralama, SA bilan kelishilmoqda.
+
+**G'oya:** "AI jamoangiz uchun ofis" — kod yozish shart emas. Har qanday onlayn ish (matn, jadval, hujjat, tadqiqot) rolli agentlar jamoasiga bo'linadi; foydalanuvchi maqsad beradi, natijani ko'radi va tashqi harakatni (yuborish, e'lon qilish) o'zi tasdiqlaydi.
+
+### 10.1 Dasturchi bo'lmagan segmentlar
+
+| Segment | Ofis (agentlar) | Qiymat |
+|---|---|---|
+| **Marketing / kontent** | operatsiya rahbari, marketolog, kontent menejer, SMM, muharrir (ko'rik) | Oylik kontent rejasi, postlar va maqolalar qoralamasi bir kunda; brend ohangi va faktlarni ko'rik roli tekshiradi; hech narsa tasdiqsiz e'lon qilinmaydi |
+| **Tahlil / moliya** | rahbar, ma'lumot tahlilchisi, moliya yordamchisi, hisobot yozuvchi | Eksport qilingan jadvaldan xulosa, grafik, unit-ekonomika va prognoz; "jadval → qaror uchun 1 sahifa" |
+| **Yuridik / hujjat** | rahbar, hujjat tayyorlovchi, tekshiruvchi (risk/muvofiqlik), tarjimon | Shartnoma va ariza qoralamasi, shablon bo'yicha to'ldirish, xavfli bandlarni belgilash; yakuniy qaror — inson (yuridik maslahat emas) |
+| **Kichik biznes (savdo, support, HR)** | operatsiya rahbari, savdo menejeri, support, HR/rekruter | Lid ro'yxati va xat ketma-ketligi, FAQ va javob shablonlari, vakansiya matni, CV saralash sabablari bilan — xodim yollamasdan |
+| **Ta'lim** | metodist, kontent muallifi, test tuzuvchi, tekshiruvchi | Kurs dasturi, dars materiali, test va baholash mezonlari; o'qituvchi uchun "bir mavzu → to'liq dars to'plami" |
+| **Tadqiqot / shaxsiy** | rahbar, tadqiqotchi, xulosa yozuvchi | Ochiq manbalardan taqqoslash va hisobot (bozor, mahsulot, sayohat, o'qish) |
+
+Hamma segment uchun umumiy: bitta ekranda "kim nima qilyapti / kim tasdiq kutyapti", natija (hujjat) bo'yicha ko'rinish, xarajat pulda.
+
+### 10.2 MVP'ga ta'siri
+
+- **MVP o'zgarmaydi:** birinchi segment — dasturchilar (A → B, §1), funksiyalar §3 Must ro'yxati bilan.
+- Dasturchi bo'lmagan segmentlar — **1.0 va keyin**, chunki ularga kerak: terminalsiz o'rnatish (macOS/Windows, desktop ilova yoki bulut runner), natija ko'rinishi, integratsiyalar. Bularning hech biri MVP'da yo'q.
+- Lekin MVP arxitekturasi keyin qayta yozilmasligi uchun **quyidagilar hozirdan "dasturchi" ga bog'lanmasligi kerak** (kod emas — loyiha qoidasi; Faza 0 / MVP ishlarida hisobga olinadi):
+
+| # | Nima tayyorlanadi | Qoida | Qaerga ta'sir qiladi |
+|---|---|---|---|
+| V1 | **Ofis paketi** (office pack) | Ofis turi = manifest: rollar, promptlar, skill'lar, standart modellar, uyqu vaqtlari, vazifa shablonlari, 3D jihozlar, kerakli integratsiyalar. Bugungi dasturchi ofisi = birinchi paket. ROADMAP §2 (ofis rejimlari) bilan bitta mexanizm | cpanel, connector, UI |
+| V2 | **Rollar ma'lumot sifatida** | Rol ro'yxati UI, server yoki cpanel kodida qattiq yozilmaydi; rol nomi, ikonka, stol/jihoz paketdan o'qiladi. Yangi rol = kod o'zgarishisiz | UI roster, 3D sahna, cpanel-hire |
+| V3 | **Kod emas vazifa** | Vazifa branch/commit'ga bog'lanmaydi. Vazifada tur (kod / hujjat / tahlil / boshqa) va natija (artefakt: fayl nomi, turi, holati) metadata'si bo'ladi; bulutga matnsiz | protokol, ma'lumot modeli (§7), timeline |
+| V4 | **Vazifa shablonlari** | Bosqichlar paketdan: masalan brief → reja → qoralama → ko'rik → yakuniy; dasturchi paketida spec → kod → QA → merge | V1 ichida, UI holat ko'rinishi |
+| V5 | **Umumiy tasdiq (approval)** | Bugungi ruxsat dialogi mexanizmi "tasdiq turi" bilan kengaytiriladigan qilib qoldiriladi: shell ruxsati, tashqi harakat (yuborish/e'lon qilish), xarajat chegarasi. Tur ro'yxati yopiq emas | permission oqimi, audit (§3 p.10), bildirishnoma turi |
+| V6 | **Runtime terminalga bog'lanmaydi** | AgentRuntime porti va capabilities'da "terminal" ixtiyoriy imkoniyat; kelajakda desktop ilova yoki bulut runner xuddi shu portga ulanadi (architecture.md §2 variant (b)) | AgentRuntime (R2), protokol capabilities |
+| V7 | **Matn va terminologiya** | UI matnlari i18n kalitlarida; "terminal / tmux / sessiya" so'zlari paket bo'yicha almashtiriladi (masalan "xodim ishlayapti", "natija tayyor") | UI |
+| V8 | **Xarajat pulda** | Token hisobi bor (§7); ko'rinishda "vazifa ≈ N so'm/$" — keyin, lekin metadata hozirdan vazifaga bog'lanadi | ma'lumot modeli |
+| V9 | **Maxfiylik — sotuv argumenti** | "Matn bulutda saqlanmaydi" qoidasi (§0) o'zgarmaydi: CV, shartnoma, mijoz bazasi kabi shaxsiy ma'lumotlar uchun bu asosiy afzallik | security.md |
+
+V1–V3 va V6 Faza 0 / MVP ishlariga kichik qo'shimcha (manifest sxemasi, protokol maydonlari) — bahosi SA'da. V4, V5 (yangi turlar), V7, V8 — beta/1.0.
+
+### 10.3 Ochiq savollar (1.0 dan oldin)
+
+1. **Dasturchi bo'lmagan foydalanuvchi qanday o'rnatadi:** desktop ilova (macOS/Windows, ichida connector) yoki bulut runner (biz agentni serverda ishga tushiramiz — §0 farazini o'zgartiradi: mijoz ma'lumoti va Claude hisobi bizda)? Arxitektura qarori — foydalanuvchi.
+2. Mijozning Claude obunasi bo'lmasa: o'z API kaliti, yoki biz token sotamizmi (§0 ga zid)?
+3. Birinchi integratsiyalar (Google Docs/Sheets, Telegram, email, ijtimoiy tarmoqlar) — MCP orqali; kalitlar faqat mijoz mashinasida.
+4. Yuridik/ta'lim kabi segmentlarda javobgarlik ogohlantirishi va shaxsiy ma'lumot (CV, lidlar) qoidalari.
+5. Paketlar marketpleysi (§3 Could) — uchinchi tomon paketlari va daromad ulushi.
+
+### 10.4 Q4 (§9) bo'yicha tavsiya — kengaytirilgan vizyon hisobga olingan
+
+**Tavsiya: amaldagi variant qoladi** — MVP'da ruxsat javobi va task yuborish bor, connector'da sukut bo'yicha o'chiq, 2FA majburiy, terminal ko'zgusi yo'q. Sabablar:
+- Dasturchi bo'lmagan foydalanuvchining asosiy ishi aynan **task berish + tasdiqlash + natijani ko'rish**; faqat-ko'rish MVP keng vizyon uchun qiymatsiz bo'ladi.
+- E2E'siz ko'zgu — yo'q: shartnoma, CV, moliya ma'lumoti bulutda ochiq o'tishi keng segment uchun qabul qilib bo'lmaydi.
+- Ikki aniqlik: (a) "lokal yoqish" CLI bayrog'i emas, connector o'rnatuvchisida bitta tushunarli belgi (galochka) va izoh bo'lsin; (b) beta'dagi E2E ishning ustuvorligi "terminal ko'zgusi" emas, **natija (artefakt) ko'rinishi** bo'lsin — u dasturchiga ham, boshqalarga ham kerak, terminal esa faqat dasturchiga.
 
 ## Manbalar (raqobatchilar, 2026)
 
