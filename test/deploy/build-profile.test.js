@@ -107,8 +107,23 @@ test("build profile: unknown key / malformed / duplicate / bad value — rejecte
 test("build profile: CO_BRAND_NAME limit equals brand.js NAME_MAX (deploy rejects what the scene would truncate)", () => {
   const root = path.join(__dirname, "..", "..");
   const nameMax = Number(/export const NAME_MAX = (\d+);/.exec(fs.readFileSync(path.join(root, "public/src/scene/world/brand.js"), "utf8"))[1]);
-  const limit = Number(/CO_BRAND_NAME\) \[ "\$\{#v\}" -le (\d+) \]/.exec(fs.readFileSync(path.join(root, "tools/deploy.sh"), "utf8"))[1]);
+  const limit = Number(/CO_BRAND_NAME\) \[ "\$\(cp_len "\$v"\)" -le (\d+) \]/.exec(fs.readFileSync(path.join(root, "tools/deploy.sh"), "utf8"))[1]);
   assert.equal(limit, nameMax);
+});
+
+test("build profile: CO_BRAND_NAME counted in code points regardless of locale (Cyrillic/emoji 32 ok, 33 rejected — same as brand.js)", async (t) => {
+  const sb = await h.makeSandbox(t);
+  for (const ch of ["Ж", "😀"]) {
+    for (const LC_ALL of ["C", "C.UTF-8"]) {
+      writeEnv(sb, `CO_BRAND_NAME=${ch.repeat(32)}\n`);
+      const ok = await h.runDeploy(sb, [], { env: { LC_ALL } });
+      assert.equal(ok.code, 0, `${ch} x32 ${LC_ALL}\n${ok.all}`);
+      writeEnv(sb, `CO_BRAND_NAME=${ch.repeat(33)}\n`);
+      const bad = await h.runDeploy(sb, [], { env: { LC_ALL } });
+      assert.equal(bad.code, 1, `${ch} x33 ${LC_ALL}\n${bad.all}`);
+      assert.match(bad.stderr, /CO_BRAND_NAME yaroqsiz — 32 belgidan uzun/);
+    }
+  }
 });
 
 test("build profile: no build.env — one line, build.sh command unchanged", async (t) => {

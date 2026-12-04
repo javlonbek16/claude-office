@@ -374,6 +374,10 @@ export_ref() {
 # Boshqaruv belgilari (CR, tab, NUL) — xato.
 # Ustunlik: muhitda o'rnatilgan kalit (${K+x}, bo'sh bo'lsa ham — bo'sh = sukut) fayldagidan ustun. Natija — BUILD_PROFILE
 # ("KALIT=qiymat<tab>manba"); fayldan olingan kalitlar export qilinadi (build.sh, --ref eksportidagisi ham, env'dan o'qiydi).
+# UTF-8 kod nuqtalari soni, locale'ga bog'liq emas (C locale'da ${#v} baytni sanardi): davom baytlari (0x80–0xBF) tashlanadi.
+# brand.js dagi Array.from(name).length bilan bir xil ta'rif.
+cp_len() { local LC_ALL=C s="$1"; s="${s//[$'\x80'-$'\xbf']/}"; printf '%s' "${#s}"; }
+
 build_value_ok() {
   local k="$1" v="$2"
   [ -n "$v" ] || return 0
@@ -382,8 +386,8 @@ build_value_ok() {
     # domain/pack.js ID bilan bir xil (build.sh → tools/packs-filter.mjs --active paket borligini o'zi tekshiradi)
     CO_CHARACTER_PACK) [[ "$v" =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || { echo "paket id [a-z0-9-] emas"; return 1; } ;;
     CO_BRAND_ACCENT) [[ "$v" =~ ^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$ ]] || { echo "rang #rgb yoki #rrggbb emas"; return 1; } ;;
-    # public/src/scene/world/brand.js NAME_MAX bilan bir xil (test/deploy/build-profile.test.js tekshiradi)
-    CO_BRAND_NAME) [ "${#v}" -le 32 ] || { echo "32 belgidan uzun"; return 1; } ;;
+    # public/src/scene/world/brand.js NAME_MAX bilan bir xil, kod nuqtalarida (test/deploy/build-profile.test.js tekshiradi)
+    CO_BRAND_NAME) [ "$(cp_len "$v")" -le 32 ] || { echo "32 belgidan uzun"; return 1; } ;;
     CO_BRAND_LOGO) [ "${#v}" -le 1024 ] || { echo "1024 belgidan uzun"; return 1; } ;;
   esac
 }
