@@ -62,6 +62,7 @@ const GEO2 = { male: [0.706, 0.108, 0.463, 0], female: [0.641, 0.094, 0.392, 0] 
 // Kontrast: sukut kamerada (~30–70 px) ko'ylak teridan, shim ko'ylakdan ajralib tursin. Rol rangi (tani) saqlanadi —
 // faqat yorug'ligi siljiydi: teriga yaqin ton (masalan clay #F0916B) chuqurroq qilinadi.
 const _hs = {}, _hk = {};
+const OW_SKIN = "#e2b48f";   // OW2 terisi (atlas o'rtachasi)
 export function clothTones(shirt, skin, pants) {
   const S = new THREE.Color(shirt), K = new THREE.Color(skin || "#d9a77c"), P = new THREE.Color(pants || "#2b2f3a");
   // 30 px'da pastel rol ranglari och-bej pol/stol bilan aralashib ketadi: ton saqlanadi, to'yinganlik oshadi, yorug'lik o'rtaga tushadi
@@ -364,7 +365,8 @@ function bindTo(src, bones, material, parent) {
  * @param shirt ko'ylak rangi (xodimning shaxsiy rangi)
  */
 export function makeHuman(kit, look, shirt, seed = 0) {
-  if (kit.ow) return makeHumanOW(kit.ow, look, shirt);   // Office Worker (Mixamo) prototipi
+  // Office Worker (Mixamo) prototipi: rol rangi UBC kiyimidagidek tonlanadi (to'yingan, teri tusidan uzoq)
+  if (kit.ow) return makeHumanOW(kit.ow, look, shirt, (c) => clothTones(c, OW_SKIN).shirt);
   const female = look.style === "long" || look.style === "bun";
   const model = SkeletonUtils.clone(female ? kit.female : kit.male);
   const root = new THREE.Group();

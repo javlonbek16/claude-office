@@ -32,9 +32,10 @@ export async function loadOWKit(url) {
 
 /**
  * @param ow loadOWKit natijasi
- * @param look lookFor(role) — hozircha bo'y (height) ishlatiladi; kiyim/rang OW teksturasidan
+ * @param look lookFor(role) — hozircha bo'y (height) ishlatiladi; kiyim OW teksturasidan
+ * @param tone rol rangi → ko'ylak rangi (humans.js clothTones: to'yingan, teri tusidan uzoq)
  */
-export function makeHumanOW(ow, look, shirt) {
+export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
   const model = SkeletonUtils.clone(ow.scene);
   const root = new THREE.Group();
   root.add(model);
@@ -50,7 +51,7 @@ export function makeHumanOW(ow, look, shirt) {
     if (o.morphTargetDictionary && (!head || o.material.name === "head")) head = o;
     if (o.morphTargetDictionary) morphs.push(o);
     if (o.geometry.attributes.uv1) {          // atlas + qism id (TEXCOORD_1.x = id/8): rol rangi ko'ylakka
-      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, shirt, ow.partStep));
+      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, tone(shirt), ow.partStep));
       o.material = mats.get(o.material);
     }
   });
@@ -73,7 +74,7 @@ export function makeHumanOW(ow, look, shirt) {
     set("browInnerUp", Math.max(0, up, inn));
     set("browDownLeft", Math.max(0, -up, -inn)); set("browDownRight", Math.max(0, -up, -inn));
   };
-  H.setShirt = (c) => { H.shirt.set(c); for (const m of mats.values()) m.userData.uRole.value.set(c); };
+  H.setShirt = (c) => { H.shirt.set(c); const t = tone(c); for (const m of mats.values()) m.userData.uRole.value.copy(t); };
   H.setBreath = () => {};
   H.setShadow = (on) => meshes.forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set(meshes.map((m) => m.material))];
@@ -94,7 +95,7 @@ function partStep(scene) {
 // Rol rangi: qism id 1 (ko'ylak/galstuk) — faqat oq/kulrang (to'yinmagan) piksellar bo'yaladi, galstuk va naqsh o'z rangida
 // qoladi; yorqinlik saqlanadi. Bir xil shader (customProgramCacheKey) — har odamda faqat uniform farq qiladi.
 export const OW_PART = { shirt: 1, pants: 2, shoes: 3, hair: 4, skin: 5, eyes: 6, teeth: 7 };
-const TINT = 0.8;
+const TINT = 0.92;
 function tintMaterial(src, color, step) {
   const m = src.clone();
   const uRole = { value: new THREE.Color(color) };
@@ -112,7 +113,7 @@ function tintMaterial(src, color, step) {
         vec3 c = diffuseColor.rgb;
         float lum = dot(c, vec3(0.299, 0.587, 0.114)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
         float k = (1.0 - smoothstep(0.12, 0.3, sat)) * ${TINT.toFixed(2)};
-        diffuseColor.rgb = mix(c, uRole * lum * 1.15, k);
+        diffuseColor.rgb = mix(c, uRole * (0.3 + 0.8 * lum), k);   // rol rangi to'yingan qoladi, burma/soya yorqinlikda
       }`);
   };
   m.customProgramCacheKey = () => "ow-tint-" + step.toFixed(5);
