@@ -107,7 +107,7 @@ test("build profile: unknown key / malformed / duplicate / bad value — rejecte
 test("build profile: CO_BRAND_NAME limit equals brand.js NAME_MAX (deploy rejects what the scene would truncate)", () => {
   const root = path.join(__dirname, "..", "..");
   const nameMax = Number(/export const NAME_MAX = (\d+);/.exec(fs.readFileSync(path.join(root, "public/src/scene/world/brand.js"), "utf8"))[1]);
-  const limit = Number(/CO_BRAND_NAME\) \[ "\$\(cp_len "\$v"\)" -le (\d+) \]/.exec(fs.readFileSync(path.join(root, "tools/deploy.sh"), "utf8"))[1]);
+  const limit = Number(/CO_BRAND_NAME\)(?:(?!;;)[\s\S])*?\[ "\$\(cp_len "\$v"\)" -le (\d+) \]/.exec(fs.readFileSync(path.join(root, "tools/deploy.sh"), "utf8"))[1]);
   assert.equal(limit, nameMax);
 });
 
