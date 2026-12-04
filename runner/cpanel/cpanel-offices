@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Barcha ochiq ofislar (cp-* tmux sessiyalari): har biri uchun jamoa, holat va bugungi ish.
+# Barcha loyihalar ustidagi bosh agent (yoki siz) shu bilan hamma ofisni bir qarashda ko'radi.
+#   cpanel-offices [--brief]     --brief: har ofis bitta qatorda
+set -eu
+self="$(tmux display -p -t "${TMUX_PANE:-}" '#{session_name}' 2>/dev/null || true)"
+offices="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^cp-' | grep -vx "${self:-none}" || true)"
+[ -z "$offices" ] && { echo "Ochiq ofis yo'q. Ochish: cpanel <repo-papka> </dev/null"; exit 0; }
+for s in $offices; do
+  repo="${s#cp-}"
+  dir="$(tmux show -v -t "$s" @dir 2>/dev/null || true)"
+  if [ "${1:-}" = --brief ]; then
+    cpanel-state "$s" | awk -F'|' -v r="$repo" -v d="$dir" '{n++; st[$3]++; tok+=$6} END {printf "%-28s %2d kishi · band %d · kutyapti %d · bo'\''sh %d · bugun %.1fM tok · %s-team-lead · %s\n", r, n, st["busy"], st["waiting"], st["idle"], tok/1e6, r, d}'
+  else
+    echo "=== $repo  ($dir) — team lead: $repo-team-lead"
+    cpanel-team "$s"
+    echo
+  fi
+done

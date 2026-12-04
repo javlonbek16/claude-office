@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Ofis xodimlarining Claude sessiyasiga /compact yuboradi — faqat xavfsiz bo'lsa.
+#   cpanel-compact <rol> [<rol>...] | --all  [--min-pct N] [--dry-run] [--office cp-<repo>]
+#   --all        ofisdagi barcha xodimlar (team-lead har doim mustasno)
+#   --min-pct N  faqat konteksti oynaning N foizidan katta bo'lganlar (standart 40)
+#   --dry-run    hech narsa yubormaydi, faqat kim compact qilinishini va nega o'tkazilishini yozadi
+# Yuboriladi faqat: holat idle, pane'da claude ishlayapti, prompt qatori bo'sh, kontekst >= min-pct.
+# Kontekst oynasi: CPANEL_CTX_LIMIT (token) yoki modeldan (opus/fable/[1m] — 1M, sonnet/haiku — 200k).
+set -eu
+sess=""; all=0; dry=0; min=40; roles=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --all) all=1; shift ;;
+    --dry-run) dry=1; shift ;;
+    --min-pct) min="$2"; shift 2 ;;
+    --office) sess="$2"; shift 2 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "noma'lum parametr: $1" >&2; exit 1 ;;
+    *) roles+=("$1"); shift ;;
+  esac
+done
+case "$min" in ''|*[!0-9]*) echo "--min-pct butun son bo'lsin" >&2; exit 1 ;; esac
+[ -z "$sess" ] && [ -n "${TMUX_PANE:-}" ] && sess="$(tmux display -p -t "$TMUX_PANE" '#{session_name}')"
+case "$sess" in cp-*) ;; *) echo "cpanel paneli ichida ishga tushiring yoki: --office cp-<repo>" >&2; exit 1 ;; esac
+[ "$all" = 1 ] || [ ${#roles[@]} -gt 0 ] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+
+ctx_limit() {  # $1 = model
+  if [ -n "${CPANEL_CTX_LIMIT:-}" ]; then echo "$CPANEL_CTX_LIMIT"; return; fi
+  case "$1" in *'[1m]'*|*opus*|*fable*|'') echo 1000000 ;; *sonnet*|*haiku*) echo 200000 ;; *) echo 1000000 ;; esac
+}
+
+# Prompt qatori bo'shmi: oxirgi ikki gorizontal chiziq orasidagi qutini o'qiydi.
+# 0 — bo'sh, 1 — matn bor, 2 — quti topilmadi (xavfsizlik uchun yuborilmaydi).
+prompt_empty() {
+  tmux capture-pane -p -e -t "$1" | python3 -c '
+import re, sys
+lines = sys.stdin.buffer.read().decode("utf-8", "replace").split("\n")
+ansi = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+plain = [ansi.sub("", l) for l in lines]
+# Yuqori chiziq ichida sessiya nomi ham turadi ("──── claude-office-…"), shuning uchun faqat boshi tekshiriladi
+rules = [i for i, l in enumerate(plain) if re.match(r"\s*[─━]{10,}", l)]
+if len(rules) < 2:
+    sys.exit(2)
+a, b = rules[-2], rules[-1]
+box = lines[a + 1:b]
+if not box:
+    sys.exit(2)
+# Xira (dim) matn — Claude Code tavsiyasi/placeholder, foydalanuvchi yozgani emas
+dim = re.compile(r"\x1b\[2m.*?(?=\x1b\[(?:0|22)?m|$)")
+text = "".join(ansi.sub("", dim.sub("", l)) for l in box)
+text = text.replace("❯", "", 1).strip()   # strip() NBSP ni ham oladi
+sys.exit(1 if text else 0)
+'
+}
+
+state_of() {  # $1 = rol → "holat|ctx"
+  cpanel-state "$sess" | awk -F'|' -v r="$1" '$1==r {print $3 "|" $8; exit}'
+}
+
+want=" ${roles[*]:-} "
+sent=0; skipped=0; n=0
+while IFS='|' read -r role pane st _when _what _today _total ctx _rest; do
+  if [ "$all" = 0 ]; then case "$want" in *" $role "*) ;; *) continue ;; esac; fi
+  n=$((n + 1))
+  model="$(tmux show -pv -t "$pane" @model 2>/dev/null || true)"
+  limit="$(ctx_limit "$model")"
+  pct=$(( ${ctx:-0} * 100 / limit ))
+  ctxs="$(awk -v n="${ctx:-0}" 'BEGIN { printf "%.0fk", n / 1e3 }') (${pct}%)"
+  why=""
+  if [ "$role" = team-lead ]; then why="team-lead — mustasno"
+  elif [ "$st" != idle ]; then why="holat $st"
+  elif [ "$(tmux display -p -t "$pane" '#{pane_current_command}')" != claude ]; then why="claude ishlamayapti"
+  elif [ "$pct" -lt "$min" ]; then why="kontekst ${pct}% < ${min}%"
+  else
+    rc=0; prompt_empty "$pane" || rc=$?
+    case "$rc" in 1) why="prompt qatorida yozilgan matn bor" ;; 2) why="prompt qatori aniqlanmadi" ;; esac
+  fi
+  if [ -n "$why" ]; then
+    printf '  o'"'"'tkazildi  %-22s %-12s %s\n' "$role" "$ctxs" "$why"; skipped=$((skipped + 1)); continue
+  fi
+  if [ "$dry" = 1 ]; then
+    printf '  [dry-run]   %-22s %-12s /compact yuborilardi\n' "$role" "$ctxs"; sent=$((sent + 1)); continue
+  fi
+  # Yuborishdan oldin qayta tekshiruv (oradagi soniyalarda ish boshlangan bo'lishi mumkin)
+  now="$(state_of "$role")"
+  if [ "${now%%|*}" != idle ]; then
+    printf '  o'"'"'tkazildi  %-22s %-12s holat o'"'"'zgardi: %s\n' "$role" "$ctxs" "${now%%|*}"; skipped=$((skipped + 1)); continue
+  fi
+  tmux send-keys -t "$pane" -l "/compact"
+  sleep 0.4
+  tmux send-keys -t "$pane" Enter
+  printf '  yuborildi   %-22s %-12s /compact\n' "$role" "$ctxs"; sent=$((sent + 1))
+done < <(cpanel-state "$sess")
+[ "$n" -gt 0 ] || { echo "xodim topilmadi: ${roles[*]:-}" >&2; exit 2; }
+[ "$dry" = 1 ] && echo "dry-run: $sent ta compact qilinardi, $skipped ta o'tkazildi" || echo "jami: $sent ta yuborildi, $skipped ta o'tkazildi"

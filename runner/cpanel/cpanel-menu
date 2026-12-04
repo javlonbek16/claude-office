@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# cpanel popup menyusi (Ctrl+b m yoki F1): agentlar holati, servislar va tezkor amallar.
+# Faqat chaqirilganda ko'rinadi.
+#
+# Foydalanish:
+#   cpanel-menu <sessiya> <client>          asosiy menyu
+#   cpanel-menu --send <sessiya> <client>   "kimga topshiriq yuborasiz?" menyusi
+#   cpanel-menu --help                      yordam matni (popup ichida)
+set -eu
+
+if [ "${1:-}" = "--help" ]; then
+  cat <<'EOF'
+
+  Claude panel — tugmalar
+
+  Ctrl+b m      agentlar menyusi
+    1…9, 0      xodimni ochish (0 — 10-xodim)
+    a, b, …     servis oynasini ochish (jonli log)
+    n           javob/ruxsat kutayotgan agentga o'tish
+    t           agentni ochmasdan topshiriq yuborish
+    v           ko'rib chiqish: oynalar ro'yxati + jonli preview
+    g           hammasini birdan (to'rtburchaklar) ↔ bittalab
+    l           oldingi oynaga qaytish
+    y           yozganingiz hamma agentga boradi (yoq/o'chir)
+
+  Ctrl+b z      "hammasi" ko'rinishida to'rtburchakni kattalashtirish
+  Ctrl+b d      paneldan chiqish (agentlar fonda ishlayveradi)
+
+  Holatlar:  ● ishlayapti   ⚠ sizni kutyapti   ✓ tayyor   ○ ishga tushmagan
+  Agent ishini tugatsa yoki ruxsat so'rasa — bildirishnoma keladi.
+
+  Davom etish uchun istalgan tugmani bosing…
+EOF
+  read -rsn1 _ || true
+  exit 0
+fi
+
+mode=main
+if [ "${1:-}" = "--send" ]; then mode=send; shift; fi
+s="$1"
+client="$2"
+read -r -a roles <<<"$(tmux show -v -t "$s" @roles 2>/dev/null || true)"
+if [ ${#roles[@]} -eq 0 ]; then
+  tmux display -c "$client" "Bu cpanel sessiyasi emas"
+  exit 0
+fi
+
+state="$(cpanel-state "$s" 2>/dev/null || true)"
+
+# Token soni: 1234567 -> 1.2M, 45600 -> 46k
+tok() { awk -v n="${1:-0}" 'BEGIN { if (n >= 1e6) printf "%.1fM", n / 1e6; else if (n >= 1e3) printf "%.0fk", n / 1e3; else printf "%d", n }'; }
+
+# Agentlar ro'yxati (ikkala menyu uchun umumiy)
+items=()
+waiting=""
+n=1
+office_tok=0
+while IFS='|' read -r role pid st when what today _rest; do
+  [ -z "$role" ] && continue
+  case "$st" in
+    busy)    icon="#[fg=green]●"; txt="#[fg=green]ishlayapti${when:+ $when}" ;;
+    waiting) icon="#[fg=yellow,bold]⚠"; txt="#[fg=yellow,bold]sizni kutyapti${when:+ $when}"; waiting="${waiting:-$pid}" ;;
+    idle)    icon="#[fg=colour244]✓"; txt="#[fg=colour244]tayyor${when:+ ($when oldin)}" ;;
+    *)       icon="#[fg=red]○"; txt="#[fg=red]ishga tushmagan" ;;
+  esac
+  model="$(tmux show -pv -t "$pid" @label 2>/dev/null | sed -n 's/.*(\(.*\))/\1/p')"
+  detail=""
+  if [ "$st" = busy ] || [ "$st" = waiting ]; then
+    [ -z "$what" ] || detail=" #[fg=colour244]· $what"
+  fi
+  office_tok=$((office_tok + ${today:-0}))
+  label="$icon#[default] $(printf '%-18s %-6s #[fg=colour244]%5s#[default]' "$role" "$model" "$(tok "$today")") $txt$detail"
+  if [ "$mode" = send ]; then
+    # command-prompt shablonida "%2..." almashtiriladi — shuning uchun %pane_id emas, sessiya:oyna.pane
+    tgt="$s:$(tmux display -p -t "$pid" '#{window_index}.#{pane_index}')"
+    cmd="command-prompt -p '$role ga topshiriq:' \"send-keys -t '$tgt' -l -- \\\"%%%\\\" ; run-shell -b 'sleep 0.4; tmux send-keys -t $tgt Enter' ; display-message '→ $role ga yuborildi'\""
+  else
+    # %pane_id oyna nishoni sifatida o'sha pane turgan oynani bildiradi
+    cmd="select-window -t '$pid' ; select-pane -t '$pid'"
+  fi
+  # 1–9, 10-xodim — 0, yollanganlar (11+) — katta harflar A, B, …
+  key=$n; [ "$n" -eq 10 ] && key=0; [ "$n" -gt 10 ] && key="$(printf "\\$(printf %03o $((54 + n)))")"
+  items+=("$label" "$key" "$cmd")
+  n=$((n + 1))
+done <<<"$state"
+
+branch="$(git -C "$(tmux display -p -t "$s:1" '#{pane_current_path}')" branch --show-current 2>/dev/null || true)"
+title="#[align=centre,bold] Agentlar — ${s#cp-}${branch:+ #[fg=colour244]($branch)}#[fg=colour244] · bugun $(tok "$office_tok") token "
+
+if [ "$mode" = send ]; then
+  tmux display-menu -c "$client" -T "#[align=centre,bold] Kimga topshiriq yuborasiz? " -x C -y C "${items[@]}"
+  exit 0
+fi
+
+if [ -n "$waiting" ]; then
+  items=("#[fg=yellow,bold]⚠ Kutayotgan agentga o'tish" "n" "select-window -t '$waiting' ; select-pane -t '$waiting'" "" "${items[@]}")
+fi
+
+# Servislar (runner cpanel-srv bilan ishga tushirgan srv:<nom> oynalari)
+srv="$(tmux list-windows -t "$s" -F '#{window_id}|#{window_name}|#{pane_dead}|#{pane_dead_status}' | awk -F'|' '$2 ~ /^srv:/')"
+if [ -n "$srv" ]; then
+  items+=("" "-#[bold]Servislar" "" "")
+  k=0
+  keys="abcehijkopqruwx"
+  while IFS='|' read -r wid wname dead code; do
+    if [ "$dead" = 1 ]; then st="#[fg=red]✗ to'xtagan (kod $code)"; else st="#[fg=green]● ishlayapti"; fi
+    items+=("$(printf '%-22s' "${wname#srv:}") $st" "${keys:$k:1}" "select-window -t '$wid'")
+    k=$((k + 1))
+  done <<<"$srv"
+fi
+
+grid="$(tmux show -v -t "$s" @grid)"
+if [ "$grid" = 1 ]; then view="Bittalab ko'rish"; else view="Hammasini birdan ko'rish"; fi
+sync="$(tmux display -p -t "$s:1" '#{?synchronize-panes,yoqiq,o‘chiq}')"
+# Bo'sh nom — ajratuvchi chiziq (tmux unga tugma/buyruq kutmaydi)
+items+=(
+  ""
+  "Topshiriq yuborish (ochmasdan)…" "t" "run-shell \"cpanel-menu --send '$s' '$client'\""
+  "Ko'rib chiqish (jonli preview)" "v" "choose-tree -Zw -f '#{==:#{session_name},$s}'"
+  "$view" "g" "run-shell \"cpanel-view '$s'\""
+  "Oldingi oynaga qaytish" "l" "last-window"
+  ""
+  "Hammasiga bir xil yozish: $sync" "y" "set -w -t '$s:1' synchronize-panes"
+  "Subagentlar faoliyati" "f" "select-window -t '$s:faoliyat'"
+  "Barcha Claude sessiyalari" "s" "select-window -t '$s:sessiyalar'"
+  "Yordam" "?" "display-popup -E -w 66 -h 24 -T ' Yordam ' \"cpanel-menu --help\""
+  ""
+  "Paneldan chiqish (fonda qoladi)" "d" "detach-client"
+)
+
+tmux display-menu -c "$client" -T "$title" -x C -y C "${items[@]}"

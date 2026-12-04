@@ -1,0 +1,269 @@
+#!/usr/bin/env bash
+# Claude Office — cpanel agentlari uchun brauzerdagi piksel ofis.
+#   cpanel-office          serverni (kerak bo'lsa) ishga tushirib, brauzerda ochadi
+#   cpanel-office status   server ishlayaptimi
+#   cpanel-office start    faqat serverni ishga tushiradi (brauzer ochmaydi)
+#   cpanel-office restart  serverni qayta ishga tushiradi (yangilanishdan keyin)
+#   cpanel-office stop     serverni to'xtatadi
+#   cpanel-office guest [start|stop|status|password]
+#                          sheriklarga ko'rsatish uchun MEHMON ofisi: parol bilan, faqat ko'rish
+#                          (terminal/topshiriq/model yopiq). 127.0.0.1:7799 + Tailscale Funnel
+#                          https://<kompyuter>.ts.net/office (istalgan tarmoqdan). Lokal tarmoqqa ham
+#                          ochish: OFFICE_GUEST_LAN=1 (0.0.0.0; tavsiya etilmaydi). Funnel /office faqat
+#                          mehmon serveri ishlayotganda yoqiq; status/start 7799 dagi jarayon mehmon
+#                          serveri ekanini tekshiradi, bo'lmasa Funnel'ni o'chiradi. Parol birinchi
+#                          marta o'zi yaratiladi; "password" — ko'rsatadi, "password new" — yangisini yaratadi.
+# Asosiy server faqat 127.0.0.1 da tinglaydi. Port: OFFICE_PORT (standart 7788), mehmon: OFFICE_GUEST_PORT (7799).
+set -eu
+
+home="${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}"
+port="${OFFICE_PORT:-7788}"
+url="http://127.0.0.1:$port/"
+log="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office.log"
+pidf="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office-$port.pid"
+
+up() { curl -fs "${url}health" >/dev/null 2>&1; }
+
+if [ "${1:-}" = guest ]; then
+  gport="${OFFICE_GUEST_PORT:-7799}"
+  gpidf="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office-guest.pid"
+  glog="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office-guest.log"
+  pwf="${XDG_CONFIG_HOME:-$HOME/.config}/claude-office/guest.env"
+  ghost=127.0.0.1; [ "${OFFICE_GUEST_LAN:-0}" = 1 ] && ghost=0.0.0.0
+  gup() { curl -s -o /dev/null "http://127.0.0.1:$gport/health" 2>/dev/null; }
+  # $gport ni tinglayotgan jarayon(lar) aynan bizning mehmon serverimizmi: node $home/server.js + OFFICE_GUEST=1.
+  # Begona jarayon (masalan login'siz dev server) bo'lsa — yo'q; Funnel uni internetga ochmasligi kerak.
+  gours() {
+    local pids p found=0
+    pids="$(ss -ltnpH "sport = :$gport" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u)"
+    [ -n "$pids" ] || return 1
+    for p in $pids; do
+      tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -qF "$home/server.js" || return 1
+      tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx 'OFFICE_GUEST=1' || return 1
+      found=1
+    done
+    [ "$found" = 1 ]
+  }
+  newpw() {
+    mkdir -p "$(dirname "$pwf")"
+    pw="$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 12 | sed 's/..../&-/g; s/-$//')"
+    (umask 077; echo "OFFICE_PASSWORD=$pw" >"$pwf")
+  }
+  funnel_url() { tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print("https://" + json.load(sys.stdin)["Self"]["DNSName"].rstrip(".") + "/office/")' 2>/dev/null || true; }
+  funnel_has_office() { command -v tailscale >/dev/null && tailscale funnel status 2>/dev/null | grep -q '/office '; }
+  funnel_off() { command -v tailscale >/dev/null && tailscale funnel --https=443 --set-path /office off >/dev/null 2>&1 || true; }
+  # B9 (architecture §3.6.2): egasi serveri uchun faqat o'qiladigan holat fayli (atomik yoziladi)
+  gsharef="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office-guest.json"
+  gshare_write() {  # $1 enabled(true|false) $2 offices (vergul bilan) $3 showBranch(true|false)
+    local tmp arr=""
+    mkdir -p "$(dirname "$gsharef")"
+    if [ -n "$2" ]; then arr="\"$(printf '%s' "$2" | sed 's/,/","/g')\""; fi
+    tmp="$(mktemp "$(dirname "$gsharef")/.claude-office-guest.XXXXXX")" || return 0
+    printf '{"enabled":%s,"port":%s,"offices":[%s],"showBranch":%s,"since":%s}\n' \
+      "$1" "$gport" "$arr" "$3" "$(date +%s)" >"$tmp" && mv -f "$tmp" "$gsharef"
+  }
+  gshare_off() {  # faqat fayl "enabled":true bo'lsa qayta yoziladi (mtime behuda o'zgarmasin)
+    [ -f "$gsharef" ] && grep -q '"enabled":true' "$gsharef" && gshare_write false "" false
+    return 0
+  }
+  gstop() {
+    if [ -f "$gpidf" ] && kill "$(cat "$gpidf")" 2>/dev/null; then rm -f "$gpidf"; fi
+    funnel_off
+    gshare_off
+  }
+  case "${2:-start}" in
+    stop) gstop; echo "Mehmon ofisi to'xtatildi (havola endi ishlamaydi)"; exit 0 ;;
+    password)
+      if [ "${3:-}" = new ]; then newpw; echo "Yangi parol yaratildi — kuchga kirishi uchun: cpanel-office guest start"; fi
+      [ -f "$pwf" ] || newpw
+      sed -n 's/^OFFICE_PASSWORD=//p' "$pwf"; exit 0 ;;
+    status)
+      if gours; then
+        echo "Mehmon ofisi ishlayapti: http://$ghost:$gport  $(funnel_has_office && funnel_url)"
+      else
+        if funnel_has_office; then funnel_off; echo "Funnel /office mehmon serverisiz yoqiq qolgan edi — o'chirildi."; fi
+        gshare_off
+        if gup; then echo "DIQQAT: $gport portida mehmon serveri EMAS, boshqa jarayon tinglayapti."; fi
+        echo "Mehmon ofisi ishlamayapti"
+      fi
+      exit 0 ;;
+    start) ;;
+    *) echo "cpanel-office guest [start [<cp-ofis>…] [--show-branch]|stop|status|password [new]]"; exit 1 ;;
+  esac
+  # Ulashiladigan ofislar (B9): faqat aniq sanalganlar; standart — 0 ofis. cp-javlonbek hech qachon.
+  gshare=""; gbranch=false
+  shift 2 2>/dev/null || shift $#
+  for a in "$@"; do
+    case "$a" in
+      --show-branch) gbranch=true ;;
+      cp-javlonbek) echo "cp-javlonbek mehmonga ulashilmaydi (shaxsiy)"; exit 1 ;;
+      cp-*) printf '%s' "$a" | grep -qxE 'cp-[A-Za-z0-9._-]+' || { echo "Noto'g'ri ofis nomi: $a"; exit 1; }
+            case ",$gshare," in *",$a,"*) ;; *) gshare="${gshare:+$gshare,}$a" ;; esac ;;
+      *) echo "Noma'lum argument: $a (kutilgan: cp-<ofis> yoki --show-branch)"; exit 1 ;;
+    esac
+  done
+  [ -f "$home/server.js" ] || { echo "Claude Office topilmadi: $home"; exit 1; }
+  [ -f "$pwf" ] || newpw
+  pw="$(sed -n 's/^OFFICE_PASSWORD=//p' "$pwf")"
+  [ -f "$gpidf" ] && kill "$(cat "$gpidf")" 2>/dev/null || true
+  for _ in $(seq 1 20); do gup || break; sleep 0.25; done
+  if gup; then
+    funnel_off
+    echo "$gport portini boshqa jarayon band qilgan (mehmon serveri emas). Funnel o'chirildi; avval o'sha jarayonni to'xtating."
+    exit 1
+  fi
+  mkdir -p "$(dirname "$glog")"
+  if [ "$ghost" = 0.0.0.0 ]; then
+    echo "DIQQAT (OFFICE_GUEST_LAN=1): lokal tarmoqda ulanish shifrlanmagan HTTP — mehmon paroli va cookie tarmoqda ochiq matnda ketadi. Faqat ishonchli tarmoqda ishlating; Funnel (https) havolasi xavfsizroq." >&2
+  fi
+  rm -f "$gpidf"
+  # K1 (security-review): node o'rovchi (wrapper) ichida ishlaydi. Server qanday sabab bilan chiqmasin
+  # (stop, crash, kill), o'rovchi "guest status" ni chaqiradi: 7799 da bizning mehmon serverimiz qolmagan
+  # bo'lsa, Funnel /office o'chiriladi. pid fayliga node'ning o'z pid'i yoziladi (gours/gstop uchun).
+  OFFICE_GUEST=1 OFFICE_HOST="$ghost" OFFICE_TRUSTED_PROXY=127.0.0.1,::1 OFFICE_PORT="$gport" OFFICE_PASSWORD="$pw" \
+    OFFICE_GUEST_OFFICES="$gshare" OFFICE_GUEST_SHOW_BRANCH="$([ "$gbranch" = true ] && echo 1 || echo 0)" \
+    setsid nohup bash -c 'node "$1" & np=$!; echo "$np" >"$2"; wait "$np"; rc=$?
+      [ "$(cat "$2" 2>/dev/null)" = "$np" ] && rm -f "$2"
+      "$3" guest status >/dev/null 2>&1 || true
+      exit "$rc"' _ "$home/server.js" "$gpidf" "$(readlink -f "$0")" >>"$glog" 2>&1 </dev/null &
+  disown 2>/dev/null || true
+  for _ in $(seq 1 20); do [ -s "$gpidf" ] && break; sleep 0.1; done
+  for _ in $(seq 1 40); do gup && break; sleep 0.25; done
+  if ! gup || ! gours; then gstop; echo "Mehmon serveri ishga tushmadi (Funnel o'chiq). Log: $glog"; exit 1; fi
+  gshare_write true "$gshare" "$gbranch"
+  echo "Mehmon ofisi (faqat ko'rish) ishlayapti. Ulashilgan: ${gshare:-hech biri (cpanel-office guest start cp-<ofis> …)}$([ "$gbranch" = true ] && echo ', branch ko'"'"'rinadi')"
+  if [ "$ghost" = 0.0.0.0 ]; then
+    for ip in $(hostname -I 2>/dev/null); do case "$ip" in *:*|100.*|172.1[7-9].*|172.2*) ;; *) echo "  Lokal tarmoq:  http://$ip:$gport/" ;; esac; done
+  fi
+  if command -v tailscale >/dev/null && tailscale funnel --bg --https=443 --set-path /office "http://127.0.0.1:$gport" >/dev/null 2>&1; then
+    echo "  Istalgan tarmoqdan:  $(funnel_url)"
+  else
+    echo "  (Tailscale Funnel yoqilmadi — boshqa tarmoqdan kirish uchun Tailscale kerak)"
+  fi
+  echo "  Parol: $pw"
+  echo "  To'xtatish: cpanel-office guest stop"
+  exit 0
+fi
+
+# Egasi tokeni (Reliz B, architecture §3.6.0). Token argv'ga tushmaydi: header printf builtin + <(...) orqali.
+# Server /owner/code ni bilmasa (eski versiya: 404/405) yoki token bo'lmasa — oddiy URL (orqaga mos).
+owner_tok="${OFFICE_OWNER_TOKEN_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/cpanel/office-owner.token}"
+owner_url() {
+  local code=""
+  if [ -r "$owner_tok" ] && command -v curl >/dev/null; then
+    code="$(curl -fsS -m 3 -X POST -H 'Content-Type: application/json' \
+      -H @<(printf 'X-Office-Token: %s' "$(cat "$owner_tok")") --data '{}' "${url}owner/code" 2>/dev/null \
+      | sed -n 's/.*"code":"\([0-9a-f]\{32\}\)".*/\1/p')" || code=""
+  fi
+  printf '%s' "${url}${code:+#c=$code}"
+}
+
+case "${1:-open}" in
+  owner-token)
+    if [ "${2:-}" = new ]; then
+      command -v openssl >/dev/null || { echo "openssl kerak"; exit 1; }
+      mkdir -p "$(dirname "$owner_tok")"
+      tmp="$(umask 077; mktemp "$(dirname "$owner_tok")/.owner-token.XXXXXX")"
+      (umask 077; openssl rand -hex 32 | tr -d '\n' >"$tmp")
+      if ! grep -qxE '[0-9a-f]{64}' "$tmp"; then rm -f "$tmp"; echo "Token yaratilmadi"; exit 1; fi
+      chmod 600 "$tmp" && mv -f "$tmp" "$owner_tok"
+      echo "Egasi tokeni yangilandi: eski brauzer seanslari endi kira olmaydi — cpanel-office bilan qayta oching."
+    else
+      if [ -r "$owner_tok" ]; then echo "Egasi tokeni: $owner_tok (mavjud)"; else echo "Egasi tokeni yo'q: $owner_tok (server birinchi ishga tushganda yaratadi)"; fi
+    fi
+    exit 0 ;;
+  close)
+    # Ofisni yopish (docs/tasks/close-office.md): tmux sessiyasi va jarayonlari to'xtaydi; repo/git/suhbatlar/konfiguratsiyaga tegilmaydi.
+    #   cpanel-office close cp-<ofis> [--force]   stdout: bitta JSON qator; kod 0 yopildi, 2 topilmadi, 3 rad etildi, 1 xato
+    # tmux/cpanel-state/cpanel-srv PATH'dan olinadi (QA sandbox'i o'z shim'lari bilan ishlaydi).
+    shift; csess=""; cforce=false
+    for a in "$@"; do case "$a" in --force) cforce=true ;; *) [ -z "$csess" ] && csess="$a" || csess="!" ;; esac; done
+    caudit="${XDG_CACHE_HOME:-$HOME/.cache}/cpanel/office-audit.jsonl"
+    cdone() {  # $1 kod, $2 natija JSON'i (ok/err/busy maydonlari)
+      mkdir -p "$(dirname "$caudit")" 2>/dev/null || true
+      (umask 077; printf '{"ts":%s,"action":"close","sess":"%s","force":%s,"by":"%s","result":%s}\n' \
+        "$(date +%s)" "${csess//[^A-Za-z0-9._-]/?}" "$cforce" "${CPANEL_CLOSE_BY:-cli}" "$2" >>"$caudit") 2>/dev/null || true
+      printf '%s\n' "$2"; exit "$1"
+    }
+    printf '%s' "$csess" | grep -qxE 'cp-[A-Za-z0-9._-]+' || cdone 1 '{"ok":false,"err":"usage"}'
+    [ "$csess" = cp-javlonbek ] && cdone 3 '{"ok":false,"err":"personal"}'
+    tmux has-session -t "=$csess" 2>/dev/null || cdone 2 '{"ok":false,"err":"unknown"}'
+    if [ "$cforce" = false ]; then
+      busy="$(cpanel-state --all --json 2>/dev/null | python3 -c '
+import json, sys
+try: d = json.load(sys.stdin)
+except Exception: sys.exit(0)
+o = (d.get("offices") or {}).get(sys.argv[1]) or {}
+print(json.dumps([a.get("role") for a in o.get("agents", []) if a.get("state") in ("busy", "waiting")]))' "$csess")"
+      [ -n "$busy" ] && [ "$busy" != "[]" ] && cdone 3 "{\"ok\":false,\"err\":\"busy\",\"busy\":$busy}"
+    fi
+    # 1) servislar: Ctrl+C va oyna yopiladi (cpanel-srv stop)
+    for n in $(tmux list-windows -t "=$csess" -F '#{window_name}' 2>/dev/null | sed -n 's/^srv://p'); do
+      CPANEL_SESSION="$csess" cpanel-srv stop "$n" >/dev/null 2>&1 || true
+    done
+    # 2) Claude ishlayotgan pane'larga /exit (cpanel-nap naqshi), 3) ≤10 s kutish
+    cpanes() { tmux list-panes -s -t "=$csess" -F '#{pane_id} #{pane_current_command}' 2>/dev/null | awk '$2=="claude"{print $1}'; }
+    for p in $(cpanes); do
+      tmux send-keys -t "$p" Escape 2>/dev/null; tmux send-keys -t "$p" -l "/exit" 2>/dev/null; tmux send-keys -t "$p" Enter 2>/dev/null
+    done
+    for _ in $(seq 1 20); do [ -z "$(cpanes)" ] && break; sleep 0.5; done
+    tmux kill-session -t "=$csess" 2>/dev/null || true
+    tmux has-session -t "=$csess" 2>/dev/null && cdone 1 '{"ok":false,"err":"failed"}'
+    # 4) mehmonga ulashilgan bo'lsa — ro'yxatdan olib tashlanadi (atomik)
+    gsf="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office-guest.json"
+    if [ -f "$gsf" ] && grep -q "\"$csess\"" "$gsf" 2>/dev/null; then
+      tmp="$(umask 077; mktemp "$(dirname "$gsf")/.claude-office-guest.XXXXXX")" && python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1])); d["offices"] = [o for o in d.get("offices", []) if o != sys.argv[3]]
+json.dump(d, open(sys.argv[2], "w"), separators=(",", ":"))' "$gsf" "$tmp" "$csess" && mv -f "$tmp" "$gsf" || rm -f "$tmp"
+    fi
+    cdone 0 "{\"ok\":true,\"office\":\"$csess\"}" ;;
+  stop)
+    if [ -f "$pidf" ] && kill "$(cat "$pidf")" 2>/dev/null; then
+      rm -f "$pidf"
+      echo "Claude Office to'xtatildi"
+    else
+      echo "Server ishlamayapti (yoki boshqa yo'l bilan ishga tushirilgan)"
+    fi
+    exit 0 ;;
+  status)
+    if up; then echo "Ishlayapti: $url"; else echo "Ishlamayapti"; fi
+    exit 0 ;;
+  restart)
+    "$0" stop >/dev/null
+    for _ in $(seq 1 20); do up || break; sleep 0.25; done
+    no_open=1 ;;
+  start)
+    no_open=1 ;;
+esac
+
+if ! up; then
+  command -v node >/dev/null || { echo "Node.js (18+) kerak: https://nodejs.org"; exit 1; }
+  [ -f "$home/server.js" ] || { echo "Claude Office topilmadi: $home (install.sh ni qayta ishga tushiring)"; exit 1; }
+  mkdir -p "$(dirname "$log")"
+  # setsid: server uni ishga tushirgan terminal/jarayon yopilsa ham ishlashda davom etadi
+  if command -v setsid >/dev/null; then
+    OFFICE_PORT="$port" setsid nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
+  else
+    OFFICE_PORT="$port" nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
+  fi
+  echo $! >"$pidf"
+  disown 2>/dev/null || true
+  for _ in $(seq 1 40); do up && break; sleep 0.25; done
+  up || { echo "Server ishga tushmadi. Log: $log"; exit 1; }
+  # /health "ok" ni kutish (Reliz B: ok|degraded|fail; eski server doim "ok"). Kelmasa — faqat ogohlantirish
+  hs=""; for _ in $(seq 1 20); do hs="$(curl -s -m 2 "${url}health" 2>/dev/null)"; [ "$hs" = ok ] && break; sleep 0.5; done
+  if [ "$hs" != ok ]; then
+    echo "Ogohlantirish: /health = ${hs:-javob kelmadi} (server ishlayapti, poller holatini tekshiring):" >&2
+    curl -s -m 2 "${url}health?full=1" >&2 2>/dev/null; echo >&2
+  fi
+fi
+
+echo "Claude Office: $url"
+[ -n "${no_open:-}" ] && exit 0
+ourl="$(owner_url)"
+if command -v xdg-open >/dev/null; then
+  xdg-open "$ourl" >/dev/null 2>&1 &
+elif command -v open >/dev/null; then
+  open "$ourl"
+fi

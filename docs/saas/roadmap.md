@@ -120,14 +120,16 @@ SA §9 (8), BA §9 (5), security §5 (6) birlashtirildi — takrorlar bitta qato
 
 Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat team-lead orqali, sabab bilan.
 
-| ID | Egasi | Reja boshi | Reja oxiri (QA'ga) | Holat |
-|---|---|---|---|---|
-| F-1 | backend-developer | 05.12 | 07.12 | boshlandi |
-| F-2 | backend-developer | 08.12 | 12.12 | F-1 ni kutadi |
-| F-4 | backend-developer-2 | 05.12 | 11.12 | boshlandi |
-| F-3 | backend-developer-2 | 12.12 | 16.12 | F-2 ni kutadi |
-| F-5 | backend-developer + frontend-developer | 13.12 | 18.12 | F-2 ni kutadi |
-| F-6 | technical-artist + frontend-developer-2 | 05.12 | 09.12 | boshlandi (Q9 hal) |
+| ID | Egasi | Branch | Reja boshi | Reja oxiri (QA'ga) | Holat (06.12 01:30) |
+|---|---|---|---|---|---|
+| F-1 | backend-developer | f0-r0-r1 | 05.12 | 07.12 | ishlanmoqda |
+| F-2 | backend-developer | — | 08.12 | 12.12 | F-1 merge'ini kutadi |
+| F-4 | backend-developer-2 | f0-e1-cpanel | 05.12 | 11.12 | **bajarildi**: QA 05.12, main fcdc3cc |
+| F-3 | backend-developer-2 | f0-f3-workspaces | 05.12 | 16.12 | ishlanmoqda (kataloglar ko'chirilmaydi, F-2 ni kutmaydi) |
+| F-5 | backend-developer + frontend-developer | — | 13.12 | 18.12 | F-1 merge'idan keyin karta |
+| F-6 | technical-artist + frontend-developer-2 | f6-commercial-assets (+ f6-credits) | 05.12 | 09.12 | ishlanmoqda |
+
+Baho: BA V1–V6 qo'shimchalari bilan +2.5 (F-1, F-2, F-5 +0.5; F-6 +1, manifestda litsenziya majburiy — ADR-0029). Faza 0 ≈ 24 kishi-kun.
 
 
 - PM har juma kritik yo'l (F-2 → F-5 → M-2/M-3 → M-13/M-15) va qarorlar holatini team-lead'ga ≤ 8 qator bilan beradi.

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Ofisdagi joriy jamoa: SendMessage uchun to'liq sessiya nomlari, holati va oxirgi harakati.
+# Xodimlar uni Bash orqali chaqiradi (jamoa team-lead yollashi bilan o'sishi mumkin).
+#   cpanel-team [cp-<repo>]
+set -eu
+sess="${1:-}"
+[ -z "$sess" ] && [ -n "${TMUX_PANE:-}" ] && sess="$(tmux display -p -t "$TMUX_PANE" '#{session_name}')"
+case "$sess" in cp-*) ;; *) echo "cpanel paneli ichida ishga tushiring yoki: cpanel-team cp-<repo>" >&2; exit 1 ;; esac
+repo="${sess#cp-}"
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/cpanel"
+hired=" $(cut -d'|' -f1 "$cfg/hires/$repo" 2>/dev/null | tr '\n' ' ') "
+# Kontekst oynasi: CPANEL_CTX_LIMIT yoki modeldan (opus/fable/[1m] — 1M, sonnet/haiku — 200k); cpanel-compact bilan bir xil
+ctx_limit() {
+  if [ -n "${CPANEL_CTX_LIMIT:-}" ]; then echo "$CPANEL_CTX_LIMIT"; return; fi
+  case "$1" in *'[1m]'*|*opus*|*fable*|'') echo 1000000 ;; *sonnet*|*haiku*) echo 200000 ;; *) echo 1000000 ;; esac
+}
+tok() { awk -v n="${1:-0}" 'BEGIN { if (n >= 1e6) printf "%.1fM", n / 1e6; else if (n >= 1e3) printf "%.0fk", n / 1e3; else printf "%d", n }'; }
+n=1
+printf '%-3s %-34s %-7s %-8s %-15s %-11s %s\n' "#" "SendMessage nomi" "model" "holat" "ish (bugun)" "kontekst" "oxirgi harakat"
+cpanel-state "$sess" | while IFS='|' read -r role pane st when what today total ctx _rest; do
+  model="$(tmux show -pv -t "$pane" @model 2>/dev/null || true)"
+  tag=""
+  case "$hired" in *" $role "*) tag=" (yollangan)" ;; esac
+  if [ "${total:-0}" = 0 ]; then work="hali ishlamagan"; else work="$(tok "$today") tok"; fi
+  if [ "${ctx:-0}" -gt 0 ] 2>/dev/null; then cx="$(tok "$ctx") $(( ctx * 100 / $(ctx_limit "$model") ))%"; else cx="-"; fi
+  [ "$st" = idle ] && [ -n "$when" ] && what="bo'sh: $when oldin tugatgan${what:+ · $what}"
+  printf '%-3s %-34s %-7s %-8s %-15s %-11s %s\n' "$n" "$repo-$role" "$model" "$st" "$work" "$cx" "${what}${tag}"
+  n=$((n + 1))
+done
+if [ -s "$cfg/retired/$repo" ]; then
+  echo
+  echo "Shu loyihada nafaqada (qaytarish: cpanel-hire <rol>):"
+  while IFS='|' read -r r d why; do echo "  $r — $d${why:+ · $why}"; done <"$cfg/retired/$repo"
+fi
