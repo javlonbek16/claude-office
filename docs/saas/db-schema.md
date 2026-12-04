@@ -8,7 +8,7 @@
 - Postgres 16, kengaytmasiz (`gen_random_uuid()` o'rnatilgan). Uch sxema: `app` (tenant ma'lumoti), `auth` (tenantdan oldingi qidiruv: sessiya, magic-link, juftlash) va `billing` (webhook va arxiv).
 - Har tenant jadvalida `tenant_id uuid NOT NULL`, RLS `ENABLE` + `FORCE`, siyosat `USING` va `WITH CHECK` bilan. Tenant faqat tranzaksiya ichida `set_config('app.tenant_id', …, true)` (ya'ni `SET LOCAL`) bilan beriladi. O'rnatilmagan bo'lsa — 0 qator (fail-closed).
 - Tenant ichidagi barcha FK'lar **kompozit** `(tenant_id, id)`: boshqa tenantning qatoriga havola qilish DB darajasida imkonsiz.
-- Rollar: `co_migrator` (sxema egasi, faqat migratsiya), `co_app` (hub runtime, NOSUPERUSER, NOBYPASSRLS, hech narsaning egasi emas), `co_auth` va `co_maint` (NOLOGIN, faqat SECURITY DEFINER funksiyalar egasi). Superuser va BYPASSRLS hech qayerda yo'q — chetlab o'tish kerak bo'lgan har joyda aniq, buyruq bo'yicha tor siyosat yoziladi.
+- Rollar: `co_migrator` (sxema egasi, faqat migratsiya), `co_app` (hub runtime, NOSUPERUSER, NOBYPASSRLS, hech narsaning egasi emas), `co_auth` va `co_maint` (NOLOGIN, faqat SECURITY DEFINER funksiyalar egasi); `co_breakglass` (operator kirishi, M-11 da qo'shiladi, §1). Superuser va BYPASSRLS hech qayerda yo'q — chetlab o'tish kerak bo'lgan har joyda aniq, buyruq bo'yicha tor siyosat yoziladi.
 - Mehmon so'rovlari qo'shimcha `app.guest_link_id` bilan ishlaydi: RESTRICTIVE siyosatlar mehmonga faqat havoladagi ofis va xodimlarni ko'rsatadi (P0-7 DB darajasida ham).
 - Matn ustunlari yo'q: terminal, task, ruxsat va bildirishnoma matni uchun joy umuman yaratilmaydi. Nom ustunlari uzunlik va belgi CHECK'i bilan.
 - Migratsiya: oddiy SQL fayllar + hub ichidagi kichik runner (~100 qator, o'sha `pg` drayveri). Muqobil — `dbmate` (bitta binar).
@@ -17,10 +17,11 @@
 
 | Rol | Kim ishlatadi | Huquqlar |
 |---|---|---|
-| `co_migrator` | CI/deploy'dagi migratsiya qadami | `app`, `auth`, `billing` sxemalari va jadvallar egasi. FORCE RLS egaga ham ta'sir qiladi, shuning uchun har jadvalda `FOR ALL TO co_migrator USING (true) WITH CHECK (true)` siyosati bor — aks holda backfill UPDATE'lari jimgina 0 qatorga tegadi va expand/contract'da ma'lumot yo'qoladi. Runtime'da ishlatilmaydi, paroli faqat deploy secret'ida |
+| `co_migrator` | CI/deploy'dagi migratsiya qadami | `app`, `auth`, `billing` sxemalari va jadvallar egasi. FORCE RLS egaga ham ta'sir qiladi, shuning uchun har jadvalda `FOR ALL TO co_migrator USING (true) WITH CHECK (true)` siyosati bor — aks holda backfill UPDATE'lari jimgina 0 qatorga tegadi va expand/contract'da ma'lumot yo'qoladi. Runtime'da ishlatilmaydi. Odam bu rol bilan kirmaydi: faqat CI/deploy, parol secret manager'da va rotatsiya qilinadi, deploy oynasidan tashqari login → alert |
 | `co_app` | hub jarayoni | Faqat kerakli `app` jadvallariga DML. `auth` va `billing` jadvallariga to'g'ridan-to'g'ri huquq yo'q (na o'qish, na yozish) — faqat `auth.*`/`billing.*`/`app.purge_*` funksiyalariga EXECUTE. `audit_log` ga faqat INSERT va SELECT |
 | `co_auth` | hech kim login qilmaydi | `auth.*` va `billing.*` SECURITY DEFINER funksiyalarining egasi. Kerakli jadvallarda buyruq bo'yicha tor siyosatlar (`FOR SELECT`/`FOR INSERT`/`FOR UPDATE TO co_auth`) va ustun darajasidagi grant'lar (§3) |
 | `co_maint` | hech kim login qilmaydi | `app.purge_*` funksiyalari egasi: saqlash muddati bo'yicha DELETE va `audit_log.ip` ni NULL qilish. Faqat `FOR DELETE` va (audit uchun) `FOR UPDATE` siyosatlari, joriy tenant bilan cheklangan |
+| `co_breakglass` (M-11, M-1b'da yo'q) | operator, faqat hodisa paytida | NOLOGIN rol. Operatorning shaxsiy login'iga vaqtinchalik a'zolik beriladi (ticket bilan, muddat tugagach olinadi). Sukut bo'yicha faqat o'qish va faqat bitta tenant: `set_config('app.breakglass_tenant', …)` + ticket id, RLS siyosati shunga tayanadi. `auth` maxfiy ustunlari (token xeshlari, `totp_secret_enc`, recovery kodlar) grant'siz. Rol darajasida `log_statement = 'all'` (SUSET) va tenant `audit_log` ga Owner ko'radigan "operator kirdi" yozuvi |
 
 Ulanish qoidasi (hub kodi uchun shart):
 - Bazaga yagona kirish yo'li — `withTenant(tenantId, userId, fn)` yordamchisi: BEGIN → `set_config('app.tenant_id', $1, true)` va `set_config('app.user_id', $2, true)` → `fn` → COMMIT. Sessiya darajasidagi `SET` taqiqlanadi (pool'da keyingi so'rovga oqadi). Pool'dan xom `query` olish lint qoidasi bilan taqiqlanadi.
@@ -175,5 +176,7 @@ Hub darajasi (QA, M-14):
 6. Kirish (login) audit'i: foydalanuvchi workspace'ni ochganda tenant audit'iga `session.open` yoziladi (taklif) — QM-3.6 "har kirish" shu bilan yopiladimi?
 7. Member roli (security T12) — product'da 3 rol; sxema CHECK bilan, keyin qo'shish arzon. Tasdiq kerak.
 8. (BA) IP to'liq saqlanadimi yoki 90 kundan keyin NULL (taklif)?
-9. (security) Operator (bizning xodim) mijoz ma'lumotiga kirishi: taklif — kundalik kirish yo'q; break-glass faqat `co_migrator` paroli bilan (deploy secret'ida), har foydalanish incident yozuvi bilan. Security tasdiqlasin.
+9. ~~Operator kirishi~~ — hal (security dizayni, SA qarori 05.12, decisions.md c019962): `co_breakglass` (§1), `co_migrator` ga odam kirmaydi. M-1b birinchi migratsiyasida break-glass umuman yo'q; birinchi pullik mijozdan oldin (M-11) qo'shiladi.
 10. ~~Bir foydalanuvchi bir nechta workspace'da~~ — hal (SA, 05.12): sxema qo'llaydi, MVP UI'da bitta workspace.
+
+11. (SA/devops, Q5/Q7) Tanlangan managed provayderda rol darajasida `log_statement` (SUSET) yoki `pgaudit` bormi — break-glass jurnali shunga bog'liq.
