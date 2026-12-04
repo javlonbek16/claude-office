@@ -139,7 +139,7 @@ const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n1
 
 // ---------- stsenariylar ----------
 export const SCENARIOS = ["normal", "guest", "empty", "no-agents", "disconnected", "denied-owner", "denied-guest", "all-busy", "many", "edge", "guest-one-office", "guest-no-office", "owner-sharing",
-  "loading", "slow-loading", "scene-error"];
+  "loading", "slow-loading", "scene-error", "close"];
 
 /** Stsenariy → ui.sceneState (qolganlari 'ready'). loading — soxta sahna ~3 s progress beradi (harness). */
 export const SCENE_STATE = { loading: "loading", "slow-loading": "loading", "scene-error": "error" };
@@ -197,6 +197,9 @@ export function scenario(name) {
       };
     case "many":
       return { ...base, office: { ...base.office, agents: manyAgents() } };
+    // ofisni yopish (design/close-office.md): joriy — shu jamoa ofisi (waiting xodim, shu-jamoa bloki); javoblar — DEV panel "Yopish"
+    case "close":
+      return { ...base, office: officeFor("cp-claude-office") };
     case "edge":
       return {
         ...base, conn: "closed", offices: [...OFFICES, LONG_SESS, "cp-mobile-app"], office: edgeOffice(),

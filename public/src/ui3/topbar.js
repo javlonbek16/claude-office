@@ -1,13 +1,19 @@
 // Topbar (design-system §7.1, §7.11): brend, ofis tablari, branch/token chiplar, ulanish pill,
 // bell + son, "Ofis ochish", mehmon chipi. Store'ni o'qiydi, o'zgartirish — faqat ctx.actions orqali.
+// Ofis menyusi (design/close-office.md §1, egasi): faol tabda ⋯ (div.co-tabgroup), istalgan tabda contextmenu, <720 — select yonida ⋯;
+// menyu va yopish modali — closeoffice.js (shu el ichida). Yopilayotgan ofis tabida spinner — closing.js.
 import { h, icon, setIcon, setText, setAttr } from "./dom.js";
 import { S, SN } from "./strings.js";
 import { notifyPrefs } from "./notify-prefs.js";
 import { fmtTok, fmtInt, officeName, sumTokens, warnOffices, unreadCount } from "./util.js";
 import { richTip } from "./tooltip.js";
+import { mount as mountCloseOffice } from "./closeoffice.js";
+import { closingTracker } from "./closing.js";
 
-export function mount(el, { store, actions }) {
+export function mount(el, ctx) {
+  const { store, actions } = ctx;
   const offs = [];
+  const closing = closingTracker(ctx.ws, store);
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
 
   // ---------- DOM (bir marta) ----------
@@ -18,6 +24,11 @@ export function mount(el, { store, actions }) {
   // <720 (DS §11): tablar o'rnida ofis <select> va rail o'rnida "Xodimlar" tugmasi (bottom drawer — roster.js, ui.railDrawer)
   const officeSelect = h("select", { "aria-label": S.offices, onchange: () => { if (store.get().office?.sess !== officeSelect.value) actions.switchOffice(officeSelect.value); } });
   const officeSel = h("label", { class: "co-select co-topbar__office-select" }, officeSelect, icon("chevdown"));
+  // <720: joriy ofis menyusi (44×44)
+  const officeMore = h("button", {
+    type: "button", class: "co-iconbtn co-topbar__more co-owner-only", "aria-haspopup": "menu", "aria-expanded": "false", "data-close-trigger": "",
+    onclick: () => { const o = store.get().office; if (o) closer.openMenu(o.sess, officeMore); },
+  }, icon("more", "co-icon--lg"));
   const staffBtn = h("button", {
     type: "button", class: "co-iconbtn co-topbar__staff", title: S.staff, "aria-label": S.staff, "aria-expanded": "false",
     onclick: () => actions.setUi({ railDrawer: !store.get().ui.railDrawer }),
@@ -53,13 +64,14 @@ export function mount(el, { store, actions }) {
   const root = h("header", { class: "co-topbar co-glass", role: "banner" },
     h("div", { class: "co-brand" }, h("span", { class: "co-brand__mark" }, icon("logo")), h("span", { class: "co-brand__text" }, S.brand)),
     h("span", { class: "co-topbar__sep" }),
-    tabs, empty, officeSel, staffBtn,
+    tabs, empty, officeSel, officeMore, staffBtn,
     h("span", { class: "co-topbar__spacer" }),
     meta,
     h("span", { class: "co-topbar__sep" }),
     guestChip, bell, openBtn,
   );
   el.append(root);
+  const closer = mountCloseOffice(el, ctx);
 
   const tip = richTip(tokWrap, tokChip, () => {
     const o = store.get().office;
@@ -95,25 +107,35 @@ export function mount(el, { store, actions }) {
   }
 
   // ---------- render qismlari ----------
-  const tabMap = new Map();   // sess -> { btn, dot }
+  const tabMap = new Map();   // sess -> { btn, dot, spin }
 
   function renderTabs() {
     const { offices, office } = store.get();
     const active = office ? office.sess : null;
     tabMap.clear();
     const g = shareOf();
+    const owner = !store.get().guest;
     const list = (offices || []).map((sess) => {
       const dot = h("span", { class: "co-dot", "data-state": "waiting", title: S.tabWarn, hidden: true });
+      const spin = h("span", { class: "co-spin co-tab__spin", "aria-hidden": "true", hidden: true });
       const isActive = sess === active;
       const shared = !!g && g.offices.includes(sess);
       const btn = h("button", {
         type: "button", class: `co-tab${isActive ? " is-active" : ""}`, "aria-current": isActive ? "page" : null,
-        title: shared ? S.share.tab(officeName(sess)) : sess,
+        title: shared ? S.share.tab(officeName(sess)) : sess, "data-sess": sess,
         onclick: () => { if (store.get().office?.sess !== sess) actions.switchOffice(sess); },
-      }, dot, h("span", { class: "co-tab__name" }, officeName(sess)),   // uzun nom ellipsis, to'liq — title (E3)
+        // o'ng tugma / uzoq bosish / Shift+F10 — shu ofis menyusi, ofis almashmaydi (mehmonda — brauzer menyusi)
+        oncontextmenu: owner ? (e) => { e.preventDefault(); closer.openMenu(sess, btn); } : null,
+      }, spin, dot, h("span", { class: "co-tab__name" }, officeName(sess)),   // uzun nom ellipsis, to'liq — title (E3)
       shared ? icon("eye", "co-icon--sm co-tab__shared") : null);
-      tabMap.set(sess, { btn, dot });
-      return btn;
+      tabMap.set(sess, { btn, dot, spin });
+      if (!isActive || !owner) return btn;
+      const more = h("button", {
+        type: "button", class: "co-tab__more", "aria-haspopup": "menu", "aria-expanded": "false", "data-close-trigger": "", "data-sess": sess,
+        "aria-label": S.closeOffice.more(officeName(sess)), title: S.closeOffice.more(officeName(sess)),
+        onclick: () => closer.openMenu(sess, more),
+      }, icon("more", "co-icon--sm"));
+      return h("div", { class: "co-tabgroup" }, btn, more);
     });
     tabs.replaceChildren(...list);
     // tor ekran: ofis select (1 ta bo'lsa ham egasiga; mehmonda 1 ta — oddiy matn)
@@ -129,7 +151,19 @@ export function mount(el, { store, actions }) {
     tabs.hidden = !list.length;
     empty.hidden = !!list.length;
     renderDots();
+    renderClosing();
     revealActive();
+  }
+
+  // yopilayotgan ofis (pending/closing/closed): nuqta o'rnida spinner, nom muted, aria-busy (close-office.md §3)
+  function renderClosing() {
+    for (const [sess, { btn, spin }] of tabMap) {
+      const on = closing.isClosing(sess);
+      spin.hidden = !on;
+      btn.classList.toggle("is-closing", on);
+      setAttr(btn, "aria-busy", on ? "true" : null);
+    }
+    renderDots();
   }
 
   // Tablar sig'masa: gorizontal scroll (g'ildirak ham), faol tab ko'rinishda, fade mask faqat davomi bor tomonda.
@@ -139,7 +173,7 @@ export function mount(el, { store, actions }) {
     tabs.classList.toggle("is-scroll-end", max - tabs.scrollLeft > 1);
   }
   function revealActive() {
-    const act = tabs.querySelector(".co-tab.is-active");
+    const act = tabs.querySelector(".co-tabgroup") || tabs.querySelector(".co-tab.is-active");
     // faol tab markazga (chetlarda brauzer cheklaydi va o'sha tomondagi fade olib tashlanadi); .co-tabs — offsetParent
     if (act && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2;
     renderScroll();
@@ -156,7 +190,7 @@ export function mount(el, { store, actions }) {
   function renderDots() {
     const { notifs, readIds } = store.get();
     const warn = warnOffices(notifs, readIds);
-    for (const [sess, { dot }] of tabMap) dot.hidden = !warn.has(sess);
+    for (const [sess, { dot }] of tabMap) dot.hidden = !warn.has(sess) || closing.isClosing(sess);
   }
 
   let lastCount = 0;
@@ -208,6 +242,11 @@ export function mount(el, { store, actions }) {
 
   function renderGuest() {
     const g = !!store.get().guest;
+    const o = store.get().office;
+    officeMore.hidden = g || !o;
+    setAttr(officeMore, "aria-label", o ? S.closeOffice.more(officeName(o.sess)) : null);
+    setAttr(officeMore, "title", o ? S.closeOffice.more(officeName(o.sess)) : null);
+    setAttr(officeMore, "data-sess", o ? o.sess : null);
     guestChip.hidden = !g;
     bell.hidden = g;
     openBtn.hidden = g;
@@ -241,6 +280,8 @@ export function mount(el, { store, actions }) {
   sub((s) => s.ui.notifOpen, renderNotifOpen);
   sub((s) => s.ui.railDrawer, renderStaff);
   sub((s) => s.office, renderStaff);
+  sub((s) => (s.office ? s.office.sess : null), renderGuest);
+  offs.push(closing.subscribe(renderClosing));
   offs.push(notifyPrefs.subscribe(renderBell));
 
   return {
@@ -249,6 +290,7 @@ export function mount(el, { store, actions }) {
       if (ro) ro.disconnect();
       tip.destroy();
       shareTip.destroy();
+      closer.destroy();
       root.remove();
     },
   };
