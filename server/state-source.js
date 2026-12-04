@@ -6,7 +6,7 @@
 
 const fsp = require("fs").promises;
 const path = require("path");
-const { STATE_CMD } = require("./config");
+const { runtime } = require("./config");
 const { OFFICE_PREFIX, officeRepo } = require("./office-name");
 const log = require("./log").createLogger("state-source");
 
@@ -148,10 +148,10 @@ function parseWindows(out) {
 }
 
 // serve — server/state-serve.js createStateServe() yoki null (OFFICE_STATE_SERVE=0)
-function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = log.warn, serve = null }) {
+function createSource({ runFull, tmux, sessions, stateCmd = runtime.commands.state, warn = log.warn, serve = null }) {
   let tmuxMissingWarned = false;
   async function listOffices() {
-    const r = await runFull("tmux", ["list-sessions", "-F", "#{session_name}"]);
+    const r = await runFull(runtime.commands.tmux, ["list-sessions", "-F", "#{session_name}"]);
     if (r.timedOut) return null; // oxirgi ro'yxat saqlanadi
     // tmux o'rnatilmagan (ENOENT, stderr bo'sh) — ofis yo'q; bitta ogohlantirish
     if (!r.ok && r.code === "ENOENT") {

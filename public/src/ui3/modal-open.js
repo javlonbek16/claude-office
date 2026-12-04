@@ -3,7 +3,7 @@
 // "Yangi suhbat" (standart) yoki davom ettirish → actions.openOffice(dir, resume) → ws 'opened' { ok, err }:
 // ok — modal yopiladi + toast; xato — input qizil + matn. Esc/✕/Bekor → actions.setUi({ modal: null }).
 // "Oxirgi" papkalar — localStorage 'claude-office-recent-dirs' (3 ta; prefs'da kalit yo'q, integratsiyada core/prefs.js ga ko'chadi).
-import { h, icon, setText, setAttr } from "./dom.js";
+import { h, icon, setText, setAttr, onScrimClick } from "./dom.js";
 import { S } from "./strings.js";
 
 const RECENT_KEY = "claude-office-recent-dirs";
@@ -196,7 +196,9 @@ export function mount(el, { store, ws, actions }) {
       render();
       input.focus();
     } else {
-      const had = root.contains(document.activeElement);
+      // fon bosilganda mousedown fokusni body'ga olgan bo'ladi — u holda ham opener'ga qaytaramiz
+      const a = document.activeElement;
+      const had = root.contains(a) || !a || a === document.body;
       root.hidden = true;
       if (had && opener && opener.isConnected) opener.focus();
       opener = null;
@@ -224,8 +226,8 @@ export function mount(el, { store, ws, actions }) {
   document.addEventListener("keydown", onKey, true);
 
   // scrim bosilsa — forma o'zgarmagan bo'lsa yopiladi
-  root.addEventListener("pointerdown", (e) => {
-    if (e.target === root && !opening && dir() === initialDir && phase === "idle") close();
+  onScrimClick(root, () => {
+    if (!opening && dir() === initialDir && phase === "idle") close();
   });
 
   // ---------- server javoblari ----------

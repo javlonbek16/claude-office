@@ -7,14 +7,13 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const log = require("./log").createLogger("guest-audit");
 const { OFFICE_NAME_RE } = require("./office-name");
+const config = require("./config");
 
-const GUEST_AUDIT_FILE = process.env.OFFICE_GUEST_AUDIT
-  || path.join(os.homedir(), ".cache", "cpanel", "guest-audit.jsonl");
+const GUEST_AUDIT_FILE = config.GUEST_AUDIT_FILE;
 const MAX_BYTES = 1 << 20;
 const MINUTE = 60 * 1000;
 const UA_MAX = 120;

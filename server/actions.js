@@ -9,6 +9,8 @@ const config = require("./config");
 const { OFFICE_PREFIX, officeRepo } = require("./office-name");
 const log = require("./log").createLogger("actions");
 
+const CMD = config.runtime.commands;
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function createActions({
@@ -26,7 +28,7 @@ function createActions({
 
   // tmux xatosi (tmux yo'q, pane yopilgan) — throw; chaqiruvchi klientga xato natijasini yuboradi
   async function tmuxOk(...args) {
-    const r = await runFull("tmux", args);
+    const r = await runFull(CMD.tmux, args);
     if (!r.ok) throw new Error(r.timedOut ? "tmux javob bermadi" : "tmux xatosi (pane yopilgan yoki tmux yo'q)");
     return r.stdout;
   }
@@ -92,7 +94,7 @@ function createActions({
       // xodim uxlab yotgan bo'lsa — avval uyg'otamiz (Claude ochilib, tayyor bo'lguncha)
       if ((await tmuxOk("display", "-p", "-t", m.pane, "#{pane_current_command}")).trim() !== "claude" && (await tmux("show", "-pv", "-t", m.pane, "@launch")).trim()) {
         client.send({ t: "toast", text: "⏰ xodim uyg'onyapti…" });
-        await run("cpanel-wake", ["--pane", m.pane, "--wait", "45"], { timeout: 60000, unlimited: true });
+        await run(CMD.wake, ["--pane", m.pane, "--wait", "45"], { timeout: 60000, unlimited: true });
         poller.activity(office); // uyg'onish tugadi — holat darhol
       }
       await sendTask(m.pane, String(m.text));
@@ -103,7 +105,7 @@ function createActions({
   }
 
   async function convos(client, m) {
-    const out = await run("cpanel-sessions", [m.dir || ".", "15"]);
+    const out = await run(CMD.sessions, [m.dir || ".", "15"]);
     const list = out
       .split("\n")
       .filter(Boolean)
@@ -127,7 +129,7 @@ function createActions({
     // cpanel stdin TTY bo'lmasa savol bermay, sessiyani fonda yaratadi
     const args = [m.dir];
     if (m.resume) args.push("-r", m.resume);
-    const p = spawn("cpanel", args, { stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const p = spawn(CMD.open, args, { stdio: ["ignore", "pipe", "pipe"], detached: true });
     let err = "", out = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (err += d));

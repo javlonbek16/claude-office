@@ -4,8 +4,10 @@
 // Kamera tugmalari va klaviaturasi (strelkalar/WASD — surish, Q/E, +/−, Home; eski ui/hud.js o'rnida) faqat
 // ctx.scene.cameraCommand bo'lsa. Surish: actions.camera('pan', { dx, dy }). Sheet ochiq — HUD ko'tariladi (data-sheet);
 // 92vh da HUD paneli va "Boshqaruv" tugmasi yashirin, lekin klaviatura ishlaydi: `?` popover'ni sheet ustida ochadi.
+// Popover'dagi "Mualliflar va litsenziyalar" — credits.js oynasi (shu el ichida, ctx.fetch ixtiyoriy).
 import { h, icon, setAttr, plainKey, isEditable } from "./dom.js";
 import { S } from "./strings.js";
+import { mount as mountCredits } from "./credits.js";
 
 const TIMES = [["auto", "auto"], ["day", "sun"], ["night", "moon"]];
 const PAN_STEP = 60;   // bir bosishda surish, ekran pikselida (eski ui/hud.js bilan bir xil)
@@ -18,10 +20,12 @@ const CAMERA = [
   ["rotate-left", "rotl", "Q"], ["rotate-right", "rotr", "E"], ["home", "home", "Home"],
 ];
 
-export function mount(el, { store, actions, scene, bus }) {
+export function mount(el, { store, actions, scene, bus, fetch }) {
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
   const hasCamera = !!(scene && typeof scene.cameraCommand === "function");
+  // mualliflar oynasi (ui.modal === 'credits' — quyidagi klaviatura modal ochiqligida ishlamaydi); mehmon ham ko'radi
+  const credits = mountCredits(el, { store, actions, fetch });
 
   // ---------- o'ng past: kun vaqti + kamera ----------
   const timeBtns = TIMES.map(([mode, ic]) => h("button", {
@@ -64,10 +68,8 @@ export function mount(el, { store, actions, scene, bus }) {
     row([["1"], " / ", ["2"], " / ", ["3"], ", ", ["Y"], " / ", ["N"]], K.permit),
     row([["Esc"]], K.close),
     row([["?"]], K.help),
-    // CC BY atributsiyasi (models/ow/LICENSE.txt: manba sahifalari va o'zgartirishlar)
-    h("div", { class: "co-keys__group" }, S.hud.creditsTitle),
-    h("div", { class: "co-keys__credits co-muted" }, S.hud.credits, " ",
-      h("a", { href: "models/ow/LICENSE.txt", target: "_blank", rel: "noopener" }, S.hud.creditsLink)),
+    // mualliflar oynasi (credits.js): popover yopiladi, fokus oyna yopilgach "Boshqaruv" tugmasiga qaytadi
+    h("button", { type: "button", class: "co-linkbtn co-credits__open", onclick: () => { setHelp(false); credits.open(); } }, S.credits.open),
     // hints.js: ko'rilgan maslahatlarni tozalaydi (bus "hints-reset")
     bus ? h("button", { type: "button", class: "co-linkbtn co-keys__reset", onclick: () => { bus.emit("hints-reset"); setHelp(false); } }, S.hints.reset) : null);
   const helpBtn = h("button", {
@@ -173,6 +175,7 @@ export function mount(el, { store, actions, scene, bus }) {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("keydown", onEsc, true);
       document.removeEventListener("pointerdown", onDown, true);
+      credits.destroy();
       root.remove();
       help.remove();
     },
