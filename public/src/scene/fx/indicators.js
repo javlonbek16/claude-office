@@ -16,6 +16,7 @@ export function displayColor(hex, k = 0.92) {
 
 const TAU = Math.PI * 2;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+const _e = new THREE.Euler(0, 0, 0, "YXZ");   // ekran: avval burilish (y), keyin qiyalik (x — laptop qopqog'i)
 const UP = new THREE.Vector3(0, 1, 0), _white = new THREE.Color(1, 1, 1);
 
 function instanced(geo, material, cap, name) {
@@ -272,7 +273,7 @@ export function createScreens() {
       mesh.name = "fx:screens";
       mesh.frustumCulled = false;
       stations.forEach((st, i) => {
-        mesh.setMatrixAt(i, _m.compose(_p.set(st.screen.x, st.screen.y, st.screen.z), _q.setFromAxisAngle(UP, st.screen.ry), _s.set(st.screen.w, st.screen.h, 1)));
+        mesh.setMatrixAt(i, _m.compose(_p.set(st.screen.x, st.screen.y, st.screen.z), _q.setFromEuler(_e.set(st.screen.rx || 0, st.screen.ry, 0)), _s.set(st.screen.w, st.screen.h, 1)));
         const u = (i % COLS) * TW / canvas.width, v = 1 - (Math.floor(i / COLS) + 1) * TH / canvas.height;
         aTile.setXYZW(i, u, v, 0, (i * 7) % 13);
         drawTile(i, "off", "#000", i);
