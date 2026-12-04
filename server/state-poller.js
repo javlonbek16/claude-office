@@ -4,16 +4,9 @@
 // Holat faqat o'zgarganda (yoki ofislar ro'yxati o'zgarganda) yuboriladi: {t:"state", offices, office}.
 // Tik oralig'i moslashuvchan: kuzatilayotgan ofislardan birida agent band/kutmoqda yoki ofis "tez rejim"da
 // (klient amalidan keyin fastWindow davomida) — `interval`, aks holda (hamma bo'sh/o'chiq) — `idleInterval`.
+// Ichki holat (stateOf, enrich) — runtime snapshot'i: agentlar/servislar agentId/serviceId bilan, pane'siz. Klientga
+// ketadigan `state.office` — wire shakli: egasiga `wire.state` (server/protocol/v2.js, index.js beradi), mehmonga guestView.
 "use strict";
-
-// Holatdagi barcha pane'lar (agentlar + servislar) — amallar uchun pane tekshiruvi shunga tayanadi
-function panesOf(state) {
-  const out = new Set();
-  if (!state) return out;
-  for (const a of state.agents || []) if (a && a.pane) out.add(a.pane);
-  for (const x of state.services || []) if (x && x.pane) out.add(x.pane);
-  return out;
-}
 
 // Bo'sh yoki yarim holat yuborilmaydi — oxirgi holat saqlanadi
 const isState = (st) => !!st && typeof st === "object" && Array.isArray(st.agents) && st.agents.length > 0
@@ -48,7 +41,11 @@ function createPoller({
   guestOffices = null,        // mehmonga ruxsat etilgan ofislar (massiv/Set); null — filtr yo'q (egasi rejimi)
   guestShare = null,          // () => {enabled, offices, showBranch}|null — faqat egasi klientlariga state.guestShare (§3.6.2)
   onGuestDenied = null,       // (client, sess) — mehmon ruxsat etilmagan ofisni so'radi (guest-audit office_denied)
+  wire = null,                // wire chekkasi ({state(st)}, server/protocol/v2.js createV2(legacy)); null — holat o'zgarishsiz
 }) {
+  // Egasi klientiga ketadigan ofis holati (v2 shakli). Dedupe ham shu JSON bo'yicha: id o'zgarmasa ham pane o'zgarsa
+  // (xodim qayta ishga tushdi) v2 klient yangi holatni oladi
+  const toWire = wire ? (st) => wire.state(st) : (st) => st;
   // Mehmon faqat ruxsat etilgan ofislarni ko'radi va ularga o'tadi; boshqa ofis nomi mehmonga hech qachon ketmaydi
   const allowG = guestOffices == null ? null : new Set(guestOffices);
   const guestOk = (client, sess) => !client.guest || !allowG || allowG.has(sess);
@@ -224,7 +221,7 @@ function createPoller({
         if (isState(st)) {
           if (!Array.isArray(st.services)) st.services = [];
           try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`, { office: s }); }
-          try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
+          try { if (isState(st)) j = JSON.stringify(toWire(st)); } catch (err) { err2 = err; }
         }
         if (j == null) return failed(e, s, err2);
         e.fails = 0;
@@ -432,16 +429,8 @@ function createPoller({
     return e ? e.lastState : null;
   };
 
-  // Pane qaysi ofisning oxirgi holatida bor (topilmasa null)
-  const findOffice = (pane) => {
-    if (!pane || !offices) return null;
-    for (const [sess, e] of entries) if (offices.includes(sess) && panesOf(e.lastState).has(pane)) return sess;
-    return null;
-  };
-
   return {
-    subscribe, unsubscribe, setVisible, kick, activity, input, stateOf, findOffice,
-    allowedPanes: (sess) => panesOf(stateOf(sess)),
+    subscribe, unsubscribe, setVisible, kick, activity, input, stateOf,
     offices: () => offices || [],
     subscribers: (sess) => {
       const e = entries.get(sess);
@@ -465,4 +454,4 @@ function createPoller({
   };
 }
 
-module.exports = { createPoller, panesOf, isState, p95, POLL_WINDOW };
+module.exports = { createPoller, isState, p95, POLL_WINDOW };

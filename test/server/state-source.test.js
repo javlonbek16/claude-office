@@ -7,6 +7,8 @@ const path = require("path");
 const { createSource, createGitHeads } = require("../../server/state-source");
 const { parseTextRows, parseAllJson } = require("../../server/runtime/tmux-cpanel/state");
 const { tmuxRuntime } = require("../helpers");
+// F-5a: runtime snapshot'ida pane o'rnida barqaror id (ofis + rol / servis nomi)
+const { agentIdOf, serviceIdOf } = require("../../server/runtime/tmux-cpanel/ids");
 // R2b: manba runtime porti orqali — avvalgi injeksiya (runFull, tmux, serve, stateCmd, warn) adapterga beriladi
 const sourceOf = ({ sessions, stateCmd, ...deps }) => createSource({ runtime: tmuxRuntime(deps, stateCmd ? { commands: { state: stateCmd } } : {}), sessions });
 
@@ -72,11 +74,11 @@ test("fetchStates: --all --json bitta chaqiruv, natija to'liq holat", async () =
   const a = m.get("cp-a");
   assert.strictEqual(m.get("cp-b"), null);
   assert.deepStrictEqual(a.agents[0], {
-    role: "team-lead", pane: "%1", state: "busy", when: "3m", what: "Bash ls",
+    role: "team-lead", agentId: agentIdOf("cp-a", "team-lead"), state: "busy", when: "3m", what: "Bash ls",
     tokens: { today: 100, total: 400, ctx: 5000, helpers: 7, parts: [1, 2, 90, 7] },
     model: "opus", color: "yellow", helpers: [{ type: "coder", desc: "d" }],
   });
-  assert.deepStrictEqual(a.services, [{ name: "app", pane: "%9", running: false, code: "2" }]);
+  assert.deepStrictEqual(a.services, [{ name: "app", serviceId: serviceIdOf("cp-a", "app"), running: false, code: "2" }]);
   assert.strictEqual(a.dir, REPO);
   assert.strictEqual(a.branch, "main");
 });
@@ -214,17 +216,19 @@ test("fetchStates: 2 ofis bitta list-panes/list-windows -a dan — kutilgan hola
   const { src } = batchFake(["cp-aa", "cp-bbb"], { panes, windows });
   const m = await src.fetchStates(["cp-aa", "cp-bbb"]);
   const tok = { today: 1, total: 2, ctx: 3, helpers: 0, parts: [1] };
-  const ag = (pane, role, model, color) => ({ role, pane, state: "idle", when: "1m", what: "", tokens: tok, model, color, helpers: [] });
+  // pane'lar (%51, %52, ...) faqat tmux meta'ni bog'lash uchun — natijada pane yo'q, o'rnida agentId/serviceId
+  const ag = (sess, role, model, color) => ({ role, agentId: agentIdOf(sess, role), state: "idle", when: "1m", what: "", tokens: tok, model, color, helpers: [] });
+  const sv = (sess, name, running, code) => ({ name, serviceId: serviceIdOf(sess, name), running, code });
   const expected = {
     "cp-aa": {
       sess: "cp-aa", repo: "aa", dir: REPO, branch: "main",
-      agents: [ag("%51", "team-lead", "opus", "yellow"), ag("%52", "qa", "sonnet", "blue")],
-      services: [{ name: "app", pane: "%9", running: false, code: "2" }, { name: "db", pane: "%10", running: true, code: "" }],
+      agents: [ag("cp-aa", "team-lead", "opus", "yellow"), ag("cp-aa", "qa", "sonnet", "blue")],
+      services: [sv("cp-aa", "app", false, "2"), sv("cp-aa", "db", true, "")],
     },
     "cp-bbb": {
       sess: "cp-bbb", repo: "bbb", dir: repoB, branch: "dev",
-      agents: [ag("%61", "team-lead", "haiku", "colour39"), ag("%62", "qa", "", "green")],
-      services: [{ name: "web|1", pane: "%63", running: true, code: "" }],
+      agents: [ag("cp-bbb", "team-lead", "haiku", "colour39"), ag("cp-bbb", "qa", "", "green")],
+      services: [sv("cp-bbb", "web|1", true, "")],
     },
   };
   for (const s of ["cp-aa", "cp-bbb"]) assert.strictEqual(JSON.stringify(m.get(s)), JSON.stringify(expected[s]), s);
@@ -238,7 +242,7 @@ test("fetchStates: 1-oyna yo'q yoki ofis tmux'da yo'q — dir/branch bo'sh, meta
   assert.strictEqual(m.get("cp-aa").branch, "");
   assert.strictEqual(m.get("cp-aa").agents[1].model, "sonnet");
   const b = m.get("cp-bbb");
-  assert.deepStrictEqual([b.dir, b.branch, b.services, Object.keys(b.agents[0])], ["", "", [], ["role", "pane", "state", "when", "what", "tokens", "helpers"]]);
+  assert.deepStrictEqual([b.dir, b.branch, b.services, Object.keys(b.agents[0])], ["", "", [], ["role", "agentId", "state", "when", "what", "tokens", "helpers"]]);
 });
 
 test("fetchStates: 3 ofis — tikda 1 cpanel-state + 1 list-panes + 1 list-windows, git/display exec yo'q", async () => {
@@ -291,7 +295,8 @@ test("fetchStates: bitta ofisni yig'ishdagi xato faqat shu ofisni null qiladi; t
   const src = sourceOf({ runFull, tmux: async () => "", sessions, stateCmd: "x" });
   assert.strictEqual(await src.listOffices(), null, "tmux xatosi — oxirgi ro'yxat saqlanadi");
   const m = await src.fetchStates(["cp-a", "cp-b"]);
-  assert.strictEqual(m.get("cp-a").agents[0].pane, "%1");
+  assert.strictEqual(m.get("cp-a").agents[0].agentId, agentIdOf("cp-a", "dev"));
+  assert.ok(!("pane" in m.get("cp-a").agents[0]), "runtime snapshot'ida pane yo'q");
   assert.deepStrictEqual(m.get("cp-a").services, []);
   assert.strictEqual(m.get("cp-a").branch, "");
   assert.strictEqual(m.get("cp-b"), null);

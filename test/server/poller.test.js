@@ -1,7 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { createPoller, panesOf } = require("../../server/state-poller");
+const { createPoller } = require("../../server/state-poller");
+const { createV2 } = require("../../server/protocol/v2");
 const { createSource } = require("../../server/state-source");
 const { tmuxRuntime } = require("../helpers");
 // R2b: manba runtime porti orqali — avvalgi injeksiya (runFull, tmux, serve, stateCmd, warn) adapterga beriladi
@@ -148,7 +149,7 @@ test("mehmonga guestView, oddiy klientga to'liq holat", async () => {
   p.stop();
 });
 
-test("enrich hook dedupe'dan oldin; kick va allowedPanes", async () => {
+test("enrich hook dedupe'dan oldin; kick", async () => {
   const src = fakeSource();
   let n = 0;
   const p = mk(src, { interval: 10000, enrich: async (st, sess) => { n++; st.agents[0].permission = sess === "cp-a" ? { ask: "x" } : null; } });
@@ -157,15 +158,33 @@ test("enrich hook dedupe'dan oldin; kick va allowedPanes", async () => {
   await sleep(30);
   assert.ok(n >= 1);
   assert.deepStrictEqual(c.msgs("state")[0].office.agents[0].permission, { ask: "x" });
-  assert.deepStrictEqual([...p.allowedPanes("cp-a")].sort(), ["%1", "%9"]);
-  assert.strictEqual(p.allowedPanes("cp-zzz").size, 0);
   src.states["cp-a"].agents.push(agent("%2"));
   await p.kick("cp-a");
-  assert.ok(p.allowedPanes("cp-a").has("%2"));
   assert.strictEqual(c.msgs("state").length, 2);
-  assert.deepStrictEqual([...panesOf(null)], []);
-  assert.strictEqual(p.findOffice("%9"), "cp-a");
-  assert.strictEqual(p.findOffice("%404"), null);
+  p.stop();
+});
+
+test("F-5a legacy: ichki holat agentId/serviceId bilan, egasiga v2 (pane o'rnida, tartib saqlanadi); pane o'zgarsa qayta yuboriladi", async () => {
+  const panes = { a_1: "%1", s_9: "%9" };
+  const legacy = { localRef: (id) => panes[id] || null, idOfPane: () => null };
+  const st = { sess: "cp-a", repo: "a", dir: "/x", branch: "", agents: [{ role: "dev", agentId: "a_1", state: "idle" }], services: [{ name: "app", serviceId: "s_9", running: true, code: "" }] };
+  const src = { listOffices: async () => ["cp-a"], fetchStates: async (l) => new Map(l.map((s) => [s, structuredClone(st)])) };
+  const p = createPoller({ source: src, interval: 10000, warn: () => {}, wire: createV2(legacy), guestView: (x) => require("../../server/auth").guestView(x, { showBranch: false }) });
+  const c = fakeClient(), g = fakeClient({ guest: true });
+  p.subscribe(c, "cp-a");
+  p.subscribe(g, "cp-a");
+  await sleep(30);
+  const office = c.msgs("state")[0].office;
+  assert.deepStrictEqual(office.agents, [{ role: "dev", pane: "%1", state: "idle" }]);
+  assert.deepStrictEqual(Object.keys(office.agents[0]), ["role", "pane", "state"], "maydonlar tartibi v2 dagidek");
+  assert.deepStrictEqual(office.services, [{ name: "app", pane: "%9", running: true, code: "" }]);
+  assert.strictEqual(p.stateOf("cp-a").agents[0].agentId, "a_1", "ichki holat pane'siz");
+  assert.ok(!c.sent.join("").includes("agentId") && !g.sent.join("").includes("_1"), "simda id yo'q");
+  assert.deepStrictEqual(g.msgs("state")[0].office.agents[0].pane, "", "mehmon — v2 dagidek bo'sh pane");
+  // xodim qayta ishga tushdi: id o'sha, pane boshqa — v2 klient yangi holatni oladi
+  panes.a_1 = "%7";
+  await p.kick("cp-a");
+  assert.strictEqual(c.msgs("state").pop().office.agents[0].pane, "%7");
   p.stop();
 });
 

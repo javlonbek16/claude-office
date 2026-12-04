@@ -25,6 +25,7 @@ const { guestView } = require("../../server/auth");
 const { createGuestShare } = require("../../server/guest-share");
 const { createServiceWatcher, composeEnrich } = require("../../server/service-watch");
 const { createOfficeCloser } = require("../../server/office-close");
+const { createV2 } = require("../../server/protocol/v2");
 const { tmuxRuntime } = require("../helpers");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
@@ -232,6 +233,7 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
     guestView: (s) => guestView(s, { showBranch: false }),
     enrich: composeEnrich([createPermissionEnricher({ runtime }), serviceWatch.observe], { warn }),
     guestOffices: guest ? ["cp-a"] : null,
+    wire: createV2(runtime.legacyPaneMap), // index.js kabi: v2 chekkasi (agentId -> pane)
   });
   const audits = [];
   const answerPermission = createAnswerHandler({ runtime, audit: (r) => audits.push(r), log: warn });
@@ -247,7 +249,7 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   const port = server.address().port;
   api = attachWs({
     server, guest, guestAuthed, owner: false, home: tmp, poller, actions, answerPermission,
-    notifs: { items: () => notifs.items() }, warn, port,
+    notifs: { items: () => notifs.items() }, warn, port, runtime, legacy: runtime.legacyPaneMap,
     makeMirror: (send) => createMirror({ send, runtime, intervals: { fast: 5, active: 10, idle: 40, boost: 50, change: 100 } }),
     // index.js kabi: yopish faqat egasi serverida (haqiqiy exec, soxta CLOSE_CMD)
     closeOffice: guest ? null : createOfficeCloser({ runtime: tmuxRuntime({}, { commands: { close: closeCmd.cmd } }) }), info: warn,

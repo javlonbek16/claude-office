@@ -20,6 +20,7 @@ const { createMirror } = require("./pane-mirror");
 const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
+const { createV2 } = require("./protocol/v2");
 const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
 const { createServiceWatcher, composeEnrich } = require("./service-watch");
@@ -81,6 +82,8 @@ if (config.STATE_SERVE) {
     });
   }
 }
+// v2 wire chekkasi uchun id <-> pane jadvali (faqat in-process runtime, port kontraktidan tashqari; protocol-v3.md §6.4)
+const legacy = runtime.legacyPaneMap;
 const source = createSource({ runtime, sessions });
 // Ruxsat dialoglari mehmonga ko'rsatilmaydi (guestView) — mehmon rejimida capture ham qilinmaydi.
 // Servis to'xtashi (running true -> false) — bildirishnoma (faqat egasi serverida, faylga yozilmaydi).
@@ -94,6 +97,7 @@ const poller = createPoller({
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
   guestShare: GUEST ? null : createGuestShare().read,
   onGuestDenied: GUEST ? (client, sess) => guestAudit.record("office_denied", { ip: client.ip, sid: client.sid, req: sess }) : null,
+  wire: createV2(legacy),
 });
 const actions = createActions({ runtime, sessions, poller });
 
@@ -106,7 +110,7 @@ const server = http.createServer(createHttpHandler({
 const ws = attachWs({
   server, guest: GUEST, guestAuthed: auth ? auth.guestAuthed : () => false, owner, home: config.HOME,
   poller, actions, answerPermission: createAnswerHandler({ runtime, audit: createAuditWriter() }), notifs: { items: () => (notifs ? notifs.items() : []) },
-  makeMirror: (send) => createMirror({ send, runtime }), port: PORT, audit: guestAudit,
+  makeMirror: (send) => createMirror({ send, runtime }), port: PORT, audit: guestAudit, runtime, legacy,
   // ofisni yopish (close_office) — faqat egasi serverida; mehmonga baribir err:"guest"
   closeOffice: GUEST ? null : createOfficeCloser({ runtime }),
 });

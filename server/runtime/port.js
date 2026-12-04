@@ -6,27 +6,35 @@
 //   (terminal:false — terminalsiz runtime, V6: terminal amallari "unsupported").
 // Xato: RuntimeError { code, message } (toJSON shu ikki maydon): unknown_op | bad_args | unsupported | runtime.
 // Muayyan adapterni (server/runtime/<nom>/) faqat server/index.js tanlaydi; qolgan modullar faqat shu faylga tayanadi.
-// Op'lar v2 klient xabarlariga yaqin, agent hozircha v2 `pane` id bilan (v3 agentId — keyin, docs/protocol-v3.md §6):
+// Op'lar v2 klient xabarlariga yaqin. Agent va servis — barqaror shaffof id bilan (docs/protocol-v3.md §6.1): agentId
+// `a_<16 hex>`, serviceId `s_<16 hex>`; tmux pane va boshqa joylashuv ma'lumoti port orqali o'tmaydi.
 //   listOffices {} -> {offices: string[] | null}           (null — xato, oxirgi ro'yxat saqlanadi)
-//   snapshot {offices} -> {offices: {<ofis>: {agents, dir, services} | null}}
-//   capture {pane, back, knownRows, urgent} -> {screen, cols, rows, cx, cy, cursor, dead, back}
-//   sendInput {pane, data} -> {}                           (klaviatura baytlari)
-//   scroll {pane, up, n, x, y, back} -> {back}
-//   fit {pane, cols, rows, prev} -> {fitted}  ·  restore {fitted} -> {}
-//   agentStatus {pane} -> {running, launchable}  ·  agentInfo {pane} -> {role, launch}
-//   wake {pane} -> {}  ·  sendTask {pane, text} -> {}  ·  setModel {pane, model, sessionId} -> {ok, err?}
+//   snapshot {offices} -> {offices: {<ofis>: {agents: [{role, agentId, state, ...}], dir,
+//                                              services: [{name, serviceId, running, code}]} | null}}
+//   resolve {id} -> {office, kind: "agent"|"service"}  (noma'lum id — {office: null, kind: null}; pane berilmaydi)
+// id oladigan op'lar chaqiruvchi ofisini ham oladi: adapter id shu ofisga tegishliligini (resolve + ofis tarkibi) o'zi
+// tekshiradi, begona/noma'lum id — RuntimeError bad_args (answerPermission — {ok:false, err:"pane"}). Agent op'lari
+// (agentStatus..setModel, ruxsat) servis id'sini ham rad etadi:
+//   capture {office, id, back, knownRows, urgent} -> {screen, cols, rows, cx, cy, cursor, dead, back}
+//   sendInput {office, id, data} -> {}                     (klaviatura baytlari)
+//   scroll {office, id, up, n, x, y, back} -> {back}
+//   fit {office, id, cols, rows, prev} -> {fitted}  ·  restore {fitted} -> {}
+//   agentStatus {office, id} -> {running, launchable}  ·  agentInfo {office, id} -> {role, launch}
+//   wake {office, id} -> {}  ·  sendTask {office, id, text} -> {}  ·  setModel {office, id, model, sessionId} -> {ok, err?}
 //   openOffice {dir, resume} -> {ok, err, office}  ·  closeOffice {office, force, timeoutMs} -> {ok, err?, busy?}
 //   listConversations {dir} -> {list: [{id, when, title}]}
-// Ruxsat dialoglari (capabilities.permissions; R2c — parser, eskirish va pane egaligi tekshiruvi adapterda, tugmalar
+// Ruxsat dialoglari (capabilities.permissions; R2c — parser, eskirish va egalik tekshiruvi adapterda, tugmalar
 // chegaradan o'tmaydi — server faqat id va javobni yuboradi):
-//   detectPermission {office, panes} -> {permissions: {<pane>: {id, type, prompt, detail, options, truncated?}}}
-//     (faqat dialog aniq tanilgan pane'lar; ofisga tegishli bo'lmagan pane o'qilmaydi)
-//   answerPermission {office, pane, id, choice, confirm?} -> {ok, err?, type, kind}
+//   detectPermission {office, agentIds} -> {permissions: {<agentId>: {id, type, prompt, detail, options, truncated?}}}
+//     (faqat dialog aniq tanilgan agentlar; ofisga tegishli bo'lmagan id o'qilmaydi)
+//   answerPermission {office, agentId, id, choice, confirm?} -> {ok, err?, type, kind}
 //     (err — wire kodi: pane | stale | choice | ERR_RUNTIME; type/kind — log uchun xavfsiz so'z yoki "-")
+// In-process tmux runtime qo'shimcha `legacyPaneMap` (localRef, idOfPane) beradi — u port kontraktiga kirmaydi, faqat
+// v2 wire chekkasi (server/protocol/v2.js) ishlatadi; masofadagi runtime va hub uni implement qilmaydi (§6.4).
 "use strict";
 
 const OPS = Object.freeze([
-  "listOffices", "snapshot",
+  "listOffices", "snapshot", "resolve",
   "capture", "sendInput", "scroll", "fit", "restore",
   "agentStatus", "agentInfo", "wake", "sendTask", "setModel",
   "openOffice", "closeOffice", "listConversations",

@@ -143,7 +143,7 @@ test("mirror: capture davomida watch boshqa pane'ga — eski natija yuborilmaydi
   await settle();
   await h.flush();
   assert.deepStrictEqual(h.caps.map((c) => c.pane), ["%1", "%2"]);
-  assert.deepStrictEqual(h.sent.map((s) => s.msg.pane), ["%2"], "%1 natijasi tashlandi");
+  assert.deepStrictEqual(h.sent.map((s) => s.msg.target), ["%2"], "%1 natijasi tashlandi");
   assert.strictEqual(h.maxInflight, 1);
   await h.m.close();
 });
@@ -163,7 +163,7 @@ test("mirror dedupe: ekran, kursor yoki o'lcham o'zgarsa yuboriladi; bir xil bo'
   await h.flush();
   await h.advance(60);
   assert.deepStrictEqual(h.sent.map((s) => [s.msg.screen, s.msg.cx, s.msg.cols]), [["a", 0, 80], ["a", 5, 80], ["a", 5, 100], ["b", 5, 100]]);
-  assert.deepStrictEqual(Object.keys(h.sent[0].msg).sort(), ["back", "cols", "cursor", "cx", "cy", "dead", "pane", "rows", "screen", "t"]);
+  assert.deepStrictEqual(Object.keys(h.sent[0].msg).sort(), ["back", "cols", "cursor", "cx", "cy", "dead", "rows", "screen", "t", "target"]);
   assert.strictEqual(h.sent[0].msg.t, "screen");
   await h.m.watch("%1");
   await h.flush();

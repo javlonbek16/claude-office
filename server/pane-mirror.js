@@ -1,18 +1,21 @@
 // Ekran ko'zgusi: tanlangan agent ekranini brauzerga ko'chiradi, klaviaturani qaytaradi (AgentRuntime terminal op'lari).
-// Har klient uchun bitta. Interval moslashuvchan (setTimeout zanjiri, capture'lar ustma-ust tushmaydi):
+// Har klient uchun bitta. Agent/servis — ichki id (target) va uning ofisi bilan; pane'ni runtime o'zi topadi
+// (xodim qayta ishga tushsa id o'zgarmaydi, ko'zgu uzilmaydi). Kadr: {t:"screen", target, ...} — wire shakliga ws.js
+// chekkasi (server/protocol/v2.js) aylantiradi. Interval moslashuvchan (setTimeout zanjiri, capture'lar ustma-ust tushmaydi):
 // input/scroll/fit dan keyin 2 s — 100 ms, ekran oxirgi 3 s ichida o'zgargan — 250 ms, aks holda 1 s.
 "use strict";
 
 const FAST = 100, ACTIVE = 250, IDLE = 1000;
 const BOOST_MS = 2000, CHANGE_MS = 3000;
 
-// AgentRuntime terminal op'lari -> ko'zgu amallari (bir xil imzo; testda soxta ops beriladi)
+// AgentRuntime terminal op'lari -> ko'zgu amallari (testda soxta ops beriladi). Oxirgi argument — id egasi ofis
+// (runtime egalikni tekshiradi)
 function runtimeOps(runtime) {
   return {
-    capture: (pane, back, knownRows, urgent) => runtime.call("capture", { pane, back, knownRows, urgent: !!urgent }),
-    sendHex: (pane, data) => runtime.call("sendInput", { pane, data }),
-    scroll: async (pane, up, n, x, y, back) => (await runtime.call("scroll", { pane, up, n, x, y, back })).back,
-    fitWindow: async (pane, cols, rows, prev) => (await runtime.call("fit", { pane, cols, rows, prev: prev || null })).fitted,
+    capture: (id, back, knownRows, urgent, office) => runtime.call("capture", { office, id, back, knownRows, urgent: !!urgent }),
+    sendHex: (id, data, office) => runtime.call("sendInput", { office, id, data }),
+    scroll: async (id, up, n, x, y, back, office) => (await runtime.call("scroll", { office, id, up, n, x, y, back })).back,
+    fitWindow: async (id, cols, rows, prev, office) => (await runtime.call("fit", { office, id, cols, rows, prev: prev || null })).fitted,
     restoreWindow: async (fitted) => { if (fitted) await runtime.call("restore", { fitted }); },
   };
 }
@@ -20,7 +23,8 @@ function runtimeOps(runtime) {
 // send(obj) — klientga xabar. runtime — AgentRuntime; ops — ko'zgu amallari (standart: runtime'dan, testda soxta)
 function createMirror({ send, runtime, ops = runtimeOps(runtime), now = Date.now, intervals = {} }) {
   const iv = { fast: FAST, active: ACTIVE, idle: IDLE, boost: BOOST_MS, change: CHANGE_MS, ...intervals };
-  let watched = null;
+  let watched = null;         // kuzatilayotgan agent/servis id'si
+  let watchedOffice = null;   // uning ofisi
   let lastScreen = "";
   let lastRows = 0;
   let back = 0;              // tarixda qancha qator yuqoriga siljigan (sichqonchasiz pane'lar)
@@ -44,19 +48,19 @@ function createMirror({ send, runtime, ops = runtimeOps(runtime), now = Date.now
   };
 
   async function pushScreen() {
-    const pane = watched;
-    if (!pane) return;
+    const target = watched;
+    if (!target) return;
     const fast = urgent;
     urgent = false;
-    const c = await ops.capture(pane, back, lastRows, fast);
-    if (pane !== watched) return; // shu orada boshqa pane tanlangan
+    const c = await ops.capture(target, back, lastRows, fast, watchedOffice);
+    if (target !== watched) return; // shu orada boshqa agent tanlangan
     if (!Number.isInteger(c.cols) || !Number.isInteger(c.rows)) return; // pane yopilgan
     lastRows = c.rows;
     const key = c.screen + c.cx + "," + c.cy + c.cols + "x" + c.rows;
     if (key === lastScreen) return;
     lastScreen = key;
     changedAt = now();
-    send({ t: "screen", pane, ...c });
+    send({ t: "screen", target, ...c });
   }
 
   async function tick() {
@@ -85,12 +89,13 @@ function createMirror({ send, runtime, ops = runtimeOps(runtime), now = Date.now
 
   const boost = () => { boostUntil = now() + iv.boost; };
 
-  async function watch(pane) {
-    if (fitted && pane !== watched) {
+  async function watch(target, office = null) {
+    if (fitted && target !== watched) {
       await ops.restoreWindow(fitted);
       fitted = null;
     }
-    watched = pane || null;
+    watched = target || null;
+    watchedOffice = watched ? office : null;
     back = 0;
     lastScreen = "";
     lastRows = 0;
@@ -102,18 +107,18 @@ function createMirror({ send, runtime, ops = runtimeOps(runtime), now = Date.now
     }
   }
 
-  async function fit(pane, cols, rows) {
-    if (!pane || pane !== watched) return;
-    fitted = await ops.fitWindow(pane, cols, rows, fitted);
+  async function fit(target, cols, rows) {
+    if (!target || target !== watched) return;
+    fitted = await ops.fitWindow(target, cols, rows, fitted, watchedOffice);
     boost();
     poke(120);
   }
 
-  function scroll(pane, up, n, x, y) {
-    if (!pane || pane !== watched) return scrollChain;
+  function scroll(target, up, n, x, y) {
+    if (!target || target !== watched) return scrollChain;
     scrollChain = scrollChain.then(async () => {
-      if (pane !== watched) return;
-      back = await ops.scroll(pane, up, n, x, y, back);
+      if (target !== watched) return;
+      back = await ops.scroll(target, up, n, x, y, back, watchedOffice);
       urgent = true;
       boost();
       poke(40);
@@ -121,9 +126,9 @@ function createMirror({ send, runtime, ops = runtimeOps(runtime), now = Date.now
     return scrollChain;
   }
 
-  async function input(pane, data) {
+  async function input(target, data, office = watchedOffice) {
     back = 0;
-    if (pane && typeof data === "string") await ops.sendHex(pane, data);
+    if (target && typeof data === "string") await ops.sendHex(target, data, office);
     urgent = true;
     boost();
     poke(30);
@@ -146,6 +151,7 @@ function createMirror({ send, runtime, ops = runtimeOps(runtime), now = Date.now
     clearTimeout(timer);
     timer = null;
     watched = null;
+    watchedOffice = null;
     const f = fitted;
     fitted = null;
     await ops.restoreWindow(f);

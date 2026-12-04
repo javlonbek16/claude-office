@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { detectWithId, createPermissionOps } = require("../../server/runtime/tmux-cpanel/permission");
 const { createPermissionEnricher } = require("../../server/permission-wire");
+const { createV2 } = require("../../server/protocol/v2");
 const { validate, PermissionCore, Agent } = require("./schemas.cjs");
 const { fx } = require("./harness");
 
@@ -62,18 +63,25 @@ test("y/n dialogi: kalitlar y va n", () => {
   assert.deepStrictEqual(p.options.map((o) => o.key), ["y", "n"]);
 });
 
-test("enricher: waiting agentga permission qo'shiladi, natijaviy agent Agent sxemasiga mos; boshqalarda maydon yo'q", async () => {
-  const agent = (pane, state) => ({ role: "r", pane, state, when: "", what: "", tokens: { today: 0, total: 0, ctx: 0, helpers: 0, parts: [] }, helpers: [] });
-  const st = { agents: [agent("%1", "waiting"), agent("%2", "busy"), agent("%3", "waiting"), { ...agent("%4", "waiting"), permission: { stale: 1 } }] };
+test("enricher: waiting agentga permission qo'shiladi, natijaviy agent (v2 shaklida) Agent sxemasiga mos; boshqalarda maydon yo'q", async () => {
+  // F-5a: ichki holatda agent — agentId bilan (pane'siz); v2 simida pane — chekkada (server/protocol/v2.js)
+  const pane = (id) => `%${id.slice(2)}`;
+  const agent = (agentId, state) => ({ role: "r", agentId, state, when: "", what: "", tokens: { today: 0, total: 0, ctx: 0, helpers: 0, parts: [] }, helpers: [] });
+  const st = { agents: [agent("a_1", "waiting"), agent("a_2", "busy"), agent("a_3", "waiting"), { ...agent("a_4", "waiting"), permission: { stale: 1 } }] };
   const caps = { "%1": fx("plan.txt"), "%2": fx("bash-curl.txt"), "%3": fx("after-answer.txt"), "%4": fx("after-deny.txt") };
-  // R2c: aniqlash adapterda — ofis tarkibi adapter snapshot'idan (observe), capture soxta
+  // R2c: aniqlash adapterda — ofis tarkibi adapter snapshot'idan (observe), capture soxta; id <-> pane — adapter jadvali o'rnida
   const ops = createPermissionOps({ pollCapture: async (p) => caps[p] });
-  ops.observe({ "cp-a": { agents: st.agents } });
-  await createPermissionEnricher({ detect: async (office, panes) => (await ops.detectPermission({ office, panes })).permissions })(st, "cp-a");
+  ops.observe({ "cp-a": { agents: st.agents.map((a) => ({ pane: pane(a.agentId) })) } });
+  const detect = async (office, ids) => {
+    const { permissions } = await ops.detectPermission({ office, panes: ids.map(pane) });
+    return Object.fromEntries(Object.entries(permissions).map(([p, v]) => [`a_${p.slice(1)}`, v]));
+  };
+  await createPermissionEnricher({ detect })(st, "cp-a");
   assert.strictEqual(st.agents[0].permission.type, "plan");
   assert.ok(Number.isInteger(st.agents[0].permission.since) && st.agents[0].permission.since > 1e12, "since — epoch ms");
   assert.ok(!("permission" in st.agents[1]), "busy — capture qilinmaydi");
   assert.ok(!("permission" in st.agents[2]));
   assert.ok(!("permission" in st.agents[3]), "eski permission o'chiriladi");
-  for (const a of st.agents) assert.deepStrictEqual(validate(Agent, a), []);
+  const v2 = createV2({ localRef: pane, idOfPane: () => null }).state(st);
+  for (const a of v2.agents) assert.deepStrictEqual(validate(Agent, a), []);
 });
