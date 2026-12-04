@@ -10,29 +10,36 @@
 //   listOffices {} -> {offices: string[] | null}           (null — xato, oxirgi ro'yxat saqlanadi)
 //   snapshot {offices} -> {offices: {<ofis>: {agents, dir, services} | null}}
 //   capture {pane, back, knownRows, urgent} -> {screen, cols, rows, cx, cy, cursor, dead, back}
-//   captureText {pane, lines, urgent} -> {text}           (urgent: navbatsiz, xato/bo'sh bo'lsa reject)
 //   sendInput {pane, data} -> {}                           (klaviatura baytlari)
-//   sendKeys {pane, keys, literal} -> {sent}               (ruxsat dialogi tugmalari, faqat ruxsat etilgan ro'yxat)
 //   scroll {pane, up, n, x, y, back} -> {back}
 //   fit {pane, cols, rows, prev} -> {fitted}  ·  restore {fitted} -> {}
 //   agentStatus {pane} -> {running, launchable}  ·  agentInfo {pane} -> {role, launch}
 //   wake {pane} -> {}  ·  sendTask {pane, text} -> {}  ·  setModel {pane, model, sessionId} -> {ok, err?}
 //   openOffice {dir, resume} -> {ok, err, office}  ·  closeOffice {office, force, timeoutMs} -> {ok, err?, busy?}
 //   listConversations {dir} -> {list: [{id, when, title}]}
+// Ruxsat dialoglari (capabilities.permissions; R2c — parser, eskirish va pane egaligi tekshiruvi adapterda, tugmalar
+// chegaradan o'tmaydi — server faqat id va javobni yuboradi):
+//   detectPermission {office, panes} -> {permissions: {<pane>: {id, type, prompt, detail, options, truncated?}}}
+//     (faqat dialog aniq tanilgan pane'lar; ofisga tegishli bo'lmagan pane o'qilmaydi)
+//   answerPermission {office, pane, id, choice, confirm?} -> {ok, err?, type, kind}
+//     (err — wire kodi: pane | stale | choice | ERR_RUNTIME; type/kind — log uchun xavfsiz so'z yoki "-")
 "use strict";
 
 const OPS = Object.freeze([
   "listOffices", "snapshot",
-  "capture", "captureText", "sendInput", "sendKeys", "scroll", "fit", "restore",
+  "capture", "sendInput", "scroll", "fit", "restore",
   "agentStatus", "agentInfo", "wake", "sendTask", "setModel",
   "openOffice", "closeOffice", "listConversations",
+  "detectPermission", "answerPermission",
 ]);
 // Terminal (ekran va klaviatura) op'lari — capabilities.terminal false bo'lsa qo'llab-quvvatlanmaydi
-const TERMINAL_OPS = Object.freeze(["capture", "captureText", "sendInput", "sendKeys", "scroll", "fit", "restore"]);
+const TERMINAL_OPS = Object.freeze(["capture", "sendInput", "scroll", "fit", "restore"]);
+// Ruxsat op'lari — capabilities.permissions false bo'lsa qo'llab-quvvatlanmaydi
+const PERMISSION_OPS = Object.freeze(["detectPermission", "answerPermission"]);
 // §7.6 hodisalar oqimi (zahira: hozirgi adapter holatni poll orqali beradi)
 const EVENTS = Object.freeze(["snapshot", "screen", "permission", "notif"]);
 const CAPABILITIES = Object.freeze(["mirror", "input", "permissions", "services", "branch", "terminal"]);
-// Wire protokol v2 xato kodi (ws.js, permission.js, permission-wire.js): agent terminaliga amal bajarilmadi.
+// Wire protokol v2 xato kodi (ws.js, permission-wire.js, adapterlarning answerPermission): agent terminaliga amal bajarilmadi.
 // Qiymat tarixiy, protokolning bir qismi — o'zgarmaydi (ADR-0025)
 const ERR_RUNTIME = "tmux";
 
@@ -72,7 +79,7 @@ function createRuntime({ capabilities = {}, ops = {} }) {
     if (typeof op !== "string" || !OPS.includes(op)) throw new RuntimeError("unknown_op", `noma'lum op: ${String(op)}`);
     if (!isArgs(args)) throw new RuntimeError("bad_args", `${op}: args faqat JSON obyekt`);
     const fn = Object.prototype.hasOwnProperty.call(ops, op) ? ops[op] : null;
-    if (!fn || (!caps.terminal && TERMINAL_OPS.includes(op))) throw new RuntimeError("unsupported", `${op}: bu runtime'da yo'q`);
+    if (!fn || (!caps.terminal && TERMINAL_OPS.includes(op)) || (!caps.permissions && PERMISSION_OPS.includes(op))) throw new RuntimeError("unsupported", `${op}: bu runtime'da yo'q`);
     try {
       return await fn(args);
     } catch (err) {
@@ -96,4 +103,4 @@ function createRuntime({ capabilities = {}, ops = {} }) {
   return { runtime: { call, on, capabilities: caps }, emit };
 }
 
-module.exports = { createRuntime, RuntimeError, OPS, TERMINAL_OPS, EVENTS, CAPABILITIES, ERR_RUNTIME, isJsonValue };
+module.exports = { createRuntime, RuntimeError, OPS, TERMINAL_OPS, PERMISSION_OPS, EVENTS, CAPABILITIES, ERR_RUNTIME, isJsonValue };

@@ -1,10 +1,12 @@
 'use strict';
 // Claude Code ruxsat dialoglarini pane matnidan aniqlash va javob yuborish (docs/architecture.md §3.6.1).
+// R2c: tmux-cpanel adapterining qismi (AgentRuntime detectPermission/answerPermission) — TUI parseri, eskirish
+// tekshiruvi (stale-guard), pane ofisga tegishliligi va tugmalar ketma-ketligi shu yerda; server faqat id va javob yuboradi.
 // Sof modul — Node built-in va port konstantasi (wire xato kodi), terminal/state tashqaridan (deps) beriladi.
 // Qoida: naqsh aniq mos kelmasa — null (fail closed).
 
 const crypto = require('crypto');
-const { ERR_RUNTIME } = require('./runtime/port');
+const { ERR_RUNTIME } = require('../port');
 
 const WINDOW = 80;
 const MAX_PROMPT = 200;
@@ -381,13 +383,24 @@ const inFlight = new Set();
 async function answer(msg = {}, deps = {}) {
   const ctx = { type: '-', kind: '-' };
   const r = await answerChecked(msg || {}, deps, ctx);
+  logAnswer(r, ctx, msg, deps);
+  return r;
+}
+
+// answer() bilan bir xil, lekin logga yozmaydi: {ok, err?, type, kind} — log qatorini chaqiruvchi (server) yozadi
+async function answerQuiet(msg = {}, deps = {}) {
+  const ctx = { type: '-', kind: '-' };
+  const r = await answerChecked(msg || {}, deps, ctx);
+  return { ...r, type: ctx.type, kind: ctx.kind };
+}
+
+function logAnswer(r, ctx, msg, deps) {
   const pane = msg && typeof msg.pane === 'string' && PANE_RE.test(msg.pane) ? msg.pane : '-';
   const id = msg && typeof msg.id === 'string' && ID_RE.test(msg.id) ? msg.id : '-';
   const log = typeof deps.log === 'function' ? deps.log : console.warn;
   try {
     log(`answer_permission ${r.ok ? 'ok' : r.err} pane=${pane} type=${ctx.type} kind=${ctx.kind} id=${id}`);
   } catch (_) { /* log xatosi javobni buzmaydi */ }
-  return r;
 }
 
 const word = (x) => (typeof x === 'string' && SAFE_WORD_RE.test(x) ? x : '-');
@@ -483,11 +496,88 @@ async function send(deps, pane, keys, literal) {
   }
 }
 
+// Pane ofis holatidagi agent yoki servis pane'imi (server/security.js isOfficePane bilan bir xil qoida — adapter
+// server/* ni require qilmaydi, chegara testi).
+function isOfficePane(state, pane) {
+  if (typeof pane !== 'string' || !PANE_RE.test(pane)) return false;
+  if (!state || typeof state !== 'object') return false;
+  for (const key of ['agents', 'services']) {
+    const list = state[key];
+    if (!Array.isArray(list)) continue;
+    for (const it of list) {
+      if (it && typeof it === 'object' && it.pane === pane) return true;
+    }
+  }
+  return false;
+}
+
+// --- AgentRuntime op'lari (detectPermission, answerPermission) ---
+
+// Ofis tarkibi adapterning o'zi qaytargan snapshot'dan (observe) — serverga ishonilmaydi; dialog keshi — oxirgi
+// detectPermission natijasi (server poller'idagi agents[i].permission bilan bir xil manba, bir xil tik).
+// pollCapture(pane) — poll navbatidagi capture (xato — ""), urgentCapture(pane) — navbatsiz, xato/bo'sh bo'lsa reject;
+// sendKeys(pane, keys, {literal}) -> true | false | reject. detect — testlar uchun parser soxtasi (standart detectWithId).
+function createPermissionOps({ pollCapture, urgentCapture, sendKeys, detect = detectWithId }) {
+  const offices = new Map(); // ofis -> { agents: pane[], services: pane[], perms: Map<pane, natija> }
+  const panesOf = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && typeof x.pane === 'string').map((x) => x.pane) : []);
+
+  // snapshot natijasi {<ofis>: {agents, services} | null}: null (xato yoki qator yo'q) — oxirgi tarkib saqlanadi
+  // (poller kabi); aniq `agents: []` — bo'sh tarkib. Ofisda endi yo'q pane'larning dialog keshi ham tashlanadi
+  function observe(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    for (const [office, o] of Object.entries(snap)) {
+      if (!o || !Array.isArray(o.agents)) continue;
+      const agents = panesOf(o.agents);
+      const prev = offices.get(office);
+      const perms = new Map(prev ? [...prev.perms].filter(([p]) => agents.includes(p)) : []);
+      offices.set(office, { agents, services: panesOf(o.services), perms });
+    }
+  }
+
+  // listOffices natijasi (null — xato, hech narsa o'zgarmaydi): ro'yxatda yo'q (yopilgan) ofis unutiladi — tmux qayta
+  // ishga tushib %N qayta ishlatilsa, begona pane eski ofisniki bo'lib qolmasin. snapshot faqat ko'rinadigan ofislar
+  // uchun so'raladi, shuning uchun unda yo'qlik ofis yopilganini bildirmaydi — manba faqat listOffices
+  function forgetMissing(list) {
+    if (!Array.isArray(list)) return;
+    for (const office of offices.keys()) if (!list.includes(office)) offices.delete(office);
+  }
+
+  // panes — server so'ragan (waiting) agentlar; ofis agenti bo'lmagan pane o'qilmaydi. Kesh har chaqiruvda almashadi
+  async function detectPermission({ office, panes }) {
+    const entry = offices.get(office);
+    const want = entry ? [...new Set(panes)].filter((p) => entry.agents.includes(p)) : [];
+    const perms = new Map();
+    await Promise.all(want.map(async (p) => {
+      let perm = null;
+      try { perm = detect(p, await pollCapture(p)); } catch (_) { perm = null; }
+      if (perm) perms.set(p, perm);
+    }));
+    if (entry) entry.perms = perms;
+    return { permissions: Object.fromEntries(perms) };
+  }
+
+  async function answerPermission({ office, pane, id, choice, confirm }) {
+    const entry = offices.get(office);
+    const state = entry
+      ? { agents: entry.agents.map((p) => ({ pane: p, permission: entry.perms.get(p) })), services: entry.services.map((p) => ({ pane: p })) }
+      : null;
+    const msg = { pane, id, choice };
+    if (confirm !== undefined) msg.confirm = confirm;
+    return answerQuiet(msg, { guest: false, state, isOfficePane, capture: urgentCapture, sendKeys });
+  }
+
+  return { observe, forgetMissing, detectPermission, answerPermission };
+}
+
 module.exports = {
   parse,
   detect,
   permissionId,
   detectWithId,
   answer,
+  answerQuiet,
   stripAnsi,
+  isOfficePane,
+  createPermissionOps,
+  WINDOW,
 };

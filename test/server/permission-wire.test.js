@@ -3,14 +3,37 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
-const { createPermissionEnricher, createAnswerHandler: createHandler, answerDeps: depsOf } = require("../../server/permission-wire");
+const { createPermissionEnricher: createEnricher, createAnswerHandler: createHandler } = require("../../server/permission-wire");
 const { tmuxRuntime } = require("../helpers");
-
-// R2b: javob runtime porti orqali — avvalgi exec soxtasi (x) adapterga answerExec sifatida beriladi
-const createAnswerHandler = ({ exec: x, ...rest }) => createHandler({ ...rest, runtime: tmuxRuntime(x ? { answerExec: x } : {}) });
-const answerDeps = (x) => depsOf(tmuxRuntime({ answerExec: x }));
-const { detectWithId } = require("../../server/permission");
+const { detectWithId, createPermissionOps } = require("../../server/runtime/tmux-cpanel/permission");
 const { guestView } = require("../../server/auth");
+
+// R2c: aniqlash adapterda (detectPermission) — enricher'ga haqiqiy adapter op'i soxta capture/parser bilan ulanadi.
+// Ofis tarkibi (adapter uni o'z snapshot'idan oladi) — so'ralgan pane'lardan
+function createPermissionEnricher({ capture, detect, ...rest } = {}) {
+  const ops = createPermissionOps({ pollCapture: capture, ...(detect ? { detect } : {}) });
+  return createEnricher({
+    ...rest,
+    detect: async (office, panes) => {
+      ops.observe({ [office]: { agents: panes.map((pane) => ({ pane })) } });
+      return (await ops.detectPermission({ office, panes })).permissions;
+    },
+  });
+}
+
+// R2c: javob adapterda (answerPermission) — avvalgi exec soxtasi (x) adapterga answerExec sifatida beriladi; adapter
+// ofis tarkibini o'z snapshot'idan (soxta serve), dialog keshini detectPermission'dan oladi
+async function primedRuntime(x, text, { office = "cp-a", panes = ["%3"] } = {}) {
+  const rt = tmuxRuntime({
+    answerExec: x,
+    serve: { request: async () => JSON.stringify({ offices: { [office]: { agents: panes.map((pane) => ({ role: "dev", pane, state: "waiting" })) } } }) },
+    tmux: async (...a) => (a[0] === "capture-pane" ? text : ""),
+  });
+  await rt.call("snapshot", { offices: [office] });
+  await rt.call("detectPermission", { office, panes });
+  return rt;
+}
+const createAnswerHandler = async ({ exec: x, text, ...rest }) => createHandler({ ...rest, runtime: await primedRuntime(x, text) });
 
 const fx = (name) => fs.readFileSync(path.join(__dirname, "..", "fixtures", "permission", name), "utf8");
 const PERM = { id: "abc123abc123", type: "tool", prompt: "Do you want to proceed?", detail: "", options: [{ key: "1", label: "Yes", kind: "allow" }] };
@@ -58,7 +81,7 @@ test("enricher: capture'lar parallel; capture xatosi — permission yo'q", async
     now: () => 5,
   });
   const st = { agents: [{ pane: "%1", state: "waiting" }, { pane: "%2", state: "waiting" }] };
-  const done = enrich(st);
+  const done = enrich(st, "cp-a");
   await new Promise((r) => setImmediate(r));
   assert.deepStrictEqual(started, ["%1", "%2"], "ikkalasi birinchisi tugashini kutmay boshlandi");
   release();
@@ -116,7 +139,7 @@ test("enricher: permission.since (ms) tiklar orasida barqaror; yangi id yoki yop
 test("enricher: standart detect haqiqiy dialogni taniydi (ANSI bilan)", async () => {
   const enrich = createPermissionEnricher({ capture: async () => fx("write-create.ansi") });
   const st = { agents: [{ pane: "%4", state: "waiting" }] };
-  await enrich(st);
+  await enrich(st, "cp-a");
   assert.strictEqual(st.agents[0].permission.type, "tool");
   assert.match(st.agents[0].permission.id, /^[0-9a-f]{12}$/);
 });
@@ -151,8 +174,8 @@ test("answer handler: raqam tmuxNow bilan literal yuboriladi, kick chaqiriladi",
   const { x, calls } = fakeExec(text);
   let kicks = 0;
   const logs = [];
-  const h = createAnswerHandler({ exec: x, log: (l) => logs.push(l) });
-  const r = await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state, kick: () => kicks++ });
+  const h = await createAnswerHandler({ exec: x, text, log: (l) => logs.push(l) });
+  const r = await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state, kick: () => kicks++, office: "cp-a" });
   assert.deepStrictEqual(r, { ok: true });
   assert.strictEqual(kicks, 1);
   assert.deepStrictEqual(calls, [
@@ -168,14 +191,15 @@ test("answer handler: confirm uzatiladi; terminal-only variant va ofisda yo'q pa
   const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
   const { x, calls } = fakeExec(text);
   const logs = [];
-  const h = createAnswerHandler({ exec: x, log: (l) => logs.push(l) });
-  const deps = { guest: false, state };
+  const h = await createAnswerHandler({ exec: x, text, log: (l) => logs.push(l) });
+  const deps = { guest: false, state, office: "cp-a" };
   assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "2" }, deps), { ok: false, err: "choice" });
   assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "3", confirm: "always" }, deps), { ok: false, err: "choice" });
   assert.deepStrictEqual(calls, []);
-  // isOfficePane (security) — agent ro'yxatida bo'lmagan pane
+  // isOfficePane (adapter, o'z snapshot'i bo'yicha) — agent ro'yxatida bo'lmagan pane
   const other = { agents: [{ pane: "%4", state: "waiting", permission: perm }], services: [] };
-  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state: other }), { ok: false, err: "pane" });
+  const h2 = createHandler({ runtime: await primedRuntime(x, text, { panes: ["%4"] }), log: (l) => logs.push(l) });
+  assert.deepStrictEqual(await h2({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state: other, office: "cp-a" }), { ok: false, err: "pane" });
   assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "2", confirm: "always" }, deps), { ok: true });
   assert.deepStrictEqual(calls.at(-1), ["now", "send-keys", "-t", "%3", "-l", "--", "2"]);
   assert.strictEqual(logs.length, 4);
@@ -187,41 +211,19 @@ test("answer handler: guest belgilanmagan — rad (fail closed); tmuxNow yo'q bo
   const perm = detectWithId("%3", text);
   const state = { agents: [{ pane: "%3", state: "waiting", permission: perm }], services: [] };
   const { x, calls } = fakeExec(text, { now: false });
-  const h = createAnswerHandler({ exec: x, log: () => {} });
-  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { state }), { ok: false, err: "guest" });
+  const h = await createAnswerHandler({ exec: x, text, log: () => {} });
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { state, office: "cp-a" }), { ok: false, err: "guest" });
   assert.deepStrictEqual(calls, []);
-  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state }), { ok: true });
+  assert.deepStrictEqual(await h({ pane: "%3", id: perm.id, choice: "1" }, { guest: false, state, office: "cp-a" }), { ok: true });
   assert.deepStrictEqual(calls, [["capture", "%3", 80], ["literal", "%3", "1"]]);
-});
-
-test("answerDeps: bo'sh capture — xato; literal faqat 1-9/y/n; nomli tugmalar tmuxNow orqali", async () => {
-  const { x, calls } = fakeExec("");
-  const d = answerDeps(x);
-  await assert.rejects(d.capture("%1"));
-  assert.strictEqual(await d.sendKeys("%1", ["rm -rf ~"], { literal: true }), false);
-  assert.strictEqual(await d.sendKeys("%1", [], { literal: true }), false);
-  assert.strictEqual(calls.filter((c) => c[1] === "send-keys").length, 0);
-  assert.strictEqual(await d.sendKeys("%1", ["Down", "Enter"], { literal: false }), true);
-  assert.deepStrictEqual(calls.at(-1), ["now", "send-keys", "-t", "%1", "Down", "Enter"]);
-});
-
-test("answerDeps: runFull xatosi send-keys'da tashlanadi (err tmux bo'ladi)", async () => {
-  const calls = [];
-  const x = { runFull: async (cmd, args) => { calls.push(args); return args[0] === "send-keys" ? { ok: false, stdout: "" } : { ok: true, stdout: "screen" }; },
-    sendKeys: require("../../server/runtime/tmux-cpanel/exec").sendKeys };
-  const d = answerDeps(x);
-  assert.strictEqual(await d.capture("%1"), "screen");
-  await assert.rejects(d.sendKeys("%1", ["1"], { literal: true }));
-  await assert.rejects(d.sendKeys("%1", ["Down", "Enter"], { literal: false }));
-  assert.ok(calls.every((a) => a.includes("%1")));
 });
 
 test("audit: har urinish JSONL qatori, pane matni/label yo'q", async () => {
   const recs = [];
   const state = { agents: [{ role: "backend-developer", pane: "%5", permission: { id: "abc", type: "tool", options: [{ key: "1", label: "Yes", kind: "allow" }] } }] };
-  const h = createAnswerHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
+  const h = createHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
   await h({ pane: "%5", id: "abc", choice: "1" }, { guest: false, state, office: "cp-x" });
-  const h2 = createAnswerHandler({ answer: async () => ({ ok: false, err: "stale" }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
+  const h2 = createHandler({ answer: async () => ({ ok: false, err: "stale" }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
   await h2({ pane: "%5", id: "zzz", choice: "1" }, { guest: false, state, office: "cp-x" });
   assert.deepStrictEqual(recs[0], { ts: "1970-01-01T00:00:00.000Z", who: "local", office: "cp-x", pane: "%5", role: "backend-developer",
     id: "abc", type: "tool", choice: "1", kind: "allow", confirm: null, ok: true, err: null });
@@ -248,7 +250,7 @@ test("audit: createAuditWriter faylga yozadi va 1 MB dan keyin aylantiradi", () 
 
 test("audit: ws darajasidagi rad etish (reject) ham yoziladi", () => {
   const recs = [];
-  const h = createAnswerHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
+  const h = createHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });
   h.reject({ pane: "%38", id: "abc", choice: "1" }, { err: "pane", office: "cp-x" });
   h.reject({ pane: "%1", id: "abc", choice: "1" }, { err: "guest", office: "cp-x", guest: true });
   assert.deepStrictEqual(recs.map((r) => [r.who, r.pane, r.err, r.ok]), [["local", "%38", "pane", false], ["guest", "%1", "guest", false]]);

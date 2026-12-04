@@ -61,8 +61,9 @@ function createTmux(cmd) {
 
 // Nomli tugmalar (literal emas) — faqat ruxsat etilgan ro'yxatdan; boshqasi bo'lsa tmux chaqirilmaydi
 const SEND_KEYS = new Set(["Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "y", "n", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-async function sendKeys(pane, keys, { tmuxFn }) {
+async function sendKeys(pane, keys, { tmuxFn } = {}) {
   if (!Array.isArray(keys) || !keys.length || !keys.every((k) => SEND_KEYS.has(k))) return false;
+  if (typeof tmuxFn !== "function") return false;
   await tmuxFn("send-keys", "-t", pane, ...keys);
   return true;
 }

@@ -1,5 +1,5 @@
-// Ruxsat dialogiga javob uchun tmux amallari (AgentRuntime captureText urgent, sendKeys): navbatsiz va xatoni ajratadigan.
-// Javob mantig'i (dialogni qayta tekshirish, variant, pane egaligi) — server/permission.js da.
+// Ruxsat dialogiga javob uchun tmux amallari (AgentRuntime answerPermission ichida): navbatsiz va xatoni ajratadigan.
+// Javob mantig'i (dialogni qayta tekshirish, variant, pane egaligi) — ./permission.js da.
 "use strict";
 
 const LITERAL_KEY = /^[1-9yn]$/; // literal faqat shu kalitlar (permission.answer raqam/y/n yuboradi)
@@ -26,7 +26,8 @@ function createAnswerIo(x, { tmuxCmd, sendKeys }) {
     },
     // send-keys bo'sh stdout qaytaradi — faqat tashlangan xato muvaffaqiyatsizlik
     sendKeys: async (pane, keys, { literal } = {}) => {
-      if (!literal) return now ? named(pane, keys, { tmuxFn: now }) : named(pane, keys);
+      // now yo'q (test soxtasi): x.sendKeys o'zi yuboradi; exec.sendKeys esa tmuxFn'siz ishlamaydi — yuborilmadi
+      if (!literal) return now ? named(pane, keys, { tmuxFn: now }) : x.sendKeys ? x.sendKeys(pane, keys, {}) : false;
       if (!Array.isArray(keys) || !keys.length || !keys.every((k) => LITERAL_KEY.test(k))) return false;
       for (const k of keys) {
         if (now) await now("send-keys", "-t", pane, "-l", "--", k);

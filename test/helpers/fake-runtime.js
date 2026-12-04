@@ -1,11 +1,39 @@
 "use strict";
 // Xotiradagi soxta AgentRuntime (R2b kontrakt testi va keyingi testlar uchun). Terminalsiz (terminal:false, V6):
-// ekran/klaviatura op'lari "unsupported". Ofislar: { <ofis>: { dir, agents: [{role, pane, state, model}], services } }.
+// ekran/klaviatura op'lari "unsupported". Ofislar: { <ofis>: { dir, agents: [{role, pane, state, model, dialog?}], services } }.
+// permissions:true — ruxsat op'lari (R2c): agentdagi `dialog` ({id, type, prompt, detail, options}) — ochiq ko'rinish;
+// javob dialogni yopadi va `answered` ga yoziladi. permissions:false (standart) — ruxsat op'lari "unsupported".
 const { createRuntime } = require("../../server/runtime/port");
 
-function createFakeRuntime({ offices = {}, conversations = {}, terminal = false } = {}) {
+function createFakeRuntime({ offices = {}, conversations = {}, terminal = false, permissions = false } = {}) {
   const world = JSON.parse(JSON.stringify(offices));
   const sent = []; // [{pane, text}] — sendTask yozuvlari
+  const answered = []; // [{office, pane, id, choice}] — answerPermission yozuvlari
+  const agentIn = (office, pane) => (world[office] ? world[office].agents.find((a) => a.pane === pane) || null : null);
+  const permissionOps = {
+    detectPermission: async ({ office, panes = [] }) => {
+      const out = {};
+      for (const p of panes) {
+        const a = agentIn(office, p);
+        if (a && a.dialog) out[p] = JSON.parse(JSON.stringify(a.dialog));
+      }
+      return { permissions: out };
+    },
+    // xato kodlari tmux adapteri bilan bir xil: begona pane — pane, eskirgan id — stale, variant — choice
+    answerPermission: async ({ office, pane, id, choice, confirm }) => {
+      const a = agentIn(office, pane);
+      if (!a) return { ok: false, err: "pane", type: "-", kind: "-" };
+      if (!a.dialog || a.dialog.id !== id) return { ok: false, err: "stale", type: "-", kind: "-" };
+      const { type } = a.dialog;
+      const opt = a.dialog.options.find((o) => o.key === choice);
+      if (!opt) return { ok: false, err: "choice", type, kind: "-" };
+      if (opt.kind === "allow_always" && confirm !== "always") return { ok: false, err: "choice", type, kind: opt.kind };
+      delete a.dialog;
+      a.state = "busy";
+      answered.push({ office, pane, id, choice });
+      return { ok: true, type, kind: opt.kind };
+    },
+  };
   const agentOf = (pane) => Object.values(world).flatMap((o) => o.agents).find((a) => a.pane === pane) || null;
   const need = (pane) => {
     const a = agentOf(pane);
@@ -13,7 +41,7 @@ function createFakeRuntime({ offices = {}, conversations = {}, terminal = false 
     return a;
   };
   const { runtime, emit } = createRuntime({
-    capabilities: { mirror: terminal, input: terminal, permissions: false, services: true, branch: false, terminal },
+    capabilities: { mirror: terminal, input: terminal, permissions, services: true, branch: false, terminal },
     ops: {
       listOffices: async () => ({ offices: Object.keys(world) }),
       snapshot: async ({ offices: list = [] }) => ({
@@ -50,9 +78,10 @@ function createFakeRuntime({ offices = {}, conversations = {}, terminal = false 
         return { ok: true };
       },
       listConversations: async ({ dir }) => ({ list: (conversations[dir] || []).map((c) => ({ ...c })) }),
+      ...(permissions ? permissionOps : {}),
     },
   });
-  return Object.assign(runtime, { world, sent, emit });
+  return Object.assign(runtime, { world, sent, answered, emit });
 }
 
 module.exports = { createFakeRuntime };

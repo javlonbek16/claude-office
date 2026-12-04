@@ -3,8 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { parse, detect, permissionId, detectWithId, answer } = require('../../server/permission.js');
-const { isOfficePane } = require('../../server/security.js');
+// R2c: parser va javob mantig'i tmux-cpanel adapterida (server/permission.js dan ko'chdi; tekshiruvlar o'zgarmagan)
+const { parse, detect, permissionId, detectWithId, answer, isOfficePane } = require('../../server/runtime/tmux-cpanel/permission.js');
 
 const FX = path.join(__dirname, '..', 'fixtures', 'permission');
 const fx = (name) => fs.readFileSync(path.join(FX, name), 'utf8');
