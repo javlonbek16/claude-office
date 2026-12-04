@@ -18,6 +18,8 @@ set -eu
 
 home="${CLAUDE_OFFICE_HOME:-$HOME/.local/share/claude-office}"
 port="${OFFICE_PORT:-7788}"
+# Server tomonidagi shaxsiy ofis himoyasi (R1: server endi nomni koddan emas, env'dan oladi)
+protected="${OFFICE_PROTECTED:-cp-javlonbek}"
 url="http://127.0.0.1:$port/"
 log="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office.log"
 pidf="${XDG_CACHE_HOME:-$HOME/.cache}/claude-office-$port.pid"
@@ -120,7 +122,7 @@ if [ "${1:-}" = guest ]; then
   # K1 (security-review): node o'rovchi (wrapper) ichida ishlaydi. Server qanday sabab bilan chiqmasin
   # (stop, crash, kill), o'rovchi "guest status" ni chaqiradi: 7799 da bizning mehmon serverimiz qolmagan
   # bo'lsa, Funnel /office o'chiriladi. pid fayliga node'ning o'z pid'i yoziladi (gours/gstop uchun).
-  OFFICE_GUEST=1 OFFICE_HOST="$ghost" OFFICE_TRUSTED_PROXY=127.0.0.1,::1 OFFICE_PORT="$gport" OFFICE_PASSWORD="$pw" \
+  OFFICE_GUEST=1 OFFICE_PROTECTED="$protected" OFFICE_HOST="$ghost" OFFICE_TRUSTED_PROXY=127.0.0.1,::1 OFFICE_PORT="$gport" OFFICE_PASSWORD="$pw" \
     OFFICE_GUEST_OFFICES="$gshare" OFFICE_GUEST_SHOW_BRANCH="$([ "$gbranch" = true ] && echo 1 || echo 0)" \
     setsid nohup bash -c 'node "$1" & np=$!; echo "$np" >"$2"; wait "$np"; rc=$?
       [ "$(cat "$2" 2>/dev/null)" = "$np" ] && rm -f "$2"
@@ -243,9 +245,9 @@ if ! up; then
   mkdir -p "$(dirname "$log")"
   # setsid: server uni ishga tushirgan terminal/jarayon yopilsa ham ishlashda davom etadi
   if command -v setsid >/dev/null; then
-    OFFICE_PORT="$port" setsid nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
+    OFFICE_PROTECTED="$protected" OFFICE_PORT="$port" setsid nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
   else
-    OFFICE_PORT="$port" nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
+    OFFICE_PROTECTED="$protected" OFFICE_PORT="$port" nohup node "$home/server.js" >>"$log" 2>&1 </dev/null &
   fi
   echo $! >"$pidf"
   disown 2>/dev/null || true
