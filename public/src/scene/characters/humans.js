@@ -142,8 +142,8 @@ function cullGeometry(geo, P) {
 
 // outfit → kiyim geometriyasi (bo'lsa). Qolgan turlar tana qobig'ida shader bilan.
 const OUTFIT_GARMENTS = {
-  tshirt: ["top_tee", "pants"], shirt: ["top_long", "collar_shirt", "pants"], sweater: ["top_long", "pants"],
-  blazer: ["top_blazer", "pants"],   // yoqa: V ichidagi ko'ylak qobiqdan (collar_shirt bo'yinni halqa bo'lib o'raydi — TA-2 ochiq yoqa qilguncha) hoodie: ["top_hoodie", "hood_hoodie", "pants"],
+  tshirt: ["top_tee", "pants"], shirt: ["top_long", "collar_shirt", "pants"], sweater: ["top_long", "collar_shirt", "pants"],
+  blazer: ["top_blazer", "collar_shirt", "pants"], hoodie: ["top_hoodie", "hood_hoodie", "pants"],
 };
 const SNEAKER = (c) => new THREE.Color(c || "#000").getHSL({}).l > 0.6;
 
