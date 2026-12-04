@@ -119,10 +119,12 @@ OFFICE_PORT=7801 node /tmp/claude-office-build/server.js
 ### Tests
 
 ```bash
-timeout 60 node --test test/server      # server
-timeout 60 node --test test/protocol    # WebSocket protocol schemas
-node --test test/client                 # browser-side store, network and scene helpers
+npm test               # server, WebSocket protocol, browser-side helpers and the boundary test
+npm run test:arch      # boundary test only: require/import graph vs. the dependency rules
+npm run test:deploy    # tools/deploy.sh in a sandbox (~3 min, heavy — one heavy job at a time)
 ```
+
+`npm test` loads `test/setup.js`: a temporary `HOME` and `PATH` shims for `tmux` and `cpanel-*`, so a test that forgets its fake fails with "tashqi buyruq chaqirildi" instead of touching a real office. Shared helpers (`sleep`, `until`, `tmpDir`, `listen0`) live in `test/helpers/`.
 
 QA tools (sandbox with fake offices, WebSocket probe, CPU and FPS measurements) live in `tools/qa/`.
 
@@ -171,7 +173,7 @@ The project is not open for outside contributions yet. Until the public release:
 - Work happens on feature branches; the system architect merges to `main`.
 - Small steps, covered by tests, no behaviour change in refactors.
 - Keep the repo free of secrets, personal paths and real session or company names.
-- Run `node --test test/server`, `node --test test/protocol` and `node --test test/client` before asking for a merge.
+- Run `npm test` before asking for a merge.
 
 A `CONTRIBUTING.md` will follow with the open-source release.
 

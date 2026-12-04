@@ -246,7 +246,8 @@ guest_detect() {
     GUEST_SKIP="$GUEST_PORT dagi mehmon jarayoni ($lp) pid fayldagi (${fp:-mavjud emas}) emas — guest start uni to'xtata olmaydi"
     say "Mehmon serveri ($GUEST_PORT): ishlayapti, pid $lp; $GUEST_SKIP"
   fi
-  # Ulashish fayli: {enabled, port, offices, showBranch, since} → guest start argumentlari (har qatorda bittadan)
+  # Ulashish fayli: {enabled, port, offices, showBranch, since} → guest start argumentlari (har qatorda bittadan).
+  # OFFICE_PROTECTED (vergul bilan, standart bo'sh) dagi ofislar ham yaroqsiz (guest start ularni o'zi ham rad etadi)
   if out="$(node -e '
     const bad = (m) => { console.error(m); process.exit(1); };
     let j;
@@ -255,8 +256,9 @@ guest_detect() {
     if (!j || j.enabled !== true) bad("enabled true emas");
     if (String(j.port) !== process.argv[2]) bad(`port ${j.port}, kutilgan ${process.argv[2]}`);
     if (!Array.isArray(j.offices)) bad("offices massiv emas");
+    const prot = String(process.env.OFFICE_PROTECTED || "").split(",").map((s) => s.trim()).filter(Boolean);
     for (const o of j.offices)
-      if (typeof o !== "string" || !/^cp-[A-Za-z0-9._-]+$/.test(o) || o === "cp-javlonbek") bad(`noto'"'"'g'"'"'ri ofis: ${o}`);
+      if (typeof o !== "string" || !/^cp-[A-Za-z0-9._-]+$/.test(o) || prot.includes(o)) bad(`noto'"'"'g'"'"'ri ofis: ${o}`);
     if (typeof j.showBranch !== "boolean") bad("showBranch boolean emas");
     for (const o of j.offices) console.log(o);
     if (j.showBranch) console.log("--show-branch");
