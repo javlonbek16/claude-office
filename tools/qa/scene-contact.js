@@ -31,7 +31,8 @@ const zoomK = Number(process.env.C8_ZOOM || 6.5);   // yaqin kadr: 1 = 72.6 px/m
 const maxRoles = +((argv.find((a) => a.startsWith("--roles=")) || "--roles=99").slice(8));   // tez tekshiruv uchun
 if (!port || !outDir) { console.error("kerak: <port> <papka> [--only=L,S,T,I] [--no-sheet]"); process.exit(2); }
 fs.mkdirSync(outDir, { recursive: true });
-const LIM = { devGapMM: 2, gapMM: 1, skinMM: 3, surfMM: 2, scrPlaneMM: 6, scrDeg: 5, tipDyMM: [0, 12], tipHorMM: 40, PEN_MM: Number(process.env.PEN_MM || 8) };
+const LIM = { devGapMM: 2, gapMM: 1, skinMM: 3, surfMM: 2, scrPlaneMM: Number(process.env.C8_SCR_MM || 6), scrDeg: Number(process.env.C8_SCR_DEG || 5),   // Fab qurilmalar qabuli: C8_SCR_MM=2 C8_SCR_DEG=1
+  tipDyMM: [0, 12], tipHorMM: 40, PEN_MM: Number(process.env.PEN_MM || 8) };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let flags = 0;
 const flag = (msg) => { flags++; console.log("FLAG " + msg); };
