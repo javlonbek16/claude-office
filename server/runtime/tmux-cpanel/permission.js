@@ -521,14 +521,25 @@ function createPermissionOps({ pollCapture, urgentCapture, sendKeys, detect = de
   const offices = new Map(); // ofis -> { agents: pane[], services: pane[], perms: Map<pane, natija> }
   const panesOf = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object' && typeof x.pane === 'string').map((x) => x.pane) : []);
 
-  // snapshot natijasi {<ofis>: {agents, services} | null}: null yoki bo'sh — oxirgi tarkib saqlanadi (poller kabi)
+  // snapshot natijasi {<ofis>: {agents, services} | null}: null (xato yoki qator yo'q) — oxirgi tarkib saqlanadi
+  // (poller kabi); aniq `agents: []` — bo'sh tarkib. Ofisda endi yo'q pane'larning dialog keshi ham tashlanadi
   function observe(snap) {
     if (!snap || typeof snap !== 'object') return;
     for (const [office, o] of Object.entries(snap)) {
-      if (!o || !Array.isArray(o.agents) || !o.agents.length) continue;
+      if (!o || !Array.isArray(o.agents)) continue;
+      const agents = panesOf(o.agents);
       const prev = offices.get(office);
-      offices.set(office, { agents: panesOf(o.agents), services: panesOf(o.services), perms: prev ? prev.perms : new Map() });
+      const perms = new Map(prev ? [...prev.perms].filter(([p]) => agents.includes(p)) : []);
+      offices.set(office, { agents, services: panesOf(o.services), perms });
     }
+  }
+
+  // listOffices natijasi (null — xato, hech narsa o'zgarmaydi): ro'yxatda yo'q (yopilgan) ofis unutiladi — tmux qayta
+  // ishga tushib %N qayta ishlatilsa, begona pane eski ofisniki bo'lib qolmasin. snapshot faqat ko'rinadigan ofislar
+  // uchun so'raladi, shuning uchun unda yo'qlik ofis yopilganini bildirmaydi — manba faqat listOffices
+  function forgetMissing(list) {
+    if (!Array.isArray(list)) return;
+    for (const office of offices.keys()) if (!list.includes(office)) offices.delete(office);
   }
 
   // panes — server so'ragan (waiting) agentlar; ofis agenti bo'lmagan pane o'qilmaydi. Kesh har chaqiruvda almashadi
@@ -555,7 +566,7 @@ function createPermissionOps({ pollCapture, urgentCapture, sendKeys, detect = de
     return answerQuiet(msg, { guest: false, state, isOfficePane, capture: urgentCapture, sendKeys });
   }
 
-  return { observe, detectPermission, answerPermission };
+  return { observe, forgetMissing, detectPermission, answerPermission };
 }
 
 module.exports = {

@@ -80,7 +80,11 @@ function createTmuxCpanelRuntime(config, deps = {}) {
   };
 
   const ops = {
-    listOffices: async () => ({ offices: await state.listOffices() }),
+    listOffices: async () => {
+      const offices = await state.listOffices();
+      perm.forgetMissing(offices);
+      return { offices };
+    },
     // ofis tarkibi ruxsat op'lari uchun ham eslab qolinadi (pane egaligi tekshiruvi adapterning o'z ma'lumotidan)
     snapshot: async ({ offices }) => {
       const out = await state.snapshot(Array.isArray(offices) ? offices : []);

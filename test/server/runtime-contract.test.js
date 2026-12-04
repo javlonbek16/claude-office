@@ -237,8 +237,16 @@ function permissionRuntime({ screens = { "%1": FX("bash-curl.txt") } } = {}) {
     calls.push(["now", ...a]);
     return a[0] === "capture-pane" ? screens[a[a.indexOf("-t") + 1]] || "" : "";
   } };
-  const rt = tmuxRuntime({ tmux, answerExec, serve: { request: async () => JSON.stringify({ offices: Object.fromEntries(Object.entries(offices).map(([k, v]) => [k, { agents: v }])) }) } });
-  return { rt, calls };
+  // tmux sessiyalari (listOffices) — testda o'zgartiriladi
+  const sessions = ["cp-a", "cp-b"];
+  const runFull = async (cmd, args = []) => {
+    calls.push([cmd, ...args]);
+    return cmd === "tmux" && args[0] === "list-sessions"
+      ? { ok: true, stdout: sessions.join("\n") + "\n", stderr: "", timedOut: false, code: null }
+      : { ok: false, stdout: "", stderr: "", timedOut: false, code: null };
+  };
+  const rt = tmuxRuntime({ tmux, runFull, answerExec, serve: { request: async () => JSON.stringify({ offices: Object.fromEntries(Object.entries(offices).map(([k, v]) => [k, { agents: v }])) }) } });
+  return { rt, calls, sessions };
 }
 
 test("tmux-cpanel: detectPermission — faqat JSON, id bilan; ofis tarkibi adapter snapshot'idan, begona pane o'qilmaydi", async () => {
@@ -306,4 +314,37 @@ test("tmux-cpanel: noto'g'ri args — bad_args, tmux chaqirilmaydi (pane, ofis, 
     await rejectsWith(rt.call("answerPermission", { ...ARGS.answerPermission, ...over }), "bad_args");
   }
   assert.deepStrictEqual(calls, []);
+});
+
+test("tmux-cpanel: yopilgan ofis unutiladi — listOffices'da yo'q ofisning eski pane'iga answerPermission → pane, tmux chaqirilmaydi", async () => {
+  const { rt, calls, sessions } = permissionRuntime();
+  await rt.call("snapshot", { offices: ["cp-a", "cp-b"] });
+  const { permissions } = await rt.call("detectPermission", { office: "cp-a", panes: ["%1"] });
+  const id = permissions["%1"].id;
+  // listOffices xatosi (null) — tarkib saqlanadi; cp-b yo'qolishi cp-a ga ta'sir qilmaydi
+  sessions.splice(sessions.indexOf("cp-b"), 1);
+  assert.deepStrictEqual((await rt.call("listOffices", {})).offices, ["cp-a"]);
+  assert.deepStrictEqual(await rt.call("answerPermission", { office: "cp-b", pane: "%5", id, choice: "1" }), { ok: false, err: "pane", type: "-", kind: "-" });
+  // cp-a yopildi (tmux qayta ishga tushdi, %1 boshqa sessiyada qayta ishlatilishi mumkin)
+  sessions.length = 0;
+  assert.deepStrictEqual((await rt.call("listOffices", {})).offices, []);
+  calls.length = 0;
+  assert.deepStrictEqual(await rt.call("answerPermission", { office: "cp-a", pane: "%1", id, choice: "1" }), { ok: false, err: "pane", type: "-", kind: "-" });
+  assert.deepStrictEqual(await rt.call("detectPermission", { office: "cp-a", panes: ["%1"] }), { permissions: {} });
+  assert.deepStrictEqual(calls, [], "unutilgan ofis — tmux chaqirilmaydi");
+});
+
+test("tmux-cpanel permission keshi: snapshot null — tarkib saqlanadi, aniq agents: [] — bo'sh; listOffices null — o'zgarmaydi", async () => {
+  const { createPermissionOps } = require("../../server/runtime/tmux-cpanel/permission");
+  const calls = [];
+  const ops = createPermissionOps({ pollCapture: async (p) => { calls.push(p); return FX("bash-curl.txt"); } });
+  ops.observe({ "cp-a": { agents: [{ pane: "%1" }], services: [] } });
+  ops.observe({ "cp-a": null });
+  ops.forgetMissing(null);
+  assert.deepStrictEqual(Object.keys((await ops.detectPermission({ office: "cp-a", panes: ["%1"] })).permissions), ["%1"]);
+  ops.observe({ "cp-a": { agents: [], services: [] } });
+  assert.deepStrictEqual(await ops.detectPermission({ office: "cp-a", panes: ["%1"] }), { permissions: {} });
+  const r = await ops.answerPermission({ office: "cp-a", pane: "%1", id: "000000000000", choice: "1" });
+  assert.strictEqual(r.err, "pane");
+  assert.deepStrictEqual(calls, ["%1"], "bo'sh tarkibdan keyin pane o'qilmaydi");
 });
