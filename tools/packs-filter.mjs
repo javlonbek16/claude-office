@@ -2,10 +2,10 @@
 //   node tools/packs-filter.mjs <out/public> [--commercial] [--active <id>]
 // --commercial: license.commercial=false paketlar (manifest papkasi + files[]) artefaktdan o'chiriladi va index.json'dan chiqariladi;
 //               faol paket tijoriy bo'lmasa — xato. --active: index.json "active" (masalan shaxsiy jonli uchun ow).
-// Har manifest catalog/pack-schema.mjs bilan tekshiriladi; xato bo'lsa build to'xtaydi (exit 1).
+// Har manifest domain/pack.js bilan tekshiriladi; xato bo'lsa build to'xtaydi (exit 1).
 import fs from "node:fs";
 import path from "node:path";
-import { validatePack, validateIndex } from "../catalog/pack-schema.mjs";
+import { validatePack, validateIndex } from "../domain/pack.js";
 
 const args = process.argv.slice(2);
 const pub = args[0];

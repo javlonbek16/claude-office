@@ -4,6 +4,7 @@
 "use strict";
 
 const exec = require("./exec");
+const { runtime } = require("./config");
 
 const FMT = "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag} #{pane_dead}";
 const FAST = 100, ACTIVE = 250, IDLE = 1000;
@@ -56,7 +57,7 @@ function createPaneOps({ tmux = exec.tmux, tmuxNow = exec.tmuxNow, run = exec.ru
     let [win, panes, w, h, sess] = await query();
     if (win && panes !== "1" && (await tmux("show", "-v", "-t", sess, "@grid")).trim() === "1") {
       // tmux "hammasi" ko'rinishi (bir oynada bir necha pane) — har bir agentni o'z oynasiga qaytaramiz
-      await run("cpanel-view", [sess], { unlimited: true });
+      await run(runtime.commands.view, [sess], { unlimited: true });
       [win, panes, w, h] = await query();
     }
     if (!win || panes !== "1") return prev;

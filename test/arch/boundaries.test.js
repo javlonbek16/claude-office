@@ -120,6 +120,11 @@ const RULES = [
     (e) => runtimeRoot(e.from) !== null && e.kind === "file" && !isDomain(e.to) && runtimeRoot(e.to) !== runtimeRoot(e.from)],
   ["runtime-adapter", "muayyan runtime adapterini faqat server/index.js tanlaydi",
     (e) => e.kind === "file" && adapterOf(e.to) !== null && adapterOf(e.to) !== adapterOf(e.from) && !COMPOSITION_ROOTS.has(e.from)],
+  // F-3: npm workspaces (@co/server, @co/public, @co/domain, ...) — build.sh node_modules/@co symlinklarini ko'chirmaydi,
+  // deploy --ref eksportida esa ular $SRC ishchi daraxtiga olib boradi. Paket chegaralari hozircha papka yo'li bilan
+  // (server-web, web-server, domain-pure), build moslanmaguncha @co/* nomi bilan import yo'q (server ↛ @co/public ham)
+  ["workspace-pkg", "@co/* workspace paketlari nomi bilan import qilinmaydi (build.sh ularni ko'chirmaydi)",
+    (e) => e.kind === "package" && (e.to === "@co" || e.to.startsWith("@co/"))],
 ];
 
 function violations(graph) {
@@ -190,12 +195,17 @@ test("qoidalar sintetik grafda: domain, catalog, runtime porti va adapteri, web 
       f("public/src/ui3/roster.js", "public/src/scene/world/layout.js"),
       f("public/src/core/store.js", "public/src/ui3/util.js"),
       f("public/src/scene/new.js", "public/src/core/store.js"),
+      { from: "server/ws.js", kind: "package", to: "@co/public" },
+      { from: "domain/task.js", kind: "package", to: "@co/server/config.js" },
+      { from: "public/src/core/store.js", kind: "package", to: "@co/domain" },
+      { from: "server/ws.js", kind: "package", to: "@coffee/x" }, // ok: boshqa scope
     ],
   };
   assert.deepStrictEqual(violations(g), [
     "catalog-data catalog/roles.js -> (kod fayli)",
     "domain-pure domain/office-name.js -> path",
     "domain-pure domain/office-name.js -> server/config.js",
+    "domain-pure domain/task.js -> @co/server/config.js",
     "runtime-adapter server/actions.js -> runtime/tmux-cpanel/exec.js",
     "runtime-adapter server/ws.js -> server/runtime/tmux-cpanel/index.js",
     "runtime-domain server/runtime/tmux-cpanel/exec.js -> server/log.js",
@@ -205,5 +215,8 @@ test("qoidalar sintetik grafda: domain, catalog, runtime porti va adapteri, web 
     "web-scene-internal public/src/ui3/roster.js -> public/src/scene/world/layout.js",
     "web-server public/src/core/store.js -> runtime/port.js",
     "web-server public/src/net/ws.js -> server/ws-validate.js",
+    "workspace-pkg domain/task.js -> @co/server/config.js",
+    "workspace-pkg public/src/core/store.js -> @co/domain",
+    "workspace-pkg server/ws.js -> @co/public",
   ]);
 });

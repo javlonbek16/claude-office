@@ -21,6 +21,9 @@ packs_args=()
 node "$src/tools/packs-filter.mjs" "$out/public" ${packs_args[@]+"${packs_args[@]}"}
 # Dev sahifalar tarqatilmaydi (ichida lokal yo'llar bor, mehmon ko'ra oladi)
 rm -rf "$out/public/ui-dev.html" "$out/public/ui-dev-permit.html" "$out/public/src/ui3/dev"
+# npm workspace manifesti (@co/public) ham — public/ statik xizmat qilinadi, /package.json ochilib qolmasin.
+# node_modules/@co/* (workspace symlinklari) build'ga olinmaydi: server/ va public/ to'g'ridan-to'g'ri ko'chiriladi.
+rm -f "$out/public/package.json"
 # Devordagi brend belgisi (white-label): sukut bo'sh (tijoriy build'da kompaniya nomi yo'q). Shaxsiy jonli, masalan:
 #   CO_BRAND_NAME="ISHONCH IT" [CO_BRAND_ACCENT=#F0916B] [CO_BRAND_LOGO=config/logo.png] ./build.sh <papka>
 if [ -n "${CO_BRAND_NAME:-}${CO_BRAND_LOGO:-}" ]; then
