@@ -217,3 +217,47 @@ export const CONVOS = () => [
   { id: "c3e9f210-km", when: "1-dekabr", title: "DEV-5662 — KM ishlari hisoboti" },
   { id: "e0b4d6aa-oauth", when: "28-noyabr", title: "OAuth2 Google provider qo'shish <script>alert(1)</script>" },
 ];
+
+/**
+ * Mualliflar oynasi (credits.js) uchun soxta packs/ (harness http.server'ida haqiqiy packs/ yo'q).
+ * mode: ok (missing-pack — 404, "Bad ID" — filtrlanadi, ow — xavfli url/file matn bo'lib chiqadi) | empty (paketsiz index) | error (index 404).
+ * Kalit — URL, qiymat — JSON; yo'q kalit — 404.
+ */
+export function creditsFiles(mode = "ok") {
+  if (mode === "error") return {};
+  if (mode === "empty") return { "packs/index.json": { default: "quaternius-ubc", active: "quaternius-ubc", packs: [] } };
+  return {
+    "packs/index.json": { default: "quaternius-ubc", active: "quaternius-ubc", packs: ["quaternius-ubc", "ow", "kenney-furniture", "missing-pack", "Bad ID"] },
+    "packs/quaternius-ubc/pack.json": {
+      id: "quaternius-ubc", kind: "character", version: "1.0.0", name: { uz: "Quaternius personajlari (sukut)", en: "Quaternius characters (default)" },
+      author: "Quaternius; kiyim va sochlar — claude-office", source: "biz",
+      license: {
+        spdx: "CC0-1.0", commercial: true, file: "models/humans/LICENSE.txt",
+        attribution: [
+          { title: "Universal Base Characters [Standard]", author: "Quaternius", url: "https://quaternius.com", license: "CC0-1.0", changes: "teksturalar kichraytirilgan (webp), meshopt bilan siqilgan" },
+          { title: "Universal Animation Library [Standard]", author: "Quaternius", url: "https://quaternius.com", license: "CC0-1.0", changes: "faqat kerakli animatsiyalar qoldirilgan" },
+          { title: "Kiyimlar va sochlar", author: "claude-office", url: "", license: "CC0-1.0", changes: "protsedurali yasalgan" },
+        ],
+      },
+    },
+    "packs/ow/pack.json": {
+      id: "ow", kind: "character", version: "1.0.0", name: { uz: "Office Worker (ixtiyoriy shaxsiy paket)", en: "Office Worker (optional personal pack)" },
+      author: "Tony Flanagan", source: "mijoz",
+      license: {
+        spdx: "CC-BY-4.0", commercial: false, file: "../../etc/passwd",
+        notes: "Ready Player Me (shaxsiy, notijoriy) va Mixamo asosi — tijoriy build va hosted deploy'ga kirmaydi",
+        attribution: [
+          { title: "Office Worker 1 - Animated", author: "Tony Flanagan", url: "https://www.fab.com/listings/c8b735b5-5f3f-499b-8e83-d53291f7303c", license: "CC-BY-4.0", changes: "bitta atlas, kiyim neytral rangda <b>xss emas</b>" },
+          { title: "Xavfli havola (matn bo'lib chiqadi)", author: "javascript: test", url: "javascript:alert(1)", license: "CC-BY-4.0" },
+        ],
+      },
+    },
+    "packs/kenney-furniture/pack.json": {
+      id: "kenney-furniture", kind: "props", version: "1.0.0", name: { en: "Furniture and desk devices" }, author: "Kenney", source: "biz",
+      license: {
+        spdx: "CC0-1.0", commercial: true, file: "models/furniture/LICENSE.txt",
+        attribution: [{ title: "Furniture Pack 1.0", author: "Kenney", url: "https://www.kenney.nl", license: "CC0-1.0", changes: "OBJ → GLB, metrga, meshopt bilan siqilgan" }],
+      },
+    },
+  };
+}

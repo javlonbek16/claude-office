@@ -5,7 +5,7 @@
 // ofis uchun store'dan (boshqa ofis xodimlari klientda yo'q — server err:'busy' ro'yxati bilan qaytaradi); cp-claude-office — alohida blok.
 // Yuborish → actions.closeOffice → pending (Esc/scrim/Bekor ishlamaydi; tab spinneri — closing.js) → ws 'close-result' (office bo'yicha)
 // yoki klient timeout. Natija §4: ok/unknown — toast, qolgan xatolar modal ichida. Boshqa joydan yopilsa — modal yopiladi + toast.
-import { h, icon, setText, setAttr } from "./dom.js";
+import { h, icon, setText, setAttr, onScrimClick } from "./dom.js";
 import { S } from "./strings.js";
 import { officeName } from "./util.js";
 import { shortRole } from "../ui/labels.js";
@@ -407,7 +407,7 @@ export function mount(el, { store, ws, actions }) {
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onDown, true);
   window.addEventListener("resize", onResize);
-  root.addEventListener("pointerdown", (e) => { if (e.target === root) cancel(); });
+  onScrimClick(root, cancel);
 
   // ---------- obunalar ----------
   sub((s) => (s.office ? s.office.agents : null), render);

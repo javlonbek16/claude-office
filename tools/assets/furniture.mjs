@@ -25,8 +25,6 @@ function material(slot, p) {
 
 /** Bitta model: OBJ/MTL → slot bo'yicha birlashtirilgan, metrdagi, pivoti pastki markazdagi THREE.Group */
 export function convert(srcDir, name, manifest) {
-  // _src: boshqa manba papkasi (tools/assets/src/<_src>/, masalan fab-devices — Blender'dan, materiallari allaqachon palitra sloti)
-  if (manifest.models[name]?._src) srcDir = path.join(srcDir, "..", manifest.models[name]._src);
   const mtl = new MTLLoader().parse(fs.readFileSync(path.join(srcDir, name + ".mtl"), "utf8"), "");
   mtl.preload();
   const obj = new OBJLoader().setMaterials(mtl).parse(fs.readFileSync(path.join(srcDir, name + ".obj"), "utf8"));
@@ -76,11 +74,19 @@ export function convert(srcDir, name, manifest) {
   return out;
 }
 
-/** "screen" slotli yuza (tekis to'rtburchak displey): markaz [x, y, z] (model lokal, metr), eni, qiya balandligi,
- *  qiyaligi (rad, + — tepa chekka orqaga, +Z) — sahna kod ekranini shu tekislikka qo'yadi (layout.js SCREEN_PANEL, test tenglikni tekshiradi). */
+/** "screen" slotli yuzaning old (−Z ga qaragan) tekis to'rtburchagi — displey: markaz [x, y, z] (model lokal, metr), eni,
+ *  qiya balandligi, qiyaligi (rad, + — tepa chekka orqaga, +Z). Faqat old tomonga qaragan uchburchaklar olinadi (slot quti
+ *  bo'lsa ham — Kenney monitorida displey paneli butun quti). Sahna kod ekranini shu tekislikka qo'yadi (layout.js SCREEN_PANEL,
+ *  test tenglikni tekshiradi). */
 function displayOf(g) {
   const p = g.attributes.position, pts = [];
-  for (let i = 0; i < p.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(p, i));
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1); C.fromBufferAttribute(p, i + 2);
+    n.subVectors(C, B).cross(new THREE.Vector3().subVectors(A, B)).normalize();
+    if (n.z < -0.5) pts.push(A.clone(), B.clone(), C.clone());
+  }
+  if (!pts.length) throw new Error("screen: old tomonga qaragan yuza topilmadi");
   const ys = pts.map((v) => v.y), y0 = Math.min(...ys), y1 = Math.max(...ys), xs = pts.map((v) => v.x);
   const avg = (a) => a.reduce((s, v) => s.add(v), new THREE.Vector3()).multiplyScalar(1 / a.length);
   const top = avg(pts.filter((v) => v.y > y1 - 1e-4)), bot = avg(pts.filter((v) => v.y < y0 + 1e-4)), c = top.clone().add(bot).multiplyScalar(0.5);
@@ -117,13 +123,6 @@ Litsenziya: CC0 1.0 Universal (public domain) — http://creativecommons.org/pub
 Qayta ishlash: tools/assets/furniture.mjs — OBJ/MTL → GLB, metrga (×${manifest.scale}), pivot pastki markazda, material = palitra sloti,
 gltfpack -cc (EXT_meshopt_compression). Modellar (${names.length}): ${names.join(", ")}.
 
-Ish joyi qurilmalari (${names.filter((n) => manifest.models[n]._src === "fab-devices").join(", ")}) — Kenney EMAS:
-"Office Worker 2 - Animated" by Tony Flanagan — https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839
-(Fab; asli 2022 Sketchfab). Litsenziya: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
-(Fab yuklash oynasida "Creative Commons (CC-BY)"; litsenziya 2026-12-04 da foydalanuvchi tomonidan tasdiqlangan).
-O'zgartirilgan: OW2 sahnasidagi "Table" mesh'idan monitor va klaviatura ajratib olindi, klaviatura dekimatsiya qilindi (×0.25),
-materiallar palitra slotlariga almashtirildi (displey yuzasi "screen"), pivot pastki markazga ko'chirildi
-(tools/assets/blender/fab_devices.py → tools/assets/src/fab-devices/*.obj → furniture.mjs).
 `);
   const total = Object.values(files).reduce((s, f) => s + f.bytes, 0);
   return { count: names.length, bytes: total, files };

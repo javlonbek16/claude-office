@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
 # Claude Office'ni tarqatish uchun yig'adi: faqat kerakli fayllar (source map'larsiz), npm/internet kerak emas.
-# Foydalanish: ./build.sh <chiqish-papkasi>
+# Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>
+#   --commercial (yoki COMMERCIAL=1): litsenziyasi tijoriy bo'lmagan paketlar (public/packs/*/pack.json license.commercial=false,
+#                masalan OW personajlari) artefaktga kirmaydi — SaaS/hosted va tijoriy tarqatish uchun (ADR-0029).
+#   CO_CHARACTER_PACK=<id>: faol personaj paketi (sukut — public/packs/index.json "active", quaternius-ubc). Shaxsiy jonli: ow.
 set -eu
 src="$(cd "$(dirname "$0")" && pwd)"
-out="$1"
+commercial="${COMMERCIAL:-}"
+[ "${1:-}" = "--commercial" ] && { commercial=1; shift; }
+out="${1:?Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>}"
 rm -rf "$out"
 mkdir -p "$out/node_modules/@xterm/xterm/lib" "$out/node_modules/@xterm/xterm/css"
-cp "$src/server.js" "$src/package.json" "$out/"
+cp "$src/server.js" "$src/package.json" "$src/THIRD_PARTY_NOTICES" "$out/"
 cp -r "$src/server" "$out/server"
 cp -r "$src/public" "$out/public"
+# Paketlar: manifest tekshiruvi, faol personaj paketi, tijoriy build'da notijoriy paketlar olib tashlanadi
+packs_args=()
+[ -n "$commercial" ] && [ "$commercial" != 0 ] && packs_args+=(--commercial)
+[ -n "${CO_CHARACTER_PACK:-}" ] && packs_args+=(--active "$CO_CHARACTER_PACK")
+node "$src/tools/packs-filter.mjs" "$out/public" ${packs_args[@]+"${packs_args[@]}"}
 # Dev sahifalar tarqatilmaydi (ichida lokal yo'llar bor, mehmon ko'ra oladi)
 rm -rf "$out/public/ui-dev.html" "$out/public/ui-dev-permit.html" "$out/public/src/ui3/dev"
 cp -r "$src/node_modules/ws" "$out/node_modules/ws"

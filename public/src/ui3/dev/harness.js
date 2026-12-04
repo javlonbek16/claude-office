@@ -6,11 +6,12 @@
 //      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)  &rack=1 (servislar menyusi)
 //      &close=auto|ok|busy|refused|personal|failed|timeout|busy-request|unknown|guest|hang|conn-drop (close_office soxta javobi)
 //      &closemenu=1 (joriy ofis menyusi ochiq) | &closemodal=1 (yopish modali ochiq)
+//      &credits=1|empty|error|hang (mualliflar oynasi ochiq; soxta packs/ — fixtures.creditsFiles)
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
 import { createMockActions, createMockScene } from "./actions.js";
-import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS, SCENE_STATE } from "./fixtures.js";
+import { SCENARIOS, scenario, guestView, officeFor, PERMISSION, CONVOS, SCENE_STATE, creditsFiles } from "./fixtures.js";
 import { h } from "../dom.js";
 import { STATE_LABEL } from "../strings.js";
 import * as topbar from "../topbar.js";
@@ -177,6 +178,16 @@ function fakeSceneLoad() {
     if (loaded >= LOAD_FILES) { clearInterval(t); scene.emit("ready", {}); }
   }, LOAD_STEP);
 }
+// ---------- soxta fetch: packs/ (mualliflar oynasi; haqiqiy packs/ http.server'da yo'q) ----------
+const CREDITS_MODES = ["ok", "empty", "error", "hang"];
+let creditsMode = CREDITS_MODES.includes(q.get("credits")) ? q.get("credits") : "ok";
+function devFetch(url) {
+  log("fetch", `${url} (${creditsMode})`);
+  if (creditsMode === "hang") return new Promise(() => {});
+  const data = creditsFiles(creditsMode)[url];
+  return new Promise((res) => setTimeout(() => res({ ok: !!data, status: data ? 200 : 404, json: async () => data }), 300));
+}
+
 const mounted = {
   topbar: topbar.mount($("#co-topbar"), ctx),
   roster: roster.mount($("#co-rail"), ctx),
@@ -192,7 +203,7 @@ const mounted = {
   hints: q.get("hints") === "0" ? null : hintsMount(),
   loading: loading.mount($("#co-loading"), ctx),
   // HUD sahnani ko'radi: kamera tugmalari faqat scene.cameraCommand bo'lsa (soxta sahnada bor; &camera=0 — yo'q)
-  hud: hud.mount($("#co-hud"), { ...ctx, scene: q.get("camera") === "0" ? { ...scene, cameraCommand: undefined } : scene }),
+  hud: hud.mount($("#co-hud"), { ...ctx, fetch: devFetch, scene: q.get("camera") === "0" ? { ...scene, cameraCommand: undefined } : scene }),
 };
 window.__ui3 = { store, bus, ws, actions, mounted };   // DevTools uchun
 
@@ -407,6 +418,9 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
       btn("Toast", () => actions.toast("Oddiy toast matni", { meta: "dev · hozir" }))),
     row("Modal", btn("Ofis ochish", () => actions.setUi({ modal: "open-office" })),
       sel(["ok", "error", "hang"], modalMode, (v) => { modalMode = v; })),
+    // natija keshlanadi — rejim almashgach sahifani yangilang (yoki &credits=)
+    row("Mualliflar", btn("Ochish", () => actions.setUi({ modal: "credits" })),
+      sel(CREDITS_MODES, creditsMode, (v) => { creditsMode = v; })),
     row("Yopish", sel(CLOSE_MODES, closeMode, (v) => { closeMode = v; }),
       btn("Menyu", () => { const b = visibleMore(); if (b) b.click(); }),
       btn("Modal", () => openCloseModal())),
@@ -446,4 +460,5 @@ if (q.get("closemenu") === "1") visibleMore()?.click();
 if (q.get("closemodal") === "1") openCloseModal();
 if (scen === "loading") fakeSceneLoad();
 if (q.get("keys") === "1") document.querySelector(".co-hud__help > .co-btn").click();
+if (q.get("credits")) actions.setUi({ modal: "credits" });
 log("dev", `harness tayyor · stsenariy=${scen}`);
