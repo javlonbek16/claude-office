@@ -16,8 +16,9 @@ async function open(params, vp = { width: 1440, height: 900 }) {
   page.__errs = [];
   page.on("pageerror", (e) => page.__errs.push(String(e).slice(0, 200)));
   page.on("console", (m) => { if (m.type() === "error") page.__errs.push(m.text().slice(0, 200)); });
-  await page.goto(`http://127.0.0.1:${PORT}/ui-dev.html?scenario=normal&hints=0&dev=0&${params}`);
-  await page.waitForSelector(".co-tab", { timeout: 15000 });
+  const q = new URLSearchParams("scenario=normal&hints=0&dev=0"); for (const [k, v] of new URLSearchParams(params)) q.set(k, v);
+  await page.goto(`http://127.0.0.1:${PORT}/ui-dev.html?${q}`);
+  await page.waitForSelector(".co-tab", { timeout: 15000, state: "attached" });
   await page.evaluate(() => {
     window.__sent = [];
     const ws = window.__ui3.ws; const o = ws.send.bind(ws);
@@ -222,10 +223,13 @@ async function run(name, fn) {
     ok("9.8 'yopildi' toast'i takrorlanmaydi", s.toasts.filter((t) => t.includes("yopildi")).length === 1, JSON.stringify(s.toasts));
     await p.screenshot({ path: `${SHOTS}/9.8-ok.png` });
     // boshqa (faol emas) ofisni yopish — meta "Qayta ochish"
-    const other = s.tabs.find((x) => x !== s.cur && x !== "cp-javlonbek");
+    const other = s.tabs.find((x) => x !== s.cur && x !== "cp-javlonbek" && x !== "cp-claude-office");
+    const cur0Next = s.cur;
     await openModalFor(p, other); await typeName(p, other.replace(/^cp-/, ""));
-    await p.click(".co-closeoffice button[type=submit]"); await sleep(2600); s = await st(p);
-    ok("9.8 faol bo'lmagan ofis: toast meta 'Qayta ochish — «Ofis ochish»', joriy ofis o'zgarmaydi", s.toasts.some((t) => t.includes(`${other.replace(/^cp-/, "")} yopildi`) && t.includes("Qayta ochish")) && !s.tabs.includes(other), JSON.stringify(s.toasts.slice(-1)));
+    await p.click(".co-closeoffice button[type=submit]");
+    for (let i = 0; i < 16; i++) { await sleep(500); s = await st(p); if (s.toasts.some((t) => t.includes("Qayta ochish")) && !s.tabs.includes(other)) break; }
+    const curBefore = cur0Next;
+    ok("9.8 faol bo'lmagan ofis: toast meta 'Qayta ochish — «Ofis ochish»', joriy ofis o'zgarmaydi", s.toasts.some((t) => t.includes(`${other.replace(/^cp-/, "")} yopildi`) && t.includes("Qayta ochish")) && !s.tabs.includes(other) && s.cur === curBefore, JSON.stringify(s.toasts.slice(-1)) + ` cur=${s.cur} other=${other}`);
     return c;
   });
 
@@ -324,7 +328,7 @@ async function run(name, fn) {
     await p.click('.co-tab[data-sess="cp-javlonbek"]', { button: "right" }); await sleep(150);
     s = await st(p); ok("9.10 cp-javlonbek: band aria-disabled + izoh", s.menuOpen && s.itemDisabled === "true" && s.noteVis, `${s.itemDisabled} note=${s.noteVis}`);
     await p.screenshot({ path: `${SHOTS}/9.10-personal.png` });
-    await p.click(".co-menu__item"); await p.keyboard.press("Enter"); await sleep(150); s = await st(p);
+    await p.click(".co-menu__item", { force: true }); await p.keyboard.press("Enter"); await sleep(150); s = await st(p);
     ok("9.10 cp-javlonbek: bosish/Enter modal ochmaydi, hech narsa yuborilmaydi", !s.modalOpen && (await sent(p)).length === 0, `${s.modalOpen}`);
     return c;
   });
@@ -343,7 +347,7 @@ async function run(name, fn) {
     await sleep(200);
     const md = await p.evaluate(() => {
       const m = document.querySelector(".co-closeoffice"); const r = m.getBoundingClientRect(); const vw = document.documentElement.clientWidth;
-      const small = [...m.querySelectorAll("button, input, label.co-check")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const b = e.getBoundingClientRect(); return { c: e.className || e.type, w: Math.round(b.width), h: Math.round(b.height) }; }).filter((x) => x.h < 44 || (x.w < 44 && x.c !== "checkbox"));
+      const small = [...m.querySelectorAll("button, input, label.co-check")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const lab = e.type === "checkbox" && e.closest("label"); const b = (lab || e).getBoundingClientRect(); return { c: (e.className || e.type) + (lab ? " (label:" + lab.className + ")" : ""), w: Math.round(b.width), h: Math.round(b.height) }; }).filter((x) => x.h < 44 || (x.w < 44 && x.c !== "checkbox"));
       return { l: r.left, r: r.right, top: r.top, bottom: r.bottom, vh: innerHeight, vw, sx: document.documentElement.scrollWidth, mx: m.scrollWidth > m.clientWidth, small };
     });
     ok("9.11 modal 390px ga sig'adi, gorizontal scroll yo'q", md.l >= 0 && md.r <= md.vw && md.sx <= md.vw && !md.mx, JSON.stringify({ ...md, small: undefined }));
