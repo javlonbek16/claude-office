@@ -78,7 +78,7 @@ Each answer attempt is written to an audit log (without screen text).
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI, signed in.
 - **The panel CLI** (`cpanel`, `cpanel-state`, `cpanel-office` and the sleep/wake/hire helpers) and the role definitions for the agents.
 
-> **Important:** this repository currently contains the **office UI and its server only**. The panel CLI that starts the team in tmux, reports state, puts people to sleep and wakes them, and the role prompts, are **not published yet**. Bringing them into the repo (or a sibling repo) is the first step of the open-source phase — see [ROADMAP.md](ROADMAP.md#4-open-source-release). Until then the server starts, but shows no offices.
+> The panel CLI now lives in this repo under [`runner/cpanel/`](runner/cpanel). Install it with `tools/install-cpanel.sh` (dry-run by default: it only shows what differs from `~/.local/bin`; `--apply` copies the files and keeps a dated `.bak` of every file it replaces). The role prompts are **not published yet** — see [ROADMAP.md](ROADMAP.md#4-open-source-release).
 
 ## Install and run
 
@@ -102,7 +102,7 @@ Useful settings (environment variables; full list in [docs/ops.md](docs/ops.md#2
 | Variable | Default | Meaning |
 |---|---|---|
 | `OFFICE_PORT` | `7788` | HTTP/WebSocket port |
-| `OFFICE_OWNER_TOKEN` | off | `on` — browser must log in with a one-time code from `cpanel-office` |
+| `OFFICE_OWNER_TOKEN` | on | browser logs in with a one-time code from `cpanel-office`; `off` only for dev/QA |
 | `OFFICE_GUEST` | — | `1` — read-only guest server (needs `OFFICE_PASSWORD`, ≥ 10 chars) |
 | `OFFICE_CSP` | `enforce` | Content-Security-Policy: `enforce`, `report` (report-only) or `off` |
 | `OFFICE_LOG_LEVEL` / `OFFICE_LOG_FORMAT` | `info` / `json` | Logging |
@@ -154,7 +154,7 @@ Browser                                  Node.js server (no framework)          
 The office can type into terminals that run an AI agent with access to your machine. Treat it like a shell.
 
 - **Owner mode is local-only.** The server binds to `127.0.0.1` and refuses requests with proxy headers, a foreign `Host` or a foreign `Origin`. **Never put a proxy, tunnel or port forward in front of the owner server.**
-- **Owner token (opt-in today, planned to become the default):** with `OFFICE_OWNER_TOKEN=on` the browser needs a cookie obtained with a one-time code, so other local sites or processes cannot connect.
+- **Owner token (on by default since release F.1):** the browser needs a cookie obtained with a one-time code from `cpanel-office`, so other local sites or processes cannot connect. `OFFICE_OWNER_TOKEN=off` is for dev/QA only.
 - **Guest mode** is a separate, read-only server: password login with rate limits, only the offices you share, no terminals, no paths, no commands, no permission dialogs; every login and rejection is audited.
 - **Permission answers** are re-checked on the server before any key is sent; trust dialogs are terminal-only.
 - **Logs** never contain tokens, cookies, passwords, terminal text, task text or permission prompts.
