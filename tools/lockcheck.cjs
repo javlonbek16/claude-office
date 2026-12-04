@@ -44,8 +44,14 @@ function scanInstalled(root) {
 
 // @co/* link'lari yechiladigan ildiz: <root>/node_modules ning haqiqiy joyi turgan papka (npm link'lari ../../<ws> — shunga
 // nisbiy). node_modules oddiy papka bo'lsa — realpath(<root>); symlink bo'lsa (deploy test fixture'i) — u ko'rsatgan repo
+// Qattiq: haqiqiy joy nomi "node_modules" bo'lishi va ota papka fayl tizimi ildizi bo'lmasligi shart (node_modules -> /usr kabi
+// symlink tekshiruvni o'chirib qo'ymasin); aks holda null — barcha @co link'lari SYMLINK xatosi
 function wsRoot(root) {
-  try { return path.dirname(fs.realpathSync(path.join(root, "node_modules"))); } catch { return null; }
+  let nm;
+  try { nm = fs.realpathSync(path.join(root, "node_modules")); } catch { return null; }
+  const base = path.dirname(nm);
+  if (path.basename(nm) !== "node_modules" || base === path.parse(base).root) return null;
+  return base;
 }
 // target base ichidami (base ning o'zi yoki base + path.sep bilan boshlanadi — "/a/b" "/a/bc" ni o'z ichiga olmaydi)
 const isInside = (target, base) => target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep);

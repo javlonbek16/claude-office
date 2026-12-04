@@ -134,3 +134,14 @@ test("lockcheck: node_modules itself a symlink (deploy fixture) — @co/* links 
   fs.symlinkSync(path.join(real, "node_modules"), path.join(dir, "node_modules"));
   assert.deepEqual([...checkTagLock(LEGACY, dir)], []);
 });
+
+test("lockcheck: node_modules symlinked to a non-node_modules dir (e.g. /usr) disables nothing — @co links are rejected (security nit)", (t) => {
+  const dir = srcDir(t, { workspaces: ["server"] });
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "co-lockcheck-nm-"));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  fs.renameSync(path.join(dir, "node_modules"), path.join(other, "pkgs"));
+  fs.symlinkSync(path.join(other, "pkgs"), path.join(dir, "node_modules"));
+  const probs = [...checkTagLock(LEGACY, dir)];
+  assert.equal(probs.length, 1);
+  assert.match(probs[0], /^SYMLINK: @co\/server → /);
+});
