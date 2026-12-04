@@ -3,7 +3,7 @@
 // off — stolga engashgan. Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
 import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, SIT_BACK, SIT_LIFT } from "./humans.js";
-import { lookFor } from "./looks.js";
+import { lookFor, personaOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
 
@@ -166,7 +166,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       let e = ents.get(a.role), added = false;
       const color = a.color || "#7aa2f7";
       if (!e) {
-        e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(alias[a.role] || a.role), seed: hashStr(a.role), phase: (hashStr(a.role) % 1000) / 160,
+        e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(alias[a.role] || a.role), seed: hashStr(a.role), persona: personaOf(hashStr(a.role)), phase: (hashStr(a.role) % 1000) / 160,
           helpers: [], lastMsg: "", anchorOff: a.state === "waiting" ? 1.3 : 0.45, talkUntil: 0 };
         ents.set(a.role, e);
         buildBody(e);
@@ -247,15 +247,15 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const L = (x, y, z) => r.localToWorld(_v.set(x, y, z)).clone();
           const dirW = (x, y, z) => _d.set(x, y, z).applyQuaternion(r.quaternion).clone();
           const A = e.st.anchors || ANCHOR_STUB;
-          const fc = FACE[s] || FACE.idle;
-          H.setFace(s === "off" ? 1 : Math.max(fc[0], motion ? blink(t, e.phase) : 0), fc[1], fc[2]);
+          const fc = FACE[s] || FACE.idle, P = e.persona;
+          H.setFace(s === "off" ? 1 : Math.max(Math.max(0, fc[0] + P.lid), motion ? blink(t, e.phase) : 0), fc[1] + P.brow, fc[2]);
           if (s === "busy") {
-            leanForward(H, 0.28);
+            leanForward(H, 0.28 + P.lean);
             // sichqoncha (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan sichqonchaga o'tadi (silliq)
-            const mw = A.mouse ? THREE.MathUtils.smoothstep(Math.sin(t * 0.32 + e.phase * 2), 0.35, 0.75) : 0;
+            const mw = A.mouse ? THREE.MathUtils.smoothstep(Math.sin(t * P.mouse + e.phase * 2), 0.35, 0.75) : 0;
             for (const sd of ["l", "r"]) {
               const k = sd === "l" ? A.kbL : A.kbR, sg = sd === "l" ? 1 : -1;
-              const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
+              const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * P.tempo * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
               let key = L(k.x, k.y, k.z), top = k.y, tp = tap;   // o'rta barmoq uchi nishoni
               if (sd === "r" && mw > 0) {
                 // barmoq uchlari sichqoncha tugmalarida (old qismi), kaft uning orqa tepasida
@@ -264,7 +264,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
               }
               placeHand(H, sd, key, top, dirW(-0.18 * sg, 0.22, 1), dirW(0.12 * sg, -1, 0.2), dirW(0.55 * sg, -1, -0.35), tp);
             }
-            lookAt(H, L(A.screen.x, A.screen.y, A.screen.z), 0.55);
+            lookAt(H, L(A.screen.x + P.gaze, A.screen.y, A.screen.z), 0.55);
           } else if (s === "waiting") {
             placeHand(H, "l", L(A.kbL.x, A.kbL.y, A.kbL.z), A.kbL.y, dirW(-0.18, 0.22, 1), dirW(0.12, -1, 0.2), dirW(0.55, -1, -0.35), () => 0);   // chap qo'l klaviaturada kutadi
             const sh = H.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
