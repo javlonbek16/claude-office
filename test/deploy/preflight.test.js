@@ -108,3 +108,32 @@ test("--ref errors and staging failures stop before the swap (unknown ref, packa
   }
   assert.ok(!fs.existsSync(path.join(sb.qaRoot, "home")), "QA sandbox is down after a smoke failure");
 });
+
+test("preflight: stale node_modules (installed ws differs from package-lock.json) — --apply stops, dry-run warns", async (t) => {
+  const { sb, unchanged } = await liveSandbox(t);
+  // Fixture repo'ning node_modules (symlink) vaqtincha haqiqiy papka bilan almashtiriladi: three/@xterm — symlink,
+  // ws — nusxa, package.json versiyasi boshqa. Repo'da node_modules .git/info/exclude da — git tekshiruvlari toza qoladi.
+  const nmLink = path.join(sb.repo, "node_modules");
+  const realNm = fs.realpathSync(nmLink);
+  const restore = () => { fs.rmSync(nmLink, { recursive: true, force: true }); fs.symlinkSync(realNm, nmLink); };
+  t.after(restore);
+  fs.rmSync(nmLink);
+  fs.mkdirSync(nmLink);
+  for (const e of fs.readdirSync(realNm)) if (e !== "ws") fs.symlinkSync(path.join(realNm, e), path.join(nmLink, e));
+  fs.cpSync(path.join(realNm, "ws"), path.join(nmLink, "ws"), { recursive: true });
+  const wsPkg = path.join(nmLink, "ws/package.json");
+  const lockVer = JSON.parse(fs.readFileSync(wsPkg, "utf8")).version;
+  fs.writeFileSync(wsPkg, fs.readFileSync(wsPkg, "utf8").replace(`"version": "${lockVer}"`, '"version": "0.0.0-dt"'));
+
+  let r = await h.runDeploy(sb, ["--apply", "--yes"]);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.stdout, new RegExp(`MOS EMAS: ws o'rnatilgan 0\\.0\\.0-dt, package-lock\\.json ${lockVer.replace(/\./g, "\\.")}`));
+  assert.match(r.stderr, /node_modules package-lock\.json bilan mos emas/);
+  assert.doesNotMatch(r.stdout, /Testlar:/);
+  unchanged("stale node_modules --apply");
+
+  r = await h.runDeploy(sb, []);
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.stderr, /node_modules package-lock\.json bilan mos emas.*\(--apply rejimida shu yerda to'xtardi\)/);
+  unchanged("stale node_modules dry-run");
+});

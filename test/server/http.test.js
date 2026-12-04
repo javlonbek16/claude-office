@@ -235,7 +235,7 @@ test("login: eskirgan token va urinish yozuvlari tozalanadi (L3)", async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("xavfsizlik sarlavhalari: hamma javobda; CSP faqat login sahifasida (L4)", async () => {
+test("xavfsizlik sarlavhalari: hamma javobda; CSP — login sahifasida va (standart enforce) ilova HTML'ida (L4, B5)", async () => {
   const { LOGIN_CSP } = require("../../server/auth");
   const { root, pub } = tmpTree();
   const generic = (r, p) => {
@@ -247,7 +247,9 @@ test("xavfsizlik sarlavhalari: hamma javobda; CSP faqat login sahifasida (L4)", 
     for (const p of ["/", "/src/main.js", "/health", "/nope", "/../server.js"]) {
       const r = await req(p);
       generic(r, p);
-      assert.strictEqual(r.headers["content-security-policy"], undefined, `asosiy ilovada CSP yo'q: ${p}`);
+      assert.strictEqual(r.headers["content-security-policy-report-only"], undefined, p);
+      if (p === "/") assert.ok(r.headers["content-security-policy"].startsWith("default-src 'self'; script-src 'self'"), "ilova HTML'ida enforce CSP");
+      else assert.strictEqual(r.headers["content-security-policy"], undefined, `HTML emas — CSP yo'q: ${p}`);
     }
   });
   const auth = createAuth({ password: "parol-1234567", trustedProxies: [], loginFile: path.join(root, "login.html"), log: () => {}, delayMs: 0 });

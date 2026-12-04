@@ -87,6 +87,7 @@ export const S = {
   staffSub: (n, office) => `${n} ta · ${office}`,
   railCollapse: "Panelni yig'ish",
   railExpand: "Panelni ochish",
+  railClose: "Yopish",
   groups: {
     waiting: "Sizni kutyapti",
     waitingGuest: "Ruxsat kutyapti",   // mehmon (G3)
@@ -188,6 +189,7 @@ export const S = {
     listLabel: "Ruxsat kutayotgan xodimlar",
     open: "Ochish",
   },
+  permitCancel: "Bekor",   // ruxsat: "Ha, doim" qurollanishini bekor qilish (tor/touch ko'rinish)
   // HUD (DS §7.4): kun vaqti, kamera, "Boshqaruv ?"
   hud: {
     timeLabel: "Kun vaqti",
@@ -274,9 +276,11 @@ export const S = {
     title: "Ofis yuklanmoqda…",
     progress: "Sahna yuklanishi",
     slow: "Sahna sekin yuklanmoqda — xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin",
+    slowNarrow: "Sahna sekin yuklanmoqda — xodimlarni «Xodimlar» tugmasi orqali kuzatishingiz mumkin",   // <720: rail drawer'da
     skip: "Sahnasiz davom etish",
     errorTitle: "3D sahna ishga tushmadi",
     errorText: "Xodimlarni chapdagi ro'yxatdan kuzatishingiz mumkin.",
+    errorTextNarrow: "Xodimlarni «Xodimlar» tugmasi orqali kuzatishingiz mumkin.",
   },
   // bo'sh holat (S6)
   empty: {
@@ -294,4 +298,65 @@ export const S = {
     copyFail: "Nusxa olinmadi — buyruqni qo'lda belgilang",
     connBack: "Aloqa tiklandi",
   },
+};
+
+// Ofisni yopish (design/close-office.md §8; ui3/closeoffice.js, topbar.js, sheet.js). `S.close` band — ✕ "Yopish (Esc)".
+S.closeOffice = {
+  more: (name) => `${name} ofisi amallari`,
+  item: "Ofisni yopish…",
+  personal: "Shaxsiy ofis — UI'dan yopilmaydi",
+  title: (name) => `${name} ofisini yopish`,
+  desc: "Xodimlar va servislar to'xtaydi. Repo, git va suhbatlar saqlanadi — keyin «Ofis ochish» bilan qayta ochasiz.",
+  staff: "Xodimlar",
+  services: "Servislar",
+  running: (n) => `${n} ishlayapti`,
+  waiting: (n) => `${n} kutyapti`,
+  busyTitle: (n) => `${n} xodim hozir band`,
+  waitTag: "(kutyapti)",
+  moreN: (n) => `+${n}`,
+  busyText: "Ularning joriy ishi uziladi. Saqlanmagan o'zgarishlar repo'da qoladi.",
+  force: "Ishlayotgan xodimlarni to'xtatishga roziman",
+  selfTitle: "Bu — shu jamoaning ofisi",
+  selfText: "Shu oynani boshqarayotgan xodimlar ham to'xtaydi. UI serveri ishlayveradi.",
+  typeLabel: "Tasdiqlash uchun ofis nomini yozing:",
+  cancel: "Bekor qilish",
+  submit: "Ofisni yopish",
+  submitForce: "Baribir yopish",
+  pending: "Yopilmoqda…",
+  pendingNote: "Xodimlar va servislar to'xtatilyapti — bu biroz vaqt oladi",
+  closingTab: "Ofis yopilmoqda",
+  retry: "Qayta urinish",
+  ok: (name) => `${name} yopildi`,
+  okMeta: "Qayta ochish — «Ofis ochish»",
+  okSwitched: (name) => `→ ${name} ofisiga o'tdingiz`,
+  errRefused: "Bu ofisni UI'dan yopib bo'lmaydi.",
+  errPersonal: "Shaxsiy ofis — UI'dan yopilmaydi",   // err:"personal" (§4: refused kabi, tugma faol emas)
+  errBusyReq: "Boshqa yopish so'rovi bajarilyapti — tugashini kuting.",
+  errFailed: "Ofisni yopib bo'lmadi. Terminalda tekshiring:",
+  // soniya yozilmaydi: klient 25 s, server 20 s kutadi
+  errTimeout: "Javob o'z vaqtida kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi.",
+  errConn: "Aloqa uzildi — natija noma'lum. Ulangach tablarni tekshiring.",
+  cmd: (sess) => `cpanel-office close ${sess}`,
+  gone: (name) => `${name} ofisi yopildi`,
+  already: "Ofis allaqachon yopilgan",
+};
+
+// ---------- Bildirishnoma UX (notifications-spec §7): sukut, signal sozlamalari, guruh toast, eslatma ----------
+export const SN = {
+  quiet: "Sukut",
+  quietMenu: "Sukut va signal sozlamalari",
+  hour: "1 soat",
+  today: "Bugun oxirigacha",
+  off: "O'chirish",
+  until: (t) => `Sukut ${t} gacha`,
+  quietEnded: "Sukut tugadi",
+  doneSound: "Tugatganda ham signal",
+  os: "Brauzer bildirishnomalari",
+  osOn: "Brauzer bildirishnomalari yoqilgan — tab yashirin bo'lganda ruxsat va xato haqida xabar beriladi",
+  osDenied: "Brauzer bildirishnomalari bloklangan — sayt sozlamalaridan ruxsat bering",
+  doneGroup: (n) => `${n} xodim ishini tugatdi`,
+  remindOne: (role, t) => `${role} hali ham ruxsat kutyapti · ${t}`,
+  remindMany: (n, t) => `${n} xodim ruxsat kutyapti · eng uzog'i ${t}`,
+  osPerm: (role, office) => `${role} ruxsat kutyapti — ${office}`,
+  osError: (msg, office) => `${msg} — ${office}`,
 };

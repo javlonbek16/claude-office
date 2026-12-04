@@ -38,7 +38,7 @@ export function convert(srcDir, name, manifest) {
     const groups = g0.groups.length ? g0.groups : [{ start: 0, count: g0.attributes.position.count, materialIndex: 0 }];
     for (const gr of groups) {
       const src = (mats[gr.materialIndex] || mats[0]).name;
-      const slot = over[src] || manifest.defaults[src];
+      const slot = (src.startsWith("_") ? null : over[src]) || manifest.defaults[src];
       if (!slot || !manifest.palette[slot]) throw new Error(`${name}: '${src}' materiali uchun palitra sloti yo'q`);
       const g = new THREE.BufferGeometry();
       for (const k of ["position", "normal"]) {
@@ -56,16 +56,18 @@ export function convert(srcDir, name, manifest) {
     box.union(g.boundingBox);
     parts.push([slot, g]);
   }
-  const s = manifest.scale, c = box.getCenter(new THREE.Vector3());
+  // _scale: modelga xos real o'lcham tuzatishi (son yoki [x, y, z]) umumiy Kenney → metr scale ustidan
+  const k = over._scale ?? 1, [kx, ky, kz] = Array.isArray(k) ? k : [k, k, k];
+  const S = new THREE.Vector3(kx, ky, kz).multiplyScalar(manifest.scale), c = box.getCenter(new THREE.Vector3());
   const root = new THREE.Group();
   root.name = name;
   for (const [slot, g] of parts) {
-    g.translate(-c.x, -box.min.y, -c.z).scale(s, s, s);
+    g.translate(-c.x, -box.min.y, -c.z).scale(S.x, S.y, S.z);
     const mesh = new THREE.Mesh(g, material(slot, manifest.palette[slot]));
     mesh.name = `${name}_${slot}`;
     root.add(mesh);
   }
-  const size = box.getSize(new THREE.Vector3()).multiplyScalar(s);
+  const size = box.getSize(new THREE.Vector3()).multiply(S);
   return { root, size: size.toArray().map((v) => +v.toFixed(3)), slots: parts.map(([slot]) => slot), tris: parts.reduce((t, [, g]) => t + g.attributes.position.count / 3, 0) };
 }
 

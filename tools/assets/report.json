@@ -4,18 +4,22 @@
    "lod0": {
     "male": {
      "verts": 9988,
-     "tris": 17382,
-     "culled": 0,
-     "totalTris": 19134
+     "tris": 4490,
+     "culled": 3976,
+     "Eyebrows": 294,
+     "Eyes": 384,
+     "totalTris": 5168
     },
     "female": {
      "verts": 10375,
-     "tris": 18052,
-     "culled": 0,
-     "totalTris": 20300
+     "tris": 4524,
+     "culled": 4358,
+     "Eyebrows": 444,
+     "Eyes": 384,
+     "totalTris": 5352
     },
     "hair": {
-     "totalTris": 9355
+     "totalTris": 4675
     }
    },
    "lod1": {
@@ -40,10 +44,21 @@
     "kept": 1152
    }
   },
+  "lod0": {
+   "headY": 1.53,
+   "body": {
+    "head": 0.6,
+    "rest": 0.26,
+    "error": 0.03
+   },
+   "eyes": 0.5,
+   "brows": 0.3,
+   "hair": 0.5
+  },
   "lod1": {
-   "body": 0.45,
-   "hair": 0.5,
-   "error": 0.02
+   "body": 0.17,
+   "hair": 0.4,
+   "error": 0.03
   },
   "files": {
    "anims.glb": {
@@ -62,56 +77,56 @@
     ]
    },
    "female.glb": {
-    "bytes": 463860,
+    "bytes": 352036,
     "tris": {
-     "Eyebrows": 1480,
-     "Eyes": 768,
-     "Superhero_Female": 18052
+     "Eyebrows": 444,
+     "Eyes": 384,
+     "Superhero_Female": 4524
     },
     "clips": []
    },
    "female_lod1.glb": {
-    "bytes": 204844,
+    "bytes": 173316,
     "tris": {
-     "Superhero_Female": 6161
+     "Superhero_Female": 2327
     },
     "clips": []
    },
    "hair.glb": {
-    "bytes": 266732,
-    "tris": {
-     "Hair_SimpleParted": 1301,
-     "Hair_Buzzed": 830,
-     "Hair_Long": 2906,
-     "Hair_Buns": 3284,
-     "Hair_Beard": 1034
-    },
-    "clips": []
-   },
-   "hair_lod1.glb": {
-    "bytes": 228708,
+    "bytes": 229004,
     "tris": {
      "Hair_SimpleParted": 650,
-     "Hair_Buzzed": 414,
+     "Hair_Buzzed": 415,
      "Hair_Long": 1452,
      "Hair_Buns": 1642,
      "Hair_Beard": 516
     },
     "clips": []
    },
-   "male.glb": {
-    "bytes": 423952,
+   "hair_lod1.glb": {
+    "bytes": 220448,
     "tris": {
-     "Eyebrows": 984,
-     "Eyes": 768,
-     "SuperHero_Male": 17382
+     "Hair_SimpleParted": 519,
+     "Hair_Buzzed": 332,
+     "Hair_Long": 1161,
+     "Hair_Buns": 1312,
+     "Hair_Beard": 412
+    },
+    "clips": []
+   },
+   "male.glb": {
+    "bytes": 318584,
+    "tris": {
+     "Eyebrows": 294,
+     "Eyes": 384,
+     "SuperHero_Male": 4490
     },
     "clips": []
    },
    "male_lod1.glb": {
-    "bytes": 204332,
+    "bytes": 173480,
     "tris": {
-     "SuperHero_Male": 6032
+     "SuperHero_Male": 2278
     },
     "clips": []
    }
@@ -138,7 +153,7 @@
     "clips": []
    },
    "computerScreen.glb": {
-    "bytes": 3344,
+    "bytes": 3352,
     "tris": {
      "computerScreen_graphite": 70,
      "computerScreen_screen": 2
@@ -154,7 +169,7 @@
     "clips": []
    },
    "computerMouse.glb": {
-    "bytes": 2484,
+    "bytes": 2476,
     "tris": {
      "computerMouse_metalDark": 71
     },
@@ -422,6 +437,98 @@
     "bytes": 3148,
     "tris": {
      "cabinetTelevision_walnut": 154
+    },
+    "clips": []
+   }
+  }
+ },
+ "garments": {
+  "files": {
+   "garments/male.glb": {
+    "bytes": 123992,
+    "tris": {
+     "belt": 208,
+     "belt_lod1": 93,
+     "collar_shirt": 328,
+     "collar_shirt_lod1": 147,
+     "hood_hoodie": 410,
+     "hood_hoodie_lod1": 184,
+     "pants": 1173,
+     "pants_lod1": 526,
+     "shoes_sneaker": 624,
+     "shoes_sneaker_lod1": 280,
+     "top_blazer": 1712,
+     "top_blazer_lod1": 770,
+     "top_hoodie": 1352,
+     "top_hoodie_lod1": 607,
+     "top_long": 1352,
+     "top_long_lod1": 608,
+     "top_tee": 1352,
+     "top_tee_lod1": 608
+    },
+    "clips": []
+   },
+   "garments/female.glb": {
+    "bytes": 124420,
+    "tris": {
+     "belt": 208,
+     "belt_lod1": 93,
+     "collar_shirt": 328,
+     "collar_shirt_lod1": 146,
+     "hood_hoodie": 410,
+     "hood_hoodie_lod1": 184,
+     "pants": 1176,
+     "pants_lod1": 529,
+     "shoes_sneaker": 636,
+     "shoes_sneaker_lod1": 286,
+     "top_blazer": 1768,
+     "top_blazer_lod1": 794,
+     "top_hoodie": 1352,
+     "top_hoodie_lod1": 607,
+     "top_long": 1352,
+     "top_long_lod1": 608,
+     "top_tee": 1352,
+     "top_tee_lod1": 608
+    },
+    "clips": []
+   },
+   "hair/male.glb": {
+    "bytes": 81920,
+    "tris": {
+     "hair_afro": 1100,
+     "hair_afro_lod1": 494,
+     "hair_bob": 1016,
+     "hair_bob_lod1": 456,
+     "hair_bun_top": 1030,
+     "hair_bun_top_lod1": 463,
+     "hair_curly_short": 920,
+     "hair_curly_short_lod1": 413,
+     "hair_long": 1148,
+     "hair_long_lod1": 515,
+     "hair_ponytail": 1056,
+     "hair_ponytail_lod1": 474,
+     "hair_quiff": 756,
+     "hair_quiff_lod1": 340
+    },
+    "clips": []
+   },
+   "hair/female.glb": {
+    "bytes": 82692,
+    "tris": {
+     "hair_afro": 1100,
+     "hair_afro_lod1": 494,
+     "hair_bob": 1016,
+     "hair_bob_lod1": 456,
+     "hair_bun_top": 1030,
+     "hair_bun_top_lod1": 462,
+     "hair_curly_short": 920,
+     "hair_curly_short_lod1": 413,
+     "hair_long": 1148,
+     "hair_long_lod1": 516,
+     "hair_ponytail": 1056,
+     "hair_ponytail_lod1": 474,
+     "hair_quiff": 756,
+     "hair_quiff_lod1": 340
     },
     "clips": []
    }

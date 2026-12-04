@@ -115,6 +115,10 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
       A.toast("Ofis ochilmoqda…");
       return true;
     },
+    closeOffice(sess, { force } = {}) {
+      if (store.get().guest || !sess) return false;
+      return ws.send({ t: "close_office", office: sess, confirm: "close", force: !!force });
+    },
     taskHistory: () => taskHist.slice(),
     termInput: (data) => termSend({ t: "input", data }),
     termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }),
@@ -152,7 +156,7 @@ export function createMockScene(log = () => {}) {
   const m = (name) => (...args) => log("scene", `${name}(${args.map((a) => JSON.stringify(a)).join(", ")})`);
   const subs = new Map();
   return {
-    setHighlight: m("setHighlight"), focus: m("focus"), setViewportInsets: m("setViewportInsets"),
+    setHighlight: m("setHighlight"), focus: m("focus"), setViewportInsets: m("setViewportInsets"), setOverlayInsets: m("setOverlayInsets"),
     setTimeOfDay: m("setTimeOfDay"), setQuality: m("setQuality"), cameraCommand: m("cameraCommand"), dispose: m("dispose"),
     on: (name, cb) => { if (!subs.has(name)) subs.set(name, new Set()); subs.get(name).add(cb); return () => subs.get(name).delete(cb); },
     /** harness: sahna hodisasini taqlid qilish (progress / ready / error) */

@@ -89,6 +89,7 @@ export function createScene(container, opts = {}) {
   let layout = null, room = null, furn = null, lib = null, nPods = 0, sess, lastKey = "", services = [], lastSnap = null;
   const seats = new Map();                              // role → {lead:true} | {n}
   let invalid = true, disposed = false, holdRender = 0, firstLayout = true, atHome = true;
+  let homeBeforeFocus = null;                            // fokus ochilganda kamera uy kadrida edimi (null — fokus yo'q)
   let raf = 0, lastT = performance.now(), lastDraw = 0, interactiveUntil = 0, animating = true, t = 0, mode = "idle";
 
   function stationIndex(seat) { return seat.lead ? layout.stations.length - 1 : seat.n; }
@@ -529,19 +530,29 @@ export function createScene(container, opts = {}) {
   return {
     setOffice,
     focus(target) {
-      atHome = false;
       const p = focusPos(target);
       if (p) {
+        if (homeBeforeFocus === null) homeBeforeFocus = atHome;
+        atHome = false;
         rig.focusOn(p);
         const e = target.kind === "agent" ? agents.ents.get(target.role) : null;
         selectedRole = e ? e.role : null;
         fx.select.show(e ? { x: e.st.x, z: e.st.z } : null);
-      } else { rig.restore(); fx.select.show(null); selectedRole = null; }
+      } else {
+        // fokus yopildi: uy kadridan kelgan bo'lsa — yangi (balki o'zgargan) uy kadriga, aks holda oldingi kadrga.
+        // Fokus bo'lmagan holda focus(null) (ilova ishga tushganda) kamera holatiga tegmaydi — atHome saqlanadi.
+        const back = homeBeforeFocus;
+        homeBeforeFocus = null;
+        if (back) { atHome = true; rig.home(); } else if (back === false) rig.restore();
+        fx.select.show(null); selectedRole = null;
+      }
       agents.setSelected(selectedRole);
       animating = true; wake();
     },
     setHighlight(target) { highlight = target || null; setHoverRing(); },
     setViewportInsets(i) { rig.setInsets(i || {}); if (atHome) rig.setRoom(layout, true); invalid = true; wake(); },
+    /** Kanvas ustida suzuvchi panellar (rail): markaz siljimaydi, uy kadri ularning ostida qolmaydi */
+    setOverlayInsets(o) { rig.setOverlay(o || {}); if (atHome) rig.setRoom(layout, true); invalid = true; wake(); },
     resize,
     setQuality,
     invalidate() { invalid = true; wake(); },
