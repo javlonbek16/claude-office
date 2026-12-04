@@ -1,6 +1,6 @@
 # Claude Office — Reliz G.1: Faza 0 poydevori (runtime porti, workspaces, build profili, white-label)
 
-> 2026-12-05 · Teg: `reliz-g.1` (QA regressidan keyin) · Asos: main `b63cd52` · Oldingi: `reliz-f.1`
+> 2026-12-05 · Teg: `reliz-g.1` · Asos: main `b63cd52` · Oldingi: `reliz-f.1`
 
 ## Muhim: deploy'dan oldin `build.env`
 
@@ -26,5 +26,11 @@
 
 ## QA
 
-- Merge'dan keyin `npm test` 595/595. Regress natijasi teg qo'yilgach shu yerga yoziladi.
+## QA (2026-12-05, b63cd52)
+
+- `npm test` 595/595, test/runner 43/43, test:deploy 62/62 (yolg'iz, 4.5 daq).
+- build.env `--ref` dry-run: profil manbalari to'g'ri; 8 salbiy holat XATO bilan to'xtaydi, `$(...)` bajarilmaydi, muhitdagi bo'sh qiymat ustun.
+- Build'lar: sukut (UBC, brend yo'q), ow+brend, `--commercial` (ow yo'q); ow+commercial va yaroqsiz paket exit 1. Server smoke toza (konsol, 4xx, CSP 0).
+- R2 runtime WS: ruxsat oqimlari (pane/choice/stale/ok), input faqat o'z agent pane'iga.
+- Tekshirilmadi: scene-accept VIS (TA-1 o'z QA'sida o'tgan), jonli 7788 — deploy'dan keyingi smoke'da.
 - Beqaror test: `test/deploy` ikki sessiyada bir vaqtda yurganda 7811 portida to'qnashadi (apply.test alohida 5/5). Suite'ni bir vaqtda faqat bitta sessiya yurgizadi.
