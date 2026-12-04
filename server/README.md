@@ -68,20 +68,24 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_TRUSTED_PROXY` | bo'sh | `config` → `security.clientIp` | Vergul bilan IP'lar; XFF faqat shulardan |
 | `OFFICE_GUEST_OFFICES` | bo'sh | `config` → `index` → `state-poller` | Mehmonga ko'rinadigan ofislar, vergul bilan (`OFFICE_PREFIX` bilan boshlanadigan nomlar; noto'g'rilari bitta ogohlantirish bilan tashlanadi). Bo'sh — mehmon hech bir ofisni ko'rmaydi. `cpanel-office guest start --office <nom>` beradi (bu repodan tashqarida) |
 | `OFFICE_GUEST_SHOW_BRANCH` | o'chiq | `config` → `auth.guestView` | Faqat `1` mehmonga git branch nomini ko'rsatadi; aks holda `branch` bo'sh |
-| `OFFICE_GUEST_SHARE_FILE` | `~/.cache/claude-office-guest.json` | `guest-share` → `state-poller` | Egasi serveri: `cpanel-office guest start/stop` yozadigan fayl (mtime keshi bilan o'qiladi). Egasi klientlariga `state.guestShare = {enabled, offices, showBranch} \| null`; mehmonga hech qachon (§3.6.2) |
+| `OFFICE_GUEST_SHARE_FILE` | `~/.cache/claude-office-guest.json` | `config` → `guest-share` → `state-poller` | Egasi serveri: `cpanel-office guest start/stop` yozadigan fayl (mtime keshi bilan o'qiladi). Egasi klientlariga `state.guestShare = {enabled, offices, showBranch} \| null`; mehmonga hech qachon (§3.6.2) |
 | `OFFICE_GUEST_MAX_PER_IP` | `3` | `config` → `ws` | Mehmon WS: bitta IP'dan ulanishlar (umumiy chegara `MAX_GUESTS` = 20) |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | `30` | `config` → `auth` | Barcha IP'lar uchun daqiqasiga `/login` |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | `3000` | `config` → `auth` | Global limit tugaganda qo'shimcha kechikish |
 | `OFFICE_CSP` | `enforce` | `config` → `http` | `enforce` \| `report` \| `off`; noma'lum — `enforce` + ogohlantirish |
-| `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | `config` → `notifs` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
-| `OFFICE_STATE_CMD` | `cpanel-state` | `config` → `state-source` | Ofis holatini beradigan buyruq |
+| `OFFICE_NOTIF_FILE` | `$OFFICE_DATA_DIR/notifications.jsonl` | `config` → `notifs` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
+| `OFFICE_CMD_STATE` (eski: `OFFICE_STATE_CMD`) | `cpanel-state` | `config.runtime.commands` → `state-source`, `state-serve` | Ofis holatini beradigan buyruq |
+| `OFFICE_CMD_WAKE` / `_SESSIONS` / `_VIEW` / `_OPEN` | `cpanel-wake` / `cpanel-sessions` / `cpanel-view` / `cpanel` | `config.runtime.commands` → `actions`, `pane-mirror` | Uyg'otish, suhbatlar ro'yxati, "hammasi" ko'rinishidan chiqish, ofis ochish |
+| `OFFICE_CMD_TMUX` | `tmux` | `config.runtime.commands` → `exec`, `actions`, `state-source`, `permission-wire` | tmux binari |
+| `OFFICE_DATA_DIR` | `~/.cache/cpanel` | `config` | Bildirishnomalar va audit fayllari papkasi (har fayl env'i ustun) |
+| `OFFICE_CONFIG_DIR` | `$XDG_CONFIG_HOME/cpanel` | `config` | `models.json` va egasi tokeni papkasi (har fayl env'i ustun) |
 | `OFFICE_PREFIX` | `cp-` | `office-name` | Ofis (tmux sessiyasi) nomi prefiksi; bo'sh — standart |
 | `OFFICE_PROTECTED` | bo'sh | `office-name` → `office-close`, `ws` | Himoyalangan (shaxsiy) ofislar, vergul bilan: `close_office` → `personal`, buyruq chaqirilmaydi. Jonli va mehmon serverida shaxsiy ofis nomi bilan beriladi (repodan tashqarida) |
-| `OFFICE_CLOSE_CMD` | `cpanel-office` | `config` → `office-close` → `ws` | Ofisni yopish: `<buyruq> close <ofis> [--force]` (faqat egasi serveri) |
+| `OFFICE_CMD_CLOSE` (eski: `OFFICE_CLOSE_CMD`) | `cpanel-office` | `config.runtime.commands` → `office-close` → `ws` | Ofisni yopish: `<buyruq> close <ofis> [--force]` (faqat egasi serveri) |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | `config` → `sessions` | `sessions/`, `projects/` |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | `config` → `actions` | Rol bo'yicha modellar; model almashganda yoziladi |
-| `OFFICE_PERMISSION_AUDIT` | `~/.cache/cpanel/permission-audit.jsonl` | `permission-wire` | Ruxsat javoblari audit'i. `config` da emas: modul yuklanganda `os.homedir()` dan |
-| `OFFICE_GUEST_AUDIT` | `~/.cache/cpanel/guest-audit.jsonl` | `guest-audit` → `index` (`auth`, `ws`, `state-poller` ga) | Mehmon audit izi; faqat `OFFICE_GUEST=1` da yoziladi. `config` da emas: modul yuklanganda `os.homedir()` dan |
+| `OFFICE_PERMISSION_AUDIT` | `$OFFICE_DATA_DIR/permission-audit.jsonl` | `config` → `permission-wire` | Ruxsat javoblari audit'i |
+| `OFFICE_GUEST_AUDIT` | `$OFFICE_DATA_DIR/guest-audit.jsonl` | `config` → `guest-audit` → `index` (`auth`, `ws`, `state-poller` ga) | Mehmon audit izi; faqat `OFFICE_GUEST=1` da yoziladi |
 | `OFFICE_OWNER_TOKEN` | yoqilgan | `config` → `owner` | Faqat aniq `off` o'chiradi (dev/QA, ogohlantirish bilan); `on` — qabul qilinadi; noma'lum qiymat — ogohlantirish, yoqilgan. Mehmon rejimida token yo'q; aniq `on` + `OFFICE_GUEST=1` — `exit 1` |
 | `OFFICE_OWNER_TOKEN_FILE` | `$XDG_CONFIG_HOME/cpanel/office-owner.token` | `config` → `owner` | Mehmonsiz rejimda, `OFFICE_OWNER_TOKEN=off` bo'lmasa (`docs/ops.md` "Egasi tokeni") |
 | `XDG_CONFIG_HOME` | `~/.config` | `config` | `models.json` va token fayli standart yo'li |

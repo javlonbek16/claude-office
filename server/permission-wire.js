@@ -3,9 +3,9 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const exec = require("./exec");
+const config = require("./config");
 const permission = require("./permission");
 const { isOfficePane } = require("./security");
 const log = require("./log").createLogger("permission-wire");
@@ -51,7 +51,7 @@ function answerDeps(x = exec) {
   // runFull bo'lsa: navbatsiz va xatoni ajratadigan tmux (send-keys xatosi "" bilan yashirinmasin -> err "tmux")
   const now = typeof x.runFull === "function"
     ? async (...args) => {
-      const r = await x.runFull("tmux", args, { unlimited: true });
+      const r = await x.runFull(config.runtime.commands.tmux, args, { unlimited: true });
       if (!r.ok) throw new Error("tmux");
       return r.stdout;
     }
@@ -79,8 +79,7 @@ function answerDeps(x = exec) {
 
 // Audit: har javob urinishi JSONL qatori — qachon, qaysi ofis/pane, qaysi variant, natija.
 // Pane matni, prompt va label yozilmaydi. Fayl 1 MB dan oshsa .1 ga aylantiriladi.
-const AUDIT_FILE = process.env.OFFICE_PERMISSION_AUDIT
-  || path.join(os.homedir(), ".cache", "cpanel", "permission-audit.jsonl");
+const AUDIT_FILE = config.PERMISSION_AUDIT_FILE;
 const AUDIT_MAX = 1 << 20;
 function createAuditWriter(file = AUDIT_FILE, { warn = log.warn } = {}) {
   let failed = false;
