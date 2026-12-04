@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const exec = require("../../server/exec");
+const exec = require("../../server/runtime/tmux-cpanel/exec");
 
 test("sendKeys: ruxsat etilmagan tugma — tmux chaqirilmaydi", async () => {
   const calls = [];
@@ -35,12 +35,12 @@ test("runFull: buyruq topilmasa (ENOENT) yoki argument noto'g'ri (sinxron xato) 
   assert.deepStrictEqual(await exec.runFull("true", ["a\0b"]), { ok: false, stdout: "", stderr: "", timedOut: false, code: null });
   assert.deepStrictEqual(await exec.runFull("true", ["a\0b"], { unlimited: true }), { ok: false, stdout: "", stderr: "", timedOut: false, code: null });
   assert.strictEqual(await exec.run("true", ["\0"]), "");
-  assert.strictEqual(await exec.capture("%1\0", 10), "");
+  assert.strictEqual(await exec.createTmux("tmux").capture("%1\0", 10), "");
   assert.deepStrictEqual(exec.stats(), { active: 0, queued: 0 });
 });
 
 test("runFull: topilmagan buyruq — ok:false, code ENOENT", async () => {
-  const { runFull } = require("../../server/exec");
+  const { runFull } = require("../../server/runtime/tmux-cpanel/exec");
   const r = await runFull("co-no-such-binary-xyz", []);
   assert.strictEqual(r.ok, false);
   assert.strictEqual(r.code, "ENOENT");

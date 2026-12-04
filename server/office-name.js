@@ -1,5 +1,5 @@
 // Ofis nomlash qoidasi — bitta joyda (docs/architecture-review.md §8 R1: S-01, S-02, S-03). Barg modul: hech narsa
-// require qilmaydi. Ofis = tmux sessiyasi `<OFFICE_PREFIX><repo>`; prefiks va himoyalangan ofislar env'dan.
+// require qilmaydi. Ofis = runtime sessiyasi `<OFFICE_PREFIX><repo>`; prefiks va himoyalangan ofislar env'dan.
 "use strict";
 
 // Prefiks (OFFICE_PREFIX, standart "cp-"); bo'sh qiymat — standart

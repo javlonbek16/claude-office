@@ -1,7 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { createMirror, createPaneOps } = require("../../server/pane-mirror");
+const { createMirror } = require("../../server/pane-mirror");
+const { createPaneOps } = require("../../server/runtime/tmux-cpanel/pane-ops");
 const { sleep } = require("./helpers");
 
 test("capture: bitta tmux chaqiruvi (display ; capture-pane), back uchun oxirgi rows", async () => {

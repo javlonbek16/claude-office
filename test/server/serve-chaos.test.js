@@ -9,8 +9,12 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const childProcess = require("child_process");
-const { createStateServe } = require("../../server/state-serve");
+const { createStateServe } = require("../../server/runtime/tmux-cpanel/state-serve");
 const { createSource } = require("../../server/state-source");
+const { tmuxRuntime } = require("../helpers");
+// R2b: manba runtime porti orqali — avvalgi injeksiya (runFull, tmux, serve, stateCmd, warn) adapterga beriladi
+const sourceOf = ({ sessions, stateCmd, ...deps }) => createSource({ runtime: tmuxRuntime(deps, stateCmd ? { commands: { state: stateCmd } } : {}), sessions });
+
 const { sleep } = require("./helpers");
 
 // Soxta `cpanel-state --all --json --serve`. Rejimlar: ok, die[:kod] (javobsiz chiqadi), hang (javob yo'q, EOF'ga
@@ -104,7 +108,7 @@ function setup(t, opts = {}) {
     return { ok: true, stdout: "qa|%1|text||||0|0|0|0\n", timedOut: false };
   };
   const sessions = { liveSessions: async () => ({}), activeHelpers: async () => [] };
-  const source = createSource({ runFull, tmux: async () => "", sessions, serve, stateCmd: "cpanel-state", warn: () => {} });
+  const source = sourceOf({ runFull, tmux: async () => "", sessions, serve, stateCmd: "cpanel-state", warn: () => {} });
   // Bitta poller tiki: qaysi yo'l (serve / fallback / text), serve bo'lsa qaysi bola va uning nechanchi javobi
   async function tick() {
     const t0 = Date.now();

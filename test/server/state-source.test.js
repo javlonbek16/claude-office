@@ -4,7 +4,12 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { createSource, createGitHeads, parseTextRows, parseAllJson } = require("../../server/state-source");
+const { createSource, createGitHeads } = require("../../server/state-source");
+const { parseTextRows, parseAllJson } = require("../../server/runtime/tmux-cpanel/state");
+const { tmuxRuntime } = require("../helpers");
+// R2b: manba runtime porti orqali — avvalgi injeksiya (runFull, tmux, serve, stateCmd, warn) adapterga beriladi
+const sourceOf = ({ sessions, stateCmd, ...deps }) => createSource({ runtime: tmuxRuntime(deps, stateCmd ? { commands: { state: stateCmd } } : {}), sessions });
+
 
 // Vaqtinchalik papkalar testlar oxirida o'chiriladi
 const TMP = [];
@@ -56,7 +61,7 @@ function fake(allOut, { allOk = true } = {}) {
     return "";
   };
   const sessions = { liveSessions: async () => ({ "a-team-lead": { cwd: "/r", sessionId: "s" } }), activeHelpers: async (s) => (s ? [{ type: "coder", desc: "d" }] : []) };
-  return { src: createSource({ runFull, tmux, sessions, stateCmd: "cpanel-state" }), calls };
+  return { src: sourceOf({ runFull, tmux, sessions, stateCmd: "cpanel-state" }), calls };
 }
 
 test("fetchStates: --all --json bitta chaqiruv, natija to'liq holat", async () => {
@@ -90,18 +95,16 @@ test("fetchStates: yaroqsiz JSON / umumiy error / timeout — matn yo'liga o'tad
 });
 
 test("listOffices: tmux xatosi — null (oxirgi ro'yxat saqlanadi), server yo'q — []", async () => {
-  const { createSource } = require("../../server/state-source");
-  const mkSrc = (r) => createSource({ runFull: async () => r, run: async () => "", tmux: async () => "" });
+  const mkSrc = (r) => sourceOf({ runFull: async () => r, run: async () => "", tmux: async () => "" });
   assert.strictEqual(await mkSrc({ ok: false, stdout: "", stderr: "lost server", timedOut: false }).listOffices(), null);
   assert.strictEqual(await mkSrc({ ok: false, stdout: "", stderr: "", timedOut: true }).listOffices(), null);
   assert.deepStrictEqual(await mkSrc({ ok: false, stdout: "", stderr: "no server running on /tmp/tmux-1000/default", timedOut: false }).listOffices(), []);
 });
 
 test("listOffices: tmux o'rnatilmagan (ENOENT) — [] va bitta warn, tmux qaytsa qayta ogohlantiradi", async () => {
-  const { createSource } = require("../../server/state-source");
   const warns = [];
   let r = { ok: false, stdout: "", stderr: "", timedOut: false, code: "ENOENT" };
-  const src = createSource({ runFull: async () => r, run: async () => "", tmux: async () => "", warn: (m) => warns.push(m) });
+  const src = sourceOf({ runFull: async () => r, run: async () => "", tmux: async () => "", warn: (m) => warns.push(m) });
   assert.deepStrictEqual(await src.listOffices(), []);
   assert.deepStrictEqual(await src.listOffices(), []);
   assert.strictEqual(warns.length, 1);
@@ -184,7 +187,7 @@ function batchFake(sessList, { panes, windows }) {
     return "";
   };
   const sessions = { liveSessions: async () => ({}), activeHelpers: async () => [] };
-  return { src: createSource({ runFull, tmux, sessions, stateCmd: "cpanel-state" }), calls };
+  return { src: sourceOf({ runFull, tmux, sessions, stateCmd: "cpanel-state" }), calls };
 }
 
 test("fetchStates: 2 ofis bitta list-panes/list-windows -a dan — kutilgan holat (kalitlar tartibi bilan)", async () => {
@@ -285,7 +288,7 @@ test("fetchStates: bitta ofisni yig'ishdagi xato faqat shu ofisni null qiladi; t
     liveSessions: async () => ({ "b-dev": { cwd: 5, sessionId: "s" } }),
     activeHelpers: async (s) => { if (s) throw new Error("buzilgan sessiya fayli"); return []; },
   };
-  const src = createSource({ runFull, tmux: async () => "", sessions, stateCmd: "x" });
+  const src = sourceOf({ runFull, tmux: async () => "", sessions, stateCmd: "x" });
   assert.strictEqual(await src.listOffices(), null, "tmux xatosi — oxirgi ro'yxat saqlanadi");
   const m = await src.fetchStates(["cp-a", "cp-b"]);
   assert.strictEqual(m.get("cp-a").agents[0].pane, "%1");

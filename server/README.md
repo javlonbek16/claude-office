@@ -12,27 +12,28 @@ Dev nusxalar hech qachon 7788 va 7799 portlarida ishga tushirilmasin (7799 Tails
 |---|---|---|---|
 | `index.js` | Kirish nuqtasi: modullarni yig'adi (bog'liqliklarni beradi), process handler'lar, `listen` | — (yon ta'sir) | hammasiga |
 | `config.js` | Env, yo'llar, `THREE_FILES` whitelist'i, mehmon limitlari; `PATH` boshiga `~/.local/bin` | `PORT`, `GUEST`, `HOST`, `CSP_MODE`, `MODELS`, `*_FILE`, `THREE_FILES`, `GUEST_*`, `LOGIN_GLOBAL_*` | — |
-| `exec.js` | Tashqi buyruqlar: timeout 8 s, bir vaqtda ≤ 4 (FIFO navbat); `unlimited` — navbatsiz | `runFull`, `run`, `tmux`, `tmuxNow`, `capture`, `sendKeys`, `sendKeysLiteral`, `SEND_KEYS` | — |
+| `runtime/port.js` | AgentRuntime porti (§7.2, §7.6): `call(op, args)` → Promise (faqat JSON), `on(event)`, `capabilities`; op ro'yxati, `RuntimeError {code, message}`, wire xato kodi `ERR_RUNTIME` | `createRuntime`, `OPS`, `TERMINAL_OPS`, `EVENTS`, `CAPABILITIES`, `RuntimeError`, `ERR_RUNTIME` | — |
+| `runtime/tmux-cpanel/` | Joriy runtime adapteri: barcha tashqi buyruqlar (tmux, `cpanel-*`) faqat shu yerda. `exec.js` (timeout 8 s, ≤ 4 parallel), `state.js` (ofislar ro'yxati, holat), `state-serve.js` (`--serve` bolasi), `pane-ops.js` (ko'zgu), `agent-ops.js` (uyg'otish, topshiriq, model, ochish, suhbatlar), `office-close.js`, `answer-io.js` (ruxsat javobi) | `createTmuxCpanelRuntime(config, deps)` | `../port` (server/* ga bog'liq emas; faqat `index.js` require qiladi) |
 | `http.js` | Statik fayllar (ETag/304), vendor (xterm, three whitelist), `/health`, `/auth/status`, CSP va xavfsizlik sarlavhalari | `createHttpHandler`, `serveFile`, `appCsp`, `inlineScriptHashes` | `security`; `auth`/`owner` beriladi |
 | `auth.js` | Mehmon rejimi: `/login` (parol, limitlar), `co_guest` token, `PREAUTH` fayllar, `guestView` allowlist'i | `createAuth`, `guestView`, `renderLogin`, `PREAUTH`, `LOGIN_CSP` | `config`, `security`, `login.html` |
 | `owner.js` | Egasi tokeni (standart yoqilgan, `OFFICE_OWNER_TOKEN=off` — dev/QA): token fayli, bir martalik kod, `co_owner`, egasi sahifasi | `setupOwner`, `createOwner`, `readToken`, `ensureToken`, `cookieFor` | `security`, `owner.html` |
 | `security.js` | Sof modul: pane allowlist, klient IP (XFF faqat ishonchli proxy'dan), lokal so'rov va Origin | `isOfficePane`, `clientIp`, `isLocalRequest`, `isLocalOrigin`, `PROXY_HEADERS` | — |
 | `sessions.js` | Tirik Claude sessiyalari (`sessions/*.json`) va subagentlar (`projects/.../subagents`), 1 s kesh | `createSessions` → `liveSessions`, `activeHelpers` | `config` |
 | `office-name.js` | Barg modul: ofis nomlash qoidasi — prefiks, nom regex'i (qat'iy 1–64 va chegarasiz variant), repo nomi, himoyalangan ofislar | `OFFICE_PREFIX`, `OFFICE_NAME_RE`, `OFFICE_NAME_ANY_RE`, `isOfficeName`, `officeRepo`, `isProtected`, `parseProtected`, `PROTECTED` | — |
-| `state-source.js` | Ofislar ro'yxati (`tmux list-sessions`, `OFFICE_PREFIX` bilan boshlanadigan sessiyalar) va holat: `cpanel-state --all --json`, bo'lmasa har ofisga matn; tmux meta (tikda 2 exec), git branch exec'siz | `createSource` → `listOffices`, `fetchStates`; parserlar | `config`; `runFull`/`tmux`/`sessions` beriladi |
+| `state-source.js` | Poller manbasi: ofislar ro'yxati va holat runtime'dan (`listOffices`, `snapshot`), bu yerda repo, yordamchilar (`sessions`) va git branch (exec'siz) qo'shiladi | `createSource` → `listOffices`, `fetchStates`; `createGitHeads` | `office-name`; `runtime`/`sessions` beriladi |
 | `state-poller.js` | Bitta global tik (1 s), faqat ko'rinadigan obunachisi bor ofislar; `enrich`, dedupe, `state` faqat o'zgarganda | `createPoller` → `subscribe`, `unsubscribe`, `setVisible`, `kick`, `stateOf`, `findOffice` | — (`source`, `enrich`, `guestView` beriladi) |
 | `health.js` | `/health` holati: poller va `state-serve` getter'laridan `ok`/`degraded`/`fail` (30 s / 120 s); `?full=1` da poll davomiyligi, WS, xotira, event loop kechikishi | `createHealth`, `createLagMonitor` | — (`poller`, `serve`, `ws` beriladi) |
 | `log.js` | Tuzilgan log: `createLogger(mod)` → `debug/info/warn/error(msg, extra)`; JSON/text, maxfiy maydonlarni yashirish, `OFFICE_LOG_FILE` aylantirish; `announce` — ishga tushish qatori | `createLogger`, `announce`, `createLogSystem`, `redact` | — |
-| `pane-mirror.js` | Ekran ko'zgusi, har klientga bitta: capture 100/250/1000 ms, input (`send-keys -H`), scroll (SGR yoki tarix), fit (`resize-window` va qaytarish) | `createMirror`, `createPaneOps` | `exec` |
-| `actions.js` | `model` (`/exit` → yangi model bilan `-r`, `models.json`), `task` (`cpanel-wake` + `send-keys`), `convos` (`cpanel-sessions`), `open` (`cpanel`) | `createActions` | `exec`, `config`; `sessions`/`poller` beriladi |
+| `pane-mirror.js` | Ekran ko'zgusi, har klientga bitta: capture 100/250/1000 ms, input, scroll, fit va qaytarish — runtime terminal op'lari orqali | `createMirror`, `runtimeOps` | `runtime` beriladi |
+| `actions.js` | `model` (tekshiruv, band/sessiya, `models.json`), `task` (uyg'otish + topshiriq), `convos`, `open` (UUID va papka tekshiruvi) — tashqi qism runtime op'larida | `createActions` | `config`, `office-name`; `runtime`/`sessions`/`poller` beriladi |
 | `notifs.js` | Bildirishnomalar JSONL'i: offset bilan o'qish, `fs.watch` + 2 s poll, oxirgi 200 ta; yozuvga `office`/`kind`/`key`; server hodisalari (`add`, faylga yozilmaydi) | `createNotifs` → `start`, `stop`, `items`, `add`; `normalize` | `config` |
 | `service-watch.js` | Servis to'xtashi: `services[].running` true → false o'tishida `kind: "error"` hodisa (`notifs.add` ga); poller `enrich` larini birlashtirish | `createServiceWatcher` → `observe`; `composeEnrich` | — |
 | `ws-validate.js` | Sof modul: kiruvchi WS kadr tekshiruvi (JSON, chuqurlik/kalitlar, `t` va maydon turlari; `docs/protocol-v2.md` §1) | `validateClientFrame`, `LIMITS`, `MAX_DEPTH`, `MAX_KEYS` | — |
 | `ws.js` | WS: ulanish tekshiruvi (`verifyClient`), klient holati, marshrutlash, `authorizePane`, notif broadcast, mehmon limitlari; `close_office` (qulflar, `office-closing` broadcast, yopilayotgan ofis pane'lari rad) | `attachWs`, `createRouter`, `broadcastNotifs`, `GUEST_OK`, `MAX_PAYLOAD`, `MAX_GUESTS` | `config`, `security`, `ws-validate`, `office-name`, `ws` paketi; `poller`/`actions`/`makeMirror`/`answerPermission`/`closeOffice` beriladi |
-| `office-close.js` | Ofisni yopish: `cpanel-office close <ofis> [--force]` (20 s, `CPANEL_CLOSE_BY=ui`), chiqish kodi/stdout → `close-result` xato kodi; chiqish matni uzatilmaydi | `createOfficeCloser`, `parseRefusal`, `OFFICE_RE` | `exec`, `config`, `office-name` |
+| `office-close.js` | Ofisni yopish: nom va himoyalangan ofis tekshiruvi, keyin runtime `closeOffice` (20 s) → `close-result` xato kodi; chiqish matni uzatilmaydi | `createOfficeCloser`, `OFFICE_RE` | `office-name`; `runtime` beriladi |
 | `permission.js` | Sof modul: Claude Code dialogini pane matnidan aniqlash (fail closed), `id`, javob yuborish (qayta capture bilan) | `parse`, `detect`, `detectWithId`, `permissionId`, `answer`, `stripAnsi` | — |
 | `guest-audit.js` | Mehmon audit izi (JSONL, faqat mehmon serveri): login, WS rad etish/yopilish, ruxsatsiz ofis; birlashtirish (`n`), minut chegarasi (`dropped`), O_NOFOLLOW/0600, 1 MB → `.1` | `createGuestAudit` → `record`, `flush`, `stop`; `sidOf`, `sidFromReq`, `NOOP` | `log`; `auth`/`ws`/`state-poller` ga `index` ulaydi |
-| `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator, `permission.since`), `answer_permission` handler, audit JSONL | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `exec`, `permission`, `security` |
+| `permission-wire.js` | `permission.js` ni ulaydi: poller enricher (`waiting` agentlar, 80 qator, `permission.since`), `answer_permission` handler, audit JSONL; ekran/tugma runtime orqali (`captureText`, `sendKeys`) | `createPermissionEnricher`, `createAnswerHandler`, `createAuditWriter`, `answerDeps` | `permission`, `security`, `runtime/port`; `runtime` beriladi |
 | `login.html` | Mehmon login shabloni (`__LOGIN_STATE__`, `<!--ERR-->`); CSP — `auth.js` `LOGIN_CSP` | — | `auth.js` o'qiydi |
 | `owner.html` | Cookie'siz `/` da egasi sahifasi: `#c=<kod>` ni `POST /owner` ga yuboradi | — | `owner.js` o'qiydi (inline script hash'i CSP'da) |
 
@@ -45,15 +46,15 @@ Qoidalar:
 ### Ma'lumot oqimi
 
 ```
-tmux, cpanel-state ─► state-source ─► state-poller ─(enrich: permission-wire, service-watch)─► ws ─► brauzer
+runtime (tmux, cpanel-state) ─► state-source ─► state-poller ─(enrich: permission-wire, service-watch)─► ws ─► brauzer
 notifications.jsonl ─► notifs ─────────────────────────────────────────────────► ws ─► brauzer
 service-watch (enrich) ─(add: servis to'xtadi)─► notifs
-brauzer ─► ws.router ─► authorizePane (security.isOfficePane) ─► pane-mirror | actions | permission-wire ─► exec ─► tmux
+brauzer ─► ws.router ─► authorizePane (security.isOfficePane) ─► pane-mirror | actions | permission-wire ─► runtime.call ─► tmux-cpanel adapteri
 ```
 
 Holat: `state-poller` tikida `listOffices()` bir marta, keyin ko'rinadigan obunachisi bor ofislar uchun `fetchStates()`. Natija `enrich` dan o'tadi (mehmon emas rejimda `permission-wire` `waiting` agentlarga `permission` qo'shadi), JSON oldingisi bilan solishtiriladi. O'zgargan bo'lsa ofis obunachilariga `state` ketadi, mehmonga — `guestView` orqali. Ko'rinadigan klient qolmasa tik to'xtaydi.
 
-Amallar: WS xabari `ws.createRouter.handle` ga keladi va mehmon filtri (`GUEST_OK`) dan o'tadi. Pane kerak bo'lsa `authorizePane` uni poller keshidagi joriy ofis holatiga nisbatan `security.isOfficePane` bilan tekshiradi (holat hali yo'q bo'lsa bir marta `poller.kick`). Keyin `pane-mirror`, `actions` yoki `permission-wire` → `permission.answer`; ular `exec` orqali tmux va `cpanel-*` ni chaqiradi. Amaldan keyin `poller.kick(ofis)` holatni darhol yangilaydi.
+Amallar: WS xabari `ws.createRouter.handle` ga keladi va mehmon filtri (`GUEST_OK`) dan o'tadi. Pane kerak bo'lsa `authorizePane` uni poller keshidagi joriy ofis holatiga nisbatan `security.isOfficePane` bilan tekshiradi (holat hali yo'q bo'lsa bir marta `poller.kick`). Keyin `pane-mirror`, `actions` yoki `permission-wire` → `permission.answer`; ular `runtime.call(op)` orqali adapterga murojaat qiladi (tmux va `cpanel-*` faqat `runtime/tmux-cpanel/` da). Amaldan keyin `poller.kick(ofis)` holatni darhol yangilaydi.
 
 ## 2. Muhit o'zgaruvchilari
 
@@ -74,14 +75,14 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | `3000` | `config` → `auth` | Global limit tugaganda qo'shimcha kechikish |
 | `OFFICE_CSP` | `enforce` | `config` → `http` | `enforce` \| `report` \| `off`; noma'lum — `enforce` + ogohlantirish |
 | `OFFICE_NOTIF_FILE` | `$OFFICE_DATA_DIR/notifications.jsonl` | `config` → `notifs` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
-| `OFFICE_CMD_STATE` (eski: `OFFICE_STATE_CMD`) | `cpanel-state` | `config.runtime.commands` → `state-source`, `state-serve` | Ofis holatini beradigan buyruq |
-| `OFFICE_CMD_WAKE` / `_SESSIONS` / `_VIEW` / `_OPEN` | `cpanel-wake` / `cpanel-sessions` / `cpanel-view` / `cpanel` | `config.runtime.commands` → `actions`, `pane-mirror` | Uyg'otish, suhbatlar ro'yxati, "hammasi" ko'rinishidan chiqish, ofis ochish |
-| `OFFICE_CMD_TMUX` | `tmux` | `config.runtime.commands` → `exec`, `actions`, `state-source`, `permission-wire` | tmux binari |
+| `OFFICE_CMD_STATE` (eski: `OFFICE_STATE_CMD`) | `cpanel-state` | `config.runtime.commands` → `index.js` → `runtime/tmux-cpanel` | Ofis holatini beradigan buyruq |
+| `OFFICE_CMD_WAKE` / `_SESSIONS` / `_VIEW` / `_OPEN` | `cpanel-wake` / `cpanel-sessions` / `cpanel-view` / `cpanel` | `config.runtime.commands` → `index.js` → `runtime/tmux-cpanel` | Uyg'otish, suhbatlar ro'yxati, "hammasi" ko'rinishidan chiqish, ofis ochish |
+| `OFFICE_CMD_TMUX` | `tmux` | `config.runtime.commands` → `index.js` → `runtime/tmux-cpanel` | tmux binari |
 | `OFFICE_DATA_DIR` | `~/.cache/cpanel` | `config` | Bildirishnomalar va audit fayllari papkasi (har fayl env'i ustun) |
 | `OFFICE_CONFIG_DIR` | `$XDG_CONFIG_HOME/cpanel` | `config` | `models.json` va egasi tokeni papkasi (har fayl env'i ustun) |
 | `OFFICE_PREFIX` | `cp-` | `office-name` | Ofis (tmux sessiyasi) nomi prefiksi; bo'sh — standart |
 | `OFFICE_PROTECTED` | bo'sh | `office-name` → `office-close`, `ws` | Himoyalangan (shaxsiy) ofislar, vergul bilan: `close_office` → `personal`, buyruq chaqirilmaydi. Jonli va mehmon serverida shaxsiy ofis nomi bilan beriladi (repodan tashqarida) |
-| `OFFICE_CMD_CLOSE` (eski: `OFFICE_CLOSE_CMD`) | `cpanel-office` | `config.runtime.commands` → `office-close` → `ws` | Ofisni yopish: `<buyruq> close <ofis> [--force]` (faqat egasi serveri) |
+| `OFFICE_CMD_CLOSE` (eski: `OFFICE_CLOSE_CMD`) | `cpanel-office` | `config.runtime.commands` → `index.js` → `runtime/tmux-cpanel` | Ofisni yopish: `<buyruq> close <ofis> [--force]` (faqat egasi serveri) |
 | `OFFICE_CLAUDE_DIR` | `~/.claude` | `config` → `sessions` | `sessions/`, `projects/` |
 | `OFFICE_MODELS_FILE` | `$XDG_CONFIG_HOME/cpanel/models.json` | `config` → `actions` | Rol bo'yicha modellar; model almashganda yoziladi |
 | `OFFICE_PERMISSION_AUDIT` | `$OFFICE_DATA_DIR/permission-audit.jsonl` | `config` → `permission-wire` | Ruxsat javoblari audit'i |
@@ -99,7 +100,7 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_STATE_SERVE` | yoqiq | relb-poll-adaptive, keyingi relizda | `0` — `cpanel-state --serve` ishlatilmaydi |
 
 - Moslashuvchan poll (relb-poll-adaptive): `task`, `input`, `answer_permission`, uyg'otish va `open` dan keyin darhol poll, keyin oraliq yana BUSY/IDLE bo'yicha. Holat manbasi zanjiri: `--serve` → `--all --json` → har ofisga matn. Hozirgi main'da tik doim 1 s, zanjir `--all --json` → matn.
-- Env'da yo'q, kodda qotirilgan: WS xabar ≤ 64 KiB (`ws.js MAX_PAYLOAD`), mehmon ≤ 20 (`MAX_GUESTS`), mehmon xabar tezligi 10/s, zaxira 20, 10 s'da 200 dan ortiq tashlansa `1008` (`config.GUEST_MSG_*`), exec ≤ 4 parallel, timeout 8 s (`exec.js`).
+- Env'da yo'q, kodda qotirilgan: WS xabar ≤ 64 KiB (`ws.js MAX_PAYLOAD`), mehmon ≤ 20 (`MAX_GUESTS`), mehmon xabar tezligi 10/s, zaxira 20, 10 s'da 200 dan ortiq tashlansa `1008` (`config.GUEST_MSG_*`), exec ≤ 4 parallel, timeout 8 s (`runtime/tmux-cpanel/exec.js`).
 - `cpanel-office guest` serverga standart holatda `OFFICE_HOST=127.0.0.1` va `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` beradi. `0.0.0.0` ni faqat skriptga `OFFICE_GUEST_LAN=1` berilganda uzatadi. Server o'zi `OFFICE_GUEST_LAN` ni o'qimaydi, faqat `OFFICE_HOST` ni.
 
 ## 3. Protokol v2

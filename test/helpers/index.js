@@ -39,4 +39,13 @@ function listen0(server, host = "127.0.0.1") {
   });
 }
 
-module.exports = { sleep, until, tmpDir, listen0 };
+// tmux-cpanel runtime adapteri (R2b) soxta exec/spawn bilan: deps — runFull, run, tmux, tmuxNow, spawn, sleep, env,
+// serve, answerExec, warn; cfg.commands — config.runtime.commands ustidan, qolgan cfg — adapter config'i
+function tmuxRuntime(deps = {}, { commands = {}, ...cfg } = {}) {
+  const { createTmuxCpanelRuntime } = require("../../server/runtime/tmux-cpanel");
+  const config = require("../../server/config");
+  const { OFFICE_PREFIX } = require("../../server/office-name");
+  return createTmuxCpanelRuntime({ commands: { ...config.runtime.commands, ...commands }, officePrefix: OFFICE_PREFIX, stateServe: false, ...cfg }, deps);
+}
+
+module.exports = { sleep, until, tmpDir, listen0, tmuxRuntime };

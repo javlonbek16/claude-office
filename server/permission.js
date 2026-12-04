@@ -1,9 +1,10 @@
 'use strict';
 // Claude Code ruxsat dialoglarini pane matnidan aniqlash va javob yuborish (docs/architecture.md §3.6.1).
-// Sof modul — faqat Node built-in, tmux/state tashqaridan (deps) beriladi.
+// Sof modul — Node built-in va port konstantasi (wire xato kodi), terminal/state tashqaridan (deps) beriladi.
 // Qoida: naqsh aniq mos kelmasa — null (fail closed).
 
 const crypto = require('crypto');
+const { ERR_RUNTIME } = require('./runtime/port');
 
 const WINDOW = 80;
 const MAX_PROMPT = 200;
@@ -431,16 +432,16 @@ async function answerChecked({ pane, id, choice, confirm }, deps, ctx) {
 
     if (p.input.mode === 'digit') {
       // Raqam Enter'siz darhol tanlaydi.
-      if (!(await send(deps, pane, [choice], true))) return { ok: false, err: 'tmux' };
+      if (!(await send(deps, pane, [choice], true))) return { ok: false, err: ERR_RUNTIME };
     } else if (p.input.mode === 'yn') {
-      if (!(await send(deps, pane, [choice], true))) return { ok: false, err: 'tmux' };
-      if (!(await send(deps, pane, ['Enter'], false))) return { ok: false, err: 'tmux' };
+      if (!(await send(deps, pane, [choice], true))) return { ok: false, err: ERR_RUNTIME };
+      if (!(await send(deps, pane, ['Enter'], false))) return { ok: false, err: ERR_RUNTIME };
     } else if (p.input.mode === 'arrows') {
       if (p.input.cursor < 0) return { ok: false, err: 'stale' };
       const delta = idx - p.input.cursor;
       if (delta !== 0) {
         const keys = new Array(Math.abs(delta)).fill(delta > 0 ? 'Down' : 'Up');
-        if (!(await send(deps, pane, keys, false))) return { ok: false, err: 'tmux' };
+        if (!(await send(deps, pane, keys, false))) return { ok: false, err: ERR_RUNTIME };
         // Enter'dan oldin kursor haqiqatan tanlangan variantga kelganini tekshiramiz.
         const after = await recapture(pane, id, deps);
         if (after.err) return { ok: false, err: after.err };
@@ -448,7 +449,7 @@ async function answerChecked({ pane, id, choice, confirm }, deps, ctx) {
           return { ok: false, err: 'stale' };
         }
       }
-      if (!(await send(deps, pane, ['Enter'], false))) return { ok: false, err: 'tmux' };
+      if (!(await send(deps, pane, ['Enter'], false))) return { ok: false, err: ERR_RUNTIME };
     } else {
       return { ok: false, err: 'stale' };
     }
@@ -467,7 +468,7 @@ async function recapture(pane, id, deps) {
   try {
     text = await deps.capture(pane);
   } catch (_) {
-    return { err: 'tmux' };
+    return { err: ERR_RUNTIME };
   }
   const parsed = parse(text);
   if (!parsed || permissionId(pane, parsed) !== id) return { err: 'stale' };

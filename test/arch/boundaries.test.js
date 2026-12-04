@@ -170,6 +170,17 @@ test("istisnolar ro'yxati faqat qisqaradi: eskirgan yozuv yo'q", () => {
   assert.deepStrictEqual(stale, [], "bu buzilishlar endi yo'q — EXCEPTIONS'dan o'chiring");
 });
 
+test("R2b: server/runtime/tmux-cpanel adapteri grafda, uni faqat server/index.js tanlaydi, adapter server/* ga bog'liq emas", () => {
+  const ADAPTER = "server/runtime/tmux-cpanel";
+  assert.ok(graph.files.includes(`${ADAPTER}/index.js`), "adapter fayllari grafda (runtime-adapter qoidasi ishlaydi)");
+  assert.ok(graph.files.includes("server/runtime/port.js"), "port grafda");
+  const into = graph.edges.filter((e) => e.kind === "file" && under(e.to, ADAPTER) && !under(e.from, ADAPTER)).map((e) => e.from);
+  assert.deepStrictEqual([...new Set(into)], ["server/index.js"], "adapterni faqat yig'ish nuqtasi require qiladi");
+  const out = graph.edges.filter((e) => under(e.from, ADAPTER) && e.kind === "file" && !under(e.to, ADAPTER)).map((e) => e.to);
+  assert.deepStrictEqual([...new Set(out)], ["server/runtime/port.js"], "adapter tashqarisidan faqat port");
+  assert.deepStrictEqual(EXCEPTIONS.filter((v) => v.includes(ADAPTER)), [], "adapter uchun istisno yo'q");
+});
+
 test("qoidalar sintetik grafda: domain, catalog, runtime porti va adapteri, web qismlari", () => {
   const f = (from, to) => ({ from, ...(to.includes("/") || to.endsWith(".js") ? { kind: "file", to } : BUILTINS.has(to) ? { kind: "builtin", to } : { kind: "package", to }) });
   const g = {

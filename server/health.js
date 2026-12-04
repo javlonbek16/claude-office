@@ -39,7 +39,7 @@ function createLagMonitor({ windowMs = LAG_WINDOW_MS, now = Date.now, resolution
 let defaultLag = null;
 const processLag = () => (defaultLag ||= createLagMonitor());
 
-// poller — createPoller(); serve — createStateServe() yoki null (OFFICE_STATE_SERVE=0); ws — () => attachWs().stats()
+// poller — createPoller(); serve — {health()} (runtime holat bolasi) yoki null (OFFICE_STATE_SERVE=0); ws — () => attachWs().stats()
 function createHealth({
   poller, serve = null, ws = null, mem = memUsage, lag = processLag(),
   now = Date.now, startedAt = now(), degradedMs = DEGRADED_MS, failMs = FAIL_MS,

@@ -7,9 +7,14 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const exec = require("../../server/exec");
+const exec = require("../../server/runtime/tmux-cpanel/exec");
 const { createRouter } = require("../../server/ws");
-const { createOfficeCloser, parseRefusal } = require("../../server/office-close");
+const { createOfficeCloser: createCloser } = require("../../server/office-close");
+const { parseRefusal } = require("../../server/runtime/tmux-cpanel/office-close");
+const { tmuxRuntime } = require("../helpers");
+
+// R2b: yopish runtime porti orqali — avvalgi cmd injeksiyasi adapter config'iga beriladi
+const createOfficeCloser = ({ cmd, ...rest }) => createCloser({ ...rest, runtime: tmuxRuntime({}, cmd ? { commands: { close: cmd } } : {}) });
 const { createGuestAudit } = require("../../server/guest-audit");
 const { fakeClient, sleep } = require("./helpers");
 

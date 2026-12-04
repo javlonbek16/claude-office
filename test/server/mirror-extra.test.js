@@ -3,7 +3,8 @@
 // pause/resume, watch almashganda oynani tiklash, scroll/back, capture chiqishini ajratish. Haqiqiy tmux yo'q.
 const test = require("node:test");
 const assert = require("node:assert");
-const { createMirror, createPaneOps } = require("../../server/pane-mirror");
+const { createMirror } = require("../../server/pane-mirror");
+const { createPaneOps } = require("../../server/runtime/tmux-cpanel/pane-ops");
 
 // Mikrotask'lar va async capture davomini tugatish (setImmediate soxtalashtirilmaydi)
 async function settle() {

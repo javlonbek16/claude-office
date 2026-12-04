@@ -72,8 +72,10 @@ test("OFFICE_PROTECTED env: modul ro'yxati va office-close standart himoyasi (bu
   assert.deepStrictEqual(inChild({ OFFICE_PROTECTED: " cp-shaxsiy, ,cp-boshqa" }, "[on.PROTECTED, on.isProtected('cp-shaxsiy'), on.isProtected('cp-a')]"),
     [["cp-shaxsiy", "cp-boshqa"], true, false]);
   const closer = path.join(__dirname, "../../server/office-close.js");
+  const helpers = path.join(__dirname, "../helpers");
   const expr = `(async () => { const calls = []; const { createOfficeCloser } = require(${JSON.stringify(closer)});
-    const close = createOfficeCloser({ runFull: async (c, a) => { calls.push(a[1]); return { ok: true }; } });
+    const { tmuxRuntime } = require(${JSON.stringify(helpers)});
+    const close = createOfficeCloser({ runtime: tmuxRuntime({ runFull: async (c, a) => { calls.push(a[1]); return { ok: true }; } }) });
     console.log(JSON.stringify([await close("cp-shaxsiy", true), await close("cp-a"), calls])); })()`;
   const run = (env) => {
     const base = { ...process.env };

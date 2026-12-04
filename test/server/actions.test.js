@@ -5,6 +5,10 @@ const os = require("os");
 const { EventEmitter } = require("events");
 const { createActions } = require("../../server/actions");
 const { fakeClient } = require("./helpers");
+const { tmuxRuntime } = require("../helpers");
+
+// R2b: amallar runtime porti orqali — avvalgi injeksiya (runFull, tmux, run, spawn, sleep) adapterga beriladi
+const actionsOf = ({ runFull, tmux, run, spawn, sleep, ...rest }) => createActions({ ...rest, runtime: tmuxRuntime({ runFull, tmux, run, spawn, sleep }) });
 
 test("open: resume faqat UUID yoki yo'q, aks holda spawn qilinmaydi (L1)", () => {
   const spawned = [];
@@ -15,7 +19,7 @@ test("open: resume faqat UUID yoki yo'q, aks holda spawn qilinmaydi (L1)", () =>
     p.stderr = new EventEmitter();
     return p; // close chaqirilmaydi — poller kerak emas
   };
-  const a = createActions({ sessions: {}, poller: {}, spawn });
+  const a = actionsOf({ sessions: {}, poller: {}, spawn });
   const dir = os.tmpdir();
   for (const resume of ["--dangerously-skip-permissions", "-x", "abc", "123e4567-e89b-12d3-a456-42661417400", "123e4567-e89b-12d3-a456-4266141740000", 42, ["123e4567-e89b-12d3-a456-426614174000"]]) {
     const c = fakeClient();
@@ -45,7 +49,7 @@ test("model/task: tmux yo'q — throw o'rniga klientga xato natijasi, tugma yubo
   let kicks = 0;
   const poller = { stateOf: () => null, kick: () => { kicks++; } };
   const sessions = { liveSessions: async () => ({}) };
-  const a = createActions({ ...b, sessions, poller, models: ["opus"], sleep: async () => {} });
+  const a = actionsOf({ ...b, sessions, poller, models: ["opus"], sleep: async () => {} });
   const c = fakeClient();
   await a.model(c, { pane: "%1", model: "opus" });
   assert.deepStrictEqual(c.msgs("model-result"), [{ t: "model-result", ok: false, role: "", err: "tmux xatosi (pane yopilgan yoki tmux yo'q)" }]);
@@ -54,7 +58,7 @@ test("model/task: tmux yo'q — throw o'rniga klientga xato natijasi, tugma yubo
   assert.ok(!b.calls.some((x) => x.includes("send-keys")), "send-keys chaqirilmadi");
   assert.strictEqual(kicks, 0);
   // timeout ham xato sifatida
-  const t = createActions({ ...b, runFull: async () => ({ ok: false, stdout: "", timedOut: true }), sessions, poller, models: ["opus"], sleep: async () => {} });
+  const t = actionsOf({ ...b, runFull: async () => ({ ok: false, stdout: "", timedOut: true }), sessions, poller, models: ["opus"], sleep: async () => {} });
   await t.task(c, { pane: "%1", text: "x" });
   assert.match(c.msgs("toast").pop().text, /tmux javob bermadi/);
 });
@@ -70,13 +74,13 @@ test("model/task: send-keys yarim yo'lda xato bersa yoki sessions throw qilsa �
   const poller = { stateOf: () => null, kick: () => {} };
   const c = fakeClient();
   failSend = true;
-  const a = createActions({ runFull, tmux, run: async () => "", sessions: { liveSessions: async () => ({ "a-dev": { sessionId: "s" } }) }, poller, models: ["opus"], sleep: async () => {} });
+  const a = actionsOf({ runFull, tmux, run: async () => "", sessions: { liveSessions: async () => ({ "a-dev": { sessionId: "s" } }) }, poller, models: ["opus"], sleep: async () => {} });
   c.office = "cp-a";
   await a.model(c, { pane: "%1", model: "opus" });
   assert.deepStrictEqual(c.msgs("model-result"), [{ t: "model-result", ok: false, role: "dev", err: "tmux xatosi (pane yopilgan yoki tmux yo'q)" }]);
   await a.task(c, { pane: "%1", text: "salom" });
   assert.match(c.msgs("toast").pop().text, /^✗ topshiriq yuborilmadi/);
-  const s = createActions({ runFull, tmux, sessions: { liveSessions: async () => { throw new Error("sessions o'qilmadi"); } }, poller, models: ["opus"], sleep: async () => {} });
+  const s = actionsOf({ runFull, tmux, sessions: { liveSessions: async () => { throw new Error("sessions o'qilmadi"); } }, poller, models: ["opus"], sleep: async () => {} });
   await s.model(c, { pane: "%1", model: "opus" });
   assert.deepStrictEqual(c.msgs("model-result").pop(), { t: "model-result", ok: false, role: "dev", err: "sessions o'qilmadi" });
 });
@@ -91,7 +95,7 @@ test("open: cpanel topilmasa (spawn ENOENT) — opened ok:false, throw yo'q", as
     setImmediate(() => { p.emit("error", new Error("spawn cpanel ENOENT")); p.emit("close", -2); });
     return p;
   };
-  const a = createActions({ sessions: {}, poller, spawn });
+  const a = actionsOf({ sessions: {}, poller, spawn });
   const c = fakeClient();
   a.open(c, { dir: os.tmpdir() });
   await new Promise((r) => setImmediate(r));
@@ -102,7 +106,7 @@ test("model: noma'lum model nomi — model-result ok:false, tmux chaqirilmaydi",
   const sent = [];
   let tmuxCalls = 0;
   const poller = { stateOf: () => ({ agents: [{ pane: "%1", role: "dev" }] }), kick: async () => {} };
-  const a = createActions({ runFull: async () => { tmuxCalls++; return { ok: true, stdout: "" }; }, tmux: async () => { tmuxCalls++; return ""; },
+  const a = actionsOf({ runFull: async () => { tmuxCalls++; return { ok: true, stdout: "" }; }, tmux: async () => { tmuxCalls++; return ""; },
     sessions: {}, poller, models: ["opus"], sleep: async () => {} });
   const client = { office: "cp-a", send: (m) => sent.push(m) };
   await a.model(client, { pane: "%1", model: "gpt-9" });
@@ -124,7 +128,7 @@ test("task: yuborilgach (va uyg'onish tugagach) ofis poller.activity bilan darho
   const tmux = async (...a) => (a[0] === "show" && a.at(-1) === "@launch" ? "claude --model __MODEL__\n" : a[0] === "show" && a.at(-1) === "@role" ? "dev\n" : a[0] === "display" ? "zsh\n" : "");
   const run = async (c) => { log.push(c); return ""; };
   const poller = { stateOf: () => null, kick: () => log.push("kick"), activity: (s) => log.push(`activity ${s}`) };
-  const a = createActions({ runFull, tmux, run, sessions: { liveSessions: async () => ({ "a-dev": { sessionId: "s" } }) }, poller, models: ["opus"], sleep: async () => {}, modelsFile: require("path").join(os.tmpdir(), `co-models-${process.pid}.json`) });
+  const a = actionsOf({ runFull, tmux, run, sessions: { liveSessions: async () => ({ "a-dev": { sessionId: "s" } }) }, poller, models: ["opus"], sleep: async () => {}, modelsFile: require("path").join(os.tmpdir(), `co-models-${process.pid}.json`) });
   const c = fakeClient();
   c.office = "cp-a";
   await a.task(c, { pane: "%1", text: "salom" });

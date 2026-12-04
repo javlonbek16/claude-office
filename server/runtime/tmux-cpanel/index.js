@@ -1,0 +1,108 @@
+// tmux + cpanel-* runtime adapteri (AgentRuntime porti, ../port.js): agentlar — tmux pane'laridagi Claude Code
+// sessiyalari, holat `cpanel-state` dan, ofis hayot sikli `cpanel`, `cpanel-wake`, `cpanel-office`, suhbatlar
+// `cpanel-sessions`, oyna ko'rinishi `cpanel-view`. Tashqi buyruqlar faqat shu papkada chaqiriladi.
+// config (server/index.js config.js'dan yig'adi): { commands, officePrefix, stateServe, stateServeFirstMs }.
+// deps (hammasi ixtiyoriy, testlar uchun): runFull, run, tmux, tmuxNow (exec.js), spawn, sleep, env, serve
+// (state-serve o'rniga {request()} yoki null), answerExec (ruxsat javobi uchun exec soxtasi), log (createLogger), warn.
+// Bu papka server/* ni require qilmaydi (chegara testi): logger va ofis prefiksi tashqaridan beriladi.
+"use strict";
+
+const childProcess = require("child_process");
+const exec = require("./exec");
+const { createRuntime } = require("../port");
+const { createStateReader } = require("./state");
+const { createStateServe } = require("./state-serve");
+const { createPaneOps } = require("./pane-ops");
+const { createAgentOps } = require("./agent-ops");
+const { createCloseOp } = require("./office-close");
+const { createAnswerIo } = require("./answer-io");
+
+const SILENT = { debug() {}, info() {}, warn() {}, error() {} };
+const CLOSE_TIMEOUT_MS = 20000;
+
+// NaN/Infinity -> null (JSON bilan bir xil; ko'zgu Number.isInteger bilan tekshiradi — xulq o'zgarmaydi)
+const finite = (o) => {
+  const out = {};
+  for (const [k, v] of Object.entries(o)) out[k] = typeof v === "number" && !Number.isFinite(v) ? null : v;
+  return out;
+};
+
+function createTmuxCpanelRuntime(config, deps = {}) {
+  const cmd = config && config.commands;
+  if (!cmd || typeof cmd !== "object") throw new TypeError("createTmuxCpanelRuntime: config.commands kerak");
+  const logger = typeof deps.log === "function" ? deps.log : () => SILENT;
+  const tm = exec.createTmux(cmd.tmux);
+  const runFull = deps.runFull || exec.runFull;
+  const run = deps.run || exec.run;
+  const tmux = deps.tmux || tm.tmux;
+  const tmuxNow = deps.tmuxNow || tm.tmuxNow;
+  const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const env = deps.env || process.env;
+
+  // Uzoq yashovchi `cpanel-state --serve` bolasi (OFFICE_STATE_SERVE); deps.serve berilsa — o'sha (null — o'chiq)
+  const serve = deps.serve !== undefined ? deps.serve
+    : config.stateServe ? createStateServe({ cmd: cmd.state, firstTimeout: config.stateServeFirstMs, warn: logger("state-serve").warn })
+      : null;
+  const ownServe = deps.serve === undefined && serve;
+
+  const state = createStateReader({
+    runFull, tmux, stateCmd: cmd.state, tmuxCmd: cmd.tmux, officePrefix: String(config.officePrefix || ""),
+    warn: deps.warn || logger("state-source").warn, serve,
+  });
+  const pane = createPaneOps({ tmux, tmuxNow, run, viewCmd: cmd.view });
+  const agent = createAgentOps({ runFull, run, tmux, spawn: deps.spawn || childProcess.spawn, cmd, sleep });
+  const close = createCloseOp({ runFull, cmd: cmd.close, env });
+  const answer = createAnswerIo(deps.answerExec || { runFull }, { tmuxCmd: cmd.tmux, sendKeys: exec.sendKeys });
+
+  const ops = {
+    listOffices: async () => ({ offices: await state.listOffices() }),
+    snapshot: async ({ offices }) => ({ offices: await state.snapshot(Array.isArray(offices) ? offices : []) }),
+    capture: async ({ pane: p, back = 0, knownRows = 0, urgent = false }) => finite(await pane.capture(p, back, knownRows, urgent)),
+    // urgent: ruxsat javobi — navbatsiz, xato yoki bo'sh ekran reject; aks holda poll navbati, xatoda ""
+    captureText: async ({ pane: p, lines, urgent = false }) => {
+      if (urgent) return { text: await answer.capture(p, lines) };
+      return { text: await tmux("capture-pane", "-p", "-e", "-t", p, "-S", `-${Math.max(0, Number(lines) || 0)}`) };
+    },
+    sendInput: async ({ pane: p, data }) => {
+      await pane.sendHex(p, String(data));
+      return {};
+    },
+    sendKeys: async ({ pane: p, keys, literal = false }) => ({ sent: (await answer.sendKeys(p, keys, { literal })) === true }),
+    scroll: async ({ pane: p, up, n, x, y, back }) => ({ back: await pane.scroll(p, up, n, x, y, back) }),
+    fit: async ({ pane: p, cols, rows, prev = null }) => ({ fitted: (await pane.fitWindow(p, cols, rows, prev)) || null }),
+    restore: async ({ fitted }) => {
+      await pane.restoreWindow(fitted);
+      return {};
+    },
+    agentStatus: ({ pane: p }) => agent.agentStatus(p),
+    agentInfo: ({ pane: p }) => agent.agentInfo(p),
+    wake: async ({ pane: p }) => {
+      await agent.wake(p);
+      return {};
+    },
+    sendTask: async ({ pane: p, text }) => {
+      await agent.sendTask(p, String(text));
+      return {};
+    },
+    setModel: ({ pane: p, model, sessionId }) => agent.setModel(p, model, sessionId),
+    openOffice: ({ dir, resume = null }) => agent.openOffice(dir, resume),
+    closeOffice: ({ office, force = false, timeoutMs = CLOSE_TIMEOUT_MS }) => close(office, force === true, timeoutMs),
+    listConversations: ({ dir }) => agent.listConversations(dir),
+  };
+
+  const { runtime } = createRuntime({
+    capabilities: { mirror: true, input: true, permissions: true, services: true, branch: true, terminal: true },
+    ops,
+  });
+
+  // Hayot sikli va holat (port kontraktidan tashqari, faqat yig'ish nuqtasi ishlatadi):
+  // status() — sinxron, /health uchun; shutdown() — bolalar chiqishini kutadi; killAll() — sinxron (process 'exit')
+  const NO_SERVE = null;
+  return Object.assign(runtime, {
+    status: () => ({ serve: serve && typeof serve.health === "function" ? serve.health() : NO_SERVE }),
+    shutdown: () => (ownServe ? serve.shutdown() : Promise.resolve()),
+    killAll: () => { if (ownServe) serve.killAll(); },
+  });
+}
+
+module.exports = { createTmuxCpanelRuntime };

@@ -3,7 +3,12 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
-const { createPermissionEnricher, createAnswerHandler, answerDeps } = require("../../server/permission-wire");
+const { createPermissionEnricher, createAnswerHandler: createHandler, answerDeps: depsOf } = require("../../server/permission-wire");
+const { tmuxRuntime } = require("../helpers");
+
+// R2b: javob runtime porti orqali — avvalgi exec soxtasi (x) adapterga answerExec sifatida beriladi
+const createAnswerHandler = ({ exec: x, ...rest }) => createHandler({ ...rest, runtime: tmuxRuntime(x ? { answerExec: x } : {}) });
+const answerDeps = (x) => depsOf(tmuxRuntime({ answerExec: x }));
 const { detectWithId } = require("../../server/permission");
 const { guestView } = require("../../server/auth");
 
@@ -203,7 +208,7 @@ test("answerDeps: bo'sh capture — xato; literal faqat 1-9/y/n; nomli tugmalar 
 test("answerDeps: runFull xatosi send-keys'da tashlanadi (err tmux bo'ladi)", async () => {
   const calls = [];
   const x = { runFull: async (cmd, args) => { calls.push(args); return args[0] === "send-keys" ? { ok: false, stdout: "" } : { ok: true, stdout: "screen" }; },
-    sendKeys: require("../../server/exec").sendKeys };
+    sendKeys: require("../../server/runtime/tmux-cpanel/exec").sendKeys };
   const d = answerDeps(x);
   assert.strictEqual(await d.capture("%1"), "screen");
   await assert.rejects(d.sendKeys("%1", ["1"], { literal: true }));
