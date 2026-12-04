@@ -6,6 +6,11 @@ Taqiqlangan portlarga (7788 ishlab turgan nusxa; 7799 va Funnel'dagi boshqa port
 | Fayl | Nima uchun | Test-plan |
 |---|---|---|
 | `sandbox.sh` | Soxta ofis `cp-qa-sandbox` (1–12 rol, `srv:echo`, `srv:dead`), begona pane `qa-foreign` — **alohida tmux socket'da (`-L qa-co`)**. Izolyatsiyalangan HOME va shim'lar: `tmux` (→ `-L qa-co`, server jonli ofislarni ko'rmaydi), `cpanel-state` (holat override'i, qator va `--all --json`), `cpanel-wake`/`cpanel` faqat log | §0.3, F, SEC, G |
+| `scene-accept.sh` | Vizual reliz qabuli bitta buyruqda (test-plan §10b VIS-01…06): `tools/qa/scene-accept.sh <oldin-ref> <keyin-ref> [papka]` — archive, test/client, sandbox 12 rol + 2 server (7781 keyin, 7784 oldin) + 2 harness (7782/7783), oldin\|keyin kompozitlar, tri/idle, IK probe, page-smoke. ~15 daq | VIS |
+| `vis-compare.js` | Sukut kamera kadri oldin\|keyin yonma-yon PNG + yordamchi piksel farqi (≤ 3 % → ogohlantirish). Ilova (`/?debug`) yoki harness yo'li bilan | VIS-01..03 |
+| `scene-tris.js` | Harness'da draw call / tri (30 kadr medianasi), rejim, fps; idle tekshiruvi | VIS-04, PF-C |
+| `scene-probe.js` | Personaj IK (barmoq uchi↔klaviatura/sichqoncha, tirsak, stol ichiga kirish) va yuz ifodasi (setFace) regressi; exit 1 = FLAG | VIS-05 |
+| `page-smoke.js` | Haqiqiy server faqat-ko'rish smoke: CSP, /health.json, GLB 404, konsol, CSP buzilishi, close UI, hidden → fps 0. Jonli 7788 faqat `--allow-live` bilan | VIS-06, deploy smoke |
 | `ws-probe.js` | WS zondi: xabar yuborish, turlar bo'yicha sanash, vaqt chizig'i, `--quiet-after`. hello/visibility/office/watch/convos'dan boshqa xabarlar faqat `--sandbox` bilan va server sandbox ekani tasdiqlansa yuboriladi (aks holda exit 3) | P, SEC, G, PF-S8 |
 | `tls-proxy.cjs` | Funnel'siz Funnel sharoiti: `https://localhost:7843` → `http://127.0.0.1:<port>` (wss ham), o'z-o'zidan imzolangan sertifikat (`/tmp/co-tls-proxy/`), Funnel kabi `X-Forwarded-For`/`-Proto` qo'shadi. Mehmon serverini `OFFICE_TRUSTED_PROXY=127.0.0.1,::1` bilan ishga tushiring. Mehmon sahifasining CSP (wss), Secure cookie va XFF tekshiruvi uchun. Faqat 127.0.0.1 (kodda tekshiriladi), §6.1 portlari (7788, 7799, 3200, 3410, 3500, 3600, 7890, 8443, 10000) rad | CSP enforce, G |
 | `srvcpu.js` | Server CPU (node + bola jarayonlar), `--offices`, `--hidden`, `--watch`, `--count-exec`; 1 vs N klient farqini chiqaradi | PF-S1…S7 |
