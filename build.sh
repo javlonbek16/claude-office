@@ -4,12 +4,25 @@
 #   --commercial (yoki COMMERCIAL=1): litsenziyasi tijoriy bo'lmagan paketlar (public/packs/*/pack.json license.commercial=false,
 #                masalan OW personajlari) artefaktga kirmaydi — SaaS/hosted va tijoriy tarqatish uchun (ADR-0029).
 #   CO_CHARACTER_PACK=<id>: faol personaj paketi (sukut — public/packs/index.json "active", quaternius-ubc). Shaxsiy jonli: ow.
-set -eu
+set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
 commercial="${COMMERCIAL:-}"
 [ "${1:-}" = "--commercial" ] && { commercial=1; shift; }
 out="${1:?Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>}"
-rm -rf "$out"
+# rm -rf dan oldin himoya (T-11): bo'sh, "/", $HOME, manba repo yoki uning ota papkasi — rad etiladi.
+# Yo'l symlink va ".." lar ochilib solishtiriladi (hali yo'q qismi eng yaqin mavjud ota papkadan quriladi).
+[ -n "$out" ] || { echo "build.sh: chiqish papkasi bo'sh" >&2; exit 2; }
+if ! bad="$(CO_OUT="$out" CO_SRC="$src" node -e '
+const fs = require("fs"), path = require("path");
+const real = (p) => { p = path.resolve(p); const rest = [];
+  for (;;) { try { return path.join(fs.realpathSync(p), ...rest); } catch { const d = path.dirname(p); if (d === p) return p; rest.unshift(path.basename(p)); p = d; } } };
+const o = real(process.env.CO_OUT), s = real(process.env.CO_SRC), h = process.env.HOME ? real(process.env.HOME) : null;
+if (o === path.parse(o).root || o === h || o === s || s.startsWith(o + path.sep)) { console.log(o); process.exit(1); }
+')"; then
+  echo "build.sh: chiqish papkasi xavfli, rad etildi: $out${bad:+ ($bad)} — ildiz, \$HOME, manba repo yoki uning ota papkasi bo'lmasin" >&2
+  exit 2
+fi
+rm -rf -- "$out"
 mkdir -p "$out/node_modules/@xterm/xterm/lib" "$out/node_modules/@xterm/xterm/css"
 cp "$src/server.js" "$src/package.json" "$src/THIRD_PARTY_NOTICES" "$out/"
 cp -r "$src/server" "$out/server"

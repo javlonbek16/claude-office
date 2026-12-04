@@ -144,3 +144,36 @@ test("task: yuborilgach (va uyg'onish tugagach) ofis poller.activity bilan darho
   assert.ok(!log.includes("kick"));
   require("fs").rmSync(require("path").join(os.tmpdir(), `co-models-${process.pid}.json`), { force: true });
 });
+
+test("saveModelFile: buzilgan models.json — warn, .bak zaxira, keyin yangidan yoziladi; yo'q fayl — jim (S-13)", (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const { saveModelFile } = require("../../server/actions");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-models-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const errs = [];
+  const orig = process.stderr.write;
+  process.stderr.write = (s, ...rest) => (String(s).includes("buzilgan") ? (errs.push(String(s)), true) : orig.call(process.stderr, s, ...rest));
+  t.after(() => { process.stderr.write = orig; });
+
+  // yo'q fayl: warn yo'q, .bak yo'q
+  const f = path.join(dir, "sub", "models.json");
+  saveModelFile(f, "dev", "opus");
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, "utf8")), { dev: "opus" });
+  assert.ok(!fs.existsSync(f + ".bak"));
+  // yaroqli fayl: qo'shiladi, warn yo'q
+  saveModelFile(f, "qa", "sonnet");
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, "utf8")), { dev: "opus", qa: "sonnet" });
+  assert.strictEqual(errs.length, 0);
+
+  // buzilgan (JSON emas, massiv, null) — asl matn .bak da, fayl yangidan
+  for (const bad of ["{ dev: opus", "[1,2]", "null"]) {
+    fs.writeFileSync(f, bad);
+    errs.length = 0;
+    saveModelFile(f, "pm", "opus");
+    assert.strictEqual(fs.readFileSync(f + ".bak", "utf8"), bad);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, "utf8")), { pm: "opus" });
+    assert.strictEqual(errs.length, 1, bad);
+    assert.match(errs[0], /buzilgan/);
+  }
+});
