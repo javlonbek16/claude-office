@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, stationAnchors } from "../../public/src/scene/world/layout.js";
+import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, laptopAnchors, stationAnchors } from "../../public/src/scene/world/layout.js";
 
 const catalog = JSON.parse(readFileSync(new URL("../../public/models/furniture/catalog.json", import.meta.url), "utf8")).models;
 const EPS = 1e-3;
@@ -57,7 +57,7 @@ test("kontakt nuqtalari: qo'llar klaviaturada, sichqoncha o'ng tomonda, ko'z mon
 test("har ish joyi anchors oladi; st.screen dunyoda anchor bilan mos (burilgan ish joyida ham)", () => {
   for (const nPods of [1, 2, 4]) {
     const L = computeLayout(nPods);
-    for (const st of L.stations) {
+    for (const st of L.stations.filter((s) => !s.lead)) {
       assert.deepEqual(st.anchors, stationAnchors());
       const a = st.anchors.screen, lz = a.z - 0.004;
       near(st.screen.x, st.x + a.x * Math.cos(st.ry) + lz * Math.sin(st.ry), "screen.x");
@@ -83,17 +83,42 @@ function span(b, ax) {
 const sep = (a, b) => Math.max(...[...axesOf(a), ...axesOf(b)].map((ax) => { const [a0, a1] = span(a, ax), [b0, b1] = span(b, ax); return Math.max(b0 - a1, a0 - b1); }));
 const devRect = (n) => rect(...DEVICES[n].at, DEVICES[n].size[0], DEVICES[n].size[2]);
 
-test("team-lead laptopi to'liq stol ustida, qurilmalarga tegmaydi (burilgan quti)", () => {
+test("team-lead laptopi to'liq stol ustida, xodim qarshisida; monitor/klaviatura/sichqoncha yo'q", () => {
   const { size: [w, , d], at: [x, z], ry } = LEAD_LAPTOP, lap = rect(x, z, w, d, ry), desk = devRect("desk");
   for (const ax of [[1, 0], [0, 1]]) {
     const [d0, d1] = span(desk, ax), [l0, l1] = span(lap, ax);
     assert.ok(l0 >= d0 && l1 <= d1, `laptop stoldan ${(Math.max(d0 - l0, l1 - d1) * 100).toFixed(1)} sm chiqqan (o'q ${ax})`);
   }
-  for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) assert.ok(sep(lap, devRect(n)) > EPS, `laptop ↔ ${n}`);
-  // dunyoda: team-lead ish joyidagi laptop LEAD_LAPTOP bo'yicha joylashgan va DESK_H da turadi
+  near(ry, 0, "laptop xodimga to'g'ri qaraydi");
+  assert.ok(Math.abs(x + LEAD_LAPTOP.keys.x) < 0.01, "laptop klaviaturasi o'rindiq markazi qarshisida");
   for (const nPods of [1, 2, 4]) {
-    const L = computeLayout(nPods), st = L.stations.find((s) => s.lead), p = L.placements.find((q) => q[0] === "laptop");
-    const lx = (p[1] - st.x) * Math.cos(st.ry) - (p[2] - st.z) * Math.sin(st.ry), lz = (p[1] - st.x) * Math.sin(st.ry) + (p[2] - st.z) * Math.cos(st.ry);
+    const L = computeLayout(nPods), st = L.stations.find((s) => s.lead);
+    const local = (p) => [(p[1] - st.x) * Math.cos(st.ry) - (p[2] - st.z) * Math.sin(st.ry), (p[1] - st.x) * Math.sin(st.ry) + (p[2] - st.z) * Math.cos(st.ry)];
+    const onDesk = L.placements.filter((p) => { const [lx, lz] = local(p); return Math.abs(lx) < 0.75 && lz > 0.4 && lz < 1.25 && p[4] === DESK_H; });
+    const p = onDesk.find((q) => q[0] === "laptop"), [lx, lz] = local(p);
     near(lx, x, "laptop lokal x"); near(lz, z, "laptop lokal z"); near(p[3], st.ry + ry, "laptop burilishi"); near(p[4], DESK_H, "laptop balandligi");
+    for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) assert.ok(!onDesk.some((q) => q[0] === n), `team-lead stolida ${n} qolgan`);
+  }
+});
+
+test("team-lead anchors: qo'llar laptop klaviaturasida, touchpad, ko'z laptop displeyiga; fx ekran qopqoq bilan qiya", () => {
+  const a = laptopAnchors(), L = LEAD_LAPTOP, P = L.panel, top = DESK_H + L.deck;
+  const keys = { x0: L.at[0] - 0.062, x1: L.at[0] + 0.146, z0: L.at[1] - 0.071, z1: L.at[1] + 0.025 };   // laptop.obj asosiy tugmalar bloki
+  for (const k of ["kbL", "kbR"]) { assert.ok(insideXZ(a[k], keys), `${k} laptop tugmalari ustida emas`); near(a[k].y, top, `${k} balandligi`); }
+  assert.ok(a.kbL.x > a.kbR.x, "chap qo'l +x, o'ng qo'l −x");
+  assert.equal(a.mouse, undefined, "laptopda sichqoncha yo'q");
+  assert.ok(a.touchpad.z < a.kbL.z && Math.abs(a.touchpad.x - (a.kbL.x + a.kbR.x) / 2) < 0.01, "touchpad klaviatura oldida, markazda");
+  assert.ok(a.kbL.z > a.seat.z + 0.5 && a.kbL.z < a.seat.z + 0.7, `klaviatura masofasi ${a.kbL.z - a.seat.z}`);
+  near(a.screen.y, DESK_H + P.y, "screen balandligi"); assert.ok(a.screen.z > a.kbL.z, "displey klaviaturadan orqada");
+  near(Math.hypot(a.screenN.x, a.screenN.y, a.screenN.z), 1, "normal birlik");
+  assert.ok(a.screenN.z < -0.85 && a.screenN.y > 0.3, "displey xodimga va biroz tepaga qaraydi");
+  for (const nPods of [1, 2, 4]) {
+    const st = computeLayout(nPods).stations.find((s) => s.lead);
+    assert.deepEqual(st.anchors, a);
+    near(st.screen.rx, -P.tilt, "fx ekran qiyaligi"); near(st.screen.ry, st.ry + Math.PI, "fx ekran burilishi");
+    assert.ok(st.screen.w < P.w && st.screen.h < P.h && st.screen.w > 0.25, "fx ekran laptop displeyidan oshmaydi");
+    const lz = a.screen.z + a.screenN.z * 0.004;
+    near(st.screen.x, st.x + a.screen.x * Math.cos(st.ry) + lz * Math.sin(st.ry), "screen.x");
+    near(st.screen.y, a.screen.y + a.screenN.y * 0.004, "screen.y");
   }
 });

@@ -21,13 +21,14 @@ test("personaOf: qiymatlar chegarada (yuz/IK buzilmasin)", () => {
     assert.ok(Math.abs(p.lean) <= 0.04 + 1e-9, `lean ${p.lean}`);
     assert.ok(p.mouse >= 0.24 && p.mouse <= 0.4 + 1e-9, `mouse ${p.mouse}`);
     assert.ok(Math.abs(p.gaze) <= 0.06 + 1e-9, `gaze ${p.gaze}`);
-    assert.ok([0, 1, 2].includes(p.idle), `idle ${p.idle}`);
+    assert.ok([0, 1].includes(p.idle), `idle ${p.idle} — 2 (iyak kaftda) reliz-e.2 da o'chirilgan`);
   }
 });
 
 test("personaOf: 20 xodimda variatsiya bor (hammasi bir xil emas)", () => {
   const ps = ROLES.map((r) => personaOf(hashStr(r)));
-  for (const k of ["lid", "brow", "tempo", "lean", "mouse", "gaze", "idle"]) assert.ok(new Set(ps.map((p) => p[k])).size >= 3, k);
+  for (const k of ["lid", "brow", "tempo", "lean", "mouse", "gaze"]) assert.ok(new Set(ps.map((p) => p[k])).size >= 3, k);
+  assert.equal(new Set(ps.map((p) => p.idle)).size, 2, "idle: ikkala poza ham uchraydi");
 });
 
 test("20 xodimli ofisda ayol ham, erkak ham bor", () => {

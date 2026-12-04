@@ -79,7 +79,9 @@ export function personaOf(seed) {
     lean: (bits(seed, 10, 5) - 0.5) * 0.08,          // engashish ±0.04 rad
     mouse: 0.24 + bits(seed, 13, 7) * 0.16,          // sichqonchaga o'tish chastotasi
     gaze: (bits(seed, 16, 5) - 0.5) * 0.12,          // ekranga qarash nuqtasi ±6 sm
-    idle: (seed >>> 19) % 3,                          // idle pozasi: 0 son ustida, 1 qo'llar ensada, 2 iyak kaftda
+    // idle pozasi: 0 son ustida, 1 qo'llar ensada. 2 (iyak kaftda) reliz-e.2 da o'chirilgan: UBC tanasida bosh barmoq
+    // tomoqqa kiradi (QA VIS-08, mesh cho'qqilari bo'yicha) — Office Worker personajlarida qayta yoqiladi.
+    idle: ((seed >>> 19) % 3) % 2,
   };
 }
 
