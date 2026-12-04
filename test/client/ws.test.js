@@ -333,6 +333,9 @@ test("qayta ulanish: proto 1 ga qaytadi (hello kelguncha), caps saqlanadi", () =
   last().open();
   assert.equal(store.get().proto, 1);
   assert.deepEqual(store.get().caps, [...CAPS]);
+  // yangi ulanish hello'si caps'ni almashtiradi (birlashtirmaydi): server qisqartirsa UI ham darrov qisqaradi
+  last().msg({ t: "hello", guest: false, v: 3, caps: ["view", "task"] });
+  assert.deepEqual(store.get().caps, ["view", "task"]);
 });
 
 test("backoff: 1500 dan o'sadi, 10000 bilan cheklanadi, open'dan keyin qaytadi", () => {
