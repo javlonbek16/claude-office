@@ -1,6 +1,6 @@
 # claude-office SaaS roadmap
 
-Holat: **v1.1 taklif** (2026-12-05, PM; baholar SA 5e83a7a bo'yicha). Foydalanuvchi qarorlarini kutadi (pastda, Q1–Q10).
+Holat: **v1.2 — Faza 0 boshlandi 2026-12-05** (PM; baholar SA 5e83a7a bo'yicha). Q1, Q8, Q9 team-lead hal qildi (docs/decisions.md); Q2–Q7, Q10 foydalanuvchida.
 Manbalar: [architecture.md](architecture.md) (SA, 2c93240) · [product.md](product.md) (BA, 8e75d5d) ·
 [security.md](security.md) (security, ce950bf) · docs/architecture-review.md §7.6.
 Baholar SA §8.1 dan (kishi-kun, ko'rib chiqish va test bilan, ±40%). Security bahosi farq qilsa qavsda.
@@ -103,18 +103,32 @@ SA §9 (8), BA §9 (5), security §5 (6) birlashtirildi — takrorlar bitta qato
 
 | # | Qaror | Variantlar | Tavsiya | Bloklaydi | Kerak bo'ladigan sana |
 |---|---|---|---|---|---|
-| Q1 | Arxitektura varianti | (a) connector + bulut hub / (b) to'liq bulut | (a) — SA, BA, security bir xil | Hammasi | Faza 0 boshi (07.12) |
+| Q1 | Arxitektura varianti | (a) connector + bulut hub / (b) to'liq bulut | (a) — SA, BA, security bir xil. **Hal: (a), 05.12** | Hammasi | Faza 0 boshi (07.12) |
 | Q2 | Biznes / litsenziya modeli | yopiq / open-core (connector va lokal versiya ochiq) / hammasi ochiq + hosted | SA: open-core mos (ADR-0027); qaror egasida | F-3 repo tuzilmasi, Q10 | Faza 0 oxiri (18.12) |
 | Q3 | MVP'da masofadan yozish (ruxsat javobi, task) va terminal matni | yozish bor, sukut o'chiq, 2FA, terminal ko'zgusi beta'da E2E / faqat kuzatish | SA + security: yozish bor, sukut o'chiq; terminal faqat beta'da E2E | M-7, B-1 | MVP boshi (21.12) |
 | Q4 | Birinchi segment va mahsulot chegarasi | yakka dasturchi (Pro) / jamoa (Team); o'z rollar freymvorkimiz / istalgan Claude Code paneli | BA tavsiya bermagan — qaror egasida | Ustuvorlik, marketing | MVP boshi |
 | Q5 | Mahsulot nomi va Anthropic shartlari — huquqshunos | — | Sotuvdan oldin majburiy | MVP sotuvi, maxfiylik siyosati | MVP oxiridan oldin |
 | Q6 | Narx, to'lov provayderi, yuridik shaxs | Free / Pro $12 / Team $20·o'rin; Paddle / Lemon Squeezy (MoR) / Payme–Click | BA: shu narxlar + MoR | M-9 | MVP 3-haftasi (~11.01.2027) |
 | Q7 | Hosting provayderi, region, oylik byudjet; pentest byudjeti | MVP ≈ $40–100/oy; EU region, VM/PaaS + managed Postgres | SA: EU, oddiy PaaS yoki VM | M-11, B-9 | MVP boshi |
-| Q8 | devops-engineer yollash | ha / yo'q (backend qiladi, muddat cho'ziladi) | SA + PM: ha | M-11, M-12 | Faza 0 davomida |
-| Q9 | Personajlar | UBC sukut / buyurtma personaj (byudjet) / muallif bilan muzokara | Security + SA: UBC sukut | F-6 | Faza 0 (18.12) |
+| Q8 | devops-engineer yollash | ha / yo'q (backend qiladi, muddat cho'ziladi) | SA + PM: ha. **Hal: MVP boshida (21.12), 05.12** | M-11, M-12 | Faza 0 davomida |
+| Q9 | Personajlar | UBC sukut / buyurtma personaj (byudjet) / muallif bilan muzokara | Security + SA: UBC sukut. **Hal: UBC sukut, OW ixtiyoriy shaxsiy paket, 05.12** | F-6 | Faza 0 (18.12) |
 | Q10 | Repo ommaga ochilsa git tarixi | `filter-repo` (qaytarib bo'lmaydi) / yangi toza repo | Security: yangi toza repo | Faqat Q2 = open-core bo'lsa | Ommaga ochishdan oldin |
 
 ## Kuzatuv
+
+### Faza 0 holati (PM yangilaydi)
+
+Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat team-lead orqali, sabab bilan.
+
+| ID | Egasi | Reja boshi | Reja oxiri (QA'ga) | Holat |
+|---|---|---|---|---|
+| F-1 | backend-developer | 05.12 | 07.12 | boshlandi |
+| F-2 | backend-developer | 08.12 | 12.12 | F-1 ni kutadi |
+| F-4 | backend-developer-2 | 05.12 | 11.12 | boshlandi |
+| F-3 | backend-developer-2 | 12.12 | 16.12 | F-2 ni kutadi |
+| F-5 | backend-developer + frontend-developer | 13.12 | 18.12 | F-2 ni kutadi |
+| F-6 | technical-artist + frontend-developer-2 | 05.12 | 09.12 | boshlandi (Q9 hal) |
+
 
 - PM har juma kritik yo'l (F-2 → F-5 → M-2/M-3 → M-13/M-15) va qarorlar holatini team-lead'ga ≤ 8 qator bilan beradi.
 - Bosqich chiqish mezoni bajarilmaguncha keyingi bosqichga o'tilmaydi. Baho ±40% dan oshsa — darhol team-lead'ga sabab bilan.

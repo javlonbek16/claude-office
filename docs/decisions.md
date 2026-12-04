@@ -43,3 +43,7 @@ Bir qaror — bir qator. Format:
 
 - 2026-12-05 · business-analyst · SaaS mahsulot talablari qoralamasi: agentlar mijoz mashinasida, SaaS = hosted panel + chiquvchi connector, bulutda terminal/task/ruxsat matni saqlanmaydi; tarif taklifi Free / Pro $12 / Team $20·o'rin (foydalanuvchi tasdiqlamagan) · qaytarish mumkin · docs/saas/product.md
 - 2026-12-05 · frontend-developer · UI kontekst limiti cpanel-team ctx_limit() bilan bir xil (sonnet/haiku 200k, qolgani 1M); CPANEL_CTX_LIMIT ni serverdan uzatish hozircha qilinmadi (WS hello'ga tegadi → security ko'rigi), ctxLimit(model, override) parametri tayyor · qaytarish mumkin · public/src/ui3/util.js
+- 2026-12-05 · team-lead (foydalanuvchi avtonomiya bergan, o'zi hali tasdiqlamagan) · SaaS Q1: arxitektura (a) connector + bulut hub — SA, BA, security tavsiyasi · qaytarish mumkin (Faza 0 ishlari ikkala variantga ham kerak) · docs/saas/roadmap.md
+- 2026-12-05 · team-lead (foydalanuvchi avtonomiya bergan, o'zi hali tasdiqlamagan) · SaaS Q9: personajlar — UBC (CC0) sukut; Fab Office Worker (CC BY, RPM asosli) faqat ixtiyoriy shaxsiy paket, tijoriy build'ga kirmaydi (F-6) · qaytarish mumkin · docs/saas/roadmap.md
+- 2026-12-05 · team-lead (foydalanuvchi avtonomiya bergan, o'zi hali tasdiqlamagan) · SaaS Q8: devops-engineer MVP boshida (21.12) yollanadi, Faza 0 da kerak emas (token tejash) · qaytarish mumkin · docs/saas/roadmap.md
+- 2026-12-05 · project-manager · Faza 0 bugun boshlandi (rejadagi 07.12 o'rniga), tugash 18.12 o'zgarmaydi; Q2–Q7, Q10 foydalanuvchida · qaytarish mumkin · docs/saas/roadmap.md
