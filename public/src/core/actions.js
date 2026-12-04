@@ -154,6 +154,11 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
       toast("Ofis ochilmoqda…");
       return true;
     },
+    // Ofisni yopish (docs/tasks/close-office.md §2): javob — ws 'close-result' (ui3/closeoffice.js). Mehmonda — no-op.
+    closeOffice(sess, { force } = {}) {
+      if (store.get().guest || !sess) return false;
+      return ws.send({ t: "close_office", office: sess, confirm: "close", force: !!force });
+    },
     taskHistory: () => taskHist.slice(),
     termInput: (data) => termSend({ t: "input", data }),
     termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }),

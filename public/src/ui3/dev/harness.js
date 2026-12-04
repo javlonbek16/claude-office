@@ -4,6 +4,8 @@
 //      &notif=1 (popover ochiq)  &modal=open-office  &modalerr=1 (ofis ochilmaydi) | &modalerr=hang (suhbatlar javobi kelmaydi)
 //      &hints=reset (ko'rilgan maslahatlarni tozalash) | &hints=0 (maslahatlarsiz)
 //      &camera=0 (sahnada cameraCommand yo'q — HUD kamera tugmalari yashirin)  &keys=1 ("Boshqaruv" popover ochiq)  &rack=1 (servislar menyusi)
+//      &close=auto|ok|busy|refused|personal|failed|timeout|busy-request|unknown|guest|hang|conn-drop (close_office soxta javobi)
+//      &closemenu=1 (joriy ofis menyusi ochiq) | &closemodal=1 (yopish modali ochiq)
 import { createStore, initialState } from "./store.js";
 import { createBus } from "./bus.js";
 import { createMockWs } from "./ws.js";
@@ -24,6 +26,8 @@ import * as attention from "../attention.js";
 import * as rackmenu from "../rackmenu.js";
 import * as hints from "../hints.js";
 import * as loading from "../loading.js";
+import { devClock } from "../notify-prefs.js";
+import { soundHooks, soundTabInfo } from "../notify-sound.js";
 
 const q = new URLSearchParams(location.search);
 const $ = (sel) => document.querySelector(sel);
@@ -68,6 +72,64 @@ ws.respond("open", (m) => {
   const s = store.get();
   store.set({ offices: s.offices.includes(sess) ? s.offices : [...s.offices, sess], office: s.guest ? guestView(officeFor(sess)) : officeFor(sess) });
 });
+// ---------- soxta server: ofisni yopish (docs/tasks/close-office.md §2, design/close-office.md §3–4) ----------
+// FAQAT harness: haqiqiy serverga close_office yuborilmaydi. auto — server mantig'i: noma'lum → unknown, cp-javlonbek → personal,
+// force'siz busy/waiting → busy; aks holda ok. Qolgan rejimlar — majburiy javob. Ketma-ketlik (server tartibi): office-closing closing →
+// CLOSE_STEP → so'rovchiga close-result, KEYIN hammaga office-closing closed|error → CLOSE_POLL → ofis offices'dan chiqadi (poller).
+// unknown/refused/personal/busy-request/guest — buyruq chaqirilmaydi, faqat close-result.
+const CLOSE_MODES = ["auto", "ok", "busy", "refused", "personal", "failed", "timeout", "busy-request", "unknown", "guest", "hang", "conn-drop"];
+const CLOSE_STEP = 1500;
+const CLOSE_POLL = 600;
+const RECONNECT = 3000;
+let closeMode = CLOSE_MODES.includes(q.get("close")) ? q.get("close") : "auto";
+const busyRolesOf = (sess) => {
+  const o = store.get().office && store.get().office.sess === sess ? store.get().office : officeFor(sess);
+  return o.agents.filter((a) => a.state === "busy" || a.state === "waiting").map((a) => a.role);
+};
+function dropOffice(sess) {
+  const s = store.get();
+  const offices = s.offices.filter((x) => x !== sess);
+  if (s.office && s.office.sess === sess) {
+    const next = offices[0] ? officeFor(offices[0]) : null;   // server qoidasi: birinchi ofisga o'tadi
+    store.set({ current: null, offices, office: next && s.guest ? guestView(next) : next });
+  } else store.set({ offices });
+}
+/** Ofis yopilishi (so'rovchi yoki boshqa klient): closing → natija. err bo'lsa — office-closing error. extra — close-result'ga (busy). */
+function closeSequence(office, err, result, extra = {}) {
+  ws.emit("office-closing", { office, state: "closing" });
+  setTimeout(() => {
+    if (err) {
+      if (result) ws.emit("close-result", { ok: false, office, err, ...extra });
+      ws.emit("office-closing", { office, state: "error", err });
+      return;
+    }
+    if (result) ws.emit("close-result", { ok: true, office });
+    ws.emit("office-closing", { office, state: "closed" });
+    setTimeout(() => dropOffice(office), CLOSE_POLL);
+  }, CLOSE_STEP);
+}
+ws.respond("close_office", (m) => {
+  const office = m.office;
+  const reply = (err, extra = {}) => ws.emit("close-result", { ok: false, office, err, ...extra });
+  let mode = closeMode;
+  if (mode === "auto") {
+    const busy = busyRolesOf(office);
+    mode = !store.get().offices.includes(office) ? "unknown" : office === "cp-javlonbek" ? "personal" : !m.force && busy.length ? "busy" : "ok";
+  }
+  switch (mode) {
+    case "ok": return closeSequence(office, null, true);
+    case "failed": case "timeout": return closeSequence(office, mode, true);
+    case "busy": return closeSequence(office, "busy", true, { busy: busyRolesOf(office).length ? busyRolesOf(office) : ["backend-developer-2", "qa-engineer"] });
+    case "hang": return ws.emit("office-closing", { office, state: "closing" });   // javob yo'q — klient 25 s timeout
+    case "conn-drop":
+      ws.emit("office-closing", { office, state: "closing" });
+      setTimeout(() => { store.set({ conn: "closed" }); connSel.value = "closed"; }, CLOSE_STEP);
+      setTimeout(() => { store.set({ conn: "open" }); connSel.value = "open"; }, CLOSE_STEP + RECONNECT);
+      return;
+    default: return reply(mode);   // refused | personal | busy-request | unknown | guest
+  }
+});
+
 // "Oxirgi" papkalar bo'sh bo'lsa — demo uchun to'ldiriladi (faqat harness)
 try {
   if (!localStorage.getItem("claude-office-recent-dirs")) {
@@ -250,15 +312,74 @@ function addNotif(kind) {
   const others = s.offices.filter((x) => !s.office || x !== s.office.sess);
   const sess = others[Math.floor(Math.random() * others.length)] || (s.office && s.office.sess);
   if (!sess) return;
-  const id = `dev-${Date.now()}`;
-  const warn = kind === "permission";
   const role = { permission: "backend-developer", done: "qa-engineer", error: "worker" }[kind];
-  const msg = { permission: `${role} ruxsat kutyapti`, done: `${role} ishini tugatdi`, error: `${role} servisi to'xtadi (kod 1)` }[kind];
-  const item = { id, ts: Math.round(Date.now() / 1000), sess, pane: "%2", role, msg, warn, kind };
-  // haqiqiy net/ws.js kabi: avval store, keyin ws.on tinglovchilari
-  store.set({ notifs: [...s.notifs, item] });
+  // haqiqiy net/ws.js kabi: avval store, keyin ws.on tinglovchilari (emitNotif)
+  emitNotif(notifFor(kind, sess, role, kind === "error" ? "%22" : "%2"));
+}
+
+// ---------- bildirishnoma UX sinovi: joriy/boshqa ofis, portlash, javob, soxta soat, tab yashirin ----------
+const MIN = 60 * 1000;
+const BURST_STEP = 400;   // "5 tugatdi" orasidagi pauza (10 s oynasi ichida)
+let nid = 0;
+function emitNotif(item) {
+  store.set({ notifs: [...store.get().notifs, item] });
   ws.emit("notif-add", { items: [item] });
 }
+// server kontrakti: office, kind, key = "office:role|service:kind"; xato — to'xtagan servis (role "", service)
+function notifFor(kind, sess, role, pane) {
+  const base = { id: `dev-${Date.now()}-${++nid}`, ts: Math.round(Date.now() / 1000), sess, office: sess, pane, warn: kind === "permission", kind, key: `${sess}:${role}:${kind}` };
+  if (kind === "error") return { ...base, role: "", service: role, msg: `${role} to'xtadi` };
+  return { ...base, role, msg: kind === "permission" ? `${role} ruxsat kutyapti` : `${role} ishini tugatdi` };
+}
+function setAgent(role, state, since = Date.now()) {
+  const o = store.get().office;
+  if (!o) return null;
+  let hit = null;
+  store.set({ office: { ...o, agents: o.agents.map((a) => {
+    if (a.role !== role) return a;
+    const { permission, ...rest } = a;
+    hit = { ...rest, state, when: "0m", what: DEFAULT_WHAT[state] || "" };
+    if (state === "waiting" && !store.get().guest) hit.permission = { ...PERMISSION(), id: `perm-${Date.now()}`, since };
+    return hit;
+  }) } });
+  return hit;
+}
+// ago: permission.since shuncha daqiqa oldin (soxta soat hisobida) — "uzoq kutayotgan" xodim
+function permHere(ago = 0) {
+  const o = store.get().office;
+  const a = setAgent(agentSel.value, "waiting", devClock.now() - ago * MIN);
+  if (o && a) emitNotif(notifFor("permission", o.sess, a.role, a.pane));
+}
+function doneBurst(n) {
+  const o = store.get().office;
+  if (!o) return;
+  o.agents.slice(0, n).forEach((a, i) => setTimeout(() => emitNotif(notifFor("done", o.sess, a.role, a.pane)), i * BURST_STEP));
+}
+function otherOffice(kind) {
+  const s = store.get();
+  const sess = s.offices.find((x) => !s.office || x !== s.office.sess);
+  if (sess) emitNotif(notifFor(kind, sess, kind === "error" ? "worker" : "qa-engineer", kind === "error" ? "%22" : "%4"));
+}
+const clockOut = h("span", { class: "dev-row__q" });
+const renderClock = () => { clockOut.textContent = devClock.offset ? `+${Math.round(devClock.offset / MIN)}m` : "real"; };
+const advance = (m) => { devClock.advance(m * MIN); renderClock(); };
+renderClock();
+// tab yashirin: document.hidden / visibilityState stub + visibilitychange
+const hiddenBox = h("input", { type: "checkbox", class: "dev-check", onchange: () => {
+  if (hiddenBox.checked) {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  } else {
+    delete document.hidden;
+    delete document.visibilityState;
+  }
+  document.dispatchEvent(new Event("visibilitychange"));
+} });
+const leaderOut = h("span", { class: "dev-row__q" });
+const renderLeader = () => { const t = soundTabInfo(); leaderOut.textContent = `signal: ${t.leader ? "shu tab" : "boshqa tab"} · tablar ${t.peers + 1}`; };
+setInterval(renderLeader, 2000);
+renderLeader();
+soundHooks.onPlay = ({ kind, played, reason }) => log("sound", `${kind}${played ? "" : ` (yo'q: ${reason})`}`);
 
 const quietBox = h("input", { type: "checkbox", class: "dev-check", onchange: () => { quietHover = quietBox.checked; } });
 
@@ -275,10 +396,24 @@ const panel = h("details", { class: "dev-panel", open: q.get("devopen") === "1" 
       btn("Servis", () => { const o = store.get().office; if (o && o.services[0]) actions.openService(o.services[o.services.length - 1].name); }),
       btn("Yopish", () => actions.closeSheet())),
     row("Bildirishnoma", btn("+ ruxsat", () => addNotif("permission")), btn("+ tugatdi", () => addNotif("done")), btn("+ xato", () => addNotif("error"))),
+    row("Joriy ofis", btn("+ ruxsat (xodim)", () => permHere()), btn("ruxsat 4.5m oldin", () => permHere(4.5)), btn("Javob berildi", () => setAgent(agentSel.value, "busy")), btn("+5 tugatdi", () => doneBurst(5))),
+    row("Eski yozuv", btn("sess'siz ×2", () => { for (let i = 0; i < 2; i++) emitNotif({ id: `dev-old-${Date.now()}-${++nid}`, ts: Date.now() / 1000, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" }); }),
+      btn("ruxsat qayta (since)", () => { const o = store.get().office; const a = o && o.agents.find((x) => x.role === agentSel.value);
+        if (a && a.permission) store.set({ office: { ...o, agents: o.agents.map((x) => (x === a ? { ...a, permission: { ...a.permission, since: devClock.now() } } : x)) } }); })),
+    row("Boshqa ofis", btn("boshqa: tugatdi", () => otherOffice("done")), btn("boshqa: ruxsat", () => otherOffice("permission")), btn("boshqa: xato", () => otherOffice("error"))),
+    row("Soat", btn("+1m", () => advance(1)), btn("+3m", () => advance(3)), btn("+10m", () => advance(10)), btn("+60m", () => advance(60)), clockOut),
+    row("Tab yashirin", hiddenBox, leaderOut),
     row("", btn("Popover", () => actions.setUi({ notifOpen: !store.get().ui.notifOpen })), btn("Hammasi o'qildi", () => actions.markAllRead()),
       btn("Toast", () => actions.toast("Oddiy toast matni", { meta: "dev · hozir" }))),
     row("Modal", btn("Ofis ochish", () => actions.setUi({ modal: "open-office" })),
       sel(["ok", "error", "hang"], modalMode, (v) => { modalMode = v; })),
+    row("Yopish", sel(CLOSE_MODES, closeMode, (v) => { closeMode = v; }),
+      btn("Menyu", () => { const b = visibleMore(); if (b) b.click(); }),
+      btn("Modal", () => openCloseModal())),
+    // ikkinchi egasi klienti (boshqa oyna/qurilma) joriy ofisni yopyapti: shu klientga faqat office-closing keladi
+    row("Boshqa klient", btn("yopadi (ok)", () => { const o = store.get().office; if (o) closeSequence(o.sess, null, false); }),
+      btn("yopadi (xato)", () => { const o = store.get().office; if (o) closeSequence(o.sess, "failed", false); }),
+      btn("CLI yopdi", () => { const o = store.get().office; if (o) dropOffice(o.sess); })),
     row("Sahna", btn("select: rack", () => bus.emit("select", { kind: "rack" })), btn("select: null", () => bus.emit("select", null)),
       btn("rack-menu", () => { const o = store.get().office; bus.emit("rack-menu", o ? o.services : []); })),
     h("div", { class: "dev-row dev-row--log" }, h("span", { class: "dev-row__l" }, "Jurnal"),
@@ -297,6 +432,18 @@ if (openQ) {
 if (q.get("notif") === "1") actions.setUi({ notifOpen: true });
 if (q.get("modal") === "open-office") actions.setUi({ modal: "open-office" });
 if (q.get("rack") === "1") actions.openRack();
+function visibleMore() {
+  return [...document.querySelectorAll(".co-tab__more, .co-topbar__more")].find((x) => x.offsetParent !== null) || null;
+}
+function openCloseModal() {
+  const b = visibleMore();
+  if (!b) return;
+  b.click();
+  const item = document.querySelector(".co-menu:not([hidden]) .co-menu__item");
+  if (item) item.click();
+}
+if (q.get("closemenu") === "1") visibleMore()?.click();
+if (q.get("closemodal") === "1") openCloseModal();
 if (scen === "loading") fakeSceneLoad();
 if (q.get("keys") === "1") document.querySelector(".co-hud__help > .co-btn").click();
 log("dev", `harness tayyor · stsenariy=${scen}`);
