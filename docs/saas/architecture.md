@@ -10,7 +10,7 @@
 - BA (`product.md` §0) va security (`security.md` §0) farazlari bu arxitekturaga **mos**. Ziddiyat yo'q, faqat 2FA bosqichi kelishildi (§5.3).
 - MVP: 1 region, 1 hub jarayoni, Postgres. Redis va gorizontal masshtab — beta'da, kerak bo'lganda.
 - MVP'dan oldin kodda **Faza 0** shart: `AgentRuntime` porti (R0–R2), panel CLI'ni repo'ga olib kirish, protokolga `agentId`. Bularsiz connector'ni toza mashinaga o'rnatib bo'lmaydi.
-- Taxminiy hajm: Faza 0 ≈ 21.5 kishi-kun, MVP ≈ 70 kishi-kun (QA va security bilan). Hozirgi jamoa bilan (5–6 dasturchi, devops yollansa) Faza 0 + MVP **≈ 7–9 hafta**.
+- Taxminiy hajm: Faza 0 ≈ 21.5 kishi-kun, MVP ≈ 73 kishi-kun (QA va security bilan). Hozirgi jamoa bilan (5–6 dasturchi, devops yollansa) Faza 0 + MVP **≈ 7–9 hafta**.
 
 ## 1. Hozirgi holat va SaaS'gacha bo'shliqlar
 
@@ -164,6 +164,7 @@ Baho kishi-kunda, ko'rib chiqish va testni o'z ichiga oladi, ±40%.
 | MVP | Mehmon havolasi (hub'da, `guestView`) | backend + frontend | 3 | hub | past |
 | MVP | Billing: MoR webhook (idempotent), entitlements, limitlar, grace, muzlatish | backend | 6 | Q6 qarori | o'rta: yuridik shaxs va provayder |
 | MVP | Minimal audit | backend | 1.5 | DB | past |
+| MVP | Akkauntni o'chirish (US-7): obunani bekor qilish (MoR API), tokenlar va havolalarni bekor qilish, 30 kunlik tozalash job'i | backend + frontend | 2.5 | billing, DB | o'rta: backup'lardagi nusxalar, RLS bo'ylab kaskad |
 | MVP | Hosting, CI/CD, secret manager, gitleaks, imzolangan connector relizlari, auto-update | devops (yollash kerak) | 7 | Q5 qarori | yuqori: devops yo'q |
 | MVP | Monitoring, alert, status sahifa | devops | 3 | hosting | past |
 | MVP | Yuk testi (1 000 soxta connector, p95 ≤ 3 s) | backend + QA | 2 | hub | o'rta |
@@ -173,13 +174,16 @@ Baho kishi-kunda, ko'rib chiqish va testni o'z ichiga oladi, ±40%.
 | Beta | Imzolangan yozish buyruqlari (WebCrypto) | backend + frontend | 3 | auth | o'rta |
 | Beta | Push/PWA, Telegram bildirishnoma | frontend + backend | 4 | hub | past |
 | Beta | Kvotalar, sir pattern'larini yashirish | backend | 5 | hub, connector | past |
+| Beta | 2FA hammaga: workspace'da majburlash, tiklash kodlari | backend + frontend | 1.5 | MVP TOTP | past |
+| Beta | To'liq audit UI + eksport (Team): filtr, sahifalash, CSV | backend + frontend | 3.5 | minimal audit | past |
+| Beta | Token/xarajat hisoboti: kunlik agregatlar jadvali, tarif bo'yicha saqlash muddati, grafiklar | backend + frontend | 4.5 | connector metrikalari, entitlements | past |
 | Beta | macOS connector | backend-2 | 5 | panel CLI | o'rta |
 | Beta | Redis + 2 instansiya, sticky LB | backend + devops | 4 | hub | o'rta |
 | Beta | Tashqi pentest | security (tashkil qiladi) | tashqi | MVP | — |
 | 1.0 | SSO/SAML, audit eksport | backend + frontend | 8 | auth | o'rta |
 | 1.0 | Windows connector (PTY yoki SDK) | backend | 10 | runtime porti | yuqori |
 
-Jami: Faza 0 ≈ 21.5, MVP ≈ 60.5 + QA/security 10 ≈ 70 kishi-kun. Parallel ishlasa ≈ 7–9 hafta. Kritik yo'l: R2 → protokol v3 → hub/connector → yuk testi va security ko'rigi.
+Jami: Faza 0 ≈ 21.5, MVP ≈ 63 + QA/security 10 ≈ 73 kishi-kun. Parallel ishlasa ≈ 7–9 hafta. Kritik yo'l: R2 → protokol v3 → hub/connector → yuk testi va security ko'rigi.
 
 ## 9. Foydalanuvchi qarori kerak
 
