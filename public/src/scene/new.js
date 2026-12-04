@@ -15,6 +15,8 @@ import { labelPrio, pinned } from "./render/label-prio.js";
 import { readTokens, STATE } from "./world/palette.js";
 import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
 import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
+import { logoTexture } from "./world/textures.js";
+import { normalizeBrand, brandVisible, checkLogoBlob, LOGO_MAX_PX } from "./world/brand.js";
 import { createFurnitureMaterials, loadFurniture, buildFurniture, bakeFloorAO } from "./props/furniture.js";
 import { loadHumanKit } from "./characters/humans.js";
 import { loadOWKits, OW_FILES } from "./characters/humans-ow.js";
@@ -70,6 +72,7 @@ export function createScene(container, opts = {}) {
 
   // ---------------------------------------------------------------- materiallar, fx, guruhlar
   const M = createRoomMaterials();
+  applyBrand();
   const kmat = createFurnitureMaterials(M.glass);
   const fx = {
     rings: createRings(), diamonds: createDiamonds(), zzz: createSleepZ(), blobs: createBlobs(), select: createSelection(),
@@ -237,6 +240,37 @@ export function createScene(container, opts = {}) {
       } catch (err) { console.warn("[scene] Office Worker asoslari yuklanmadi — UBC personajlari", err); }
     }
     return loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
+  }
+
+  // Devordagi brend belgisi (white-label): config/brand.json (public/ ildiziga nisbatan; opts.brandUrl). Fayl yo'q, bo'sh yoki
+  // noto'g'ri — belgi ko'rinmaydi; logo rasmi noto'g'ri/katta — faqat nom (ogohlantirish, xato emas). Bitta material, draw call o'zgarmaydi.
+  async function applyBrand() {
+    const url = opts.brandUrl ?? `${assetsBase}../config/brand.json`, root = url.slice(0, url.lastIndexOf("config/"));
+    let brand;
+    try {
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) return;
+      brand = normalizeBrand(await r.json());
+    } catch (err) { console.warn("[scene] brand.json o'qilmadi — belgi yo'q", err); return; }
+    brand.warnings.forEach((w) => console.warn(`[scene] brand.json: ${w}`));
+    let image = null;
+    if (brand.logo && typeof createImageBitmap === "function") {
+      try {
+        const r = await fetch(root + brand.logo, { credentials: "same-origin" });
+        const blob = r.ok ? await r.blob() : null;
+        const chk = blob ? checkLogoBlob(blob.size, blob.type) : { ok: false, reason: `HTTP ${r.status}` };
+        if (!chk.ok) throw new Error(chk.reason);
+        image = await createImageBitmap(blob);
+        if (image.width > LOGO_MAX_PX || image.height > LOGO_MAX_PX) { image.close(); image = null; throw new Error(`logo o'lchami > ${LOGO_MAX_PX} px`); }
+      } catch (err) { console.warn(`[scene] brand logo (${brand.logo}) ishlatilmadi — faqat nom`, err.message || err); brand.logo = ""; }
+    }
+    if (disposed || !brandVisible(brand)) { if (image) image.close(); return; }
+    const old = M.logo.map;
+    M.logo.map = logoTexture(brand, image);
+    M.logo.visible = true;
+    old.dispose();
+    if (image) image.close();
+    invalid = true; wake();
   }
 
   // ---------------------------------------------------------------- setOffice

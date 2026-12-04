@@ -11,6 +11,12 @@ cp -r "$src/server" "$out/server"
 cp -r "$src/public" "$out/public"
 # Dev sahifalar tarqatilmaydi (ichida lokal yo'llar bor, mehmon ko'ra oladi)
 rm -rf "$out/public/ui-dev.html" "$out/public/ui-dev-permit.html" "$out/public/src/ui3/dev"
+# Devordagi brend belgisi (white-label): sukut bo'sh (tijoriy build'da kompaniya nomi yo'q). Shaxsiy jonli, masalan:
+#   CO_BRAND_NAME="ISHONCH IT" [CO_BRAND_ACCENT=#F0916B] [CO_BRAND_LOGO=config/logo.png] ./build.sh <papka>
+if [ -n "${CO_BRAND_NAME:-}${CO_BRAND_LOGO:-}" ]; then
+  CO_OUT="$out" node -e 'const e = process.env; require("fs").writeFileSync(e.CO_OUT + "/public/config/brand.json",
+    JSON.stringify({ name: e.CO_BRAND_NAME || "", accent: e.CO_BRAND_ACCENT || "", logo: e.CO_BRAND_LOGO || "" }, null, 2) + "\n")'
+fi
 cp -r "$src/node_modules/ws" "$out/node_modules/ws"
 x="$src/node_modules/@xterm/xterm"
 cp "$x/package.json" "$x/LICENSE" "$out/node_modules/@xterm/xterm/"
