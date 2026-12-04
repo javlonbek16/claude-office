@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { glyphScale, diamondScale, zzzScale, CHIP_PX, DIAMOND_H, DIAMOND_Y, DIAMOND_K_MAX, ZZZ_H } from "../../public/src/scene/fx/scale.js";
-import { fitBox, homeFrame, HOME_MIN_PPM, HOME_ZOOM_K, HOME_HUD_TOP, HOME_HUD_BOTTOM, EL } from "../../public/src/scene/render/camera.js";
+import { fitBox, homeFrame, HOME_MIN_PPM, HOME_ZOOM_K, HOME_HUD_TOP, HOME_HUD_BOTTOM, HOME_HUD_GAP, HOME_LABEL_HALF, EL } from "../../public/src/scene/render/camera.js";
 import { computeLayout, podsFor } from "../../public/src/scene/world/layout.js";
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
@@ -92,6 +92,24 @@ test("uy kadri: rack yorlig'i tepadagi banner ostida qolmaydi, old qator pastki 
     assert.ok(frontY <= h - HOME_HUD_BOTTOM + 0.5, `n${n} ${w}x${h}: old qator ${frontY.toFixed(0)} px`);
     assert.ok(f.zoom >= f.fullZoom - 1e-9);
     if (n === 12 && w >= 1280) assert.ok(f.zoom >= homeFrame(L, az, w, h, {}, 1).zoom * 1.25, `n12 ${w}x${h}: yaqinlashish saqlansin`);
+  }
+});
+
+test("uy kadri: chap pod yorliqlari rail ostida/chetida emas, rack va old qator ham chegarada (QA cam13 izohi, 20 xodim)", () => {
+  const az = Math.PI / 4, up = [-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL)], rt = [Math.cos(az), 0, -Math.sin(az)];
+  for (const n of [12, 20]) for (const [w, h] of [[1280, 720], [1600, 900], [1920, 1080], [1024, 700]]) for (const rail of [0, 72, 300]) {
+    const L = computeLayout(podsFor(n - 1)), f = homeFrame(L, az, w, h, {}, HOME_ZOOM_K, { left: rail }), s = f.zoom * (h / 12.4);
+    const d = (p, v) => (p[0] - f.target.x) * v[0] + (p[1] - f.target.y) * v[1] + (p[2] - f.target.z) * v[2];
+    const sx = (p) => w / 2 + d(p, rt) * s, sy = (p) => h / 2 - d(p, up) * s;
+    const tag = `n${n} ${w}x${h} rail ${rail}`;
+    // hamma o'rin yorlig'i bilan sig'adi; sig'masa (tor ekran + ochiq rail) — butun xona zoom'ida va chap tomon ustun
+    const xs = L.stations.map((st) => sx([st.x, 1.75, st.z]));
+    assert.ok(Math.min(...xs) - HOME_LABEL_HALF >= rail - 0.5, `${tag}: chap o'rin ${Math.min(...xs).toFixed(0)} px`);
+    if (Math.max(...xs) + HOME_LABEL_HALF > w + 0.5) assert.ok(Math.abs(f.zoom - f.fullZoom) < 1e-9 && w - rail < 800, `${tag}: o'ng o'rin ${Math.max(...xs).toFixed(0)} px`);
+    assert.ok(sx([L.podZone.x0, 0, L.podZone.z1 + 0.4]) >= rail + HOME_HUD_GAP - 0.5, `${tag}: chap old burchak`);
+    assert.ok(sy([L.rack.x, L.rack.h + 0.35, L.rack.z]) >= HOME_HUD_TOP - 0.5, `${tag}: rack`);
+    assert.ok(sy([L.podZone.x1, 0, L.podZone.z1 + 0.4]) <= h - HOME_HUD_BOTTOM + 0.5, `${tag}: old qator`);
+    assert.ok(f.zoom >= f.fullZoom - 1e-9);
   }
 });
 
