@@ -7,6 +7,7 @@ import { h, icon, setText, setAttr } from "./dom.js";
 import { S } from "./strings.js";
 
 const SLOW_AFTER = 15000;   // millisekund
+const narrowMq = matchMedia("(max-width: 45em)");   // = components.css dagi 720 tor ekran chegarasi (rail drawer'da)
 
 export function mount(el, { store, actions, scene }) {
   const offs = [];
@@ -47,7 +48,8 @@ export function mount(el, { store, actions, scene }) {
     const err = st === "error";
     root.dataset.state = err ? "error" : slow ? "slow" : "loading";
     setText(title, err ? S.loading.errorTitle : S.loading.title);
-    setText(text, err ? S.loading.errorText : S.loading.slow);
+    const narrow = narrowMq.matches;
+    setText(text, err ? (narrow ? S.loading.errorTextNarrow : S.loading.errorText) : narrow ? S.loading.slowNarrow : S.loading.slow);
     text.hidden = !err && !slow;
     skip.hidden = !err && !slow;
     bar.hidden = err;
@@ -82,6 +84,7 @@ export function mount(el, { store, actions, scene }) {
   }
 
   render();
+  narrowMq.addEventListener("change", render);
   sub((s) => s.ui.sceneState, render);
   sub((s) => s.office, render);
 
@@ -89,6 +92,7 @@ export function mount(el, { store, actions, scene }) {
     destroy() {
       for (const off of offs) off();
       clearTimeout(slowT);
+      narrowMq.removeEventListener("change", render);
       root.remove();
       delete el.dataset.sceneState;
     },

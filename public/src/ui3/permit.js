@@ -12,6 +12,7 @@
 //    (preventDefault + stopImmediatePropagation) — roster 1–9 shu sababli 1–3 ni olmaydi. Roster'ning document
 //    listener'i bubble bosqichida bo'lgani uchun unga yetib bormaydi; boshqa joyda ishlatilsa `event.defaultPrevented` ni tekshirsin.
 import { h, icon, setText, setAttr, isEditable } from "./dom.js";
+import { S } from "./strings.js";
 
 // Matnlar (keyin strings.js ga ko'chadi)
 export const STR = {
@@ -131,6 +132,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   let guardUntil = 0;
   let guardT = null;
   let armed = null;         // { id, opt, at, trunc } — trunc: qurollanmadi, "terminalda ko'ring" ko'rsatiladi
+  let refocus = null;       // { id, key } — qurollanish bekor bo'lgach fokus bosilgan variant tugmasiga qaytadi
   let armT = null;
   let confirmT = null;
   let sending = null;       // { id, opt, stale? }
@@ -174,6 +176,8 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   function restartArmTimer() { clear(armT); armT = later(() => disarm(), ARM_TIMEOUT); }
   function disarm(rerender = true) {
     if (!armed) return;
+    // fokus tasdiq blokida edi (blok yashirinadi) → bosilgan variant tugmasiga qaytaramiz
+    if (built && built.note && built.note.contains(document.activeElement)) refocus = { id: armed.id, key: armed.opt.key };
     armed = null;
     clear(armT); clear(confirmT);
     if (rerender) render();
@@ -307,7 +311,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
         ? h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm", onclick: () => onShowTerminal() }, icon("terminal", "co-icon--sm"), STR.showTerm)
         : null;
       const tools = h("div", { class: "co-permit__tools" }, more, showTerm);
-      const note = h("div", { class: "co-permit__note co-permit__confirm", hidden: true });
+      const note = h("div", { class: "co-permit__note co-permit__confirm", role: "group", tabindex: "-1", hidden: true });
       const err = h("div", { class: "co-permit__note co-field__error", role: "alert", hidden: true }, icon("alert", "co-icon--sm"), STR.error);
       const root = h("section", {
         class: `co-permit${p.type === "question" ? " co-permit--column" : ""}${termOnly ? " is-terminal-only" : ""}`, role: "group", "aria-labelledby": hid,
@@ -404,12 +408,29 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       } else if (armed) {
         const [pre, cta] = confirmText(perm, armed.opt);
         b.confirm = h("button", { type: "button", class: "co-btn co-btn--sm co-permit__btn is-armed", onclick: onConfirm }, icon("alert", "co-icon--sm"), cta);
+        // Bekor — faqat tor/touch ko'rinishda (CSS); qurollanishni bekor qiladi, hech narsa yubormaydi
+        const cancel = h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm co-permit__cancel", onclick: () => disarm() }, S.permitCancel);
+        // desktop: "⚠ {pre}: {label}" bir oqimda + maslahat qatori; tor ekranda: sarlavha / scope (mono, 1 qator) / [Bekor] [Tasdiqlash]
         b.note.append(
-          h("span", null, h("span", { class: "co-permit__full" }, `⚠ ${pre}`, armed.opt.label), h("br"), h("span", { class: "co-muted" }, STR.armHint)),
-          b.confirm,
+          h("span", { class: "co-permit__armtext" },
+            h("span", { class: "co-permit__full" },
+              h("span", { class: "co-permit__armhead" }, `⚠ ${pre.replace(/:\s*$/, "")}`, h("span", { class: "co-permit__colon" }, ": ")),
+              h("span", { class: "co-permit__scope", title: armed.opt.label }, armed.opt.label)),
+            h("br", { class: "co-permit__armbr" }), h("span", { class: "co-muted co-permit__armhint" }, STR.armHint)),
+          h("span", { class: "co-permit__armbtns" }, cancel, b.confirm),
         );
+        b.root.style.setProperty("--permit-actions-top", String(b.actionsEl.offsetTop));
       }
       b.note.hidden = !armed;
+      setAttr(b.note, "aria-label", b.confirm ? b.note.querySelector(".co-permit__full").textContent : null);
+      // qurollanganda fokus blok konteyneriga (tabindex=-1) — hech qachon tasdiq tugmasiga emas (M7)
+      if (b.confirm) b.note.focus({ preventScroll: true });
+    }
+    if (refocus) {
+      const x = perm && refocus.id === perm.id ? b.btns.find((y) => y.opt.key === refocus.key) : null;
+      const ae = document.activeElement;
+      if (!x || (ae && ae !== document.body && !b.root.contains(ae))) refocus = null;   // fokus boshqa joyga ketgan — tortib olmaymiz
+      else if (!x.b.disabled) { refocus = null; x.b.focus(); }                         // yuborilayotgan bo'lsa — tugma qaytib yoqilganda
     }
     if (b.confirm) {
       const early = now() - armed.at < CONFIRM_GUARD;
@@ -433,6 +454,8 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     const b = built;
     if (!b || variant !== "sheet" || !b.root.isConnected) return;
     if (!expanded) b.more.hidden = b.main.scrollHeight <= b.main.clientHeight + 1;
+    // tor ekranda tasdiq bloki variantlar qatori ustida joylashadi (CSS shu qiymatdan foydalanadi)
+    b.root.style.setProperty("--permit-actions-top", String(b.actionsEl.offsetTop));
     if (perm.type === "plan") {
       b.root.classList.remove("co-permit--column");
       const tooWide = b.actionsEl.scrollWidth > b.actionsEl.clientWidth + 1 || b.actionsEl.offsetWidth > b.root.clientWidth * 0.6;
