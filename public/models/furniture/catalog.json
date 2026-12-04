@@ -128,48 +128,48 @@
   },
   "computerScreen": {
    "size": [
-    0.583,
-    0.374,
-    0.1
+    0.616,
+    0.461,
+    0.163
    ],
    "slots": [
     "graphite",
     "screen"
    ],
-   "tris": 60,
+   "tris": 72,
    "display": {
     "center": [
      0,
-     0.2214,
-     0.0143
+     0.2686,
+     0.0001
     ],
-    "w": 0.5471,
-    "h": 0.2872,
-    "tilt": 0.1513
+    "w": 0.5945,
+    "h": 0.3664,
+    "tilt": 0.1396
    }
   },
   "computerKeyboard": {
    "size": [
-    0.459,
-    0.013,
-    0.157
+    0.442,
+    0.032,
+    0.139
    ],
    "slots": [
     "graphite",
     "metalDark"
    ],
-   "tris": 2300
+   "tris": 32
   },
   "computerMouse": {
    "size": [
-    0.071,
-    0.025,
-    0.093
+    0.066,
+    0.031,
+    0.113
    ],
    "slots": [
-    "graphite"
+    "metalDark"
    ],
-   "tris": 176
+   "tris": 71
   },
   "laptop": {
    "size": [

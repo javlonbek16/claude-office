@@ -19,14 +19,14 @@ const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 1.3, BACK = 1.8, FRONT = 1.8;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
 // Ish joyi qurilmalari. size = public/models/furniture/catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
-// at = model markazining ish joyidagi lokal [x, z]. Monitor/klaviatura/sichqoncha — Fab Office Worker (CC BY, Tony Flanagan):
-// monitor 58 sm (24"), klaviatura 46×16 sm, sichqoncha 7×9 sm (furniture.json _scale).
+// at = model markazining ish joyidagi lokal [x, z]. Monitor/klaviatura/sichqoncha — Kenney Furniture Pack (CC0, tijoriy build uchun toza):
+// monitor 62 sm (27"), klaviatura 44×14 sm, sichqoncha 7×11 sm (furniture.json _scale).
 export const DEVICES = {
   desk:             { size: [1.44, 0.753, 0.769], at: [0, 0.83] },
   chairDesk:        { size: [0.657, 1.191, 0.616], at: [0, -0.02] },
-  computerScreen:   { size: [0.583, 0.374, 0.1], at: [0, 1.0] },
-  computerKeyboard: { size: [0.459, 0.013, 0.157], at: [0, 0.6] },
-  computerMouse:    { size: [0.071, 0.025, 0.093], at: [-0.29, 0.6] },   // o'ng qo'l tomoni
+  computerScreen:   { size: [0.616, 0.461, 0.163], at: [0, 1.0] },
+  computerKeyboard: { size: [0.442, 0.032, 0.139], at: [0, 0.6] },
+  computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
 };
 export const DESK_H = DEVICES.desk.size[1];
 // Team-lead ish joyi: monitor/klaviatura/sichqoncha o'rniga laptop — xodim qarshisida, klaviatura qo'l ostida
@@ -42,7 +42,7 @@ export const LEAD_LAPTOP = {
 // Monitor displeyi = catalog.json computerScreen.display (furniture.mjs GLB'ning "screen" yuzasidan hisoblaydi; test tenglikni
 // tekshiradi): markaz balandligi y va z (model lokal, old tomon −Z), eni, qiya balandligi, qiyaligi (tepa orqaga, rad).
 // SEAT_TOP — o'rindiq yostig'i tepasi. SCREEN_GAP — fx kod ekrani displeydan shuncha oldinda (normal bo'ylab, QA VIS-08: ≤ 2 mm).
-const SCREEN_PANEL = { y: 0.2214, z: 0.0143, w: 0.5471, h: 0.2872, tilt: 0.1513 }, SEAT_TOP = 0.458, SCREEN_GAP = 0.0015;
+const SCREEN_PANEL = { y: 0.2686, z: 0.0001, w: 0.5945, h: 0.3664, tilt: 0.1396 }, SEAT_TOP = 0.458, SCREEN_GAP = 0.0015;
 
 /**
  * Kontakt nuqtalari (ish joyi lokal tizimida, metr): kbL/kbR — klaviatura tepa yuzasidagi kaft nuqtalari,
