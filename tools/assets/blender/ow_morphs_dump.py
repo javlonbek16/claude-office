@@ -20,9 +20,14 @@ for o in bpy.data.objects:
     base = np.empty(n * 3, np.float32); kb[0].data.foreach_get("co", base)
     R = np.array(o.matrix_world.to_3x3(), np.float32)
     data[r + "|#count"] = np.array([n])
+    uvl = o.data.uv_layers.active.data; uv = np.zeros((n, 2), np.float32)
+    for poly in o.data.polygons:
+        for li in poly.loop_indices:
+            uv[o.data.loops[li].vertex_index] = uvl[li].uv
+    data[r + "|#uv"] = uv                              # verteks soni farq qilsa (FBX payvandlagan) — UV bo'yicha moslash
     for k in kb[1:]:
         co = np.empty(n * 3, np.float32); k.data.foreach_get("co", co)
         d = (co - base).reshape(n, 3) @ R.T          # lokal → dunyo
         data[r + "|" + k.name] = d.astype(np.float32)
 np.savez_compressed(out, **data)
-print("OK", out, len([k for k in data if not k.endswith("#count")]), "keys")
+print("OK", out, len([k for k in data if "#" not in k]), "keys")
