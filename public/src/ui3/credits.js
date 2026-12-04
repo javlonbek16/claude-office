@@ -6,7 +6,7 @@
 // Manifest — tashqi ma'lumot: id faqat [a-z0-9-], havola faqat http(s), license.file faqat nisbiy yo'l (.. / : yo'q),
 // hammasi matn tugunlari (h()), innerHTML yo'q. Cheklov: 32 paket, har birida 32 atributsiya.
 // Sof yordamchilar (normalizePack, loadCredits) DOM'siz — test/client/credits.test.js.
-import { h, icon, setAttr } from "./dom.js";
+import { h, icon, setAttr, onScrimClick } from "./dom.js";
 import { S } from "./strings.js";
 
 export const MAX_PACKS = 32;
@@ -273,11 +273,7 @@ export function mount(el, { store, actions, fetch: fetchOpt }) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
   document.addEventListener("keydown", onKey, true);
-  // fonga bosish "click"da yopadi: pointerdown'da yopilsa mousedown amali opener'ga qaytgan
-  // fokusni body'ga oladi. Bosish fonda boshlanib fonda tugashi kerak (ichdan sudrash yopmaydi).
-  let downOnScrim = false;
-  root.addEventListener("pointerdown", (e) => { downOnScrim = e.target === root; });
-  root.addEventListener("click", (e) => { if (downOnScrim && e.target === root) close(); downOnScrim = false; });
+  onScrimClick(root, () => close());
 
   renderOpen();
   offs.push(store.subscribe((s) => s.ui.modal, renderOpen));
