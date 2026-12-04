@@ -77,11 +77,11 @@ def sample(rfine, t):
     return rfine[i] * (1 - f) + rfine[(i + 1) % 96] * f
 
 class Builder:
-    def __init__(s): s.v, s.f, s.col, s.coll = [], [], [], []   # col: yuz uchun (r,g,b); coll: vertex to'qnashuv vazni
-    def add_grid(s, rings, closed=False, colf=None, coll=lambda i: 1.0):
+    def __init__(s): s.v, s.f, s.col, s.coll, s.wok = [], [], [], [], []   # col: yuz uchun (r,g,b); coll: vertex to'qnashuv vazni
+    def add_grid(s, rings, closed=False, colf=None, coll=lambda i: 1.0, wok=1.0):
         """rings: [[Vector..]] bir xil uzunlikda; i — halqa, j — ustun."""
         base = len(s.v); n = len(rings[0])
-        for i, r in enumerate(rings): s.v.extend(r); s.coll.extend([coll(i)] * len(r))
+        for i, r in enumerate(rings): s.v.extend(r); s.coll.extend([coll(i)] * len(r)); s.wok.extend([wok] * len(r))
         for i in range(len(rings) - 1):
             for j in range(n if closed else n - 1):
                 j2 = (j + 1) % n
@@ -89,17 +89,21 @@ class Builder:
                 s.col.append(colf(i, j) if colf else (1, 0, 0))
         return base
     def add_fan(s, ring_idx, tip, col=(1, 0, 0), flip=False):
-        t = len(s.v); s.v.append(tip); s.coll.append(1.0); n = len(ring_idx)
+        t = len(s.v); s.v.append(tip); s.coll.append(1.0); s.wok.append(1.0); n = len(ring_idx)
         for j in range(n):
             a, b = ring_idx[j], ring_idx[(j + 1) % n]
             s.f.append((a, b, t) if not flip else (b, a, t)); s.col.append(col)
     def obj(s, name, rim=0.0, merge=1e-5, pre=None, gap=0.008):
         while len(s.coll) < len(s.v): s.coll.append(1.0)
+        while len(s.wok) < len(s.v): s.wok.append(1.0)
         me = bpy.data.meshes.new(name); me.from_pydata([tuple(p) for p in s.v], [], s.f); me.update()
         o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
         cg = o.vertex_groups.new(name="_coll")
         for i, w in enumerate(s.coll):
             if w > 0: cg.add([i], w, "REPLACE")
+        wg = o.vertex_groups.new(name="_wok")   # yelka shrinkwrap'i faqat shu vertexlarga (yeng boshi tanaga tortilmaydi)
+        for i, w in enumerate(s.wok):
+            if w > 0: wg.add([i], w, "REPLACE")
         ca = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
         for poly, c in zip(me.polygons, s.col):
             for li in poly.loop_indices: ca.data[li].color = (c[0], c[1], c[2], 1.0)
@@ -113,23 +117,23 @@ class Builder:
             m = o.modifiers.new("col", "SHRINKWRAP"); m.target = BODY; m.wrap_method = "NEAREST_SURFACEPOINT"
             m.wrap_mode = "OUTSIDE"; m.offset = gap; m.vertex_group = "_coll"
             bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier="col")
-        o.vertex_groups.remove(o.vertex_groups["_coll"])
+        o.vertex_groups.remove(o.vertex_groups["_coll"]); o.vertex_groups.remove(o.vertex_groups["_wok"])
         if rim:
             m = o.modifiers.new("rim", "SOLIDIFY"); m.thickness = rim; m.offset = -1; m.use_rim = True; m.use_rim_only = True
-            m.use_even_offset = True
+            m.use_even_offset = False   # keskin qaytarmada (yoqa bandi) "even" tikan hosil qiladi
             bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier="rim")
         return o
 
 # ---------------- tanaga (torso) halqalar
-def torso_rings(zs, offset, gap=lambda z: 0.0, N=28, extra=lambda z, t: 0.0):
+def torso_rings(zs, offset, gap=lambda z: 0.0, N=28, extra=lambda z, t: 0.0, force_neck=False, thigh_up=0.04):
     """Har z uchun kesim: zs past→yuqori. Ochiq yoy θe..2π-θe (old tomonda yoriq), N+1 ustun."""
     R, C = [], []
     for z in zs:
-        bones = TRUNK | ({"thigh_l", "thigh_r"} if z < CROTCH + 0.04 else set())
-        if z > Z_NB - 0.035:   # bo'yin teshigi: faqat bo'yin atrofi (aks holda yelkaga yotgan keng "qopqoq" chiqadi)
+        bones = TRUNK | ({"thigh_l", "thigh_r"} if z < CROTCH + thigh_up else set())   # blazer: son yuqorisi ham (son bo'rtig'i etakdan chiqmasin)
+        if force_neck or z > Z_NB - 0.035:   # bo'yin teshigi: faqat bo'yin atrofi (aks holda yelkaga yotgan keng "qopqoq" chiqadi)
             pts = [(p.x, p.y) for p, b in PTS if abs(p.z - z) < 0.015 and b in ("neck_01", "spine_03", "clavicle_l", "clavicle_r") and abs(p.x) < NECK_HW + 0.012]
         else:
-            pts = [(p.x, p.y) for p, b in PTS if abs(p.z - z) < 0.018 and (b in bones or (b.startswith("upperarm") and abs(p.x) < SH_X + 0.02 and z > Z_NB - 0.16))]
+            pts = [(p.x, p.y) for p, b in PTS if abs(p.z - z) < 0.018 and (b in bones or (b.startswith("upperarm") and abs(p.x) < SH_X - 0.01 and z > Z_NB - 0.16))]
         hidx = geometry.convex_hull_2d(pts); poly = [Vector(pts[i]) for i in hidx]
         c = sum(poly, Vector((0, 0))) / len(poly)
         C.append(c); R.append(hull_r(pts, c, FINE))
@@ -142,11 +146,27 @@ def torso_rings(zs, offset, gap=lambda z: 0.0, N=28, extra=lambda z, t: 0.0):
         te = math.asin(min(0.95, w / r0)) if w > 0 else 0.0
         ring = []
         for k in range(N + 1):
-            t = te + (2 * math.pi - 2 * te) * k / N
+            u = k / N; u = u - 0.55 * math.sin(2 * math.pi * u) / (2 * math.pi)   # old tomonda zichroq ustunlar
+            t = te + (2 * math.pi - 2 * te) * u
             r = sample(rf, t) + offset + extra(z, t)
             d = front_dir(t); ring.append(Vector((c.x + d.x * r, c.y + d.y * r, z)))
         rings.append(ring)
     return rings
+
+def front_w(p, c, power=4):
+    t = math.atan2(p.x - c.x, -(p.y - c.y)); return math.cos(t / 2) ** power
+
+def dip_ring(ring, dip):
+    c = sum(ring, Vector()) / len(ring)
+    return [p - Vector((0, 0, dip * front_w(p, c))) for p in ring]
+
+def facing(b, top, z, gap=lambda z: 0.0, N=26, dip=0.0, depth=0.016):
+    """Ichki qaytarma (yoqa bandi): yoqa chetidan tana sirtigacha — bo'yin atrofida tirqish/tishli chet ko'rinmaydi."""
+    zi = min(z - depth, Z_NB - 0.02)
+    inner = torso_rings([zi, zi + 0.004], 0.0015, gap, N, force_neck=True)[0]
+    inner = [Vector((q.x, q.y, p.z - depth)) for p, q in zip(top, inner)]
+    if len(inner) != len(top): return
+    b.add_grid([top, inner], colf=lambda i, j: (0, 1, 0), coll=lambda i: 0.0, wok=0.0)
 
 # ---------------- yeng (qo'l o'qi bo'ylab)
 def arm_axis(side):
@@ -180,6 +200,7 @@ def sleeve_rings(side, offset, n_side=12, start_in=0.05, end_out=0.0, cuff=None,
         for k in range(n_side):
             th = 2 * math.pi * k / n_side
             r = sample(R[i], th) + offset - taper * t + flare * max(0.0, (t - 0.6) / 0.4)
+            if i < 2: r *= 0.8           # yeng boshi torso ichida qoladi (yelkada tikan chiqmasin)
             ring.append(p + (u * math.cos(th) + v * math.sin(th)) * r)
         rings.append(ring)
     return rings, (p1, d, u, v)
@@ -187,10 +208,11 @@ def sleeve_rings(side, offset, n_side=12, start_in=0.05, end_out=0.0, cuff=None,
 # ---------------- yelka: yuqori qism tana sirtiga (offset bilan) yopishtiriladi — qiya yelka, to'rtburchak emas
 def wrap_top(o, offset, z0=None, z1=None):
     z0 = Z_NB - 0.19 if z0 is None else z0; z1 = Z_NB - 0.08 if z1 is None else z1
-    g = o.vertex_groups.new(name="_wrap")
+    g = o.vertex_groups.new(name="_wrap"); wi = o.vertex_groups["_wok"].index
     for vx in o.data.vertices:
         p = o.matrix_world @ vx.co
         if abs(p.x) > SH_X + 0.03: continue
+        if not any(gg.group == wi and gg.weight > 0 for gg in vx.groups): continue
         t = min(1.0, max(0.0, (p.z - z0) / (z1 - z0)))
         if t > 0: g.add([vx.index], t * t * (3 - 2 * t), "REPLACE")
     m = o.modifiers.new("sw", "SHRINKWRAP"); m.target = BODY; m.wrap_method = "NEAREST_SURFACEPOINT"
@@ -247,9 +269,11 @@ def blazer():
         if z >= zb: return wtop * ((z - zb) / (zt - zb)) ** 0.85
         return 0.055 * ((zb - z) / (zb - hem)) ** 1.3
     def extra(z, t):  # etak biroz kengayadi, yelkada yostiqcha
-        e = (0.036 if F else 0.028) * min(1.0, max(0.0, (CROTCH + 0.07 - z) / 0.12))
+        e = (0.05 if F else 0.03) * min(1.0, max(0.0, (CROTCH + (0.13 if F else 0.07) - z) / (0.16 if F else 0.12)))
+        zb_ = 0.97 if F else 1.0                          # kamar ustida bo'shliq (kamar blazerdan chiqmasin)
+        e = max(e, 0.012 * max(0.0, 1 - abs(z - (zb_ - 0.015)) / 0.07))
         return e
-    rings = torso_rings(zs, 0.016, gap, N=26, extra=extra)
+    rings = torso_rings(zs, 0.016, gap, N=26, extra=extra, thigh_up=0.13)
     # lacan: yoriq chetidagi 2 ustun tashqariga, yuqori qismida
     N = len(rings[0]) - 1
     lap_rows = [i for i, z in enumerate(zs) if z >= zb]
@@ -263,13 +287,14 @@ def blazer():
         t = j / N; back = math.sin(math.pi * t) ** 2
         top[j] = Vector((p.x, p.y, p.z + 0.03 * back))
     def colf(i, j):
-        if i >= lap_rows[0] - 0 and (j <= 1 or j >= N - 2) and i in lap_rows: return (0, 1, 0)  # lacan qopqog'i
+        if i in lap_rows and (j == 0 or j == N - 1): return (0, 1, 0)  # lacan qopqog'i (tor chiziq)
         return (1, 0, 0)
     b = Builder(); b.add_grid(rings, colf=colf)
+    facing(b, rings[-1], zs[-1], gap, N=26)
     # yenglar + ko'ylak manjeti
     for side in ("l", "r"):
         sr, (p1, d, u, v) = sleeve_rings(side, 0.014, start_in=0.06, end_out=-0.012)
-        b.add_grid(sr, closed=True, coll=lambda i: 0.0 if i < 2 else 1.0)
+        b.add_grid(sr, closed=True, coll=lambda i: 0.0 if i < 2 else 1.0, wok=0.0)
         last = sr[-1]; cen = sum(last, Vector()) / len(last)
         cuff1 = [cen + (p - cen) * 0.88 + d * 0.004 for p in last]
         cuff2 = [cen + (p - cen) * 0.86 + d * 0.016 for p in last]
@@ -280,9 +305,9 @@ def blazer():
         if p.z > CROTCH + 0.04: return None
         depth = min(1.0, (CROTCH + 0.04 - p.z) / 0.08)
         front = max(0.0, min(1.0, (cy - p.y) / 0.12 + 0.3))
-        wt = 0.85 * depth * front
+        if front > 0.35: return None          # old/yon: tanadan ko'chgan vaznlar (son bilan birga, shim kabi)
         side = "thigh_l" if p.x > 0 else "thigh_r"
-        return {"pelvis": 1.0 - wt, side: wt} if wt > 0.01 else {"pelvis": 1.0}
+        return {"pelvis": 1.0 - 0.5 * depth, side: 0.5 * depth}   # orqa: yarmi pelvis (orqa yoriq cho'zilmaydi)
     skin(o, override=skirt)
     material(o, "garment"); made.append(o)
 
@@ -293,16 +318,17 @@ def hoodie():
           Z_NB - 0.14, Z_NB - 0.09, Z_NB - 0.05, Z_NB - 0.025]
     zs = sorted(set(round(z, 4) for z in zs))
     def extra(z, t):  # bo'sh-bo'sh, pastki rezinka tor
-        return -0.012 if z < hem + 0.01 else 0.012 * (1 - abs(math.cos(t)) * 0.3)
+        return -0.004 if z < hem + 0.01 else 0.012 * (1 - abs(math.cos(t)) * 0.3)
     rings = torso_rings(zs, 0.020, N=28, extra=extra)
     for r in rings: r[-1] = r[0]
     b = Builder(); b.add_grid(rings, colf=lambda i, j: (0, 1, 0) if i == 0 else (1, 0, 0))
+    facing(b, rings[-1], zs[-1], N=28, depth=0.02)
     for side in ("l", "r"):
         sr, (p1, d, u, v) = sleeve_rings(side, 0.020, start_in=0.06, end_out=-0.005)
         last = sr[-1]; cen = sum(last, Vector()) / len(last)
         sr[-1] = [cen + (p - cen) * 0.82 for p in last]                    # rezinka manjet
         n = len(sr)
-        b.add_grid(sr, closed=True, colf=lambda i, j, n=n: (0, 1, 0) if i >= n - 2 else (1, 0, 0), coll=lambda i: 0.0 if i < 2 else 1.0)
+        b.add_grid(sr, closed=True, colf=lambda i, j, n=n: (0, 1, 0) if i >= n - 2 else (1, 0, 0), coll=lambda i: 0.0 if i < 2 else 1.0, wok=0.0)
     o = b.obj("top_hoodie", rim=0.007, pre=lambda o: wrap_top(o, 0.022))
     skin(o)
     material(o, "garment"); made.append(o)
@@ -434,9 +460,9 @@ def crew_top(name, sleeve_end_x=None, offset=0.010, hem_up=0.075):
     for r in rings: r[-1] = r[0]
     nz = len(rings)
     for i, dip in ((nz - 1, 0.035), (nz - 2, 0.02)):   # old tomonda yoqa pastroq (crew)
-        N = len(rings[i]) - 1
-        rings[i] = [p - Vector((0, 0, dip * math.cos(math.pi * k / N) ** 4)) for k, p in enumerate(rings[i])]
+        rings[i] = dip_ring(rings[i], dip)
     b = Builder(); b.add_grid(rings, colf=lambda i, j: (0, 1, 0) if i == nz - 2 else (1, 0, 0))   # bo'yin rezinkasi
+    facing(b, rings[-1], zs[-1], N=26)
     for side in ("l", "r"):
         if sleeve_end_x:
             sr, (p1, d, u, v) = sleeve_rings(side, offset + 0.004, start_in=0.06, end_x=sleeve_end_x, flare=0.008)
@@ -444,7 +470,7 @@ def crew_top(name, sleeve_end_x=None, offset=0.010, hem_up=0.075):
             sr, (p1, d, u, v) = sleeve_rings(side, offset, start_in=0.06, end_out=-0.008)
             last = sr[-1]; cen = sum(last, Vector()) / len(last); sr[-1] = [cen + (p - cen) * 0.9 for p in last]
         n = len(sr)
-        b.add_grid(sr, closed=True, coll=lambda i: 0.0 if i < 2 else 1.0,
+        b.add_grid(sr, closed=True, coll=lambda i: 0.0 if i < 2 else 1.0, wok=0.0,
                    colf=(lambda i, j, n=n: (0, 1, 0) if i >= n - 2 else (1, 0, 0)) if not sleeve_end_x else None)
     o = b.obj(name, rim=0.005, pre=lambda o: wrap_top(o, offset))
     skin(o); material(o, "garment"); made.append(o)
@@ -480,7 +506,7 @@ def pants():
             if r.length > 1e-6: v.co += o.matrix_world.inverted().to_3x3() @ (r.normalized() * k)
     dsp = o.modifiers.new("dsp", "DISPLACE"); dsp.strength = 0.011; dsp.mid_level = 0.0; dsp.direction = "NORMAL"
     bpy.ops.object.modifier_apply(modifier="dsp")
-    dec = o.modifiers.new("dec", "DECIMATE"); me.calc_loop_triangles(); dec.ratio = min(1.0, 1300 / max(1, len(me.loop_triangles)))
+    dec = o.modifiers.new("dec", "DECIMATE"); me.calc_loop_triangles(); dec.ratio = min(1.0, 1000 / max(1, len(me.loop_triangles)))
     bpy.ops.object.modifier_apply(modifier="dec")
     col = o.modifiers.new("col", "SHRINKWRAP"); col.target = BODY; col.wrap_method = "NEAREST_SURFACEPOINT"; col.wrap_mode = "OUTSIDE"; col.offset = 0.008
     bpy.ops.object.modifier_apply(modifier="col")
@@ -499,10 +525,10 @@ def pants():
     bpy.ops.object.modifier_apply(modifier="rim")
     # kamar: alohida toza halqa (shim ustida), oldida to'qa
     zs = [Z_BELT - 0.036, Z_BELT - 0.018, Z_BELT + 0.002]
-    rings = torso_rings(zs, 0.017, N=26)
+    rings = torso_rings(zs, 0.013, N=26)
     for r in rings: r[-1] = r[0]
     bb = Builder(); bb.add_grid(rings, colf=lambda i, j: (0, 1, 0))
-    c = rings[1][0]; f = Vector((0, -1, 0)) * 0.004
+    c = rings[1][0]; f = Vector((0, -1, 0)) * 0.003
     q = [c + Vector((-0.02, 0, -0.016)) + f, c + Vector((0.02, 0, -0.016)) + f, c + Vector((0.02, 0, 0.016)) + f, c + Vector((-0.02, 0, 0.016)) + f]
     i0 = len(bb.v); bb.v.extend(q); bb.coll.extend([0.0] * 4); bb.f.append((i0, i0 + 1, i0 + 2, i0 + 3)); bb.col.append((0, 0, 1))
     belt = bb.obj("belt", rim=0.004, gap=0.0)
@@ -538,7 +564,7 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True,
 # belgilar (bind poza, glTF: y yuqori, old +z) — runtime cull chegaralari uchun
 import json
 HEM = {"top_blazer": CROTCH - (0.03 if F else 0.06), "top_hoodie": CROTCH + (0.06 if F else 0.05), "top_long": CROTCH + 0.075, "top_tee": CROTCH + 0.075}
-json.dump({"neckY": round(Z_NB, 4), "crotchY": round(CROTCH, 4), "waistY": round(Z_WAIST, 4), "beltY": Z_BELT, "ankleY": ANKLE,
+json.dump({"neckY": round(Z_NB, 4), "neckCullY": round(Z_NB - 0.05, 4), "neckHalfW": round(NECK_HW + 0.02, 4), "crotchY": round(CROTCH, 4), "waistY": round(Z_WAIST, 4), "beltY": Z_BELT, "ankleY": ANKLE,
            "teeSleeveX": TEE_X, "hemY": {k: round(v, 4) for k, v in HEM.items()},
            "tris": {o.name: len(o.data.loop_triangles) for o in made}}, open(OUT[:-4] + ".json", "w"), indent=1)
 print("WROTE", OUT)

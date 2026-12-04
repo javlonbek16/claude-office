@@ -47,6 +47,7 @@ async function stats(file) {
 const report = existsJSON(join(HERE, "report.json"));
 // Kiyim katalogi (looks.json): slot, yashiriladigan tana zonalari (TA-1 shader nomlari), LOD1 node'i.
 // Zonalar: torso | upperarm | forearm | thigh | shin | foot. Chegaralar landmarks'da (bind poza, metr, y yuqori).
+// Tepa kiyimda torso faqat y < neckCullY yoki |x| > neckHalfW bo'lsa yashiriladi (old tomonda yoqa pastroq, bo'yin oldi teri qoladi).
 function GARMENTS(m) {
   const it = (slot, cull, extra = {}) => ({ slot, cull, ...extra });
   return {

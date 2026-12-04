@@ -445,46 +445,46 @@
  "garments": {
   "files": {
    "garments/male.glb": {
-    "bytes": 122824,
+    "bytes": 122560,
     "tris": {
      "collar_shirt": 194,
      "collar_shirt_lod1": 87,
      "hood_hoodie": 410,
      "hood_hoodie_lod1": 184,
-     "pants": 1714,
-     "pants_lod1": 771,
+     "pants": 1391,
+     "pants_lod1": 624,
      "shoes_sneaker": 624,
      "shoes_sneaker_lod1": 280,
-     "top_blazer": 1656,
-     "top_blazer_lod1": 744,
-     "top_hoodie": 1296,
-     "top_hoodie_lod1": 583,
-     "top_long": 1300,
-     "top_long_lod1": 585,
-     "top_tee": 1300,
-     "top_tee_lod1": 585
+     "top_blazer": 1712,
+     "top_blazer_lod1": 770,
+     "top_hoodie": 1352,
+     "top_hoodie_lod1": 607,
+     "top_long": 1352,
+     "top_long_lod1": 608,
+     "top_tee": 1352,
+     "top_tee_lod1": 608
     },
     "clips": []
    },
    "garments/female.glb": {
-    "bytes": 123440,
+    "bytes": 123008,
     "tris": {
      "collar_shirt": 194,
      "collar_shirt_lod1": 87,
      "hood_hoodie": 410,
      "hood_hoodie_lod1": 184,
-     "pants": 1726,
-     "pants_lod1": 776,
+     "pants": 1394,
+     "pants_lod1": 626,
      "shoes_sneaker": 636,
      "shoes_sneaker_lod1": 286,
-     "top_blazer": 1712,
-     "top_blazer_lod1": 769,
-     "top_hoodie": 1296,
-     "top_hoodie_lod1": 582,
-     "top_long": 1300,
-     "top_long_lod1": 584,
-     "top_tee": 1300,
-     "top_tee_lod1": 584
+     "top_blazer": 1768,
+     "top_blazer_lod1": 794,
+     "top_hoodie": 1352,
+     "top_hoodie_lod1": 607,
+     "top_long": 1352,
+     "top_long_lod1": 607,
+     "top_tee": 1352,
+     "top_tee_lod1": 607
     },
     "clips": []
    }
