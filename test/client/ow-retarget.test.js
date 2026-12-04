@@ -59,7 +59,8 @@ test("ko'rinish variatsiyasi: seed bo'yicha barqaror, teri asosdan uzoq tonga o'
   const dark = { ref: { skin: new THREE.Color().setRGB(0.37, 0.09, 0.033), hair: new THREE.Color(0.017, 0.017, 0.017) } };
   const lumOf = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
   const seen = new Set();
-  for (let seed = 0; seed < 4096; seed += 37) {
+  for (let i = 1; i < 200; i++) {
+    const seed = Math.imul(i, 2654435761) >>> 0;          // hashStr kabi butun 32-bit diapazon
     const a = owVariation(dark, seed), b = owVariation(dark, seed);
     assert.deepEqual([a.skin, a.hairName, a.glasses], [b.skin, b.hairName, b.glasses]);
     if (a.skin) { const r = lumOf(new THREE.Color(a.skin)) / lumOf(dark.ref.skin); assert.ok(r >= 0.6 && r <= 1.5, `${a.skin}: ${r}`); }
