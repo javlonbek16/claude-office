@@ -22,7 +22,7 @@ const PALM_LIFT = 0.015;     // kaft klaviatura tepasidan shuncha yuqorida (0–
 // Klip chanoqni ildizdan SIT_BACK orqada qo'yadi; seat anchor bo'lmasa o'rindiq markazi = ildiz.
 const SEAT_FWD = 0.1;
 const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
-const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3();
+const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _d2 = new THREE.Vector3();
 
 // Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
 // PALM_LIFT balandda, barmoqlar uch tugmaga tekkuncha bukiladi (qo'l havoda ham, klaviatura ichida ham emas).
@@ -47,6 +47,22 @@ function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   // yozish: barmoqlar navbatma-navbat ko'tarilib tushadi (bukilish kamayadi — uch tugmadan uziladi, yana tegadi)
   resetFingers(H, sd);
   curlFingers(H, sd, (i) => c - tap(i), 0.35);
+}
+
+// Idle: kaftlar son ustida (tizzaga yaqin), barmoqlar bo'shashgan. Nishon son suyagi bo'ylab — bo'y/to'lalikdan qat'i nazar
+// son yuzasiga tushadi (son qalinligi ~ 0.075 m + kaft).
+const THIGH_TOP = 0.085;
+function restOnLap(H, dirW) {
+  for (const sd of ["l", "r"]) {
+    const hip = H.bones["thigh_" + sd].getWorldPosition(_p), knee = H.bones["calf_" + sd].getWorldPosition(_t);
+    const along = _w.copy(knee).sub(hip);
+    const target = hip.clone().addScaledVector(along, 0.62).add(_d2.set(0, THIGH_TOP * H.model.scale.y, 0));
+    along.setY(0).normalize();
+    armIK(H, sd, target, dirW(sd === "l" ? 1 : -1, -0.6, -0.6));
+    orientHand(H, sd, along, _d2.set(0, -1, 0));
+    resetFingers(H, sd);
+    curlFingers(H, sd, () => 0.35, 0.2);
+  }
 }
 
 // Yuz ifodasi: holat → qovoq/qosh; ko'z qisish faqat sahna baribir chizilayotganda (idle 0 fps qoidasi saqlanadi)
@@ -174,7 +190,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
         syncBlobs();
         added = true;
       } else {
-        if (e.color !== color) { e.color = color; if (e.H) e.H.shirt.set(color); if (e.ph) e.ph.material.color.set(color); fx.screens.set(e.seat, e.state, color, e.seed); }
+        if (e.color !== color) { e.color = color; if (e.H) e.H.setShirt(color); if (e.ph) e.ph.material.color.set(color); fx.screens.set(e.seat, e.state, color, e.seed); }
         if (e.state !== a.state) { const prev = e.state; e.state = a.state; applyState(e, prev); }
       }
       // yordamchilar (subagentlar): 4 tagacha dron stol atrofida
@@ -282,6 +298,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             }
             lookAt(H, L(0, 0.5, 0.4), 0.9);
           } else {
+            restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
             lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
           }
           H.root.updateMatrixWorld(true);

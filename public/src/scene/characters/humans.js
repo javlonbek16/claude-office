@@ -44,12 +44,27 @@ export async function loadHumanKit(base, onProgress) {
 // Zonalar bind pozadan (T-poza, metr, +z — old): qo'l |x| > 0.19, bo'yin asosi va bel balandligi jinsga qarab (uG).
 export const OUTFITS = { sweater: 0, tshirt: 1, shirt: 2, blazer: 3 };
 const GEO = { male: [1.535, 1.0, 0.34, 0], female: [1.487, 0.97, 0.29, 1] };   // bo'yin asosi y, bel y, kalta yeng uchi |x|, ayol
+const GEO2 = { male: [0.706, 0.108, 0.463, 0], female: [0.641, 0.094, 0.392, 0] };   // bilak |x|, tufli yuqori cheti y, tirsak |x|
+
+// Kontrast: sukut kamerada (~70 px) ko'ylak teridan, shim ko'ylakdan ajralib tursin. Rol rangi (tani) saqlanadi —
+// faqat yorug'ligi siljiydi: teriga yaqin ton (masalan clay #F0916B) chuqurroq qilinadi.
+const _hs = {}, _hk = {};
+export function clothTones(shirt, skin, pants) {
+  const S = new THREE.Color(shirt), K = new THREE.Color(skin || "#d9a77c"), P = new THREE.Color(pants || "#2b2f3a");
+  S.getHSL(_hs); K.getHSL(_hk);
+  const dh = Math.min(Math.abs(_hs.h - _hk.h), 1 - Math.abs(_hs.h - _hk.h));
+  if (dh < 0.07 && _hs.s > 0.15 && Math.abs(_hs.l - _hk.l) < 0.22) S.setHSL(_hs.h, Math.min(1, _hs.s * 1.1), Math.max(0.16, _hk.l - 0.3));
+  const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;   // chiziqli
+  if (Math.abs(lum(S) - lum(P)) < 0.05) P.multiplyScalar(lum(S) > 0.08 ? 0.45 : 3.2);
+  return { shirt: S, pants: P };
+}
 
 function clothMaterial(src, look, shirt, female) {
   const m = src.clone();
+  const tones = clothTones(shirt, look.skin, look.pants);
   const u = {
-    uShirt: { value: new THREE.Color(shirt) },
-    uPants: { value: new THREE.Color(look.pants || "#2b2f3a") },
+    uShirt: { value: tones.shirt },
+    uPants: { value: tones.pants },
     uShoes: { value: new THREE.Color(look.shoes || "#1b1b20") },
     uInner: { value: new THREE.Color(look.inner || "#eef0f2") },     // kurtka/sviter ostidagi ko'ylak
     uTie: { value: new THREE.Color(look.tie || "#000000") },          // qora = galstuk yo'q
@@ -57,6 +72,7 @@ function clothMaterial(src, look, shirt, female) {
     uBuild: { value: look.build || 0 },                               // to'lalik, metr (normal bo'yicha): −0.006…+0.02
     uBreath: { value: 0 },
     uG: { value: new THREE.Vector4(...(female ? GEO.female : GEO.male)) },
+    uG2: { value: new THREE.Vector4(...(female ? GEO2.female : GEO2.male)) },
     uSkin: { value: new THREE.Color(look.skin || "#d9a77c") },
     // teksturaning o'rtacha (chiziqli) rangi: ayollarda aniq o'lchangan — teri berilgan rangda chiqadi
     uSkinRef: { value: female ? new THREE.Vector3(0.37, 0.2, 0.1) : new THREE.Vector3(0.8, 0.6, 0.47) },
@@ -78,19 +94,28 @@ function clothMaterial(src, look, shirt, female) {
         float chest = torso * smoothstep(uG.y + 0.18, uG.y + 0.3, position.y) * (1.0 - smoothstep(uG.x - 0.1, uG.x - 0.02, position.y));
         transformed += normal * (uBuild * (0.55 * torso + 0.45 * upper + 0.5 * thigh + 1.5 * belly) + uBreath * chest);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG, uG2;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
       .replace("#include <map_fragment>", `#include <map_fragment>
-        float clothAmt = clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0);
-        vec3 cw = pow(vCloth / max(clothAmt, 1e-3), vec3(6.0));   // chegaralar keskin (kamar, yeng uchi)
-        cw /= max(cw.x + cw.y + cw.z, 1e-4);
-        // --- kiyim turi ---
+        // Kiyim chegaralari ANALITIK (bind poza chiziqlari, fwidth bilan silliq): yoqa, yeng uchi, kamar, pocha.
+        // Qobiqning geometrik (tishli) cheti chiziqdan tashqarida qoladi va teri/shim rangiga bo'yaladi — "yirtiq" ko'rinmaydi.
         float isT = 1.0 - step(0.5, abs(uOutfit - 1.0)), isShirt = 1.0 - step(0.5, abs(uOutfit - 2.0)), isBlazer = 1.0 - step(0.5, abs(uOutfit - 3.0));
         float isSweater = 1.0 - step(0.5, uOutfit);
         float ax = abs(vObj.x), armF = smoothstep(0.17, 0.22, ax) * step(uG.x - 0.3, vObj.y);
-        // futbolka: yeng tirsakdan yuqorida tugaydi — bilak teri, yeng uchida qayrilgan hoshiya
-        float cut = isT * armF * smoothstep(uG.z - 0.004, uG.z + 0.004, ax);
-        float hem = isT * armF * (1.0 - smoothstep(0.0, 0.022, abs(ax - uG.z + 0.012)));
-        clothAmt *= 1.0 - cut * cw.x;
+        float aaY = fwidth(vObj.y) * 1.2 + 1e-4, aaX = fwidth(ax) * 1.2 + 1e-4;
+        float neckY = uG.x - 0.028 * smoothstep(0.02, 0.08, vObj.z) * (1.0 - smoothstep(0.03, 0.09, ax));   // old tomonda yoqa pastroq
+        float sleeveX = mix(uG2.x - 0.022, uG.z, isT);                                                        // uzun yeng — bilakdan 2 sm yuqori
+        float sh = smoothstep(uG.y - aaY, uG.y + aaY, vObj.y) * (1.0 - smoothstep(neckY - aaY, neckY + aaY, vObj.y));
+        sh *= mix(1.0, 1.0 - smoothstep(sleeveX - aaX, sleeveX + aaX, ax), armF);
+        float shoeK = 1.0 - smoothstep(uG2.y - aaY, uG2.y + aaY, vObj.y);
+        float pa = (1.0 - smoothstep(uG.y - aaY, uG.y + aaY, vObj.y)) * (1.0 - shoeK);
+        vec3 cw = vec3(sh, pa, shoeK);
+        float clothAmt = clamp(sh + pa + shoeK, 0.0, 1.0);
+        cw /= max(clothAmt, 1e-4);
+        float band = 0.0;   // choklar: chegaradan ichkarida 6–8 mm to'qroq tasma
+        band += sh * (1.0 - smoothstep(0.0, 0.008, neckY - vObj.y));
+        band += sh * armF * (1.0 - smoothstep(0.0, mix(0.01, 0.018, isT), sleeveX - ax));
+        band += pa * (1.0 - smoothstep(0.0, 0.014, uG.y - vObj.y)) * 1.4 * (1.0 - isSweater * 0.5);   // kamar
+        band += pa * (1.0 - smoothstep(0.0, 0.01, vObj.y - uG2.y));
         // old tomondagi V: kurtka (keng, ichida ko'ylak + galstuk), sviter (tor, ko'ylak yoqasi), ko'ylak (yoqa)
         float front = smoothstep(0.0, 0.03, vObj.z) * (1.0 - armF);
         float vBot = uG.x - mix(0.07, 0.3, isBlazer);
@@ -107,20 +132,18 @@ function clothMaterial(src, look, shirt, female) {
         shirtCol = mix(shirtCol, mix(uShirt, vec3(0.93), 0.65), collar * isShirt);            // ko'ylak yoqasi och
         shirtCol = mix(shirtCol, uInner, max(inV, collar * isSweater));                       // ostidagi oq ko'ylak
         shirtCol = mix(shirtCol, uTie, tie);
-        shirtCol *= 1.0 - 0.35 * lapel - 0.25 * placket - 0.22 * rib - 0.3 * hem;
+        shirtCol *= 1.0 - 0.35 * lapel - 0.25 * placket - 0.22 * rib;
         vec3 clothCol = (shirtCol * cw.x + uPants * cw.y + uShoes * cw.z) * weave;
         vec3 skinCol = diffuseColor.rgb * uSkin / uSkinRef;
-        // choklar: yoqa, yeng uchi, kamar, pocha — kiyim chegarasida to'qroq tasma (kiyim terida "bo'yalgan"dek ko'rinmasin)
-        float edge = smoothstep(0.5, 0.6, clothAmt) * (1.0 - smoothstep(0.62, 0.82, clothAmt));
-        float waist = 1.0 - abs(cw.x - cw.y) * 1.0;
-        clothCol *= 1.0 - 0.38 * edge - 0.3 * smoothstep(0.55, 0.95, waist) * step(0.6, clothAmt);
-        diffuseColor.rgb = mix(skinCol, clothCol, smoothstep(0.42, 0.58, clothAmt));
-        vec3 skinGlow = skinCol * 0.10 * (1.0 - smoothstep(0.42, 0.58, clothAmt));   // terining yorug'lik o'tkazishi (soyada qoraymasin)`)
+        clothCol *= 1.0 - 0.28 * clamp(band, 0.0, 1.0);
+        float clothK = smoothstep(0.42, 0.58, clothAmt);
+        diffuseColor.rgb = mix(skinCol, clothCol, clothK);
+        vec3 skinGlow = skinCol * 0.10 * (1.0 - clothK);   // terining yorug'lik o'tkazishi (soyada qoraymasin)`)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += skinGlow;")
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, smoothstep(0.35, 0.65, clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0)));")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, smoothstep(0.35, 0.65, clamp(vCloth.x + vCloth.y + vCloth.z, 0.0, 1.0))));");
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, clothK);")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clothK));");
   };
-  m.customProgramCacheKey = () => "office-cloth-v5";
+  m.customProgramCacheKey = () => "office-cloth-v6";
   return m;
 }
 
@@ -249,6 +272,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     if (face.eye) face.eye.uLid.value = lid;
     if (face.brow) { face.brow.uBrow.value = brow; face.brow.uBrowIn.value = browIn; }
   };
+  H.setShirt = (c) => { const u = body.material.userData.u, t = clothTones(c, look.skin, look.pants); u.uShirt.value.copy(t.shirt); u.uPants.value.copy(t.pants); };
   H.setBreath = (v) => { body.material.userData.u.uBreath.value = v; };
   H.setShadow = (on) => [...lod0, ...lod1].forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set([...lod0, ...lod1].map((m) => m.material))];
