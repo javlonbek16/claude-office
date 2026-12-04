@@ -74,6 +74,7 @@ Server `~/.cache/cpanel/notifications.jsonl` ni o'qiydi (yo'l qattiq yozilgan). 
 | 2 Klient skeleti | F, R, K (2-bosqich tuzilma), PF-C (render-on-demand), G (mehmon), BR, P-12/P-13 (v1+v2 moslik), unit `test/client` |
 | 3 Yangi UI | UI (S1–S7 + umumiy), F, R, G, BR, PF-C (regress), SEC-05 (login shabloni) |
 | 4 Yangi sahna | SC (kontrakt + budjet), PF-C, PF-L, F (sahna bilan bog'liqlari), R, BR |
+| Vizual reliz (3D/personaj/UI ko'rinishi, Reliz E dan) | **VIS-01…07** (`tools/qa/scene-accept.sh`), unit `test/client`, deploy'dan keyin `page-smoke.js --allow-live` |
 | 5 Build + regress | D (tarqatish), to'liq F + R + G + SEC + BR, barcha PF yakuniy jadvali |
 
 Belgilar: "1+" — 1-bosqichdan boshlab har bosqichda qayta tekshiriladi.
@@ -319,6 +320,25 @@ Manba: `docs/qa/design-acceptance-B.md` (ui-ux-designer, c92559b) — 11 bo'lim,
 | SC-13 | Litsenziya | `public/models/LICENSE.txt` bor (Kenney, Quaternius CC0) |
 
 ---
+
+## 10b. Ko'rinish qabuli (VIS) — vizual relizlar uchun MAJBURIY (2026-12-04 dan)
+
+Sabab: Reliz D texnik mezonlardan o'tdi (IK, ifoda, tri −45 %), lekin foydalanuvchi jonlida "o'zgarish sezilmaydi" dedi. Sukut kadrda reliz-c → reliz-d piksel farqi atigi 1.5–2.2 % edi, ya'ni farq faqat yaqin kadrda ko'rinardi. Endi 3D, personaj yoki UI ko'rinishini o'zgartiradigan har relizda texnik raqamlar yetarli emas (CLAUDE.local.md §9).
+
+Bitta buyruq: `tools/qa/scene-accept.sh <oldin-ref> <keyin-ref> [papka]` (oldin = jonli teg, masalan `reliz-d`; keyin = nomzod hash). U ~15 daqiqa ishlaydi, QA portlari 7781–7784 ni ishlatadi, jonliga tegmaydi. Qismlari: `vis-compare.js`, `scene-tris.js`, `scene-probe.js`, `page-smoke.js`.
+
+| ID | Test | Kutilgan natija |
+|---|---|---|
+| VIS-01 | **Sukut kamera kadri, oldin\|keyin** (haqiqiy ilova). Ikkala server bitta sandbox'ga ulanadi: 12 rol, bir xil holatlar, demak bir xil seed. Viewport 1600×900, kunduz, kamera tegilmaydi (home), maslahatlar yopiq | Yonma-yon `app-12-compare.png` yaratiladi va **hisobotga ilova qilinadi** (yo'li va 1 qator "nima ko'rinadi") |
+| VIS-02 | **Farq birinchi qarashda ko'rinadimi** (ko'z bilan, VIS-01 va VIS-03 kompozitlarida, 100 % masshtabda) | Nima o'zgarganini aytmasdan ko'rsatilganda farq ~5 soniyada ko'rinadi. Farq faqat yaqin kadrda ko'rinsa — **"ko'rinish mezoni o'tmadi" (major)**: TA va team-lead'ga yuboriladi, qarorni foydalanuvchi qiladi. `pixelDiffPct` faqat yordamchi raqam: Reliz D da u ≤ 2.2 % edi va farq "sezilmas" deb topildi, shuning uchun ≤ 3 % bo'lsa ogohlantirish beriladi |
+| VIS-03 | Harness'da 20 xodim, kunduz va kechqurun, oldin\|keyin (`h20-day`, `h20-evening`) | Farq 20 xodimda ham ko'rinadi, kechqurun ham buzilmaydi (qorong'i/yorqin dog' yo'q) |
+| VIS-04 | Budjet: harness'da 12 va 20 xodim uchun draw call va uchburchak (oxirgi 30 kadr medianasi), oldin va keyin; idle holatlarda 12 va 20 xodim | Draw call ko'pi bilan oldingidek yoki asoslangan; tri PF-C budjetida; idle → `mode=idle`, fps 0 |
+| VIS-05 | IK va ifoda regressi (`scene-probe.js`, 12 va 20 xodim) | `NATIJA: OK`: barmoq uchi tugmadan 2–10 mm, gorizontal ≤ 15 mm, tirsak 60–120°, stol ichida 0; busy browIn < 0, waiting brow > 0, off lid = 1 |
+| VIS-06 | Haqiqiy server smoke (`page-smoke.js`, nomzod serverida) | CSP enforce, `/health.json` 200, GLB'larda 404 yo'q, konsol, pageerror va CSP buzilishlari 0, close UI (menyu → modal → Esc), tab yashirilsa fps 0 |
+| VIS-07 | Namuna bosqichi (§9 "1 namuna → foydalanuvchi ko'radi") | TA namunasi uchun VIS-01 kompoziti team-lead orqali foydalanuvchiga ko'rsatiladi; tarqatish faqat shundan keyin |
+
+- Deploy'dan keyingi jonli smoke: `node tools/qa/page-smoke.js 7788 out.png --allow-live` (faqat ko'rish, ws-guard live rejimda).
+- Cheklovlar: SwiftShader'da fps vakil emas (faqat idle 0 ma'noli) va sahna vaqti ~4× sekin. Davriy harakatlar (sichqoncha 16–24 s) qisqa oynada ko'rinmasa, kod bo'yicha analitik tasdiqlanadi. Sandbox ≤ 12 rol, shuning uchun 20 xodim faqat harness'da tekshiriladi.
 
 ## 11. Brauzerlar (BR)
 
