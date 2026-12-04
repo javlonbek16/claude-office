@@ -6,7 +6,9 @@ Qayta ishlash: tools/assets/furniture.mjs — OBJ/MTL → GLB, metrga (×0.196),
 gltfpack -cc (EXT_meshopt_compression). Modellar (38): desk, chairDesk, computerScreen, computerKeyboard, computerMouse, laptop, pottedPlant, plantSmall1, plantSmall2, plantSmall3, bookcaseOpen, bookcaseClosedWide, loungeSofa, loungeChair, tableCoffee, kitchenCoffeeMachine, kitchenFridge, lampRoundFloor, lampRoundTable, trashcan, cardboardBoxClosed, coatRackStanding, books, stoolBar, tableRound, kitchenBar, kitchenCabinet, table, chairCushion, loungeSofaOttoman, loungeChairRelax, pillow, bookcaseOpenLow, lampSquareFloor, lampSquareTable, speakerSmall, televisionModern, cabinetTelevision.
 
 Ish joyi qurilmalari (computerScreen, computerKeyboard, computerMouse) — Kenney EMAS:
-"Office Worker 1/2/3/6 - Animated" by Tony Flanagan (Fab / Sketchfab), CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+"Office Worker 2 - Animated" by Tony Flanagan — https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839
+(Fab; asli 2022 Sketchfab). Litsenziya: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+(Fab listing license link; foydalanuvchi tasdiqlaydi — yuklash oynasida "Creative Commons (CC-BY)").
 O'zgartirilgan: OW2 sahnasidagi "Table" mesh'idan monitor va klaviatura ajratib olindi, klaviatura dekimatsiya qilindi (×0.25),
 materiallar palitra slotlariga almashtirildi (displey yuzasi "screen"), pivot pastki markazga ko'chirildi
 (tools/assets/blender/fab_devices.py → tools/assets/src/fab-devices/*.obj → furniture.mjs).
