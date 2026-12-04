@@ -379,27 +379,30 @@ def hoodie():
 
 # ================= KO'YLAK YOQASI
 def collar():
-    zs = [Z_NB - 0.012, Z_NB + 0.012, Z_NB + 0.034]
-    R, C = [], []
-    for z in zs:
-        pts = [(p.x, p.y) for p, bn in PTS if abs(p.z - z) < 0.012 and bn in ("neck_01", "spine_03")]
-        c = Vector((sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts))); C.append(c); R.append(hull_r(pts, c, FINE))
-    R = smooth_rows(R, 3); N = 20; rings = []
-    for i, (z, c, rf) in enumerate(zip(zs, C, R)):
-        off = 0.006 + 0.004 * (i == 0); te = math.asin(0.012 / (sample(rf, 0) + off))
-        rings.append([Vector((c.x + front_dir(t).x * (sample(rf, t) + off), c.y + front_dir(t).y * (sample(rf, t) + off), z))
-                      for t in [te + (2 * math.pi - 2 * te) * k / N for k in range(N + 1)]])
-    b = Builder(); base = b.add_grid(rings)
-    # yoqa uchlari: old tomonda pastga-tashqariga tushgan ikki qanot
-    for side, j0 in ((1, 0), (-1, N)):
-        a = rings[2][j0]; c0 = rings[0][j0]; j1 = j0 + 3 * (1 if side > 0 else -1)
-        sw = rings[2][j1]; tip = c0 + Vector((side * 0.045, -0.02, -0.055))
-        q = [a + (a - c0).normalized() * 0.0, sw, sw.lerp(tip, 0.5) + Vector((0, -0.01, 0)), tip]
-        i0 = len(b.v); b.v.extend([q[0], q[1], q[2], q[3], c0])
-        tri = [(i0 + 4, i0, i0 + 3), (i0, i0 + 1, i0 + 2), (i0, i0 + 2, i0 + 3)]
-        for t in tri: b.f.append(t if side > 0 else t[::-1]); b.col.append((1, 0, 0))
-    o = b.obj("collar_shirt", rim=0.004)
-    skin(o, override=lambda p: {"spine_03": 0.6, "neck_01": 0.4} if p.z > Z_NB + 0.015 else {"spine_03": 1.0})
+    """Ko'ylak yoqasi, 2 bo'lak: tik band (bo'yindan ~6 mm) + tashqariga qayrilgan yoqa, old uchlari pastga. Silliq to'r."""
+    N = 22
+    hb = 0.016 if F else 0.019                      # band balandligi (ayolda iyakka yetmasin)
+    z0, z1 = Z_NB - 0.012, Z_NB - 0.012 + hb
+    gap = lambda z: 0.011                           # old tomonda tirqish
+    band = torso_rings([z0, z1], 0.0065, gap, N, force_neck=True)
+    o_c = sum(band[1], Vector()) / len(band[1])
+    fall = []
+    rows = 5
+    for k in range(rows):
+        v = (k + 1) / rows; row = []
+        for j, p in enumerate(band[1]):
+            u = j / N; endw = max(0.0, 1 - min(u, 1 - u) / 0.22) ** 1.5      # 1 — old uchlarida
+            out = Vector((p.x - o_c.x, p.y - o_c.y, 0)).normalized()
+            L = 0.020 + 0.034 * endw                                          # orqada qisqa, uchlarda uzun (o'tkir)
+            q = p + out * (0.006 + (0.009 + 0.011 * endw) * math.sin(v * math.pi / 2) + 0.008 * endw * v) + Vector((0, 0, -L * v))   # orqada bo'yinga yopishib tushadi
+            if endw > 0: q += Vector((0, -0.010 * endw * v, 0))               # uchlar ko'krak ustiga yotadi
+            row.append(q)
+        fall.append(row)
+    b = Builder()
+    b.add_grid(band, colf=lambda i, j: (1, 0, 0), coll=lambda i: 0.0)
+    b.add_grid([band[1]] + fall, colf=lambda i, j: (1, 0, 0))
+    o = b.obj("collar_shirt", rim=0.0035, gap=0.004)   # qayrilgan qismi ustki kiyim yoqasi ustida yotadi (aniq offset, to'qnashuvsiz uzilmaydi)
+    skin(o, override=lambda p: {"spine_03": 0.6, "neck_01": 0.4} if p.z > z1 - 0.004 else {"spine_03": 1.0})
     material(o, "garment"); made.append(o)
 
 # ================= KROSSOVKA

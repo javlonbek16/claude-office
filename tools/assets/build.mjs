@@ -58,7 +58,7 @@ function GARMENTS(m) {
     hood_hoodie: it("top_extra", []),
     collar_shirt: it("top_extra", []),
     pants: it("bottom", ["thigh", "shin"], { topY: m.beltY, bottomY: m.ankleY, with: ["belt"] }),
-    belt: it("bottom_extra", [], { hideUnder: ["top_hoodie", "top_long", "top_tee"], note: "faqat blazer bilan (yoki tuck) ko'rinadi" }),
+    belt: it("bottom_extra", [], { hideUnder: ["top_hoodie", "top_long", "top_tee", "top_blazer"], note: "faqat ustki kiyimsiz ko'rinadi (blazer orqasidan chiqib turardi)" }),
     shoes_sneaker: it("shoes", ["foot"]),
   };
 }
