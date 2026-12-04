@@ -79,9 +79,45 @@ Manba: `server/log.js`. Har modul o'z logger'i bilan (`createLogger("state-polle
 - **Darajalar** (`OFFICE_LOG_LEVEL`): `debug` < `info` (standart) < `warn` < `error`. `debug`/`info` — stdout, `warn`/`error` — stderr. Noma'lum qiymat — standart va bitta ogohlantirish.
 - **Ishga tushish qatori:** `Claude Office: http://127.0.0.1:7788` stdout'ga har doim oddiy matn bo'lib chiqadi (odam va skriptlar o'qiydi), JSON rejimida undan keyin xuddi shu `msg` bilan log yozuvi ham bor (`mod: "server"`, `host`, `port`, `guest`).
 - **Aylantirish:** `cpanel-office` stdout/stderr'ni `nohup ... >> ~/.cache/claude-office.log` bilan yozadi — bu fayl server'niki emas, server uni aylantira olmaydi (hozircha cheksiz o'sadi). `OFFICE_LOG_FILE` berilsa server barcha yozuvlarni o'zi shu faylga qo'shadi (0600) va hajmi `OFFICE_LOG_MAX_BYTES` (standart 5 MB) dan oshganda aylantiradi: `fayl` → `fayl.1` → … → `fayl.<OFFICE_LOG_KEEP>` (standart 3; eng eskisi o'chadi). Hajm xotirada hisoblanadi (har yozuvda `stat` yo'q). Fayl ochilmasa/yozilmasa — bitta xato va stdout/stderr'ga qaytadi. Bir faylga ikki server (asosiy va mehmon) yozmasin — har biriga alohida fayl.
-- **`cpanel-office` uchun taklif** (skript system-architect'niki, bu repoda o'zgartirilmaydi): `OFFICE_LOG_FILE="$CACHE/claude-office.jsonl" OFFICE_PORT="$port" setsid nohup node ... >>"$log" 2>&1` — `$log` da faqat ishga tushish qatori va Node'ning o'zi chiqaradigan xatolar qoladi. Diqqat: `tools/deploy.sh` jonli tekshiruvi `$LOG` (`~/.cache/claude-office.log`) da `Error` qidiradi; `OFFICE_LOG_FILE` yoqilsa u tekshiruv `OFFICE_LOG_FILE` ni ham ko'rishi kerak.
+- **`cpanel-office` bilan integratsiya** — pastdagi "Reliz C: cpanel-office integratsiyasi" bo'limiga qarang.
 - **Maxfiylik:** token, cookie, parol, `X-Office-Token`, pane ekran matni, topshiriq matni va ruxsat prompt'i logga yozilmaydi. Qo'shimcha maydon kaliti `token`/`cookie`/`passw`/`authoriz`/`secret` ni o'z ichiga olsa yoki aynan `text`/`screen`/`prompt` bo'lsa (ichma-ich obyektlarda ham) qiymati `"[redacted]"` bo'ladi. `msg` matni tekshirilmaydi — unga bunday qiymat qo'yilmaydi (klient satrlari `ws.js` da 32 belgigacha qisqartiriladi).
 - Ko'rish: `tail -f ~/.cache/claude-office.log | jq -c 'select(.level != "info")'`; faqat bir modul — `jq -c 'select(.mod == "state-poller")'`.
+
+### Reliz C: cpanel-office integratsiyasi (spec)
+
+Bajaruvchi: system-architect (`~/.local/bin/cpanel-*` egasi; `.bak-<sana>` bilan, eski xulq saqlanadi). Server tomoni tayyor (main 4ed3899, f27d0c6), bu bo'lim faqat skript shartnomasi.
+
+**1. Log fayllari**
+
+| Server | `OFFICE_LOG_FILE` (server yozadi, aylantiradi) | `nohup` stdout/stderr (`>>`) |
+|---|---|---|
+| Asosiy (7788) | `~/.cache/claude-office.server.log` | `~/.cache/claude-office.log` |
+| Mehmon (7799) | `~/.cache/claude-office-guest.server.log` | `~/.cache/claude-office-guest.log` |
+
+- `start`, `restart` va `guest start` serverni `OFFICE_LOG_FILE=… OFFICE_LOG_MAX_BYTES=5242880 OFFICE_LOG_KEEP=3` bilan ishga tushiradi (XDG_CACHE_HOME hurmat qilinadi).
+- `nohup` fayli kichik qoladi: ishga tushish qatori va Node'ning o'zi chiqaradigan xatolar (crash izlari). Ikkala manbani bitta faylga yozdirmang — server aylantirganda `nohup` fd'si eski faylda qolib ketadi.
+- `nohup` fayli o'sib ketmasligi uchun `start`/`restart` oldidan u 1 MB dan katta bo'lsa `.1` ga ko'chiriladi (server to'xtagan paytda; bitta eski nusxa).
+
+**2. Health**
+
+- `start`/`restart`: server ko'tarilgach `GET /health` = `ok` ni ~10 s kutadi (allaqachon qilingan: 20×0,5 s). `ok` kelmasa — ogohlantirish, `curl -s …/health?full=1` chiqariladi, exit 0.
+- `status`: tirik bo'lsa `/health` tanasini ham ko'rsatadi (`ok` / `degraded` / `fail`). `degraded`/`fail` da `?full=1` dan qisqa qator: `poller.lastOkAgoMs`, `consecutiveFails`, `serve.alive`, `serve.unsupported`. Faqat lokal so'rov, token kerak emas (`/health` egasi tokenidan ozod).
+- Mehmon serverida `/health?full=1` 404 — `guest status` faqat oddiy `/health` ni o'qiydi.
+
+**3. Loglarni ko'rish (ixtiyoriy)**
+
+- `cpanel-office logs [-f] [--guest] [--level warn|error] [--mod <modul>]` — `*.server.log` (aylantirilgan `.1` bilan) dan JSON qatorlarni o'qiydi; `jq` bo'lsa chiroyli, bo'lmasa xom qator. Token/parol logda yo'q (server redakt qiladi), shuning uchun chiqarish xavfsiz.
+
+**4. deploy.sh bilan moslik**
+
+- `tools/deploy.sh` jonli tekshiruvi ikkala faylni ko'radi: `claude-office.log` da `Error`, `claude-office.server.log` da `"level":"error"`; fayl yo'q bo'lsa o'tkazib yuboradi (deploy-tests). Yo'llar o'zgarsa `DEPLOY_LIVE_LOG` / `DEPLOY_LIVE_SERVER_LOG` bilan beriladi — skriptdagi standartlarni shu jadval bilan bir xil saqlang.
+- deploy.sh `cpanel-office stop` / `start` / `status` ni chaqiradi (`restart` emas). `stop` pid faylini o'chirishi va `start` `/health ok` ni kutishi shu bo'limdagidek qolsin.
+
+**5. Qabul**
+
+- Yangi o'rnatishda ikki fayl paydo bo'ladi, `*.server.log` qatorlari to'g'ri JSON; `OFFICE_LOG_MAX_BYTES` ni kichik berib aylantirish (`.1`…`.3`) ko'rinadi.
+- `status` `degraded` ni ko'rsatadi (masalan, sandbox'da `cpanel-state` shim'i javob bermaganda).
+- Eski server (reliz-b) bilan ham ishlaydi: u `OFFICE_LOG_*` ni e'tiborsiz qoldiradi, `/health` doim `ok`.
 
 ## 2. Muhit o'zgaruvchilari
 
@@ -228,7 +264,7 @@ kill %1; tools/qa/sandbox.sh down
 ## 7. Yangilash
 
 - Ishlab turgan nusxa `~/.local/share/claude-office` (port 7788) faqat QA'dan o'tgach va **team-lead ruxsati** bilan yangilanadi; main'dagi vaqtinchalik bug unga yetib bormasligi kerak.
-- Tartib: `docs/deploy-checklist.md` (staging build → smoke → zaxira → almashtirish → restart → tekshiruv → rollback). `build.sh` chiqish papkasini **o'chirib** yaratadi, shuning uchun uni hech qachon to'g'ridan-to'g'ri jonli papkaga yo'naltirmang.
+- Tartib: `docs/deploy-checklist.md` (staging build → smoke → nusxa (stop'dan oldin) → stop → zaxira va almashtirish (ikkita rename) → start → tekshiruv → rollback). `build.sh` chiqish papkasini **o'chirib** yaratadi, shuning uchun uni hech qachon to'g'ridan-to'g'ri jonli papkaga yo'naltirmang.
 - Skript bilan: avval `tools/deploy.sh --ref reliz-a --dry-run --with-smoke` (reliz tag'i `git archive` bilan /tmp ga eksport qilinadi, main HEAD emas; staging build + buildcheck + smoke), keyin faqat foydalanuvchining "ha" javobidan so'ng `tools/deploy.sh --ref reliz-a --apply`.
 - **Bog'liqlik versiyalari:** `build.sh` paketlarni `node_modules` dan ko'chiradi, shuning uchun preflight `node tools/depcheck.cjs <build-manbasi>` bilan o'rnatilgan har runtime paket (dev/link emas, ichma-ich ham) versiyasini `package-lock.json` bilan, lock'ning `dependencies` ini esa `package.json` bilan solishtiradi; farq bo'lsa (masalan xavfsizlik yangilanishidan keyin eski ws) — preflight xatosi, `npm ci` qiling. `tools/buildcheck.cjs <build> [package-lock.json]` ham build'dagi `node_modules/<paket>/package.json` versiyasini lock bilan tekshiradi (deploy.sh build manbasining lock'ini beradi). Tez test: `node --test test/deploy/depcheck.test.js`.
 - Mehmon serveri ishlayotgan bo'lsa: `cpanel-office guest start` (eski jarayonni to'xtatib yangisini ko'taradi), keyin `cpanel-office guest status`.
