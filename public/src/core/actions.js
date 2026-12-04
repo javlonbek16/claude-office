@@ -1,25 +1,27 @@
 // Foydalanuvchi niyatlari → store o'zgarishi va server xabarlari. UI store'ni o'zi yozmaydi, shu funksiyalarni chaqiradi.
 // Ro'yxat va imzolar: docs/tasks/store-api.md §3.
 import { officeName } from "./format.js";
+import { can, targetOf } from "./store.js";
 
 export function createActions({ store, ws, bus, prefs, scene = () => null }) {
   let taskHist = prefs.taskHistory();
   let pendingOpen = null;   // boshqa ofisdagi xodim — ofis almashgach ochiladi
   const office = () => store.get().office;
   const toast = (text, opts = {}) => bus.emit("toast", { text, ...opts });
+  const allowed = (cap) => can(store.get(), cap);
 
   function openAgent(role) {
     const o = office();
     const a = o && o.agents.find((x) => x.role === role);
     if (!a) return false;
-    store.set({ current: { kind: "agent", role: a.role, pane: a.pane } });
+    store.set({ current: { kind: "agent", role: a.role, agentId: a.agentId } });
     return true;
   }
   function openService(name) {
     const o = office();
     const s = o && o.services.find((x) => x.name === name);
     if (!s) return false;
-    store.set({ current: { kind: "service", name: s.name, pane: s.pane } });
+    store.set({ current: { kind: "service", name: s.name, serviceId: s.serviceId } });
     return true;
   }
   function openRack() {
@@ -39,8 +41,9 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
   function sendTask(text) {
     const cur = store.get().current;
     text = String(text || "").trim();
-    if (!text || !cur) return false;
-    ws.send({ t: "task", pane: cur.pane, text });
+    const target = targetOf(cur);
+    if (!text || !target || !target.agentId || !allowed("task")) return false;
+    ws.send({ t: "task", agentId: target.agentId, text });
     if (taskHist[taskHist.length - 1] !== text) taskHist.push(text);
     taskHist = taskHist.slice(-100);
     prefs.saveTaskHistory(taskHist);
@@ -49,38 +52,41 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
   }
   function setModel(model) {
     const cur = store.get().current;
-    if (!cur || cur.kind !== "agent") return false;
-    ws.send({ t: "model", pane: cur.pane, model });
+    const target = targetOf(cur);
+    if (!target || !target.agentId || !allowed("model")) return false;
+    ws.send({ t: "model", agentId: target.agentId, model });
     toast(`${cur.role}: ${model} modeliga o'tkazilmoqda (suhbat saqlanadi)…`);
     return true;
   }
   // opts.confirm: "always" — allow_always varianti uchun majburiy (server confirm'siz err:'choice' qaytaradi)
-  function answerPermission(pane, id, choice, opts = {}) {
+  // permPending kaliti — agentId
+  function answerPermission(agentId, id, choice, opts = {}) {
     const st = store.get();
-    if (st.guest || st.proto < 2 || !pane || !id) return false;
-    const msg = { t: "answer_permission", pane, id, choice };
+    if (!can(st, "permit") || st.proto < 2 || !agentId || !id) return false;
+    const msg = { t: "answer_permission", agentId, id, choice };
     if (opts.confirm) msg.confirm = opts.confirm;
     if (!ws.send(msg)) return false;
-    store.set({ permPending: { ...st.permPending, [pane]: id } });
+    store.set({ permPending: { ...st.permPending, [agentId]: id } });
     return true;
   }
-  const clearPending = (pane) => {
+  const clearPending = (agentId) => {
     const p = { ...store.get().permPending };
-    delete p[pane];
+    delete p[agentId];
     store.set({ permPending: p });
   };
-  ws.on("permission-result", (m) => { if (store.get().permPending[m.pane] === m.id) clearPending(m.pane); });
-  // state'da shu pane'dagi dialog id'si o'zgarsa yoki yo'qolsa — pending tugaydi
+  ws.on("permission-result", (m) => { if (m.agentId && store.get().permPending[m.agentId] === m.id) clearPending(m.agentId); });
+  // state'da shu xodimdagi dialog id'si o'zgarsa yoki yo'qolsa — pending tugaydi
   store.subscribe((s) => s.office, (o) => {
     const pend = store.get().permPending;
-    for (const pane of Object.keys(pend)) {
-      const a = o && o.agents.find((x) => x.pane === pane);
-      if (!a || !a.permission || a.permission.id !== pend[pane]) clearPending(pane);
+    for (const agentId of Object.keys(pend)) {
+      const a = o && o.agents.find((x) => x.agentId === agentId);
+      if (!a || !a.permission || a.permission.id !== pend[agentId]) clearPending(agentId);
     }
   });
-  const termSend = (obj) => {
-    const cur = store.get().current;
-    return cur ? ws.send({ ...obj, pane: cur.pane }) : false;
+  // terminal: input — "input", fit/scroll — "watch" (ko'zgu)
+  const termSend = (obj, cap) => {
+    const target = targetOf(store.get().current);
+    return target && allowed(cap) ? ws.send({ ...obj, ...target }) : false;
   };
   function markRead(ids) {
     const readIds = new Set(store.get().readIds);
@@ -91,7 +97,7 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
   const markAllRead = () => markRead(store.get().notifs.map((n) => n.id));
   function openNotifAgent(n) {
     const o = office();
-    const a = o && (o.agents.find((x) => x.pane === n.pane) || o.agents.find((x) => x.role === n.role));
+    const a = o && ((n.agentId && o.agents.find((x) => x.agentId === n.agentId)) || o.agents.find((x) => x.role === n.role));
     if (a) openAgent(a.role);
   }
   function openNotif(n) {
@@ -146,23 +152,23 @@ export function createActions({ store, ws, bus, prefs, scene = () => null }) {
   return {
     openAgent, openService, openRack, closeSheet, switchOffice, sendTask, setModel, answerPermission,
     markRead, markAllRead, openNotif, setUi, setQuality, setTimeOfDay, highlight, camera, toast, skipScene,
-    loadConvos: (dir) => ws.send({ t: "convos", dir: String(dir || "").trim() }),
+    loadConvos: (dir) => allowed("convos") && ws.send({ t: "convos", dir: String(dir || "").trim() }),
     openOffice(dir, resume) {
       dir = String(dir || "").trim();
-      if (!dir) return false;
+      if (!dir || !allowed("open")) return false;
       ws.send({ t: "open", dir, resume: resume || null });
       toast("Ofis ochilmoqda…");
       return true;
     },
-    // Ofisni yopish (docs/tasks/close-office.md §2): javob — ws 'close-result' (ui3/closeoffice.js). Mehmonda — no-op.
+    // Ofisni yopish (docs/tasks/close-office.md §2): javob — ws 'close-result' (ui3/closeoffice.js). "close" cap'siz — no-op.
     closeOffice(sess, { force } = {}) {
-      if (store.get().guest || !sess) return false;
+      if (!allowed("close") || !sess) return false;
       return ws.send({ t: "close_office", office: sess, confirm: "close", force: !!force });
     },
     taskHistory: () => taskHist.slice(),
-    termInput: (data) => termSend({ t: "input", data }),
-    termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }),
-    termFit: (cols, rows) => termSend({ t: "fit", cols, rows }),
+    termInput: (data) => termSend({ t: "input", data }, "input"),
+    termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }, "watch"),
+    termFit: (cols, rows) => termSend({ t: "fit", cols, rows }, "watch"),
     officeName,
   };
 }

@@ -1,6 +1,7 @@
 // Harness uchun soxta actions: nomlar va imzolar stage2 core/actions.js @62ba2cb bilan bir xil.
 // Server javoblari shu yerda taqlid qilinadi (store.set — ws.js o'rnida). Har chaqiruv jurnalga yoziladi.
 import { officeFor, guestView } from "./fixtures.js";
+import { can, targetOf } from "../../core/store.js";
 
 const later = (fn) => Promise.resolve().then(fn);
 
@@ -14,20 +15,23 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     store.set({ office: { ...o, agents: o.agents.map((a) => (match(a) ? fn(a) : a)) } });
   };
   let A = null;   // jurnalli nusxa (ichki chaqiruvlar ham jurnalga tushadi)
+  const allowed = (cap) => can(store.get(), cap);
+  // ko'zgu: "watch" cap'siz yoki bo'sh id (mehmon) — yuborilmaydi
+  const watch = (cur) => { if (allowed("watch")) ws.send({ t: "watch", ...(targetOf(cur) || { agentId: null }) }); };
 
   const api = {
     openAgent(role) {
       const a = office() && office().agents.find((x) => x.role === role);
       if (!a) return false;
-      store.set({ current: { kind: "agent", role: a.role, pane: a.pane } });
-      ws.send({ t: "watch", pane: a.pane });
+      store.set({ current: { kind: "agent", role: a.role, agentId: a.agentId } });
+      watch(store.get().current);
       return true;
     },
     openService(name) {
       const s = office() && office().services.find((x) => x.name === name);
       if (!s) return false;
-      store.set({ current: { kind: "service", name: s.name, pane: s.pane } });
-      ws.send({ t: "watch", pane: s.pane });
+      store.set({ current: { kind: "service", name: s.name, serviceId: s.serviceId } });
+      watch(store.get().current);
       return true;
     },
     openRack() {
@@ -39,7 +43,7 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     closeSheet() {
       if (!store.get().current) return;
       store.set({ current: null, ui: { ...store.get().ui, sheetMax: false } });
-      ws.send({ t: "watch", pane: null });
+      watch(null);
     },
     switchOffice(sess) {
       A.closeSheet();
@@ -52,8 +56,9 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     sendTask(text) {
       const cur = store.get().current;
       text = String(text || "").trim();
-      if (!text || !cur) return false;
-      ws.send({ t: "task", pane: cur.pane, text });
+      const target = targetOf(cur);
+      if (!text || !target || !target.agentId || !allowed("task")) return false;
+      ws.send({ t: "task", agentId: target.agentId, text });
       if (taskHist[taskHist.length - 1] !== text) taskHist.push(text);
       taskHist = taskHist.slice(-100);
       A.toast(`→ ${cur.role || cur.name} ga yuborildi`);
@@ -61,8 +66,9 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     },
     setModel(model) {
       const cur = store.get().current;
-      if (!cur || cur.kind !== "agent") return false;
-      ws.send({ t: "model", pane: cur.pane, model });
+      const target = targetOf(cur);
+      if (!target || !target.agentId || !allowed("model")) return false;
+      ws.send({ t: "model", agentId: target.agentId, model });
       A.toast(`${cur.role}: ${model} modeliga o'tkazilmoqda (suhbat saqlanadi)…`);
       later(() => {
         patchAgent((a) => a.role === cur.role, (a) => ({ ...a, model }));
@@ -70,18 +76,18 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
       });
       return true;
     },
-    answerPermission(pane, id, choice) {
+    answerPermission(agentId, id, choice) {
       const st = store.get();
-      if (st.guest || st.proto < 2 || !pane || !id) return false;
-      ws.send({ t: "answer_permission", pane, id, choice });
-      store.set({ permPending: { ...st.permPending, [pane]: id } });
+      if (!can(st, "permit") || st.proto < 2 || !agentId || !id) return false;
+      ws.send({ t: "answer_permission", agentId, id, choice });
+      store.set({ permPending: { ...st.permPending, [agentId]: id } });
       later(() => {
-        const a = office() && office().agents.find((x) => x.pane === pane);
+        const a = office() && office().agents.find((x) => x.agentId === agentId);
         const opt = a && a.permission && a.permission.options.find((o) => o.key === choice);
-        patchAgent((x) => x.pane === pane, (x) => { const { permission, ...rest } = x; return { ...rest, state: opt && opt.kind === "deny" ? "idle" : "busy" }; });
-        ws.emit("permission-result", { ok: true, pane, id, choice });
+        patchAgent((x) => x.agentId === agentId, (x) => { const { permission, ...rest } = x; return { ...rest, state: opt && opt.kind === "deny" ? "idle" : "busy" }; });
+        ws.emit("permission-result", { ok: true, agentId, id, choice });
         const p = { ...store.get().permPending };
-        delete p[pane];
+        delete p[agentId];
         store.set({ permPending: p });
       });
       return true;
@@ -107,31 +113,31 @@ export function createMockActions({ store, bus, ws, scene, log = () => {} }) {
     highlight(target) { scene.setHighlight(target); },
     camera(action, arg) { scene.cameraCommand(action, arg); },   // arg: pan uchun { dx, dy } (hud.js)
     toast(text, opts = {}) { bus.emit("toast", { text, ...opts }); },
-    loadConvos(dir) { return ws.send({ t: "convos", dir: String(dir || "").trim() }); },
+    loadConvos(dir) { return allowed("convos") && ws.send({ t: "convos", dir: String(dir || "").trim() }); },
     openOffice(dir, resume) {
       dir = String(dir || "").trim();
-      if (!dir) return false;
+      if (!dir || !allowed("open")) return false;
       ws.send({ t: "open", dir, resume: resume || null });
       A.toast("Ofis ochilmoqda…");
       return true;
     },
     closeOffice(sess, { force } = {}) {
-      if (store.get().guest || !sess) return false;
+      if (!allowed("close") || !sess) return false;
       return ws.send({ t: "close_office", office: sess, confirm: "close", force: !!force });
     },
     taskHistory: () => taskHist.slice(),
-    termInput: (data) => termSend({ t: "input", data }),
-    termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }),
-    termFit: (cols, rows) => termSend({ t: "fit", cols, rows }),
+    termInput: (data) => termSend({ t: "input", data }, "input"),
+    termScroll: ({ up, n, x, y }) => termSend({ t: "scroll", up, n, x, y }, "watch"),
+    termFit: (cols, rows) => termSend({ t: "fit", cols, rows }, "watch"),
   };
 
-  function termSend(obj) {
-    const cur = store.get().current;
-    return cur ? ws.send({ ...obj, pane: cur.pane }) : false;
+  function termSend(obj, cap) {
+    const target = targetOf(store.get().current);
+    return target && allowed(cap) ? ws.send({ ...obj, ...target }) : false;
   }
   function openNotifAgent(n) {
     const o = office();
-    const a = o && (o.agents.find((x) => x.pane === n.pane) || o.agents.find((x) => x.role === n.role));
+    const a = o && ((n.agentId && o.agents.find((x) => x.agentId === n.agentId)) || o.agents.find((x) => x.role === n.role));
     if (a) A.openAgent(a.role);
   }
   store.subscribe((s) => s.office, (o) => {

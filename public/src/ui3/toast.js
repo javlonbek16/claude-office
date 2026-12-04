@@ -105,6 +105,9 @@ export function mount(el, { bus, ws }) {
     if (r) r.dismiss();
   }));
   offs.push(ws.on("toast", (m) => show({ text: m.text })));
+  // cap yo'q amal (protocol-v3 §7-2): server permission-result/close-result'da err:"cap" qaytaradi; caps o'zgarmaydi
+  const onCap = (m) => { if (m && m.err === "cap") show({ text: S.capDenied, warn: true, key: "cap-denied" }); };
+  offs.push(ws.on("permission-result", onCap), ws.on("close-result", onCap));
 
   return {
     /** Testlar/integratsiya uchun: to'g'ridan-to'g'ri ko'rsatish. */

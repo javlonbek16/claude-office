@@ -1,6 +1,6 @@
 // Kompozitsiya ildizi: store, ws, ui va sahnani bir-biriga ulaydi. window.* global yo'q
 // (istisno: ?debug bo'lsa window.__office = { store, scene }).
-import { createStore, initialState } from "./core/store.js";
+import { createStore, initialState, can, targetOf } from "./core/store.js";
 import { createBus } from "./core/bus.js";
 import { createPrefs } from "./core/prefs.js";
 import { createActions } from "./core/actions.js";
@@ -93,7 +93,8 @@ function toSnapshot(o) {
 }
 store.subscribe((s) => s.office, (o) => scene.setOffice(toSnapshot(o)));
 store.subscribe((s) => s.current, (cur) => {
-  ws.send({ t: "watch", pane: cur ? cur.pane : null });
+  // ko'zgu faqat "watch" cap bilan; bo'sh id (v2 mehmon) yuborilmaydi — targetOf null → drawer yopildi
+  if (can(store.get(), "watch")) ws.send({ t: "watch", ...(targetOf(cur) || { agentId: null }) });
   scene.focus(!cur ? null : cur.kind === "agent" ? { kind: "agent", role: cur.role } : { kind: "rack" });
 });
 store.subscribe((s) => s.ui.timeOfDay, (m) => scene.setTimeOfDay(m));

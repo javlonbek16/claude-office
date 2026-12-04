@@ -116,7 +116,7 @@ test("labelState, lodOf", () => {
 test("demoOffice: deterministik va kirishni o'zgartirmaydi", () => {
   const input = {
     sess: "cp-a",
-    agents: Array.from({ length: 12 }, (_, i) => ({ role: `r${i}`, pane: `%${i}`, state: "idle" })),
+    agents: Array.from({ length: 12 }, (_, i) => ({ role: `r${i}`, agentId: `id${i}`, state: "idle" })),
     services: [],
   };
   const snapshot = structuredClone(input);

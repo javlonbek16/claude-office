@@ -1,5 +1,6 @@
 // Harness uchun demo holatlar (mockup shell.js DEMO ma'lumotidan). Faqat ui-dev.html ishlatadi.
-// Har chaqiruv yangi obyektlar qaytaradi (store obyektlari mutatsiya qilinmaydi).
+// Har chaqiruv yangi obyektlar qaytaradi (store obyektlari mutatsiya qilinmaydi). Shakl — ichki (agentId/serviceId), normalize'dan keyingi.
+import { capsFrom } from "../../net/protocol.js";
 
 const tok = (today, total, ctx, helpers = 0) => ({
   today, total, ctx, helpers,
@@ -23,24 +24,24 @@ export const OFFICES = [
 ];
 
 const BASE_AGENTS = () => [
-  { role: "team-lead", pane: "%1", state: "busy", when: "4m", what: "SendMessage backend-developer", model: "opus", color: "colour208",
+  { role: "team-lead", agentId: "a_dev1", state: "busy", when: "4m", what: "SendMessage backend-developer", model: "opus", color: "colour208",
     tokens: tok(2_400_000, 18_200_000, 61_000, 310_000), helpers: [] },
-  { role: "backend-developer", pane: "%2", state: "busy", when: "3m", what: "Agent coder · login formasi validatsiyasi", model: "opus", color: "blue",
+  { role: "backend-developer", agentId: "a_dev2", state: "busy", when: "3m", what: "Agent coder · login formasi validatsiyasi", model: "opus", color: "blue",
     tokens: tok(920_000, 6_100_000, 94_000, 240_000), helpers: [{ type: "coder", desc: "login formasi validatsiyasi" }, { type: "runner", desc: "npm test -- --grep login" }] },
-  { role: "frontend-developer", pane: "%3", state: "waiting", when: "1m", what: "Bash npm install — ruxsat?", model: "opus", color: "yellow",
+  { role: "frontend-developer", agentId: "a_dev3", state: "waiting", when: "1m", what: "Bash npm install — ruxsat?", model: "opus", color: "yellow",
     tokens: tok(410_000, 2_900_000, 152_000), helpers: [], permission: PERMISSION() },
-  { role: "qa-engineer", pane: "%4", state: "idle", when: "5m", what: "", model: "opus", color: "green",
+  { role: "qa-engineer", agentId: "a_dev4", state: "idle", when: "5m", what: "", model: "opus", color: "green",
     tokens: tok(560_000, 3_300_000, 132_000), helpers: [] },
-  { role: "system-architect", pane: "%5", state: "talk", when: "2m", what: "frontend-developer bilan gaplashyapti", model: "opus[1m]", color: "cyan",
+  { role: "system-architect", agentId: "a_dev5", state: "talk", when: "2m", what: "frontend-developer bilan gaplashyapti", model: "opus[1m]", color: "cyan",
     tokens: tok(1_350_000, 9_800_000, 410_000), helpers: [] },
-  { role: "database-engineer", pane: "%6", state: "off", when: "", what: "", model: "sonnet", color: "colour141",
+  { role: "database-engineer", agentId: "a_dev6", state: "off", when: "", what: "", model: "sonnet", color: "colour141",
     tokens: tok(450_000, 1_200_000, 24_000), helpers: [] },
 ];
 
 const SERVICES = () => [
-  { name: "api", pane: "%20", running: true, code: null },
-  { name: "web", pane: "%21", running: true, code: null },
-  { name: "worker", pane: "%22", running: false, code: 1 },
+  { name: "api", serviceId: "s_dev20", running: true, code: null },
+  { name: "web", serviceId: "s_dev21", running: true, code: null },
+  { name: "worker", serviceId: "s_dev22", running: false, code: 1 },
 ];
 
 const BRANCH = {
@@ -66,7 +67,7 @@ export function officeFor(sess) {
   return { sess, repo, dir: `/home/everlast/Desktop/${repo}`, branch: BRANCH[sess] || "main", agents, services };
 }
 
-/** Server guestView'ga o'xshash: dir, pane, permission olib tashlanadi, joriy ish qisqartiriladi. */
+/** Server guestView'ga o'xshash (v2 normalize'dan keyingi ichki shakl): dir, id bo'sh, permission yo'q, joriy ish qisqartiriladi. */
 export function guestView(office) {
   if (!office) return office;
   return {
@@ -75,9 +76,9 @@ export function guestView(office) {
     branch: "",   // standart: branch mehmonga yashirin (guest-mode.md §1, server B9)
     agents: office.agents.map((a) => {
       const { permission, ...rest } = a;
-      return { ...rest, pane: "", what: a.what ? a.what.split(" ")[0] : "" };
+      return { ...rest, agentId: "", what: a.what ? a.what.split(" ")[0] : "" };
     }),
-    services: office.services.map((s) => ({ ...s, pane: "" })),
+    services: office.services.map((s) => ({ ...s, serviceId: "" })),
   };
 }
 
@@ -92,7 +93,7 @@ function manyAgents() {
   return ROLES_MANY.map(([role, color], i) => {
     const state = MANY_STATES[i];
     const a = {
-      role, pane: `%${i + 1}`, state, when: state === "off" ? "" : `${i + 1}m`,
+      role, agentId: `a_many${i + 1}`, state, when: state === "off" ? "" : `${i + 1}m`,
       what: { busy: "Edit src/api/handlers.ts", talk: "team-lead bilan gaplashyapti", waiting: "Edit public/office.js — ruxsat?", error: "jarayon to'xtadi (kod 137)" }[state] || "",
       model: i % 3 === 2 ? "sonnet" : "opus", color,
       tokens: tok(120_000 * (i + 1), 900_000 * (i + 1), 15_000 * (i + 1)), helpers: state === "busy" && i % 2 === 0 ? [{ type: "coder", desc: "handlers" }] : [],
@@ -110,7 +111,7 @@ function notifs(now = Date.now() / 1000) {
   // server kontrakti (feat-notifs-kind): office (= sess), kind, key = "office:role|service:kind"; to'xtagan servis — role "" + service
   const n = (id, ts, sess, role, msg, warn = false, kind) => {
     const svc = kind === "error" ? role : "";
-    return { id, ts: Math.round(ts), sess, office: sess, pane: svc ? "%22" : "%3", role: svc ? "" : role, msg: svc ? `${svc} to'xtadi` : msg, warn,
+    return { id, ts: Math.round(ts), sess, office: sess, ...(svc ? { serviceId: "s_dev22" } : { agentId: "a_dev3" }), role: svc ? "" : role, msg: svc ? `${svc} to'xtadi` : msg, warn,
       ...(kind ? { kind } : {}), ...(svc ? { service: svc } : {}), key: `${sess}:${role}:${kind || (warn ? "permission" : "done")}` };
   };
   return [
@@ -131,8 +132,8 @@ function notifs(now = Date.now() / 1000) {
     n("n15", t0 - 120, "cp-oos-service", "backend-developer", "backend-developer ishini tugatdi", false, "done"),
     // chekka holatlar: ts kasr soniya; eski yozuvlar sess'siz (office yo'q, key "::done") — id bo'yicha alohida
     { ...n("n16", 0, "cp-mms", "team-lead", "team-lead ishini tugatdi", false, "done"), ts: t0 - 60 + 0.123 },
-    { id: "n17", ts: t0 - 3 * day + 0.5, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
-    { id: "n18", ts: t0 - 3 * day + 60.25, sess: "", pane: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
+    { id: "n17", ts: t0 - 3 * day + 0.5, sess: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
+    { id: "n18", ts: t0 - 3 * day + 60.25, sess: "", role: "", msg: "Claude ishini tugatdi", warn: false, kind: "done", key: "::done" },
   ];
 }
 const READ = ["n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n10", "n12"];
@@ -148,14 +149,19 @@ export const SCENE_STATE = { loading: "loading", "slow-loading": "loading", "sce
 const LONG_SESS = "cp-ishonch-savdo-warehouse-backend-integration-service-v2-pilot";
 const EXTRA_ROLES = ["ui-ux-designer", "technical-artist", "data-engineer", "ml-engineer", "sre-engineer", "tech-writer", "product-owner", "support-engineer"];
 function edgeOffice() {
-  const agents = [...manyAgents(), ...EXTRA_ROLES.map((role, i) => ({ role, pane: `%${40 + i}`, state: i % 2 ? "idle" : "busy", when: `${i + 2}m`,
+  const agents = [...manyAgents(), ...EXTRA_ROLES.map((role, i) => ({ role, agentId: `a_edge${i}`, state: i % 2 ? "idle" : "busy", when: `${i + 2}m`,
     what: i % 2 ? "" : "Read docs/architecture.md", model: "opus", color: "green", tokens: tok(50_000, 400_000, 20_000), helpers: [] }))]
     .map((a) => (a.role === "qa-engineer" ? { ...a, state: "waiting", when: "2m", permission: { ...PERMISSION(), id: "perm-edge" } } : a));
   return { ...officeFor(LONG_SESS), agents };
 }
 
-/** Stsenariy → store patch (ui saqlanadi, current yopiladi). */
+/** Stsenariy → store patch (ui saqlanadi, current yopiladi). caps — v2 server kabi guest bo'yicha. */
 export function scenario(name) {
+  const p = scenarioPatch(name);
+  return { ...p, caps: capsFrom({ guest: p.guest }, 2) };
+}
+
+function scenarioPatch(name) {
   const base = {
     conn: "open", authMode: null, guestShare: null, proto: 2, guest: false, offices: OFFICES.slice(), office: officeFor("cp-auth-service"),
     current: null, notifs: notifs(), readIds: new Set(READ), permPending: {},
@@ -203,7 +209,7 @@ export function scenario(name) {
     case "edge":
       return {
         ...base, conn: "closed", offices: [...OFFICES, LONG_SESS, "cp-mobile-app"], office: edgeOffice(),
-        notifs: [...base.notifs, { id: "n-edge", ts: Math.round(Date.now() / 1000) - 60, sess: LONG_SESS, pane: "%9", role: "qa-engineer", msg: "qa-engineer ruxsat kutyapti", warn: true, kind: "permission" }],
+        notifs: [...base.notifs, { id: "n-edge", ts: Math.round(Date.now() / 1000) - 60, sess: LONG_SESS, agentId: "a_many9", role: "qa-engineer", msg: "qa-engineer ruxsat kutyapti", warn: true, kind: "permission" }],
       };
     default:
       return base;
