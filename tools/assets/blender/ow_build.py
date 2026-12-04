@@ -89,15 +89,32 @@ def add_morphs(meshes, path):
         if not r or o.data.shape_keys or (r + "|#count") not in D:
             continue
         nv = len(o.data.vertices)
+        idx = np.arange(nv)
         if int(D[r + "|#count"][0]) != nv:
-            print("morph skip", o.name, "verts", nv); continue
+            # verteks soni boshqa (FBX importi chok verteksларini payvandlagan): bir xil RPM topologiyasi → bir xil UV;
+            # har verteks loop UV'lari bo'yicha manbaning eng yaqin verteksiga moslanadi
+            if (r + "|#uv") not in D:
+                print("morph skip", o.name, "verts", nv); continue
+            from mathutils import kdtree
+            src = D[r + "|#uv"]; kd = kdtree.KDTree(len(src))
+            for i, (u, v) in enumerate(src):
+                kd.insert((float(u), float(v), 0.0), i)
+            kd.balance()
+            uvl = o.data.uv_layers.active.data; best = np.full(nv, 9.0); idx = np.zeros(nv, int)
+            for poly in o.data.polygons:
+                for li in poly.loop_indices:
+                    vi = o.data.loops[li].vertex_index; u, v = uvl[li].uv
+                    _, j, dist = kd.find((u, v, 0.0))
+                    if dist < best[vi]:
+                        best[vi], idx[vi] = dist, j
+            print("morph uv-map", o.name, nv, "->", len(src), "max", round(float(best.max()), 4), "p95", round(float(np.percentile(best, 95)), 4))
         Rinv = np.array(o.matrix_world.to_3x3().inverted(), np.float32)
         basis = o.shape_key_add(name="Basis", from_mix=False)
         base = np.empty(nv * 3, np.float32); basis.data.foreach_get("co", base); base = base.reshape(nv, 3)
-        keys = [k for k in D.files if k.startswith(r + "|") and not k.endswith("#count")]
+        keys = [k for k in D.files if k.startswith(r + "|") and "#" not in k]
         for k in keys:
             sk = o.shape_key_add(name=k.split("|", 1)[1], from_mix=False)
-            sk.data.foreach_set("co", (base + D[k] @ Rinv.T).ravel())
+            sk.data.foreach_set("co", (base + D[k][idx] @ Rinv.T).ravel())
         for kb in o.data.shape_keys.key_blocks:      # yangi key'lar eksportda og'irlik 1 bilan chiqmasin (bind pozada yuz buziladi)
             kb.value = 0.0
         o.active_shape_key_index = 0; o.show_only_shape_key = False
@@ -202,6 +219,12 @@ def bsdf_of(mat):
     return next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 
 relink_images()
+if APPLY_XFORM and NO_ANIM:
+    # FBX: faol aksiya (masalan "T-pose", sm birligida) masshtab qo'llangach pozani buzadi — aksiya va poza tozalanadi
+    if arm.animation_data:
+        arm.animation_data_clear()
+    for pb in arm.pose.bones:
+        pb.matrix_basis.identity()
 if APPLY_XFORM:
     # avval armatura (bolalari joyida qoladi), keyin mesh'lar — hammasi identity transformga
     for group in ([arm], meshes):
