@@ -36,7 +36,7 @@ Skriptlar `cpanel-lib` ni `dirname $(readlink -f $0)` orqali topadi, shuning uch
 - `cpanel-lib:86-91` — aniq MCP nomlari: gitlab, atlassian, telegram-mcp, playwright, context7, notion; `javlonbek-lead` roli.
 - `cpanel-hire:24,47,49,66`, `cpanel:4` — subagent nomlari jira, gitlab-mr, tg-browser; Jira/Telegram qoidasi.
 - `cpanel:32` — `~/Desktop/ishonchsale/x` misoli.
-- `cpanel-office:93,99,189` — `cp-javlonbek` (shaxsiy ofis) qattiq yozilgan.
+- `cpanel-office:22,95,101,191` — `cp-javlonbek` (shaxsiy ofis) qattiq yozilgan. E2: 101 va 191-qatorlardagi literal `$protected` (OFFICE_PROTECTED) ro'yxati bilan almashtirilsin (security nit), 22-qatordagi sukut qiymati generic qilinsin.
 - `cpanel-office:10-11,52-54,138` — Tailscale Funnel (`*.ts.net/office`).
 - `cpanel-office:19`, `cpanel-nap:12` — `~/.local/share/claude-office`, `~/.local/bin` yo'llari.
 - `cpanel:149` — `claude-faoliyat` (repo'da yo'q tashqi skript).
