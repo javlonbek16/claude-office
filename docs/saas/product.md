@@ -39,7 +39,8 @@ Birinchi navbatdagi segment taklifi: **A → B** (tez sotiladi, qisqa savdo sikl
 1. Ro'yxatdan o'tish va kirish (email magic-link yoki GitHub OAuth), workspace yaratish.
 2. Mashinani ulash: connector o'rnatish + bir martalik juftlash kodi; mashinani o'chirish/qayta ulash, qurilma tokenini bekor qilish.
 3. Ofislar ro'yxati va 3D ofis jonli holati (bugungi UI: roster, statuslar, xodim kartasi, kontekst o'lchagichi, bugungi tokenlar).
-4. Bildirishnomalar (ruxsat kutyapti, ish tugadi) — panelda.
+4. Bildirishnomalar (ruxsat kutyapti, ish tugadi) — panelda; bulutga matnsiz boradi (faqat turi, rol, vaqt).
+11. 2FA (TOTP) — masofadan yozish yoqilgan workspace'larning Owner/Admin'lari uchun majburiy (architecture.md §5.3).
 5. Masofadan ruxsatga javob (Yes / Yes always / No) — bugungi stale-guard qoidalari bilan; faqat Owner/Admin va faqat connector'da yozish lokal yoqilgan bo'lsa. *(§9 Q4 qaroriga bog'liq.)*
 6. Xodimga task yuborish (shu shartlar bilan). Jonli terminal ko'zgusi MVP'da yo'q (faqat holat) — E2E bilan beta'da.
 10. Minimal audit barcha tariflarda: kirish, qurilma ulash/o'chirish, mehmon havolasi, har yozish buyrug'i (matnsiz).
@@ -49,7 +50,7 @@ Birinchi navbatdagi segment taklifi: **A → B** (tez sotiladi, qisqa savdo sikl
 
 ### Should (beta)
 - Brauzer push-bildirishnomalari (telefon PWA), email/Telegram xabarnoma.
-- 2FA (TOTP) — ruxsatga javob beradiganlar uchun.
+- 2FA (TOTP) — barcha foydalanuvchilar uchun ixtiyoriy; Team'da hammaga majburiy qilish mumkin.
 - To'liq audit log va eksport (Team): kim, qachon, qaysi ruxsatga qanday javob berdi; matnsiz.
 - Jonli terminal ko'zgusi end-to-end shifrlash bilan (bulut matnni ko'rmaydi).
 - Token/xarajat hisobotlari (kun, ofis, xodim bo'yicha).
@@ -82,7 +83,7 @@ Claude xarajati mijozda qoladi, shuning uchun narx — **panel uchun**, token uc
 | Tarix / token hisoboti | 24 soat | 30 kun | 90 kun |
 | Minimal audit (kirish, qurilma, mehmon, yozish; matnsiz) | ✓ | ✓ | ✓ |
 | Rollar (Admin/Viewer), to'liq audit log + eksport | — | — | ✓ |
-| 2FA | ✓ | ✓ | ✓ (majburiy qilish mumkin) |
+| 2FA | yozish yoqilgan bo'lsa Owner/Admin uchun majburiy (MVP); hammaga — beta | ← | ← + Team'da hammaga majburiy qilish (beta) |
 
 Narx mantig'i: Pro — AgentOps/Langfuse Core ($29–40) dan pastda, chunki yakka dasturchi uchun "qulaylik" mahsuloti va Agent View bepul; Team — o'rin bo'yicha, LangSmith ($39/o'rin) dan arzon. 14 kunlik Pro/Team sinov, kartasiz. Yillikda ~17% chegirma.
 
@@ -114,7 +115,8 @@ Men, workspace a'zosi sifatida, istalgan brauzerdan ofisdagi xodimlar holatini r
 - QM-3.1: Xodim holati o'zgargach (ishlayapti / kutyapti / bo'sh / uxlayapti) panelda ≤ 3 soniyada aks etadi.
 - QM-3.2: Ruxsat dialogi chiqqanda bildirishnoma ≤ 3 soniyada keladi; Owner/Admin javob bersa javob bugungi stale-guard bilan tekshiriladi, eskirgan dialogga tugma bosilmaydi va "dialog o'zgargan" xabari chiqadi.
 - QM-3.3: Viewer rolida terminal, task yuborish, model almashtirish va ruxsat tugmalari ko'rinmaydi va server tomonda ham rad etiladi.
-- QM-3.4: Terminal matni, task matni va ruxsat matni bulut bazasida/loglarida saqlanmaydi (security tekshiruvi). MVP'da terminal ko'zgusi bulut orqali umuman yuborilmaydi.
+- QM-3.4: Terminal matni, task matni va ruxsat matni bulut bazasida/loglarida saqlanmaydi (security tekshiruvi). MVP'da terminal ko'zgusi bulut orqali umuman yuborilmaydi. Ruxsat dialogining buyruq matni faqat shu mashinada yozish yoqilgan bo'lsa tranzitda o'tadi (javob beruvchi nimaga ruxsat berayotganini ko'radi); yozish o'chiq bo'lsa yuborilmaydi. Bildirishnomalar bulutga matnsiz boradi (turi, rol, vaqt).
+- QM-3.7: Masofadan yozish yoqilgan workspace'da 2FA'ni yoqmagan Owner/Admin ruxsat javobi/task yubora olmaydi — panel 2FA sozlashga yo'naltiradi; server ham rad etadi.
 - QM-3.5: Bitta foydalanuvchi faqat o'z workspace'i ofislarini ko'radi; boshqa workspace ofis id'si bilan so'rov 404 qaytaradi (tenant izolyatsiyasi).
 - QM-3.6: Har kirish, qurilma ulash/o'chirish, mehmon havolasi yaratish/bekor qilish va har yozish buyrug'i (ruxsat javobi, task) audit'ga matnsiz yoziladi (vaqt, aktor, amal, obyekt id); Owner o'z workspace audit'ini panelda ko'radi — barcha tariflarda.
 
@@ -184,7 +186,8 @@ Men, Owner sifatida, workspace va ma'lumotlarimni butunlay o'chirmoqchiman.
 | MVP | To'lov va limitlar | Checkout → ≤1 daq tarif, grace 7 kun, muzlatish (US-6) | Must | §9 Q3 provayder, yuridik shaxs |
 | MVP | Akkauntni o'chirish | 30 kunda to'liq o'chirish (US-7) | Must | Maxfiylik siyosati |
 | Beta | Push/Telegram bildirishnoma | Ruxsat kutganda telefon ≤10 s da xabar oladi | Should | PWA |
-| Beta | 2FA | TOTP; Team'da majburiy qilish mumkin | Should | Akkaunt |
+| MVP | 2FA (yozish uchun) | Yozish yoqilgan workspace'da 2FA'siz Owner/Admin yoza olmaydi (QM-3.7) | Must | Akkaunt; SA §5.3 |
+| Beta | 2FA hammaga | Ixtiyoriy TOTP; Team'da majburiy qilish | Should | Akkaunt |
 | Beta | To'liq audit log + eksport | Team'da filtr va eksport | Should | Minimal audit |
 | Beta | E2E terminal ko'zgusi | Bulut terminal matnini o'qiy olmaydi (security tekshiradi) | Should | SA: kalit almashish |
 | Beta | Token/xarajat hisoboti | Kun/ofis/xodim kesimida, tarif bo'yicha tarix | Should | Connector metrikalari |
