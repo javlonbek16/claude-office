@@ -1,6 +1,6 @@
 # claude-office SaaS roadmap
 
-Holat: **v1.0 taklif** (2026-12-05, PM). Foydalanuvchi qarorlarini kutadi (pastda, Q1–Q10).
+Holat: **v1.1 taklif** (2026-12-05, PM; baholar SA 5e83a7a bo'yicha). Foydalanuvchi qarorlarini kutadi (pastda, Q1–Q10).
 Manbalar: [architecture.md](architecture.md) (SA, 2c93240) · [product.md](product.md) (BA, 8e75d5d) ·
 [security.md](security.md) (security, ce950bf) · docs/architecture-review.md §7.6.
 Baholar SA §8.1 dan (kishi-kun, ko'rib chiqish va test bilan, ±40%). Security bahosi farq qilsa qavsda.
@@ -19,8 +19,8 @@ Kalendar taxminiy: start 2026-12-07 deb olindi. Hozirgi jamoa (5–6 dasturchi) 
 | Bosqich | Maqsad | Chiqish mezoni | Hajm | Taxminiy muddat |
 |---|---|---|---|---|
 | **Faza 0** | Kod SaaS'ga tayyor: runtime porti, panel CLI repoda, protokol v3, tijoriy asset'lar | Lokal mahsulot regressiyasiz ishlaydi; connector toza mashinaga o'rnatila oladi; OW tijoriy build'da yo'q | ≈ 21.5 kishi-kun | ~2 hafta: 07.12 – 18.12.2026 |
-| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 70 kishi-kun | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan) |
-| **Beta** | Ochiq beta | E2E terminal ko'zgusi, push, 2FA hammaga, macOS, 2 hub instansiyasi, tashqi pentest o'tgan | ≈ 26 kishi-kun + pentest | ~6 hafta: ~mart 2027 o'rtasigacha |
+| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 73 kishi-kun | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan) |
+| **Beta** | Ochiq beta | E2E terminal ko'zgusi, push, 2FA hammaga, macOS, 2 hub instansiyasi, tashqi pentest o'tgan | ≈ 37 kishi-kun + pentest | ~6–7 hafta: ~mart 2027 o'rtasi–oxiri |
 | **1.0** | Jamoa va kompaniyalarga sotish | SSO/SAML, Windows connector, data residency, SOC 2 tayyorgarligi | ≈ 18+ kishi-kun | 2027 Q2 |
 
 Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi + security ko'rigi.
@@ -51,14 +51,13 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | M-7 | Masofadan ruxsat javobi / task (sukut o'chiq, 2FA, matn faqat tranzitda) | backend + frontend | M-2/M-3 ichida | M-3, M-4, **Q3** | yuqori: hujum yuzasi |
 | M-8 | Mehmon havolasi (hub'da, faqat holat, muddatli, bekor qilinadi) | backend + frontend | 3 | M-2 | past |
 | M-9 | Billing: MoR webhook (idempotent), entitlements, limitlar, grace 7 kun, muzlatish | backend | 6 | **Q6** | o'rta: provayder va yuridik shaxs |
-| M-10 | Minimal audit + akkauntni o'chirish (30 kun) | backend | 1.5 + [baholanmagan] | M-1, Q5 (maxfiylik siyosati) | past |
+| M-10 | Minimal audit + akkauntni o'chirish (30 kun) | backend + frontend | 1.5 + 2.5 | M-1, Q5 (maxfiylik siyosati) | past |
 | M-11 | Hosting, CI/CD, secret manager, gitleaks, `npm audit`, imzolangan connector relizlari, auto-update | devops (**yollash kerak**) | 7 | **Q7, Q8** | yuqori: devops yo'q |
 | M-12 | Monitoring, alert, status sahifa | devops | 3 | M-11 | past |
 | M-13 | Yuk testi (1 000 soxta connector, p95 ≤ 3 s) | backend + QA | 2 | M-2 | o'rta |
 | M-14 | QA: ikki tenant kesishma, E2E oqimlar, regress | QA | 6 | hammasi | — |
 | M-15 | Security ko'rigi (connector, hub, auth), CSP/HSTS/XSS | security (+ frontend) | 4 | hammasi | — |
 
-Eslatma: akkauntni o'chirish (BA US-7) SA jadvalida alohida baholanmagan — BA va backend bilan aniqlashtiriladi.
 
 ### Beta
 
@@ -70,7 +69,7 @@ Eslatma: akkauntni o'chirish (BA US-7) SA jadvalida alohida baholanmagan — BA 
 | B-4 | Kvotalar, sir pattern'larini yashirish | backend | 5 | M-2, M-3 | past |
 | B-5 | macOS connector | backend-2 | 5 | F-4 | o'rta |
 | B-6 | Redis + 2 hub instansiyasi, sticky LB | backend + devops | 4 | M-2 | o'rta |
-| B-7 | 2FA hammaga, audit log UI, token/xarajat hisoboti | backend + frontend | [baholanmagan] | M-4, M-10 | past |
+| B-7 | 2FA hammaga, audit log UI + eksport, token/xarajat hisoboti | backend + frontend | 1.5 + 3.5 + 4.5 = 9.5 | M-4, M-10 | past |
 | B-8 | security.txt, IR runbook, shifrlangan backup | devops + security | 1.5 | M-11 | past |
 | B-9 | Tashqi pentest | security (tashkil qiladi) | tashqi, 5–10 kun | MVP, Q7 byudjet | — |
 
