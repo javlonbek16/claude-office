@@ -21,6 +21,7 @@ const { createActions } = require("./actions");
 const { createNotifs } = require("./notifs");
 const { attachWs } = require("./ws");
 const { createV2 } = require("./protocol/v2");
+const { createV3 } = require("./protocol/v3");
 const { setupOwner } = require("./owner");
 const { createPermissionEnricher, createAnswerHandler, createAuditWriter } = require("./permission-wire");
 const { createServiceWatcher, composeEnrich } = require("./service-watch");
@@ -97,7 +98,7 @@ const poller = createPoller({
   // egasi serveri: mehmonga ulashish holati (§3.6.2); mehmon serverida o'qilmaydi va yuborilmaydi
   guestShare: GUEST ? null : createGuestShare().read,
   onGuestDenied: GUEST ? (client, sess) => guestAudit.record("office_denied", { ip: client.ip, sid: client.sid, req: sess }) : null,
-  wire: createV2(legacy),
+  wires: { 2: createV2(legacy), 3: createV3() },
 });
 const actions = createActions({ runtime, sessions, poller });
 

@@ -3,7 +3,8 @@
 // `pane` -> `legacy.idOfPane(office, pane)`, keyin umumiy (id bilan ishlaydigan) handler. ws.js va state-poller pane'ni
 // faqat shu modul orqali ko'radi. legacy — in-process runtime'ning legacyPaneMap'i (port kontraktidan tashqari);
 // berilmasa kiruvchi pane hech qanday id'ga aylanmaydi (amal rad etiladi), chiquvchi id — bo'sh pane.
-// v3 serializeri (keyingi bosqich) shu interfeysni takrorlaydi: state, screen, permissionResult, ref, target, logRef.
+// v3.js shu interfeysni takrorlaydi: state, screen, permissionResult, ref, target, logRef, conflict, kindOf, remember,
+// notif, refField.
 "use strict";
 
 const { ERR_RUNTIME } = require("../runtime/port");
@@ -33,6 +34,11 @@ function createV2(legacy = null) {
 
   return {
     version: 2,
+    refField: "pane", // answer_permission'da havola maydoni
+    conflict: () => false,
+    kindOf: () => null, // v2: pane turi kadrdan ko'rinmaydi (agentsOnly alohida)
+    remember() {},
+    notif: (n) => n, // hook yozuvi o'z pane'i bilan (v2 shakli)
     // Ofis holati (state.office): agents[i].agentId / services[i].serviceId -> pane
     state(st) {
       if (!st || typeof st !== "object") return st;

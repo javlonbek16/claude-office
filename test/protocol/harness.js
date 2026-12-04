@@ -26,6 +26,7 @@ const { createGuestShare } = require("../../server/guest-share");
 const { createServiceWatcher, composeEnrich } = require("../../server/service-watch");
 const { createOfficeCloser } = require("../../server/office-close");
 const { createV2 } = require("../../server/protocol/v2");
+const { createV3 } = require("../../server/protocol/v3");
 const { tmuxRuntime } = require("../helpers");
 
 const FX = path.join(__dirname, "..", "fixtures", "permission");
@@ -230,10 +231,10 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
   const poller = createPoller({
     source, interval: 5000, warn,
     guestShare: createGuestShare({ file: shareFile, warn }).read,
-    guestView: (s) => guestView(s, { showBranch: false }),
+    guestView: (s, o) => guestView(s, { showBranch: false, ...o }),
     enrich: composeEnrich([createPermissionEnricher({ runtime }), serviceWatch.observe], { warn }),
     guestOffices: guest ? ["cp-a"] : null,
-    wire: createV2(runtime.legacyPaneMap), // index.js kabi: v2 chekkasi (agentId -> pane)
+    wires: { 2: createV2(runtime.legacyPaneMap), 3: createV3() }, // index.js kabi: v2 (agentId -> pane) va v3 chekkalari
   });
   const audits = [];
   const answerPermission = createAnswerHandler({ runtime, audit: (r) => audits.push(r), log: warn });

@@ -169,7 +169,7 @@ test("F-5a legacy: ichki holat agentId/serviceId bilan, egasiga v2 (pane o'rnida
   const legacy = { localRef: (id) => panes[id] || null, idOfPane: () => null };
   const st = { sess: "cp-a", repo: "a", dir: "/x", branch: "", agents: [{ role: "dev", agentId: "a_1", state: "idle" }], services: [{ name: "app", serviceId: "s_9", running: true, code: "" }] };
   const src = { listOffices: async () => ["cp-a"], fetchStates: async (l) => new Map(l.map((s) => [s, structuredClone(st)])) };
-  const p = createPoller({ source: src, interval: 10000, warn: () => {}, wire: createV2(legacy), guestView: (x) => require("../../server/auth").guestView(x, { showBranch: false }) });
+  const p = createPoller({ source: src, interval: 10000, warn: () => {}, wires: { 2: createV2(legacy) }, guestView: (x) => require("../../server/auth").guestView(x, { showBranch: false }) });
   const c = fakeClient(), g = fakeClient({ guest: true });
   p.subscribe(c, "cp-a");
   p.subscribe(g, "cp-a");

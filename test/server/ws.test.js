@@ -286,3 +286,55 @@ test("hello: chuqur ichma-ich v (massiv) — xato tashlamaydi, v1 qoladi; son/sa
   await b.send({ t: "hello", v: 2 });
   assert.strictEqual(b.client.v, 2);
 });
+
+// --- F-5a(2): caps (docs/protocol-v3.md §6.5) va v3 kadrlari ---
+
+test("caps: runtime'da close/permissions yo'q egasi — close_office va answer_permission err cap, task jim; mehmon — err guest", async () => {
+  const runtime = { ...REFS.runtime, capabilities: { ...REFS.runtime.capabilities, close: false, permissions: false, task: false } };
+  const calls = [], warns = [], debugs = [], audits = [];
+  const poller = { stateOf: () => STATE, offices: () => ["cp-a"], kick: async () => {}, activity: async () => {}, input: async () => {} };
+  const actions = { task: async (c, m) => calls.push(["task", m.target]), model: async (c, m) => calls.push(["model", m.target]) };
+  const mk = (guest) => createRouter({
+    guest, home: "/h", poller, actions, runtime, legacy: REFS.legacy, warn: (w) => warns.push(w), debug: (d) => debugs.push(d),
+    info: () => {}, closeOffice: async () => (calls.push(["close"]), { ok: true }), answerPermission: async () => (calls.push(["answer"]), { ok: true }),
+    audit: { record: (k) => audits.push(k) },
+  });
+  const owner = mk(false);
+  const c = fakeClient();
+  c.office = "cp-a";
+  assert.deepStrictEqual(owner.capsOf(c), ["view", "watch", "input", "model", "open", "convos"]);
+  await owner.handle(c, JSON.stringify({ t: "close_office", office: "cp-a", confirm: "close" }));
+  await owner.handle(c, JSON.stringify({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "1" }));
+  await owner.handle(c, JSON.stringify({ t: "answer_permission", pane: "%1", id: { x: 1 }, choice: "1" })); // buzilgan kadr ham
+  await owner.handle(c, JSON.stringify({ t: "task", pane: "%1", text: "x" }));
+  await owner.handle(c, JSON.stringify({ t: "model", pane: "%1", model: "opus" }));
+  assert.deepStrictEqual(c.msgs("close-result"), [{ t: "close-result", ok: false, office: "cp-a", err: "cap" }]);
+  assert.deepStrictEqual(c.msgs("permission-result").map((r) => r.err), ["cap", "cap"]);
+  assert.deepStrictEqual(calls, [["model", A1]], "cap'i bor amal o'tdi, qolganlari bajarilmadi");
+  assert.ok(debugs.some((d) => d.includes("task")), "jim tashlangani debug logda");
+  assert.deepStrictEqual(audits, [], "egasi — close_denied emas");
+  const guest = mk(true);
+  const g = fakeClient({ guest: true });
+  assert.deepStrictEqual(guest.capsOf(g), ["view"]);
+  await guest.handle(g, JSON.stringify({ t: "close_office", office: "cp-a", confirm: "close" }));
+  assert.deepStrictEqual(g.msgs("close-result"), [{ t: "close-result", ok: false, office: "cp-a", err: "guest" }]);
+  assert.deepStrictEqual(audits, ["close_denied"]);
+});
+
+test("v3 klient: agentId/serviceId — aynan bittasi, tur mos bo'lishi shart; err agent; screen echo kaliti", async () => {
+  const { calls, warns, client, send, router } = setup({ answerPermission: async () => ({ ok: true }) });
+  client.v = 3;
+  await send({ t: "watch", serviceId: S9 });
+  await send({ t: "watch", agentId: A1, serviceId: S9 }); // ikkalasi — jim
+  await send({ t: "watch", serviceId: A1 });              // servis maydonida agent — rad
+  await send({ t: "input", agentId: A1, data: "x" });
+  await send({ t: "task", agentId: A1, text: "x" });
+  await send({ t: "task", agentId: S9, text: "x" });      // servis — agentsOnly
+  await send({ t: "watch", agentId: "", serviceId: null }); // drawer yopildi
+  assert.deepStrictEqual(calls, [["watch", S9], ["input", A1, "x"], ["task", A1], ["watch", null]]);
+  assert.strictEqual(warns.filter((w) => w.startsWith("agent rad etildi")).length, 2);
+  await send({ t: "answer_permission", agentId: A5, id: "abc123abc123", choice: "1" });
+  assert.deepStrictEqual(client.msgs("permission-result").pop(), { t: "permission-result", ok: false, agentId: A5, id: "abc123abc123", choice: "1", err: "agent" });
+  assert.deepStrictEqual(router.wireOf(client).screen({ t: "screen", target: S9, screen: "" }, client), { t: "screen", serviceId: S9, screen: "" });
+  assert.deepStrictEqual(router.wireOf({ v: 2 }).screen({ t: "screen", target: S9, screen: "" }), { t: "screen", pane: "%9", screen: "" });
+});

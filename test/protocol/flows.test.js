@@ -5,6 +5,9 @@ const assert = require("node:assert");
 const path = require("path");
 const { check, SERVER, GUEST_SERVER } = require("./schemas.cjs");
 const { startServer, tick } = require("./harness");
+// F-5a (§6.4): server hello hammaga bir xil — v:3, caps (egasi — hammasi, mehmon — view), catalogVersion "" (R3 gacha)
+const HELLO = { t: "hello", guest: false, v: 3, caps: ["view", "watch", "input", "task", "model", "permit", "open", "close", "convos"], catalogVersion: "" };
+const GUEST_HELLO = { t: "hello", guest: true, v: 3, caps: ["view"], catalogVersion: "" };
 
 // Har xabar sxemaga mos va turi ma'lum; ko'rilgan turlar to'plamini qaytaradi
 function conforms(c, opts = {}) {
@@ -30,7 +33,7 @@ test("egasi v2: to'liq oqim — har xabar sxemaga mos, barcha server turlari uch
     assert.strictEqual(await c.opened, "open");
     sendValid(c, { t: "hello", v: 2 });
     const hello = await c.wait("hello");
-    assert.deepStrictEqual(hello, { t: "hello", guest: false, v: 2 });
+    assert.deepStrictEqual(hello, HELLO);
     assert.strictEqual(c.msgs[0].t, "hello", "birinchi xabar — hello");
     const init = await c.wait("notifs");
     assert.strictEqual(init.initial, true);
@@ -165,7 +168,7 @@ test("egasi v1 va v2 bir vaqtda: v1 — hello'siz ishlaydi, notif-add o'rniga to
     v2.send({ t: "hello", v: 2 });
     for (const c of [v1, v1h, v2]) {
       await c.wait("state", (m) => m.office);
-      assert.deepStrictEqual(c.msgs[0], { t: "hello", guest: false, v: 2 }, "server hello har doim v:2");
+      assert.deepStrictEqual(c.msgs[0], HELLO, "server hello har doim bir xil (v:3)");
     }
     await s.appendNotif(3);
     // fs.watch ham o'qishi mumkin — xabar appendNotif tugashidan oldin kelishi mumkin, shuning uchun wait
@@ -220,7 +223,7 @@ test("mehmon: faqat hello/state/permission-result; guestView — pane/dir/branch
     const g = s.connect();
     assert.strictEqual(await g.opened, "open");
     g.send({ t: "hello", v: 2 });
-    assert.deepStrictEqual(await g.wait("hello"), { t: "hello", guest: true, v: 2 });
+    assert.deepStrictEqual(await g.wait("hello"), GUEST_HELLO);
     const st = await g.wait("state", (m) => m.office);
     assert.deepStrictEqual(st.offices, ["cp-a"]);
     assert.strictEqual(st.office.agents[0].what, "ruxsat kutyapti");

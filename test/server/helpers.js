@@ -23,7 +23,9 @@ function fakeRefs(states) {
     add(office, st.agents, "agent", "a_");
     add(office, st.services, "service", "s_");
   }
+  // capabilities — tmux adapteri kabi hammasi bor (egasi caps'i to'liq; policy.js)
   const runtime = {
+    capabilities: Object.fromEntries(require("../../server/runtime/port").CAPABILITIES.map((k) => [k, true])),
     call: async (op, { id } = {}) => {
       if (op !== "resolve") throw new Error(`fakeRefs: ${op}`);
       const e = byId.get(id);

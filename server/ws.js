@@ -1,7 +1,9 @@
 // WebSocket: ulanishlar, xabarlarni marshrutlash, klient holati, bildirishnoma broadcast'i.
-// Klient: { ws, office, v: 1|2, visible, guest, mirror, chosen }. v2 klient {t:"hello", v:2} yuboradi; yubormagani v1.
-// Ichki model — barqaror agent/servis id'lari (runtime `resolve`); wire shakli (v2 `pane`) faqat chekkada,
-// server/protocol/v2.js orqali: kiruvchi kadr havolasi -> id, chiquvchi screen/permission-result -> v2.
+// Klient: { ws, office, v: 1|2|3, caps, visible, guest, mirror, chosen }. Klient {t:"hello", v} yuboradi (v>=3 — 3,
+// v>=2 — 2), yubormagani v1 (v1 va v2 — bir xil `pane` shakli, farq faqat bildirishnomalarda).
+// Ichki model — barqaror agent/servis id'lari (runtime `resolve`); wire shakli faqat chekkada: server/protocol/v2.js
+// (`pane`) yoki v3.js (`agentId`/`serviceId`), client.v bo'yicha. caps (server/policy.js) — ulanishda bir marta,
+// har xabarda CAP_OF[t] tekshiriladi (docs/protocol-v3.md §6.5).
 "use strict";
 
 const path = require("path");
@@ -10,19 +12,19 @@ const config = require("./config");
 const security = require("./security");
 const { isLocalRequest, isLocalOrigin } = security;
 const log = require("./log").createLogger("ws");
-const { validateClientFrame } = require("./ws-validate");
+const { validateClientFrame, PERM_FIELD_ERR } = require("./ws-validate");
+const { capsFor, CAP_OF } = require("./policy");
 const { sidFromReq, NOOP } = require("./guest-audit");
 const { PROTECTED, isProtected } = require("./office-name");
 const { ERR_RUNTIME } = require("./runtime/port");
 const { createV2 } = require("./protocol/v2");
+const { createV3 } = require("./protocol/v3");
 
-// Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
-const GUEST_OK = new Set(["office", "hello", "visibility"]);
+// Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari): policy'da `view` cap beradigan turlar
+const GUEST_OK = new Set(Object.keys(CAP_OF).filter((t) => CAP_OF[t] === "view"));
 // Rad etilgan kadr logi: klient boshiga 10 s da ko'pi bilan bitta, har sabab bir marta (ko'pi bilan REJECT_REASONS xil)
 const REJECT_WARN_MS = 10000;
 const REJECT_REASONS = 16;
-// answer_permission maydoni tekshiruvdan o'tmasa — permission-result xato kodi (pane alohida, authorizeAgent bilan)
-const PERM_FIELD_ERR = new Map([["id", "stale"], ["choice", "choice"], ["confirm", "choice"]]);
 
 // Papka yo'li: "~/x", "/abs/x" yoki uy papkasiga nisbatan ("Desktop/x")
 function normalizeDir(d, home) {
@@ -30,13 +32,17 @@ function normalizeDir(d, home) {
   return d.startsWith("~") ? path.join(home, d.slice(1)) : path.isAbsolute(d) ? d : path.join(home, d);
 }
 
-// Yangi bildirishnomalar: v2 klientga faqat yangilari, v1 klientga (va rotate'da hammaga) to'liq ro'yxat
-function broadcastNotifs(clients, change, items) {
-  let full = null, add = null;
+// Yangi bildirishnomalar: v2+ klientga faqat yangilari, v1 klientga (va rotate'da hammaga) to'liq ro'yxat.
+// v3 klientga — v3 shaklida (toV3(items): pane o'rnida agentId/serviceId). Har variant ko'pi bilan bir marta
+function broadcastNotifs(clients, change, items, toV3 = null) {
+  const cache = {};
+  const frame = (k, make) => (cache[k] ||= JSON.stringify(make()));
   for (const c of clients) {
     if (c.guest || !c.ws || c.ws.readyState !== 1) continue;
-    if (c.v >= 2 && !change.reset) c.ws.send((add ||= JSON.stringify({ t: "notif-add", items: change.added })));
-    else c.ws.send((full ||= JSON.stringify({ t: "notifs", items })));
+    const v3 = c.v >= 3 && toV3;
+    if (c.v >= 2 && !change.reset) {
+      c.ws.send(v3 ? frame("add3", () => ({ t: "notif-add", items: toV3(change.added) })) : frame("add", () => ({ t: "notif-add", items: change.added })));
+    } else c.ws.send(v3 ? frame("full3", () => ({ t: "notifs", items: toV3(items) })) : frame("full", () => ({ t: "notifs", items })));
   }
 }
 
@@ -49,14 +55,28 @@ function sameHostOrigin(origin, host) {
 // closeOffice — server/office-close.js (egasi serverida; null — yopish "failed"), clients — broadcast va mirror'lar uchun,
 // audit — guest-audit (mehmonning close_office urinishi), info — close_office natijasi logi (ok),
 // protectedOffices — OFFICE_PROTECTED (shaxsiy ofis: close_office -> personal, buyruq chaqirilmaydi),
-// runtime — AgentRuntime (faqat `resolve`: id egaligi), legacy — runtime legacyPaneMap (v2 chekkasi uchun)
+// runtime — AgentRuntime (`resolve`: id egaligi, `capabilities`: caps), legacy — runtime legacyPaneMap (v2 chekkasi),
+// notifs — {items()} (v3 ga o'tgan klientga ro'yxat v3 shaklida qayta yuboriladi)
 function createRouter({
   guest = false, home, poller, actions, answerPermission = null, warn = log.warn, now = Date.now,
   closeOffice = null, clients = new Set(), audit = NOOP, info = log.info, protectedOffices = PROTECTED,
-  runtime = null, legacy = null,
+  runtime = null, legacy = null, notifs = null, debug = log.debug,
 }) {
-  // Wire chekkasi: hozircha barcha klientlar v2 shaklida (v3 — keyingi bosqich, client.v bo'yicha tanlanadi)
-  const wire = createV2(legacy);
+  // Wire chekkasi klient versiyasi bo'yicha: v1/v2 — pane, v3 — agentId/serviceId
+  const v2 = createV2(legacy), v3 = createV3();
+  const wireOf = (client) => (client.v >= 3 ? v3 : v2);
+  // Ulanish caps'i (attachWs hello'da hisoblaydi; router testlarida — shu yerda birinchi so'rovda)
+  const capsOf = (client) => client.caps || (client.caps = capsFor({
+    runtimeCaps: runtime && runtime.capabilities, principal: { role: guest || client.guest ? "guest" : "owner" },
+  }));
+  // v3 bildirishnoma uchun (ofis, rol|servis) -> id: poller keshidagi ichki holatdan (ofis hali ko'rilmagan bo'lsa — null)
+  const refOf = (sess, kind, name) => {
+    const st = poller.stateOf(sess);
+    const list = st && (kind === "service" ? st.services : st.agents);
+    const it = Array.isArray(list) ? list.find((x) => x && (kind === "service" ? x.name : x.role) === name) : null;
+    return (it && (kind === "service" ? it.serviceId : it.agentId)) || null;
+  };
+  const notifsV3 = (items) => (Array.isArray(items) ? items.map((n) => v3.notif(n, refOf)) : items);
   const short = (x, n) => typeof x === "string" && x.length > 0 && x.length <= n;
   // Logga klient satri: qisqartirilgan, boshqaruv belgilari escape qilingan (64 KiB'lik satr log'ni to'ldirmasin)
   const clip = (x) => (x ? JSON.stringify(String(x).slice(0, 32)).slice(1, -1) + (String(x).length > 32 ? "…" : "") : "-");
@@ -83,9 +103,10 @@ function createRouter({
     }
   }
 
-  // Kadrdagi agent/servis havolasi -> ichki id (v2: pane -> idOfPane klient ofisida). reconnect — boshqa ma'lum
-  // ofislarda ham qidiriladi (watch qayta ulanish qoidasi). Havola yo'q yoki topilmasa — null
+  // Kadrdagi agent/servis havolasi -> ichki id (v2: pane -> idOfPane klient ofisida, v3: id o'zi). reconnect — boshqa
+  // ma'lum ofislarda ham qidiriladi (watch qayta ulanish qoidasi). Havola yo'q yoki topilmasa — null
   async function targetOf(client, m, { reconnect = false } = {}) {
+    const wire = wireOf(client);
     if (!wire.ref(m)) return null;
     await primed(client);
     return wire.target(m, client.office, reconnect ? poller.offices() : null);
@@ -93,8 +114,9 @@ function createRouter({
 
   // Agent/servis talab qiladigan barcha amallar shu yerdan o'tadi: id runtime jadvalida klient ofisiga tegishli
   // (runtime ham o'zi tekshiradi — ikki qatlam). agentsOnly — faqat agent (topshiriq, model, ruxsat javobi); servis rad.
-  // Ofis yopilayotgan bo'lsa — rad (log yopilish boshiga bir marta). ref — klient yuborgan havola (log uchun)
-  async function authorizeAgent(client, id, { agentsOnly = false, ref = id } = {}) {
+  // Ofis yopilayotgan bo'lsa — rad (log yopilish boshiga bir marta). ref — klient yuborgan havola (log uchun);
+  // kind — kutilgan tur (v3: agentId maydoni — agent, serviceId — servis), boshqa turdagi id rad etiladi
+  async function authorizeAgent(client, id, { agentsOnly = false, ref = id, kind = null } = {}) {
     if (typeof id !== "string" || !id) {
       if (typeof ref === "string" && ref) warn(`agent rad etildi: ${clip(ref)} (ofis: ${clip(client.office)})`);
       return false;
@@ -107,25 +129,27 @@ function createRouter({
       lock.warned = true;
       return false;
     }
-    if (r && r.office === client.office && (!agentsOnly || r.kind === "agent")) return true;
+    if (r && r.office === client.office && (!agentsOnly || r.kind === "agent") && (!kind || r.kind === kind)) return true;
     warn(`agent rad etildi: ${clip(ref)} (ofis: ${clip(client.office)})`);
     return false;
   }
 
   // Kadr havolasi -> tekshirilgan ichki id yoki null (rad etilgani logda)
   async function authorized(client, m, opts = {}) {
+    const wire = wireOf(client);
     const id = await targetOf(client, m);
-    return (await authorizeAgent(client, id, { ...opts, ref: wire.ref(m) })) ? id : null;
+    return (await authorizeAgent(client, id, { kind: wire.kindOf(m), ...opts, ref: wire.ref(m) })) ? id : null;
   }
 
   // Rad etilgan kadr jim tashlanadi, ulanish ochiq. answer_permission — javob kutadi: permission-result bilan
   const rejectLog = new WeakMap(); // client -> { at, seen }
   async function rejected(client, r) {
     if (r.t === "answer_permission" && r.msg) {
-      let err = "guest";
-      if (!(guest || client.guest)) {
+      let err = guest || client.guest ? "guest" : "cap";
+      if (!(guest || client.guest) && capsOf(client).includes(CAP_OF.answer_permission)) {
         // target — faqat server qo'yadigan maydon (kadrdagi noma'lum `target` ham shu yerda almashadi)
-        r.msg.target = r.field !== "pane" ? await authorized(client, r.msg, { agentsOnly: true }) : null;
+        r.msg.target = r.field !== wireOf(client).refField ? await authorized(client, r.msg, { agentsOnly: true }) : null;
+        // havola rad etildi — "pane" (v3 chekkasi "agent" ga aylantiradi)
         err = r.msg.target ? PERM_FIELD_ERR.get(r.field) || "choice" : "pane";
       } else r.msg.target = null;
       return permissionResult(client, r.msg, { ok: false, err });
@@ -140,7 +164,7 @@ function createRouter({
   }
 
   async function handle(client, raw) {
-    const r = validateClientFrame(raw);
+    const r = validateClientFrame(raw, client.v);
     if (!r.ok) return rejected(client, r);
     const m = r.msg;
     if (typeof m.dir === "string" && m.dir.trim()) m.dir = normalizeDir(m.dir, home);
@@ -148,21 +172,38 @@ function createRouter({
     if (m.t === "close_office" && (typeof m.office !== "string" || m.confirm !== "close")) {
       return rejected(client, { reason: typeof m.office !== "string" ? "bad_field:office" : "bad_field:confirm" });
     }
-    if ((guest || client.guest) && !GUEST_OK.has(m.t)) {
-      // Ruxsatga javob va ofis yopish natija kutadi — mehmonga jim tashlash o'rniga rad javobi
-      if (m.t === "answer_permission") permissionResult(client, m, { ok: false, err: "guest" });
-      if (m.t === "close_office") {
-        audit.record("close_denied", { ip: client.ip, sid: client.sid, req: m.office });
-        closeResult(client, m.office, m.force === true, { ok: false, err: "guest" });
-      }
+    // caps (§6.5): CAP_OF[t] klient caps'ida bo'lmasa — bajarilmaydi. Ruxsatga javob va ofis yopish natija kutadi —
+    // jim tashlash o'rniga rad javobi (mehmonga "guest", audit close_denied o'zgarmaydi; egasiga "cap"); qolgani jim
+    if (!capsOf(client).includes(CAP_OF[m.t])) {
+      const g = guest || client.guest;
+      if (m.t === "answer_permission") permissionResult(client, m, { ok: false, err: g ? "guest" : "cap" });
+      else if (m.t === "close_office") {
+        if (g) audit.record("close_denied", { ip: client.ip, sid: client.sid, req: m.office });
+        closeResult(client, m.office, m.force === true, { ok: false, err: g ? "guest" : "cap" });
+      } else debug(`ws: ${m.t} — cap yo'q (${CAP_OF[m.t]})`);
       return;
     }
+    // v3: watch/fit/scroll/input da agentId va serviceId ikkalasi — jim tashlanadi (§7-1)
+    if (wireOf(client).conflict(m)) return debug(`ws: ${m.t} — agentId va serviceId ikkalasi`);
     const mirror = client.mirror;
     switch (m.t) {
-      case "hello":
-        // faqat son yoki satr: chuqur ichma-ich massivda Number() rekursiv toString bilan stack'ni to'ldiradi (chaos testi)
-        if ((typeof m.v === "number" || typeof m.v === "string") && Number(m.v) >= 2) client.v = 2;
+      case "hello": {
+        // faqat son yoki satr: chuqur ichma-ich massivda Number() rekursiv toString bilan stack'ni to'ldiradi (chaos testi).
+        // await'siz: keyingi kadr yangi RULES bilan tekshiriladi. v3 chegarasidan o'tilsa holat va bildirishnomalar
+        // yangi shaklda qayta yuboriladi
+        if (typeof m.v !== "number" && typeof m.v !== "string") break;
+        const n = Number(m.v);
+        const was = client.v;
+        client.v = n >= 3 ? 3 : n >= 2 ? 2 : was;
+        if ((was >= 3) !== (client.v >= 3)) {
+          if (!(guest || client.guest) && notifs) {
+            const items = notifs.items();
+            client.send({ t: "notifs", items: client.v >= 3 ? notifsV3(items) : items, initial: true });
+          }
+          poller.refresh(client);
+        }
         break;
+      }
       case "visibility": {
         const hidden = !!m.hidden;
         if (mirror) hidden ? mirror.pause() : mirror.resume();
@@ -174,6 +215,7 @@ function createRouter({
         await poller.subscribe(client, typeof m.sess === "string" ? m.sess : null);
         break;
       case "watch": {
+        const wire = wireOf(client);
         const ref = wire.ref(m); // bo'sh havola — drawer yopildi (tekshiruvsiz)
         if (!ref) {
           if (mirror) await mirror.watch(null);
@@ -189,7 +231,8 @@ function createRouter({
             await poller.subscribe(client, r.office);
           }
         }
-        if (!(await authorizeAgent(client, id, { ref }))) break;
+        if (!(await authorizeAgent(client, id, { ref, kind: wire.kindOf(m) }))) break;
+        wire.remember(client, m, id);
         if (mirror) await mirror.watch(id, client.office);
         break;
       }
@@ -215,7 +258,7 @@ function createRouter({
         break;
       }
       case "task":
-        if (wire.ref(m) && m.text && (m.target = await authorized(client, m, { agentsOnly: true }))) await actions.task(client, m);
+        if (wireOf(client).ref(m) && m.text && (m.target = await authorized(client, m, { agentsOnly: true }))) await actions.task(client, m);
         break;
       case "model":
         if ((m.target = await authorized(client, m, { agentsOnly: true }))) await actions.model(client, m);
@@ -303,6 +346,7 @@ function createRouter({
 
   // Pane matni logga yozilmaydi — faqat sabab, havola va id (answerPermission'gacha yetmagan rad etishlar)
   function permissionResult(client, m, r) {
+    const wire = wireOf(client);
     const out = wire.permissionResult(m, r);
     if (!out.ok && !r.logged) {
       const id = /^[0-9a-f]{12}$/.test(out.id || "") ? out.id : "-";
@@ -316,7 +360,7 @@ function createRouter({
     client.send(out);
   }
 
-  return { handle, authorizeAgent, wire };
+  return { handle, authorizeAgent, wireOf, capsOf, notifsV3 };
 }
 
 // Bitta xabar hajmi chegarasi (ws standarti 100 MiB); mehmon rejimida bir vaqtdagi ulanishlar soni
@@ -337,7 +381,10 @@ function attachWs({
   if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");
   const clients = new Set();
   const perIp = new Map(); // mehmon rejimi: ip -> ochiq ulanishlar soni
-  const router = createRouter({ guest, home, poller, actions, answerPermission, warn, now, closeOffice, clients, audit, info, runtime, legacy });
+  const router = createRouter({
+    guest, home, poller, actions, answerPermission, warn, now, closeOffice, clients, audit, info, runtime, legacy,
+    notifs: guest ? null : notifs,
+  });
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_PAYLOAD,
@@ -365,7 +412,7 @@ function attachWs({
   });
 
   wss.on("connection", (ws, req) => {
-    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false };
+    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false, caps: null };
     // verifyClient va connection bir xil tick'da (sinxron) — tekshiruv va hisob orasida boshqa ulanish kirmaydi
     if (guest) {
       client.ip = clientIp(req);
@@ -375,11 +422,13 @@ function attachWs({
     client.send = (obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
     // ko'zgu kadri ichki shaklda ({t:"screen", target}) — wire chekkasi orqali yuboriladi
     if (!guest) client.mirror = makeMirror((obj) => {
-      const out = router.wire.screen(obj);
+      const out = router.wireOf(client).screen(obj, client);
       if (out) client.send(out);
     });
     clients.add(client);
-    client.send({ t: "hello", guest, v: 2 });
+    // hello hammaga bir xil (§6.4): v2 klient ortiqcha maydonlarni e'tiborsiz qoldiradi; caps — ulanish davomida o'zgarmaydi
+    client.caps = router.capsOf(client);
+    client.send({ t: "hello", guest, v: 3, caps: client.caps, catalogVersion: "" });
     if (!guest && notifs) client.send({ t: "notifs", items: notifs.items(), initial: true });
     poller.subscribe(client, null);
 
@@ -433,7 +482,7 @@ function attachWs({
     return { clients: clients.size, guests, v2 };
   };
 
-  return { wss, clients, router, stats, broadcastNotifs: (change, items) => broadcastNotifs(clients, change, items) };
+  return { wss, clients, router, stats, broadcastNotifs: (change, items) => broadcastNotifs(clients, change, items, router.notifsV3) };
 }
 
 module.exports = { attachWs, createRouter, broadcastNotifs, normalizeDir, GUEST_OK, MAX_PAYLOAD, MAX_GUESTS };

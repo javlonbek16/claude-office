@@ -40,8 +40,11 @@ test("validator: turlar, chegaralar (code point), qat'iy obyekt, anyOf, refine",
 });
 
 test("server sxemalari: to'g'ri namunalar o'tadi, buzilganlari ushlanadi", () => {
-  ok("server", { t: "hello", guest: false, v: 2 });
-  bad("server", { t: "hello", guest: false }, /"v"/);
+  ok("server", { t: "hello", guest: false, v: 3, caps: ["view", "watch", "permit"], catalogVersion: "" });
+  bad("server", { t: "hello", guest: false, v: 3, caps: ["view"] }, /catalogVersion/);
+  bad("server", { t: "hello", guest: false, v: 2, caps: ["view"], catalogVersion: "" }, /"v"|3/);
+  bad("server", { t: "hello", guest: false, v: 3, caps: ["watch"], catalogVersion: "" }, /view/);
+  bad("server", { t: "hello", guest: false, v: 3, caps: ["view", "permit", "watch"], catalogVersion: "" }, /tartib/);
   const st = (o) => ({ t: "state", offices: ["cp-a"], office: null, guestShare: null, ...o });
   ok("server", st({ office: office() }));
   ok("server", st({ offices: [] }));
