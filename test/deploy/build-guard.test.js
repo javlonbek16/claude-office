@@ -111,7 +111,8 @@ test("build.sh: mavjud papka — faqat bo'sh yoki .co-build belgili bo'lsa yozil
   fs.writeFileSync(p("marklink/data"), "keep\n");
   fs.symlinkSync(p("marked/.co-build"), p("marklink/.co-build"));
   fs.mkdirSync(p("markdir/.co-build"), { recursive: true });
-  for (const n of ["full", "hidden", "afile", "link-empty", "marklink", "markdir"]) {
+  fs.symlinkSync(p("marked"), p("link-marked"));
+  for (const n of ["full", "hidden", "afile", "link-empty", "link-empty/", "link-empty//", "link-marked/", "marklink", "markdir"]) {
     const r = sb.run([p(n)]);
     assert.equal(r.code, 2, `${n}: ${r.stderr}`);
     assert.match(r.stderr, /rad etildi/, n);

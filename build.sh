@@ -14,6 +14,8 @@ out="${1:?Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>}"
 # Yo'l symlink va ".." lar ochilib solishtiriladi (hali yo'q qismi eng yaqin mavjud ota papkadan quriladi).
 # $HOME — env va os.userInfo() dan (ikkalasi ham); uy papkasi aniqlanmasa yoki node yiqilsa — rad (fail-closed).
 [ -n "$out" ] || { echo "build.sh: chiqish papkasi bo'sh" >&2; exit 2; }
+# Oxiridagi "/" lar olinadi: "link/" symlink tekshiruvini chetlab o'tmasin ("/" ning o'zi quyida rad etiladi)
+while [ "${out%/}" != "$out" ] && [ "$out" != "/" ]; do out="${out%/}"; done
 if ! bad="$(CO_OUT="$out" CO_SRC="$src" node -e '
 const fs = require("fs"), os = require("os"), path = require("path");
 const real = (p) => { p = path.resolve(p); const rest = [];
