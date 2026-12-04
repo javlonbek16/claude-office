@@ -22,6 +22,8 @@ const PALM_LIFT = 0.015;     // kaft klaviatura tepasidan shuncha yuqorida (0–
 // Klip chanoqni ildizdan SIT_BACK orqada qo'yadi; seat anchor bo'lmasa o'rindiq markazi = ildiz.
 const SEAT_FWD = 0.1;
 const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
+// Laptop ish joyi: qo'shimcha engashish (rad) va nigohning boshga ulushi (monitorda 0.55) — ekran past, bosh egiladi
+const LAPTOP_LEAN = 0.14, LAPTOP_GAZE = 0.85;
 const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _d2 = new THREE.Vector3();
 
 // Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
@@ -357,21 +359,23 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           // nafas: ko'krak qafasi (shader, normal bo'yicha) — faqat kadr baribir chizilganda; uxlayotgan sekinroq va chuqurroq
           H.setBreath(motion ? (s === "off" ? 0.004 : 0.0025) * (0.5 + 0.5 * Math.sin(t * (s === "off" ? 1.5 : 2.4) * P.tempo + e.phase * 5)) : 0.0012);
           if (s === "busy") {
-            leanForward(H, 0.28 + P.lean);
-            // sichqoncha (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan sichqonchaga o'tadi (silliq)
-            const mw = A.mouse ? THREE.MathUtils.smoothstep(Math.sin(t * P.mouse + e.phase * 2), 0.35, 0.75) : 0;
+            // laptop (touchpad anchor'i bor): ekran past — ko'proq engashadi, bosh pastga egiladi; sichqoncha o'rniga touchpad
+            const lap = !!A.touchpad, M = A.mouse || A.touchpad;
+            leanForward(H, 0.28 + P.lean + (lap ? LAPTOP_LEAN : 0));
+            // sichqoncha/touchpad (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan unga o'tadi (silliq)
+            const mw = M ? THREE.MathUtils.smoothstep(Math.sin(t * P.mouse + e.phase * 2), 0.35, 0.75) * (lap ? 0.85 : 1) : 0;
             for (const sd of ["l", "r"]) {
               const k = sd === "l" ? A.kbL : A.kbR, sg = sd === "l" ? 1 : -1;
               const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * P.tempo * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
               let key = L(k.x, k.y, k.z), top = k.y, tp = tap;   // o'rta barmoq uchi nishoni
               if (sd === "r" && mw > 0) {
                 // barmoq uchlari sichqoncha tugmalarida (old qismi), kaft uning orqa tepasida
-                const m = L(A.mouse.x, A.mouse.y, A.mouse.z + 0.035);
-                key = key.lerp(m, mw); top = THREE.MathUtils.lerp(k.y, A.mouse.y - 0.004, mw); tp = (i) => tap(i) * (1 - mw);
+                const m = L(M.x, M.y, M.z + (lap ? 0 : 0.035));   // touchpad: barmoq uchi pad markazida
+                key = key.lerp(m, mw); top = THREE.MathUtils.lerp(k.y, M.y - (lap ? 0 : 0.004), mw); tp = (i) => tap(i) * (1 - mw);
               }
               placeHand(H, sd, key, top, dirW(-0.18 * sg, 0.22, 1), dirW(0.12 * sg, -1, 0.2), dirW(0.55 * sg, -1, -0.35), tp);
             }
-            lookAt(H, L(A.screen.x + P.gaze, A.screen.y, A.screen.z), 0.55);
+            lookAt(H, L(A.screen.x + P.gaze, A.screen.y, A.screen.z), lap ? LAPTOP_GAZE : 0.55);
           } else if (s === "waiting") {
             placeHand(H, "l", L(A.kbL.x, A.kbL.y, A.kbL.z), A.kbL.y, dirW(-0.18, 0.22, 1), dirW(0.12, -1, 0.2), dirW(0.55, -1, -0.35), () => 0);   // chap qo'l klaviaturada kutadi
             const sh = H.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
