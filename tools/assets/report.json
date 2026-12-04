@@ -441,5 +441,97 @@
     "clips": []
    }
   }
+ },
+ "garments": {
+  "files": {
+   "garments/male.glb": {
+    "bytes": 123992,
+    "tris": {
+     "belt": 208,
+     "belt_lod1": 93,
+     "collar_shirt": 328,
+     "collar_shirt_lod1": 147,
+     "hood_hoodie": 410,
+     "hood_hoodie_lod1": 184,
+     "pants": 1173,
+     "pants_lod1": 526,
+     "shoes_sneaker": 624,
+     "shoes_sneaker_lod1": 280,
+     "top_blazer": 1712,
+     "top_blazer_lod1": 770,
+     "top_hoodie": 1352,
+     "top_hoodie_lod1": 607,
+     "top_long": 1352,
+     "top_long_lod1": 608,
+     "top_tee": 1352,
+     "top_tee_lod1": 608
+    },
+    "clips": []
+   },
+   "garments/female.glb": {
+    "bytes": 124420,
+    "tris": {
+     "belt": 208,
+     "belt_lod1": 93,
+     "collar_shirt": 328,
+     "collar_shirt_lod1": 146,
+     "hood_hoodie": 410,
+     "hood_hoodie_lod1": 184,
+     "pants": 1176,
+     "pants_lod1": 529,
+     "shoes_sneaker": 636,
+     "shoes_sneaker_lod1": 286,
+     "top_blazer": 1768,
+     "top_blazer_lod1": 794,
+     "top_hoodie": 1352,
+     "top_hoodie_lod1": 607,
+     "top_long": 1352,
+     "top_long_lod1": 608,
+     "top_tee": 1352,
+     "top_tee_lod1": 608
+    },
+    "clips": []
+   },
+   "hair/male.glb": {
+    "bytes": 81920,
+    "tris": {
+     "hair_afro": 1100,
+     "hair_afro_lod1": 494,
+     "hair_bob": 1016,
+     "hair_bob_lod1": 456,
+     "hair_bun_top": 1030,
+     "hair_bun_top_lod1": 463,
+     "hair_curly_short": 920,
+     "hair_curly_short_lod1": 413,
+     "hair_long": 1148,
+     "hair_long_lod1": 515,
+     "hair_ponytail": 1056,
+     "hair_ponytail_lod1": 474,
+     "hair_quiff": 756,
+     "hair_quiff_lod1": 340
+    },
+    "clips": []
+   },
+   "hair/female.glb": {
+    "bytes": 82692,
+    "tris": {
+     "hair_afro": 1100,
+     "hair_afro_lod1": 494,
+     "hair_bob": 1016,
+     "hair_bob_lod1": 456,
+     "hair_bun_top": 1030,
+     "hair_bun_top_lod1": 462,
+     "hair_curly_short": 920,
+     "hair_curly_short_lod1": 413,
+     "hair_long": 1148,
+     "hair_long_lod1": 516,
+     "hair_ponytail": 1056,
+     "hair_ponytail_lod1": 474,
+     "hair_quiff": 756,
+     "hair_quiff_lod1": 340
+    },
+    "clips": []
+   }
+  }
  }
 }

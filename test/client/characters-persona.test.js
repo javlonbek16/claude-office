@@ -21,15 +21,30 @@ test("personaOf: qiymatlar chegarada (yuz/IK buzilmasin)", () => {
     assert.ok(Math.abs(p.lean) <= 0.04 + 1e-9, `lean ${p.lean}`);
     assert.ok(p.mouse >= 0.24 && p.mouse <= 0.4 + 1e-9, `mouse ${p.mouse}`);
     assert.ok(Math.abs(p.gaze) <= 0.06 + 1e-9, `gaze ${p.gaze}`);
+    assert.ok([0, 1, 2].includes(p.idle), `idle ${p.idle}`);
   }
 });
 
 test("personaOf: 20 xodimda variatsiya bor (hammasi bir xil emas)", () => {
   const ps = ROLES.map((r) => personaOf(hashStr(r)));
-  for (const k of ["lid", "brow", "tempo", "lean", "mouse", "gaze"]) assert.ok(new Set(ps.map((p) => p[k])).size >= 3, k);
+  for (const k of ["lid", "brow", "tempo", "lean", "mouse", "gaze", "idle"]) assert.ok(new Set(ps.map((p) => p[k])).size >= 3, k);
 });
 
 test("20 xodimli ofisda ayol ham, erkak ham bor", () => {
   const female = ROLES.filter((r) => ["long", "bun"].includes(lookFor(r).style)).length;
   assert.ok(female >= 3 && female <= ROLES.length - 3, `ayol ${female}/${ROLES.length}`);
+});
+
+test("lookFor: kiyim/soch/tana maydonlari to'liq va ruxsat etilgan qiymatlarda", () => {
+  const OUT = ["sweater", "tshirt", "shirt", "blazer", "hoodie"], HAIR = ["parted", "buzz", "bald", "bun", "quiff", "curly", "afro", "bob", "long", "ponytail", "bunTop"];
+  for (const r of ROLES) {
+    const L = lookFor(r);
+    assert.ok(OUT.includes(L.outfit), `${r} outfit ${L.outfit}`);
+    assert.ok(HAIR.includes(L.hairStyle), `${r} hair ${L.hairStyle}`);
+    assert.ok(L.height >= 0.92 && L.height <= 1.06, `${r} height ${L.height}`);
+    assert.ok(L.build >= -0.006 && L.build <= 0.02, `${r} build ${L.build}`);
+    if (["long", "bun"].includes(L.style)) assert.ok(["long", "bun", "bob", "ponytail", "bunTop", "curly"].includes(L.hairStyle), `${r}: ayol sochi`);
+  }
+  assert.ok(new Set(ROLES.map((r) => lookFor(r).outfit)).size >= 4, "kamida 4 kiyim turi");
+  assert.ok(new Set(ROLES.map((r) => lookFor(r).hairStyle)).size >= 6, "kamida 6 soch turmagi");
 });

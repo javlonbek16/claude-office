@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { glyphScale, diamondScale, zzzScale, CHIP_PX, DIAMOND_H, DIAMOND_Y, DIAMOND_K_MAX, ZZZ_H } from "../../public/src/scene/fx/scale.js";
-import { fitBox, homeFrame, HOME_MIN_PPM } from "../../public/src/scene/render/camera.js";
+import { fitBox, homeFrame, HOME_MIN_PPM, HOME_ZOOM_K, HOME_HUD_TOP, HOME_HUD_BOTTOM, EL } from "../../public/src/scene/render/camera.js";
+import { computeLayout, podsFor } from "../../public/src/scene/world/layout.js";
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
@@ -46,7 +47,7 @@ test("uy kadri: kichik xona — butun xona (podZone e'tiborsiz)", () => {
   const room = { x0: -5, x1: 5, z0: -4, z1: 4 };
   const full = fitBox(room, AZ, W, H, insets);
   assert.ok(full.zoom * PPM1 >= HOME_MIN_PPM);
-  const h = homeFrame({ room, podZone: { x0: -3, x1: 3, z0: -2, z1: 2 } }, AZ, W, H, insets);
+  const h = homeFrame({ room, podZone: { x0: -3, x1: 3, z0: -2, z1: 2 } }, AZ, W, H, insets, 1);
   assert.ok(near(h.zoom, full.zoom));
   assert.ok(h.target.distanceTo(full.target) < 1e-9);
 });
@@ -56,7 +57,7 @@ test("uy kadri: katta xona (20 xodim, 23.9×14 m) — pod'larga yaqinlashadi, le
   const podZone = { x0: -8, x1: 8, z0: -5, z1: 4 };
   const full = fitBox(room, AZ, W, H, insets);
   assert.ok(full.zoom * PPM1 < HOME_MIN_PPM, "test sharti: butun xona mayda");
-  const h = homeFrame({ room, podZone }, AZ, W, H, insets);
+  const h = homeFrame({ room, podZone }, AZ, W, H, insets, 1);
   assert.ok(h.zoom > full.zoom);
   assert.ok(h.zoom * PPM1 <= HOME_MIN_PPM + 1e-9);
   assert.ok(near(h.fullZoom, full.zoom));
@@ -64,8 +65,34 @@ test("uy kadri: katta xona (20 xodim, 23.9×14 m) — pod'larga yaqinlashadi, le
 
 test("uy kadri: podZone yo'q (eski layout) — butun xona", () => {
   const room = { x0: -11.95, x1: 11.95, z0: -7, z1: 7 };
-  const h = homeFrame({ room }, AZ, W, H, insets);
+  const h = homeFrame({ room }, AZ, W, H, insets, 1);
   assert.ok(near(h.zoom, fitBox(room, AZ, W, H, insets).zoom));
+});
+
+test("uy kadri ×HOME_ZOOM_K: kichik xonada k marta yaqin, katta xonada pod'lar kadrdan chiqmaydi", () => {
+  assert.ok(HOME_ZOOM_K > 1 && HOME_ZOOM_K <= 1.5);
+  const small = { x0: -5, x1: 5, z0: -4, z1: 4 }, sp = { x0: -3, x1: 3, z0: -2, z1: 2 };
+  const b = homeFrame({ room: small, podZone: sp }, AZ, W, H, insets, 1), h = homeFrame({ room: small, podZone: sp }, AZ, W, H, insets);
+  assert.ok(near(h.zoom, Math.min(b.zoom * HOME_ZOOM_K, fitBox(sp, AZ, W, H, insets, 0.8).zoom)));
+  const room = { x0: -11.95, x1: 11.95, z0: -7, z1: 7 }, podZone = { x0: -8, x1: 8, z0: -5, z1: 4 };
+  const b2 = homeFrame({ room, podZone }, AZ, W, H, insets, 1), h2 = homeFrame({ room, podZone }, AZ, W, H, insets);
+  assert.ok(h2.zoom >= b2.zoom && h2.zoom <= fitBox(podZone, AZ, W, H, insets, 0.8).zoom + 1e-9);
+  assert.ok(near(h2.fullZoom, b2.fullZoom));
+  const h3 = homeFrame({ room }, AZ, W, H, insets);
+  assert.ok(near(h3.zoom, fitBox(room, AZ, W, H, insets).zoom * HOME_ZOOM_K));
+});
+
+test("uy kadri: rack yorlig'i tepadagi banner ostida qolmaydi, old qator pastki tugmalar ostida emas (QA cam13 bug)", () => {
+  const az = Math.PI / 4, up = [-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL)];
+  for (const n of [12, 20]) for (const [w, h] of [[1280, 720], [1600, 900], [1920, 1080], [1024, 700]]) {
+    const L = computeLayout(podsFor(n - 1)), f = homeFrame(L, az, w, h, {}), s = f.zoom * (h / 12.4);
+    const sy = ([x, y, z]) => h / 2 - ((x - f.target.x) * up[0] + (y - f.target.y) * up[1] + (z - f.target.z) * up[2]) * s;
+    const rackY = sy([L.rack.x, L.rack.h + 0.35, L.rack.z]), frontY = sy([L.podZone.x1, 0, L.podZone.z1]);
+    assert.ok(rackY >= HOME_HUD_TOP - 0.5, `n${n} ${w}x${h}: rack ${rackY.toFixed(0)} px`);
+    assert.ok(frontY <= h - HOME_HUD_BOTTOM + 0.5, `n${n} ${w}x${h}: old qator ${frontY.toFixed(0)} px`);
+    assert.ok(f.zoom >= f.fullZoom - 1e-9);
+    if (n === 12 && w >= 1280) assert.ok(f.zoom >= homeFrame(L, az, w, h, {}, 1).zoom * 1.25, `n12 ${w}x${h}: yaqinlashish saqlansin`);
+  }
 });
 
 import { labelPrio, pinned } from "../../public/src/scene/render/label-prio.js";

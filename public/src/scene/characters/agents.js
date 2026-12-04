@@ -22,7 +22,7 @@ const PALM_LIFT = 0.015;     // kaft klaviatura tepasidan shuncha yuqorida (0–
 // Klip chanoqni ildizdan SIT_BACK orqada qo'yadi; seat anchor bo'lmasa o'rindiq markazi = ildiz.
 const SEAT_FWD = 0.1;
 const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
-const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3();
+const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _d2 = new THREE.Vector3();
 
 // Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
 // PALM_LIFT balandda, barmoqlar uch tugmaga tekkuncha bukiladi (qo'l havoda ham, klaviatura ichida ham emas).
@@ -49,6 +49,22 @@ function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   curlFingers(H, sd, (i) => c - tap(i), 0.35);
 }
 
+// Idle: kaftlar son ustida (tizzaga yaqin), barmoqlar bo'shashgan. Nishon son suyagi bo'ylab — bo'y/to'lalikdan qat'i nazar
+// son yuzasiga tushadi (son qalinligi ~ 0.075 m + kaft).
+const THIGH_TOP = 0.085;
+function restOnLap(H, dirW, only) {
+  for (const sd of only ? [only] : ["l", "r"]) {
+    const hip = H.bones["thigh_" + sd].getWorldPosition(_p), knee = H.bones["calf_" + sd].getWorldPosition(_t);
+    const along = _w.copy(knee).sub(hip);
+    const target = hip.clone().addScaledVector(along, 0.62).add(_d2.set(0, THIGH_TOP * H.model.scale.y, 0));
+    along.setY(0).normalize();
+    armIK(H, sd, target, dirW(sd === "l" ? 1 : -1, -0.6, -0.6));
+    orientHand(H, sd, along, _d2.set(0, -1, 0));
+    resetFingers(H, sd);
+    curlFingers(H, sd, () => 0.35, 0.2);
+  }
+}
+
 // Yuz ifodasi: holat → qovoq/qosh; ko'z qisish faqat sahna baribir chizilayotganda (idle 0 fps qoidasi saqlanadi)
 const FACE = { busy: [0.22, -0.0006, -0.0022], waiting: [0.0, 0.0028, 0.0012], idle: [0.12, 0, 0], off: [1, -0.001, 0] };
 function blink(t, phase) {
@@ -65,7 +81,7 @@ function disposeHuman(H) {
   const sk = new Set();
   H.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) sk.add(o.skeleton); });
   sk.forEach((s) => s.dispose());
-  H.materials().forEach((m) => m.dispose());
+  H.materials().forEach((m) => { if (!m.userData.shared) m.dispose(); });   // aksessuar materiallari umumiy (kesh)
 }
 
 export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
@@ -174,7 +190,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
         syncBlobs();
         added = true;
       } else {
-        if (e.color !== color) { e.color = color; if (e.H) e.H.shirt.set(color); if (e.ph) e.ph.material.color.set(color); fx.screens.set(e.seat, e.state, color, e.seed); }
+        if (e.color !== color) { e.color = color; if (e.H) e.H.setShirt(color); if (e.ph) e.ph.material.color.set(color); fx.screens.set(e.seat, e.state, color, e.seed); }
         if (e.state !== a.state) { const prev = e.state; e.state = a.state; applyState(e, prev); }
       }
       // yordamchilar (subagentlar): 4 tagacha dron stol atrofida
@@ -249,6 +265,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const A = e.st.anchors || ANCHOR_STUB;
           const fc = FACE[s] || FACE.idle, P = e.persona;
           H.setFace(s === "off" ? 1 : Math.max(Math.max(0, fc[0] + P.lid), motion ? blink(t, e.phase) : 0), fc[1] + P.brow, fc[2]);
+          // nafas: ko'krak qafasi (shader, normal bo'yicha) — faqat kadr baribir chizilganda; uxlayotgan sekinroq va chuqurroq
+          H.setBreath(motion ? (s === "off" ? 0.004 : 0.0025) * (0.5 + 0.5 * Math.sin(t * (s === "off" ? 1.5 : 2.4) * P.tempo + e.phase * 5)) : 0.0012);
           if (s === "busy") {
             leanForward(H, 0.28 + P.lean);
             // sichqoncha (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan sichqonchaga o'tadi (silliq)
@@ -280,7 +298,29 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             }
             lookAt(H, L(0, 0.5, 0.4), 0.9);
           } else {
-            lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
+            // idle pozasi (seed bo'yicha): son ustida / qo'llar ensada (orqaga suyangan) / iyak kaftda — sukut kamerada siluet farqi
+            if (P.idle === 1) {
+              leanForward(H, -0.16);
+              const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
+              for (const sd of ["l", "r"]) {
+                const sg = sd === "l" ? 1 : -1;
+                armIK(H, sd, hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), dirW(sg, 0.9, 0.1));
+                orientHand(H, sd, dirW(-sg, 0.3, 0), dirW(0, 0, 1));
+                resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
+              }
+              lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
+            } else if (P.idle === 2) {
+              leanForward(H, 0.3);
+              restOnLap(H, dirW, "l");
+              const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
+              armIK(H, "r", hd.clone().add(dirW(-0.01, -0.13, 0.07)), dirW(-0.3, -1, 0.2));
+              orientHand(H, "r", dirW(0, 1, 0.2), dirW(0.6, 0, 0.8));
+              resetFingers(H, "r"); curlFingers(H, "r", () => 0.8, 0.3);
+              lookAt(H, L(A.screen.x + Math.sin(t * 0.25 + e.phase) * 0.4, A.screen.y, A.screen.z), 0.5);
+            } else {
+              restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
+              lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
+            }
           }
           H.root.updateMatrixWorld(true);
         }
