@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 // Kontakt regressi (test-plan §10b VIS-08): laptop, qo'l ↔ klaviatura, qo'l ↔ bosh/bo'yin va kontakt varag'i.
 // Harness prototype/scene-dev.html (repo ildizidan `python3 -m http.server <port>`), jonli serverga ulanmaydi.
-//   node tools/qa/scene-contact.js <port> <papka> [--only=L,S,T,I] [--no-sheet]
+//   node tools/qa/scene-contact.js <port> <papka> [--only=D,L,S,T,I] [--no-sheet]
 //
 //   L  laptop modeli: qopqoq/korpus bitta bo'lak yoki bo'laklar orasidagi tirqish ≤ 1 mm; displey yuzasi korpusdan ≤ 3 mm;
 //      sahnadagi har laptop o'z sirtida (stol/yig'ilish stoli balandligi ± 2 mm).
-//   S  laptopdagi fx ekran (kod oqimi tekisligi) displey ustida: markaz tekislikdan ≤ 6 mm, burchak ≤ 5°, displey ichida.
-//      Laptop yonida fx ekran bo'lmasa — tekshirilmaydi (laptop ishlatilmaydi).
+//   D  stol qurilmalari (DEV_MODELS: monitor, klaviatura, sichqoncha, laptop): (a) model bo'laklari (har material, har bog'langan
+//      bo'lak) bir-biriga tegib turadi — bo'laklar grafi bog'langan, eng katta tirqish ≤ 2 mm (monitor paneli↔oyog'i, laptop
+//      qopqog'i↔korpusi); (b) sahnadagi HAR joylashuv (barcha stol va burilishlar): modelning eng past nuqtasi ostidagi sirtda
+//      ± 2 mm (havoda emas, stolga kirmagan), izi sirt ichida. Kontakt varag'i: har qurilma turi × 2 burilish × 3 burchak (old, yon, orqa).
+//   S  har ish joyining fx kod ekrani (st.screen) eng yaqin displey (monitor 'screen' sloti yoki laptop) ustida: markaz
+//      displey tekisligidan ≤ 6 mm, burchak ≤ 5°, displey ichida.
 //   T  team-lead ish joyi (laptop bo'lsa — laptop, bo'lmasa monitor klaviaturasi): barcha kiyim × jins × tana (ozg'in/to'la)
 //      uchun busy holatda o'rta barmoq uchi ↔ st.anchors.kbL/kbR (24 kadr medianasi): tugma yuzasidan 0–12 mm yuqorida
 //      (bo'g'in markazi — tegib turibdi), gorizontal ≤ 40 mm (tugmalar blokida), barmoq qurilma ichida 0. Animatsiya yoqiq
@@ -19,7 +23,7 @@
 const fs = require("fs"), path = require("path");
 const { chromium } = require(process.env.QA_PLAYWRIGHT || "/home/everlast/.local/share/mcp-servers/node_modules/playwright");
 const argv = process.argv.slice(2), [port, outDir] = argv.filter((a) => !a.startsWith("--"));
-const only = ((argv.find((a) => a.startsWith("--only=")) || "--only=L,S,T,I").slice(7)).split(",");
+const only = ((argv.find((a) => a.startsWith("--only=")) || "--only=D,L,S,T,I").slice(7)).split(",");
 const sheet = !argv.includes("--no-sheet");
 const poses = ((argv.find((a) => a.startsWith("--poses=")) || "--poses=0,1,2").slice(8)).split(",").map(Number);
 const match = (argv.find((a) => a.startsWith("--match=")) || "").slice(8);   // kalit bo'yicha filtr (masalan sweater/e)
@@ -27,7 +31,8 @@ const zoomK = Number(process.env.C8_ZOOM || 6.5);   // yaqin kadr: 1 = 72.6 px/m
 const maxRoles = +((argv.find((a) => a.startsWith("--roles=")) || "--roles=99").slice(8));   // tez tekshiruv uchun
 if (!port || !outDir) { console.error("kerak: <port> <papka> [--only=L,S,T,I] [--no-sheet]"); process.exit(2); }
 fs.mkdirSync(outDir, { recursive: true });
-const LIM = { gapMM: 1, skinMM: 3, surfMM: 2, scrPlaneMM: 6, scrDeg: 5, tipDyMM: [0, 12], tipHorMM: 40, PEN_MM: Number(process.env.PEN_MM || 8) };
+const LIM = { devGapMM: 2, gapMM: 1, skinMM: 3, surfMM: 2, scrPlaneMM: Number(process.env.C8_SCR_MM || 6), scrDeg: Number(process.env.C8_SCR_DEG || 5),   // Fab qurilmalar qabuli: C8_SCR_MM=2 C8_SCR_DEG=1
+  tipDyMM: [0, 12], tipHorMM: 40, PEN_MM: Number(process.env.PEN_MM || 8) };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let flags = 0;
 const flag = (msg) => { flags++; console.log("FLAG " + msg); };
@@ -42,6 +47,30 @@ const flag = (msg) => { flags++; console.log("FLAG " + msg); };
   await p.waitForFunction(() => window.__ready, null, { timeout: 180000 });
   await p.evaluate(HELPERS);   // window.__c8 — sahifadagi yordamchilar
 
+  const tiles = { D: [], T: [], I: [] };
+  if (only.includes("D")) {
+    const r = await p.evaluate(() => window.__c8.devices());
+    for (const m of r.models) {
+      console.log(`  D model ${m.name.padEnd(17)} bo'laklar ${m.comps} (${m.mats}), guruhlar ${m.groups}, eng katta tirqish ${m.gapMM} mm${m.loose ? " — ajralgan: " + m.loose : ""}`);
+      if (m.missing) flag(`D ${m.name}: model yuklanmadi`);
+      else if (m.groups > 1 && m.gapMM > LIM.devGapMM) flag(`D ${m.name}: bo'lak ajralgan (${m.loose}), tirqish ${m.gapMM} mm`);
+    }
+    const bad = r.places.filter((x) => x.surface == null || Math.abs(x.dyMM) > LIM.surfMM || !x.inside);
+    const byM = {}; for (const x of r.places) (byM[x.name] ||= []).push(x);
+    for (const [n, xs] of Object.entries(byM)) {
+      const d = xs.map((x) => x.dyMM).filter((v) => v != null);
+      console.log(`  D joy ${n.padEnd(17)} ${xs.length} ta, sirtdan ${Math.min(...d)}…${Math.max(...d)} mm, burilishlar ${[...new Set(xs.map((x) => x.ry))].join(" ")}`);
+    }
+    for (const x of bad.slice(0, 12)) flag(`D ${x.name} @(${x.x}, ${x.z}) ry ${x.ry}: sirt ${x.on} ${x.surface}, past nuqta ${x.minY} (${x.dyMM} mm), izi ichida ${x.inside}`);
+    if (bad.length > 12) flag(`D yana ${bad.length - 12} ta joy`);
+    if (sheet && r.views.length) { await p.evaluate((v) => window.__c8.look(v.x, v.y, v.z, v.az, v.zk), r.views[0]); await sleep(5000); }   // birinchi kadr eskirib qolmasin
+    if (sheet) for (const v of r.views) {
+      await p.evaluate((v) => window.__c8.look(v.x, v.y, v.z, v.az, v.zk), v);
+      await sleep(2500);
+      tiles.D.push({ label: v.label, png: await p.screenshot({ clip: await p.evaluate(() => ({ x: innerWidth / 2 - 150, y: innerHeight / 2 - 150, width: 300, height: 300 })) }) });
+    }
+  }
+
   if (only.includes("L") || only.includes("S")) {
     const r = await p.evaluate(() => window.__c8.laptop());
     console.log(JSON.stringify({ laptop: r.model, placements: r.places.length }));
@@ -54,16 +83,17 @@ const flag = (msg) => { flags++; console.log("FLAG " + msg); };
       }
     }
     if (only.includes("S")) {
-      const s = await p.evaluate(() => window.__c8.screens());
-      if (!s.length) console.log("  S: laptop yonida fx ekran yo'q — laptop ishlatilmaydi (tekshirilmadi)");
-      for (const x of s) {
-        console.log(`  S ekran #${x.i} → laptop @(${x.lx}, ${x.lz}): tekislik ${x.planeMM} mm, burchak ${x.deg}°, ichida ${x.inside}, o'lcham ${x.size}`);
-        if (x.planeMM > LIM.scrPlaneMM || x.deg > LIM.scrDeg || !x.inside) flag(`S fx ekran #${x.i} laptop displeyida emas (tekislik ${x.planeMM} mm, ${x.deg}°, ichida ${x.inside})`);
+      const sc = await p.evaluate(() => window.__c8.screens());
+      const byD = {}; for (const x of sc) (byD[x.dev] ||= []).push(x);
+      for (const [d, xs] of Object.entries(byD)) {
+        const pm = xs.map((x) => x.planeMM).filter((v) => v != null), dg = xs.map((x) => x.deg).filter((v) => v != null);
+        console.log(`  S fx ekran → ${d}: ${xs.length} ta, tekislikdan ${Math.min(...pm)}…${Math.max(...pm)} mm, burchak ≤ ${Math.max(...dg)}°, displey ichida ${xs.filter((x) => x.inside).length}/${xs.length}`);
       }
+      for (const x of sc) if (x.planeMM == null || x.planeMM > LIM.scrPlaneMM || x.deg > LIM.scrDeg || !x.inside)
+        flag(`S fx ekran #${x.i} (${x.dev} @${x.lx},${x.lz}) displeyda emas: tekislik ${x.planeMM} mm, ${x.deg}°, ichida ${x.inside}`);
     }
   }
 
-  const tiles = { T: [], I: [] };
   if (only.includes("T")) {
     const roles = (await p.evaluate(() => window.__c8.pickRoles("team-lead", true))).slice(0, maxRoles + 1);
     for (const c of roles) {
@@ -110,7 +140,7 @@ const flag = (msg) => { flags++; console.log("FLAG " + msg); };
 
   if (sheet) for (const [k, list] of Object.entries(tiles)) if (list.length) {
     const file = path.join(outDir, `contact-${k}.png`);
-    await contactSheet(b, list, k === "I" ? 7 : 5, file);
+    await contactSheet(b, list, k === "I" ? 7 : k === "D" ? 6 : 5, file);
     console.log(`kontakt varag'i: ${file} (${list.length} kadr)`);
   }
   await b.close();
@@ -171,7 +201,87 @@ const HELPERS = async () => {
   const ROLE_COLORS = ["#F0916B", "#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff", "#f7768e", "#73daca"];
   let current = [];
 
+  // stol qurilmalari: sahna ishlatadigan kutubxona (loadFurniture → qism geometriyasi + local matritsa), model lokal tizimida
+  const DEV_MODELS = ["computerScreen", "computerKeyboard", "computerMouse", "laptop"];
+  const { loadFurniture } = await import("/public/src/scene/props/furniture.js");
+  const flib = await loadFurniture("/public/models/furniture/");
+  const devParts = (n) => (flib[n] || []).map((pt) => {
+    const pos = pt.geo.attributes.position, P = [];
+    for (let i = 0; i < pos.count; i++) P.push(new T.Vector3().fromBufferAttribute(pos, i).applyMatrix4(pt.local));
+    return { mat: pt.mat, P, I: pt.geo.index ? [...pt.geo.index.array] : [...Array(pos.count).keys()] };
+  });
   window.__c8 = {
+    devices() {
+      const models = [], places = [], views = [], lb = {};
+      for (const n of DEV_MODELS) {
+        const parts = devParts(n);
+        if (!parts.length) { models.push({ name: n, missing: true, comps: 0, groups: 0, gapMM: null, mats: "" }); continue; }
+        const C = [];   // bo'laklar: {mat, P, tris, box}
+        for (const pt of parts) for (const vs of comps(pt.P, pt.I)) {
+          const set = new Set(vs), tr = [];
+          for (let i = 0; i < pt.I.length; i += 3) if (set.has(pt.P[pt.I[i]])) tr.push(new T.Triangle(pt.P[pt.I[i]], pt.P[pt.I[i + 1]], pt.P[pt.I[i + 2]]));
+          C.push({ mat: pt.mat, P: vs, tris: tr, box: new T.Box3().setFromPoints(vs) });
+        }
+        // ikki bo'lak orasidagi masofa: cho'qqi → uchburchak (ikki tomonlama), bbox oldindan filtr
+        const dist = (a, b) => {
+          const bd = Math.hypot(...["x", "y", "z"].map((k) => Math.max(0, a.box.min[k] - b.box.max[k], b.box.min[k] - a.box.max[k])));
+          if (bd > 0.01) return bd;   // uzoq bo'laklar: bbox oralig'i (pastki baho) yetarli
+          let d = Infinity; for (const v of a.P) d = Math.min(d, distToTris(v, b.tris)); for (const v of b.P) d = Math.min(d, distToTris(v, a.tris)); return d;
+        };
+        const N = C.length, D2 = [...Array(N)].map(() => Array(N).fill(0));
+        for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) D2[i][j] = D2[j][i] = dist(C[i], C[j]);
+        // tirqishi ≤ 2 mm bo'lganlarni birlashtir; qolgan guruhlar orasidagi eng kichik masofa — "osilib turgan" tirqish
+        const g = [...Array(N).keys()], f = (x) => (g[x] === x ? x : (g[x] = f(g[x])));
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (i !== j && D2[i][j] <= 0.002) g[f(i)] = f(j);
+        const groups = [...new Set(C.map((_, i) => f(i)))];
+        let gap = 0, loose = "";
+        if (groups.length > 1) {
+          const main = groups.map((r) => [r, C.filter((_, i) => f(i) === r).reduce((s, c) => s + c.P.length, 0)]).sort((a, b) => b[1] - a[1])[0][0];
+          for (const r of groups) if (r !== main) {
+            let d = Infinity; for (let i = 0; i < N; i++) if (f(i) === r) for (let j = 0; j < N; j++) if (f(j) !== r) d = Math.min(d, D2[i][j]);
+            if (d > gap) { gap = d; const c = C.find((_, i) => f(i) === r); loose = `${c.mat} y ${r3(c.box.min.y)}…${r3(c.box.max.y)}`; }
+          }
+        }
+        models.push({ name: n, comps: N, mats: [...new Set(C.map((c) => c.mat))].join("+"), groups: groups.length, gapMM: mm(gap), loose });
+        lb[n] = new T.Box3(); for (const c of C) lb[n].union(c.box);
+      }
+      // joylashuvlar: past nuqta va iz (model bbox burchaklari) ostidagi sirtda
+      const L = D().layout;
+      for (const pl of L.placements) {
+        const [n, x, z, ry, y = 0, s = 1] = pl; if (!lb[n]) continue;
+        const M = placeM(pl), bb = lb[n], corners = [];
+        for (const cx of [bb.min.x, bb.max.x]) for (const cz of [bb.min.z, bb.max.z]) corners.push(new T.Vector3(cx, bb.min.y, cz).applyMatrix4(M));
+        const minY = y + bb.min.y * s;
+        let best = null, on = "-", sup = null;
+        for (const q of L.placements) {
+          if (q === pl || !cat.models[q[0]] || DEV_MODELS.includes(q[0])) continue;
+          const [qn, qx, qz, qry, qy = 0, qs = 1] = q, sz = cat.models[qn].size, top = qy + sz[1] * qs;
+          const loc = (p) => { const dx = p.x - qx, dz = p.z - qz, c = Math.cos(-qry), si = Math.sin(-qry); return [dx * c - dz * si, dx * si + dz * c]; };
+          const [lx, lz] = loc({ x, z });
+          if (Math.abs(lx) > (sz[0] * qs) / 2 || Math.abs(lz) > (sz[2] * qs) / 2) continue;
+          if (top <= minY + 0.05 && (best == null || top > best)) { best = top; on = qn; sup = { loc, hx: (sz[0] * qs) / 2, hz: (sz[2] * qs) / 2 }; }
+        }
+        const inside = !!sup && corners.every((c) => { const [lx, lz] = sup.loc(c); return Math.abs(lx) <= sup.hx + 0.002 && Math.abs(lz) <= sup.hz + 0.002; });
+        places.push({ name: n, x: r3(x), z: r3(z), ry: +(((ry % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)).toFixed(2), minY: r3(minY), surface: best == null ? null : r3(best), on, dyMM: best == null ? null : mm(minY - best), inside });
+      }
+      // kontakt varag'i: har qurilma turi — har xil burilishdagi 1–2 joy, old-o'ng va orqa-chap burchakdan
+      for (const n of DEV_MODELS) {
+        const xs = places.filter((p) => p.name === n), seen = new Set();
+        for (const p of xs) {
+          if (seen.has(p.ry) || seen.size >= 2) continue; seen.add(p.ry);
+          const yy = p.minY + (lb[n].max.y - lb[n].min.y) / 2;
+          for (const [k, a] of [["old", Math.PI + Math.PI / 4], ["yon", Math.PI / 2], ["orqa", Math.PI / 4]]) views.push({ label: `${n} ry ${p.ry} · ${k}`, x: p.x, y: yy, z: p.z, az: p.ry + a, zk: Math.min(12, 300 / (1.6 * Math.max(lb[n].max.x - lb[n].min.x, lb[n].max.z - lb[n].min.z, lb[n].max.y - lb[n].min.y)) / 72.6) });
+        }
+      }
+      return { models, places, views };
+    },
+    look(x, y, z, az, ZK) {
+      const { rig, camera: cam } = D(), t = new T.Vector3(x, y, z), DIST = 60, EL = Math.atan(1 / Math.SQRT2), r = DIST * Math.cos(EL);
+      const zz = (ZK * 72.6) / (innerHeight / (cam.top - cam.bottom));
+      rig.controls.maxZoom = Math.max(rig.controls.maxZoom, zz); rig.controls.target.copy(t);
+      cam.position.set(t.x + Math.sin(az) * r, t.y + Math.sin(EL) * DIST, t.z + Math.cos(az) * r);
+      cam.zoom = zz; cam.lookAt(t); cam.updateProjectionMatrix(); rig.controls.update(); window.__scene.invalidate();
+    },
     laptop() {
       const body = parts.metalDark, cs = comps(body.P, body.I);
       let gap = 0;
@@ -199,23 +309,29 @@ const HELPERS = async () => {
       }
       return { model: { parts: cs.length, gapMM: mm(gap), displayMM }, places };
     },
+    // fx kod ekrani (st.screen tekisligi) ↔ eng yaqin displey: laptop (aluminium) yoki monitor ("screen" sloti)
     screens() {
-      const L = D().layout, out = [];
-      const lps = L.placements.filter((x) => x[0] === "laptop");
+      const L = D().layout, out = [], DISP = { laptop: "aluminium", computerScreen: "screen" };
+      const quads = {}; for (const [n, mat] of Object.entries(DISP)) { const pt = devParts(n).find((x) => x.mat === mat); if (pt) quads[n] = pt; }
       L.stations.forEach((st, i) => {
         const sc = st.screen; if (!sc) return;
         const c = new T.Vector3(sc.x, sc.y, sc.z);
-        for (const pl of lps) {
-          if (Math.hypot(pl[1] - c.x, pl[2] - c.z) > 0.35) continue;
-          const M = placeM(pl), Q = disp.P.map((v) => v.clone().applyMatrix4(M));
-          const pn = new T.Plane().setFromCoplanarPoints(Q[0], Q[1], Q[2]);
-          const q = new T.Quaternion().setFromEuler(new T.Euler(sc.rx || 0, sc.ry, 0, "YXZ")), n = new T.Vector3(0, 0, 1).applyQuaternion(q);
-          const deg = Math.acos(Math.min(1, Math.abs(n.dot(pn.normal)))) * 180 / Math.PI;
-          // markaz displey to'rtburchagi ichidami (tekislikka proyeksiya, 2 uchburchak)
-          const pr = pn.projectPoint(c, new T.Vector3()), idx = disp.I;
-          let inside = false; for (let k = 0; k < idx.length; k += 3) if (new T.Triangle(Q[idx[k]], Q[idx[k + 1]], Q[idx[k + 2]]).containsPoint(pr)) inside = true;
-          out.push({ i, lx: r3(pl[1]), lz: r3(pl[2]), planeMM: mm(Math.abs(pn.distanceToPoint(c))), deg: +deg.toFixed(1), inside, size: `${r3(sc.w)}×${r3(sc.h)}` });
+        let best = null;
+        for (const pl of L.placements) {
+          const qd = quads[pl[0]]; if (!qd) continue;
+          const d = Math.hypot(pl[1] - c.x, pl[2] - c.z); if (d > 0.6 || (best && d >= best.d)) continue;
+          best = { d, pl, qd };
         }
+        if (!best) { out.push({ i, dev: "-", planeMM: null, deg: null, inside: false, size: "" }); return; }
+        const M = placeM(best.pl), Q = best.qd.P.map((v) => v.clone().applyMatrix4(M)), idx = best.qd.I;
+        let tri = null, ar = -1;   // displey tekisligi: eng katta yuzali uchburchak
+        for (let k = 0; k < idx.length; k += 3) { const t = new T.Triangle(Q[idx[k]], Q[idx[k + 1]], Q[idx[k + 2]]), a = t.getArea(); if (a > ar) { ar = a; tri = t; } }
+        const pn = tri.getPlane(new T.Plane());
+        const q = new T.Quaternion().setFromEuler(new T.Euler(sc.rx || 0, sc.ry, 0, "YXZ")), n = new T.Vector3(0, 0, 1).applyQuaternion(q);
+        const deg = Math.acos(Math.min(1, Math.abs(n.dot(pn.normal)))) * 180 / Math.PI;
+        const pr = pn.projectPoint(c, new T.Vector3());
+        let inside = false; for (let k = 0; k < idx.length; k += 3) if (new T.Triangle(Q[idx[k]], Q[idx[k + 1]], Q[idx[k + 2]]).containsPoint(pr)) inside = true;
+        out.push({ i, dev: best.pl[0], lx: r3(best.pl[1]), lz: r3(best.pl[2]), planeMM: mm(Math.abs(pn.distanceToPoint(c))), deg: +deg.toFixed(1), inside, size: `${r3(sc.w)}×${r3(sc.h)}` });
       });
       return out;
     },

@@ -134,7 +134,7 @@
  },
  "furniture": {
   "count": 38,
-  "bytes": 144612,
+  "bytes": 156372,
   "files": {
    "desk.glb": {
     "bytes": 4268,
@@ -153,25 +153,25 @@
     "clips": []
    },
    "computerScreen.glb": {
-    "bytes": 3352,
+    "bytes": 3272,
     "tris": {
-     "computerScreen_graphite": 70,
+     "computerScreen_graphite": 58,
      "computerScreen_screen": 2
     },
     "clips": []
    },
    "computerKeyboard.glb": {
-    "bytes": 2900,
+    "bytes": 12928,
     "tris": {
-     "computerKeyboard_graphite": 4,
-     "computerKeyboard_metalDark": 28
+     "computerKeyboard_graphite": 154,
+     "computerKeyboard_metalDark": 610
     },
     "clips": []
    },
    "computerMouse.glb": {
-    "bytes": 2476,
+    "bytes": 4288,
     "tris": {
-     "computerMouse_metalDark": 71
+     "computerMouse_graphite": 176
     },
     "clips": []
    },
