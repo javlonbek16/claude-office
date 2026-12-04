@@ -123,7 +123,7 @@ Tozalash: kunlik job, hub `co_app` sifatida har tenant uchun `withTenant` ichida
 
 ## 5. Migratsiya usuli
 
-Tavsiya — **oddiy SQL fayllar + o'z kichik runner'imiz** (`packages/hub/db/migrations/NNNN_nom.sql`):
+**Qaror (SA, 05.12): oddiy SQL fayllar + o'z kichik runner'imiz** (`hub/db/migrations/NNNN_nom.sql`, workspace'lar repo ildizida):
 - Faqat oldinga (forward-only). Har fayl o'z tranzaksiyasida; `-- no-transaction` sarlavhali fayl (masalan `CREATE INDEX CONCURRENTLY`) tranzaksiyasiz.
 - `schema_migrations` (version, name, sha256, applied_at): qo'llangan fayl o'zgarsa runner to'xtaydi.
 - `pg_advisory_lock` — ikki deploy bir vaqtda migratsiya qilmaydi.
@@ -167,13 +167,13 @@ Hub darajasi (QA, M-14):
 
 ## 8. Ochiq savollar
 
-1. `pg` npm bog'liqligi va migratsiya vositasi (o'z runner / dbmate) — foydalanuvchi qarori (decisions.md da kutilmoqda).
+1. `pg` npm bog'liqligi — foydalanuvchi qarori. Migratsiya vositasi hal bo'ldi: o'z runner'imiz (SA, 05.12; dbmate yuklab olishni talab qiladi).
 2. Managed Postgres provayderi va region (arch Q5) — RLS va rollar hamma yirik provayderda bor, lekin PITR va backup muddati provayderga bog'liq.
-3. Audit saqlash muddati: taklif 365 kun barcha tariflarda (hajmi kichik). BA tasdiqlasinmi?
-4. Billing webhook xom payload'i: saqlamaslik (taklif) yoki 30 kun shifrlangan (debug uchun)?
-5. Billing yozuvlari va backup muddati huquqiy talablarga (buxgalteriya, GDPR "≤ 60 kun") mosligi — huquqshunos.
+3. (BA) Audit saqlash muddati: taklif 365 kun barcha tariflarda (hajmi kichik).
+4. (BA) Billing webhook xom payload'i: saqlamaslik (taklif) yoki 30 kun shifrlangan (debug uchun)?
+5. (huquqshunos) Billing yozuvlari va backup muddati huquqiy talablarga (buxgalteriya, GDPR "≤ 60 kun") mosligi — huquqshunos.
 6. Kirish (login) audit'i: foydalanuvchi workspace'ni ochganda tenant audit'iga `session.open` yoziladi (taklif) — QM-3.6 "har kirish" shu bilan yopiladimi?
 7. Member roli (security T12) — product'da 3 rol; sxema CHECK bilan, keyin qo'shish arzon. Tasdiq kerak.
-8. IP to'liq saqlanadimi yoki 90 kundan keyin NULL (taklif)?
-9. Operator (bizning xodim) mijoz ma'lumotiga kirishi: taklif — kundalik kirish yo'q; break-glass faqat `co_migrator` paroli bilan (deploy secret'ida), har foydalanish incident yozuvi bilan. Security tasdiqlasin.
-10. MVP'da bir foydalanuvchi bir nechta workspace'da bo'la oladimi (Team taklifi orqali) — sxema qo'llaydi, UI qarori BA/SA.
+8. (BA) IP to'liq saqlanadimi yoki 90 kundan keyin NULL (taklif)?
+9. (security) Operator (bizning xodim) mijoz ma'lumotiga kirishi: taklif — kundalik kirish yo'q; break-glass faqat `co_migrator` paroli bilan (deploy secret'ida), har foydalanish incident yozuvi bilan. Security tasdiqlasin.
+10. ~~Bir foydalanuvchi bir nechta workspace'da~~ — hal (SA, 05.12): sxema qo'llaydi, MVP UI'da bitta workspace.
