@@ -78,6 +78,7 @@ test("build profile: unknown key / malformed / duplicate / bad value — rejecte
     [`CO_CHARACTER_PACK=$(touch ${marker})\n`, /build\.env:1: CO_CHARACTER_PACK yaroqsiz/],
     [`CO_CHARACTER_PACK=\`touch ${marker}\`\n`, /build\.env:1: CO_CHARACTER_PACK yaroqsiz/],
     ["CO_BRAND_ACCENT=red\n", /build\.env:1: CO_BRAND_ACCENT yaroqsiz/],
+    [`CO_BRAND_NAME=${"a".repeat(33)}\n`, /build\.env:1: CO_BRAND_NAME yaroqsiz.*32 belgidan uzun/],
     ["CO_BRAND_NAME=\"abc\n", /build\.env:1: CO_BRAND_NAME qiymatida juftsiz qo'shtirnoq/],
     ["CO_CHARACTER_PACK=ow\r\n", /build\.env:1: CR belgisi/],
   ]) {
@@ -101,6 +102,35 @@ test("build profile: unknown key / malformed / duplicate / bad value — rejecte
   const r = await h.runDeploy(sb, [], { env: { CO_CHARACTER_PACK: "../x" } });
   assert.equal(r.code, 1, r.all);
   assert.match(r.stderr, /muhitdagi CO_CHARACTER_PACK yaroqsiz/);
+});
+
+test("build profile: CO_BRAND_NAME limit equals brand.js NAME_MAX (deploy rejects what the scene would truncate)", () => {
+  const root = path.join(__dirname, "..", "..");
+  const nameMax = Number(/export const NAME_MAX = (\d+);/.exec(fs.readFileSync(path.join(root, "public/src/scene/world/brand.js"), "utf8"))[1]);
+  const limit = Number(/CO_BRAND_NAME\)(?:(?!;;)[\s\S])*?\[ "\$\(cp_len "\$v"\)" -le (\d+) \]/.exec(fs.readFileSync(path.join(root, "tools/deploy.sh"), "utf8"))[1]);
+  assert.equal(limit, nameMax);
+});
+
+test("build profile: CO_BRAND_NAME counted in code points regardless of locale (Cyrillic/emoji 32 ok, 33 rejected — same as brand.js)", async (t) => {
+  const sb = await h.makeSandbox(t);
+  for (const ch of ["Ж", "😀"]) {
+    for (const LC_ALL of ["C", "C.UTF-8"]) {
+      writeEnv(sb, `CO_BRAND_NAME=${ch.repeat(32)}\n`);
+      const ok = await h.runDeploy(sb, [], { env: { LC_ALL } });
+      assert.equal(ok.code, 0, `${ch} x32 ${LC_ALL}\n${ok.all}`);
+      writeEnv(sb, `CO_BRAND_NAME=${ch.repeat(33)}\n`);
+      const bad = await h.runDeploy(sb, [], { env: { LC_ALL } });
+      assert.equal(bad.code, 1, `${ch} x33 ${LC_ALL}\n${bad.all}`);
+      assert.match(bad.stderr, /CO_BRAND_NAME yaroqsiz — 32 belgidan uzun/);
+    }
+  }
+  // Yaroqsiz UTF-8 (yolg'iz davom baytlari cp_len'da 0 sanalardi) — rad etiladi
+  for (const bytes of [Buffer.alloc(200, 0x80), Buffer.from([0x61, 0xc0, 0xaf]), Buffer.from([0xed, 0xa0, 0x80])]) {
+    writeEnv(sb, Buffer.concat([Buffer.from("CO_BRAND_NAME="), bytes, Buffer.from("\n")]));
+    const r = await h.runDeploy(sb, [], { env: { LC_ALL: "C" } });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.stderr, /CO_BRAND_NAME yaroqsiz — yaroqli UTF-8 emas/);
+  }
 });
 
 test("build profile: no build.env — one line, build.sh command unchanged", async (t) => {

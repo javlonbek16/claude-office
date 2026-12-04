@@ -39,6 +39,17 @@ test("normalizeBrand: noto'g'ri maydonlar tashlanadi, ogohlantirish bor, xato ot
   assert.equal(long.name.length, NAME_MAX); assert.ok(long.warnings.length);
 });
 
+test("normalizeBrand: uzunlik kod nuqtasida — kirill va emoji (deploy.sh bilan bir xil), surrogat bo'linmaydi", () => {
+  const cyr = "Ж".repeat(NAME_MAX), emo = "😀".repeat(NAME_MAX);
+  for (const name of [cyr, emo]) { const b = normalizeBrand({ name }); assert.equal(b.name, name); assert.equal(b.warnings.length, 0); }
+  for (const name of [cyr + "Ж", emo + "😀", "a" + emo]) {
+    const b = normalizeBrand({ name });
+    assert.equal(Array.from(b.name).length, NAME_MAX, name);
+    assert.ok(!/[\uD800-\uDFFF]/u.test(b.name), "yolg'iz surrogat qolmasin");
+    assert.ok(b.warnings.length);
+  }
+});
+
 test("checkLogoBlob: tur va hajm chegarasi", () => {
   assert.ok(checkLogoBlob(1000, "image/png").ok);
   assert.ok(!checkLogoBlob(1000, "image/svg+xml").ok);
