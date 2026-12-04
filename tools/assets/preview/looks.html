@@ -82,13 +82,17 @@ function headOnly(mesh) {
 const TRUNK = ["spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"], ARMS = ["upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r"];
 const COVER = { top_blazer: [...TRUNK, ...ARMS, "pelvis"], top_hoodie: [...TRUNK, ...ARMS], top_long: [...TRUNK, ...ARMS], top_tee: [...TRUNK, "upperarm_l", "upperarm_r"],
   pants: ["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r"], shoes_sneaker: ["foot_l", "foot_r", "ball_l", "ball_r"] };
-const LIMIT = { top_tee: (x, y) => Math.abs(x) < 0.27, pants: (x, y) => y > 0.12 };
-function cover(mesh, nodes, root) {
+// tepa kiyimlar: bo'yin chizig'idan (old tomonda yoqa pastroq) pastini yashirish — looks.json landmarks.neckCullY
+const NECKCUT = (x, y) => y < NECK_CULL || Math.abs(x) > NECK_HW;
+const LIMIT = { top_tee: (x, y) => Math.abs(x) < 0.27 && NECKCUT(x, y), top_long: NECKCUT, top_hoodie: NECKCUT, top_blazer: NECKCUT, pants: (x, y) => y > 0.12 };
+let NECK_CULL = 9, NECK_HW = 0.1;
+function cover(mesh, nodes, root, base) {
   const hideBy = {}; for (const n of nodes) for (const b of COVER[n] || []) (hideBy[b] = hideBy[b] || []).push(LIMIT[n] || (() => true));
   const hide = new Set(Object.keys(hideBy)); if (!hide.size) return;
   const g = mesh.geometry, j = g.getAttribute("skinIndex"), w = g.getAttribute("skinWeight"), pos = g.getAttribute("position"), idx = g.index.array, keep = [], shirt = [];
   const dom = (v) => { let b = 0, bw = -1; for (let k = 0; k < 4; k++) { const x = w.getComponent(v, k); if (x > bw) { bw = x; b = j.getComponent(v, k); } } return mesh.skeleton.bones[b].name; };
   const zNeck = root.getObjectByName("neck_01").getWorldPosition(new THREE.Vector3()).y;
+  NECK_CULL = zNeck + 0.012 - 0.05; NECK_HW = base === "female" ? 0.085 : 0.11;
   for (let i = 0; i < idx.length; i += 3) {
     const t = [idx[i], idx[i + 1], idx[i + 2]];
     if (!t.every((v) => hide.has(dom(v)) && hideBy[dom(v)].some((f) => f(pos.getX(v), pos.getY(v))))) { keep.push(...t); continue; }
@@ -123,7 +127,7 @@ for (let i = 0; i < cols.length; i++) {
     g.scene.traverse((o) => { if (o.isSkinnedMesh) root.add(rebind(o, root)); });
   }
   if (gar) {
-    cover(body, Object.keys(gar[1]), root);
+    cover(body, Object.keys(gar[1]), root, base);
     const g = await load(gar[0]);
 
     g.scene.traverse((o) => {
