@@ -80,7 +80,7 @@ Bugun: bitta foydalanuvchi, bitta mashina. `server/` tmux va `cpanel-*` skriptla
 | Xodim: rol, status, model, kontekst %, bugungi tokenlar | Ha | Oxirgi snapshot. Tarix — tarif bo'yicha (24 soat / 30 / 90 kun) | Matnsiz |
 | Branch nomi, servislar holati | Ha (sozlamada o'chirsa bo'ladi) | Oxirgi snapshot | Metadata, lekin sezgir bo'lishi mumkin |
 | Bildirishnoma | Faqat `kind`, `role`, vaqt, ofis id | Ha (tarix) | Matn connector'da qoladi (G8) |
-| Ruxsat so'rovi | Tur, vosita nomi, `id` — har doim. **Buyruq matni** — faqat masofadan yozish yoqilgan bo'lsa, tranzitda | Matn saqlanmaydi va log'ga yozilmaydi | Ko'rmasdan ruxsat berish xavfli, shuning uchun matn kerak. Beta'da E2E bilan yopiladi |
+| Ruxsat so'rovi | Tur, vosita nomi, `id` — har doim. **Buyruq matni** — faqat masofadan yozish yoqilgan bo'lsa, tranzitda | Matn saqlanmaydi va log/APM/crash dump'ga yozilmaydi | Ko'rmasdan ruxsat berish xavfli, shuning uchun matn kerak. Faqat Owner/Admin'ga ko'rsatiladi, Viewer va mehmonga yuborilmaydi. Beta'da E2E bilan yopiladi |
 | Task matni (brauzer → connector) | Tranzitda | Yo'q | Faqat yozish yoqilgan bo'lsa |
 | Terminal ko'zgusi | MVP'da yo'q | — | Beta: E2E (brauzer ↔ connector kaliti, hub faqat shifrlangan baytni ko'radi) |
 | Claude/Anthropic kaliti, obuna | Hech qachon | — | Mijoz mashinasida |
@@ -97,12 +97,12 @@ Brauzer `office` ga obuna bo'ladi → hub `(tenant, device, office)` bo'yicha co
 
 ### 5.3 Auth
 - MVP: email magic-link + GitHub OAuth. O'z parollarimiz yo'q (argon2 kerak emas). Sessiya — server tomonida (Postgres), cookie `Secure; HttpOnly; SameSite=Lax`, CSRF token, atomik rate-limit.
-- **2FA (BA ↔ security ziddiyati, qaror):** MVP'da TOTP faqat **masofadan yozishni yoqqan workspace'larda Owner/Admin uchun majburiy**. Faqat ko'radiganlar uchun 2FA ixtiyoriy, hammaga taklif qilish beta'da. Shunda xavfli yo'l (yozish) MVP'dayoq himoyalanadi (security P0-3), lekin Free'dagi kuzatuvchi foydalanuvchiga onboarding og'irlashmaydi (BA). Baho: +1.5 kun.
+- **2FA (BA ↔ security ziddiyati, qaror):** MVP'da TOTP faqat **masofadan yozishni yoqqan workspace'larda Owner/Admin uchun majburiy**. Faqat ko'radiganlar uchun 2FA ixtiyoriy, hammaga taklif qilish beta'da. Shunda xavfli yo'l (yozish) MVP'dayoq himoyalanadi (security P0-3), lekin Free'dagi kuzatuvchi foydalanuvchiga onboarding og'irlashmaydi (BA). Baho: +1.5 kun. Security shartlari (05.12): (a) "yozish yoqilgan" holati connector'ning lokal flag'idan olinadi (connector `hello` da xabar beradi), bulutdagi sozlamadan emas — akkauntni egallagan odam yozishni bulutdan yoqa olmaydi; (b) hub har yozish/ruxsat xabarini o'tkazishdan oldin sessiya 2FA'dan ≤ 12 soat oldin o'tganini server tomonida tekshiradi (step-up). UI'dagi tekshiruv yetarli emas.
 - SSO (Google Workspace / SAML) — 1.0. O'z auth'imiz yoki tayyor provayder: MVP'da o'zimiz (2 usul, Postgres sessiya, RLS bilan bitta joyda). Tayyor provayder SSO paytida qayta ko'rib chiqiladi.
 - Connector: device-code oqimi (RFC 8628) — panelda bir martalik kod, DB'da faqat xesh, scope (read / write), bekor qilish, rotatsiya.
 
 ### 5.4 Masofadan yozish (ruxsat javobi, task)
-Uch qatlam: (1) connector'da sukut bo'yicha o'chiq, faqat mashinaning o'zida lokal buyruq bilan yoqiladi; (2) buyruqlar qat'iy allowlist (`answer_permission`, `task`; `exec` yo'q), `ws-validate` sxemasi bilan; (3) Owner/Admin + 2FA. Beta'da (4) brauzerdagi qurilma kaliti (WebCrypto) bilan imzo — bulut o'zi buyruq yasay olmaydi (security T1 ning to'liq yechimi). Har buyruq `id` + `seq` bilan, connector takrorni rad etadi (idempotentlik). Javob timeout'i 10 s, natija brauzerga qaytadi.
+Uch qatlam: (1) connector'da sukut bo'yicha o'chiq, faqat mashinaning o'zida lokal buyruq bilan yoqiladi; (2) buyruqlar qat'iy allowlist (`answer_permission`, `task`; `exec` yo'q), `ws-validate` sxemasi bilan; (3) Owner/Admin + 2FA step-up, hub server tomonida tekshiradi (§5.3). Beta'da (4) brauzerdagi qurilma kaliti (WebCrypto) bilan imzo — bulut o'zi buyruq yasay olmaydi (security T1 ning to'liq yechimi). Har buyruq `id` + `seq` bilan, connector takrorni rad etadi (idempotentlik). Javob timeout'i 10 s, natija brauzerga qaytadi.
 
 ## 6. WS masshtabi, hosting, narx
 
