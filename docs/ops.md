@@ -254,11 +254,12 @@ Mehmonsiz rejimda localhost'dagi boshqa sayt yoki jarayon ofisga ulana olmasin (
 ./build.sh <chiqish-papkasi>
 ```
 
+- Chiqish papkasi: yo'q, bo'sh yoki avvalgi build (ildizida `.co-build` belgisi; build.sh uni o'zi yozadi). Boshqa holat — `exit 2`: belgisiz to'la papka, fayl, symlink, `/`, `$HOME` (env va `os.userInfo()`) va uning ota papkalari, manba repo, uning ota papkalari va ichidagi papkalar (faqat `dist/` ruxsat). Yo'llar symlink/`..` ochilib solishtiriladi. Xabarda yo'l ko'rsatiladi, ichidagilar sanab chiqilmaydi. Belgisiz eski build rad etilsa — yangi papka bering yoki eskisini o'zingiz o'chirib qayta yurgizing.
 - Papkani **o'chirib** qayta yaratadi. Ko'chiradi: `server.js`, `package.json`, `server/`, `public/`, `node_modules/ws`, xterm (`xterm.js`, `xterm.css`, LICENSE) va ro'yxatdagi three.js fayllari. npm/internet kerak emas.
 - three.js fayllari ro'yxati bitta manbadan olinadi — `server/config.js` `THREE_FILES`. Yangi addon faqat shu yerga qo'shiladi, `build.sh` uni o'zi ko'chiradi.
 - Build oxirida tekshiruv: whitelist'dagi har bir three fayli, xterm, `server/`, `login.html`, `index.html` borligi. Biror fayl yo'q bo'lsa `exit 1`.
 - Dev sahifalar tarqatilmaydi: `public/ui-dev.html`, `public/ui-dev-permit.html`, `public/src/ui3/dev/` (fixture'larda lokal yo'llar bor).
-- Tekshirish: toza papkada `./build.sh /tmp/co-build && OFFICE_PORT=7801 node /tmp/co-build/server.js`.
+- Tekshirish: yangi papkada `d=/tmp/co-build-$(date +%s); ./build.sh "$d" && OFFICE_PORT=7801 node "$d/server.js"` (eski `/tmp/co-build` belgisiz bo'lsa rad etiladi).
 
 ## 6. Tekshirish
 

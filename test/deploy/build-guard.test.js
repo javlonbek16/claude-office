@@ -87,3 +87,46 @@ test("build.sh: oddiy chiqish papkasi himoyadan o'tadi (rm gacha yetadi)", (t) =
     assert.equal(r.code, 97, r.stderr);
   }
 });
+
+test("build.sh: mavjud papka — faqat bo'sh yoki .co-build belgili bo'lsa yoziladi (5-band)", (t) => {
+  const sb = sandbox(t);
+  const p = (n) => path.join(sb.root, n);
+  // ruxsat: bo'sh papka, belgili papka (ichida boshqa narsa bo'lsa ham)
+  fs.mkdirSync(p("empty"));
+  fs.mkdirSync(p("marked"));
+  fs.writeFileSync(p("marked/.co-build"), "x\n");
+  fs.writeFileSync(p("marked/server.js"), "old\n");
+  for (const n of ["empty", "marked"]) {
+    const r = sb.run([p(n)]);
+    assert.equal(r.rmCalled, true, `${n}: ${r.stderr}`);
+  }
+  // rad: belgisiz to'la papka, yashirin fayl bilan ham; fayl; papkaga symlink; belgi — symlink yoki papka
+  fs.mkdirSync(p("full"));
+  fs.writeFileSync(p("full/secret.txt"), "keep\n");
+  fs.mkdirSync(p("hidden"));
+  fs.writeFileSync(p("hidden/.env"), "keep\n");
+  fs.writeFileSync(p("afile"), "keep\n");
+  fs.symlinkSync(p("empty"), p("link-empty"));
+  fs.mkdirSync(p("marklink"));
+  fs.writeFileSync(p("marklink/data"), "keep\n");
+  fs.symlinkSync(p("marked/.co-build"), p("marklink/.co-build"));
+  fs.mkdirSync(p("markdir/.co-build"), { recursive: true });
+  for (const n of ["full", "hidden", "afile", "link-empty", "marklink", "markdir"]) {
+    const r = sb.run([p(n)]);
+    assert.equal(r.code, 2, `${n}: ${r.stderr}`);
+    assert.match(r.stderr, /rad etildi/, n);
+    assert.equal(r.rmCalled, false, `${n}: rm chaqirildi`);
+  }
+  // ichidagilar xabarda sanab chiqilmaydi
+  assert.doesNotMatch(sb.run([p("full")]).stderr, /secret\.txt/);
+  // o'qib bo'lmaydigan papka — rad (root'da chmod ishlamaydi)
+  if (process.getuid && process.getuid() !== 0) {
+    fs.mkdirSync(p("locked"));
+    fs.writeFileSync(p("locked/x"), "keep\n");
+    fs.chmodSync(p("locked"), 0o000);
+    let r;
+    try { r = sb.run([p("locked")]); } finally { fs.chmodSync(p("locked"), 0o755); }
+    assert.equal(r.code, 2, r.stderr);
+    assert.equal(r.rmCalled, false);
+  }
+});

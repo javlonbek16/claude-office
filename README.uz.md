@@ -116,6 +116,8 @@ Tiriklikni tekshirish: `curl -s http://127.0.0.1:7788/health` → `ok` (holat ma
 OFFICE_PORT=7801 node /tmp/claude-office-build/server.js
 ```
 
+Chiqish papkasi yangi, bo'sh yoki avvalgi `build.sh` chiqishi (ichida `.co-build` belgisi bor) bo'lishi kerak. Boshqa holatda exit 2 bilan rad etiladi. `/`, `$HOME` va uning ota papkalari, repo, uning ota papkalari va ichidagi papkalar (`dist/` dan tashqari) ham rad etiladi. Belgisiz eski build rad etilsa — yangi papka bering yoki eskisini o'zingiz o'chiring.
+
 ### Testlar
 
 ```bash

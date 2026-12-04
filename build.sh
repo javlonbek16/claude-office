@@ -29,8 +29,27 @@ if (bad) { console.log(o); process.exit(1); }
   echo "build.sh: chiqish papkasi xavfli, rad etildi: $out${bad:+ ($bad)} — ildiz, \$HOME, manba repo, uning ota yoki ichki papkasi bo'lmasin (repo ichida faqat dist/)" >&2
   exit 2
 fi
+# Faqat yo'q, bo'sh yoki avval build.sh yig'gan (.co-build belgisi bor) papka ustidan yoziladi (5-band).
+# Fayl, symlink yoki belgisiz to'la papka — rad (ichidagilar sanab chiqilmaydi).
+if [ -e "$out" ] || [ -L "$out" ]; then
+  if [ -L "$out" ] || [ ! -d "$out" ]; then
+    echo "build.sh: $out papka emas (fayl yoki symlink) — rad etildi. Yangi papka yo'lini bering." >&2
+    exit 2
+  fi
+  if ! { [ -f "$out/.co-build" ] && [ ! -L "$out/.co-build" ]; }; then
+    # find o'qiy olmasa ham rad (fail-closed)
+    first="$(find "$out" -mindepth 1 -maxdepth 1 -print -quit)" || first="?"
+    if [ -n "$first" ]; then
+      echo "build.sh: $out bo'sh emas va unda .co-build belgisi yo'q — rad etildi. Yangi yoki bo'sh papka bering;" \
+        "bu eski build ekaniga ishonchingiz komil bo'lsa, uni o'zingiz o'chirib qayta yurgizing." >&2
+      exit 2
+    fi
+  fi
+fi
 rm -rf -- "$out"
 mkdir -p "$out/node_modules/@xterm/xterm/lib" "$out/node_modules/@xterm/xterm/css"
+# Belgi darhol: build yarmida yiqilsa ham shu papkaga qayta build qilish mumkin
+echo "claude-office build.sh chiqishi (qayta build bu papkani to'liq almashtiradi)" >"$out/.co-build"
 cp "$src/server.js" "$src/package.json" "$src/THIRD_PARTY_NOTICES" "$out/"
 cp -r "$src/server" "$out/server"
 cp -r "$src/public" "$out/public"
