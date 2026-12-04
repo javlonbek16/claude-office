@@ -36,7 +36,7 @@ test("20 xodimli ofisda ayol ham, erkak ham bor", () => {
 });
 
 test("lookFor: kiyim/soch/tana maydonlari to'liq va ruxsat etilgan qiymatlarda", () => {
-  const OUT = ["sweater", "tshirt", "shirt", "blazer"], HAIR = ["parted", "buzz", "bald", "long", "bun"];
+  const OUT = ["sweater", "tshirt", "shirt", "blazer", "hoodie"], HAIR = ["parted", "buzz", "bald", "long", "bun"];
   for (const r of ROLES) {
     const L = lookFor(r);
     assert.ok(OUT.includes(L.outfit), `${r} outfit ${L.outfit}`);

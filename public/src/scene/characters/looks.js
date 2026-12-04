@@ -1,14 +1,14 @@
 // Xodimlarning tashqi ko'rinishi: soch, teri, shim, aksessuar (eski office3d.js jadvali bilan bir xil — xodimlar tanish qolsin).
 import { hashStr } from "../world/palette.js";
 
-// outfit: sweater | tshirt | shirt | blazer (humans.js OUTFITS) · hairStyle: parted | buzz | bald | long | bun
+// outfit: sweater | tshirt | shirt | blazer | hoodie (humans.js OUTFITS) · hairStyle: parted | buzz | bald | long | bun
 // build: to'lalik (m, −0.006…+0.02) · height: bo'y koeffitsienti · shoes: tufli/krossovka · tie: galstuk rangi
 const LOOK = {
   "team-lead": { hair: "#3b2a1a", skin: "#e0b48a", pants: "#2b2f3a", style: "short", acc: ["tie"], outfit: "blazer", tie: "#24304a", hairStyle: "parted", shoes: "#2a1d16", build: 0.004, height: 1.03 },
   "system-architect": { hair: "#8d8d8d", skin: "#d39a6a", pants: "#3a3f4b", style: "short", acc: ["glasses", "beard"], outfit: "shirt", hairStyle: "buzz", shoes: "#1b1b20", build: 0.016, height: 0.99 },
   "project-manager": { hair: "#2c2440", skin: "#f8d6c0", pants: "#2f2a3a", style: "bun", acc: ["clipboard"], outfit: "blazer", hairStyle: "bun", shoes: "#1b1b20", build: 0, height: 0.98 },
   "business-analyst": { hair: "#6e4423", skin: "#fbe0cf", pants: "#40394a", style: "long", acc: ["glasses"], outfit: "sweater", hairStyle: "long", shoes: "#5a4032", build: 0.002, height: 0.97 },
-  "backend-developer": { hair: "#1d1d1d", skin: "#c68e5f", pants: "#34465f", style: "short", acc: ["hood"], outfit: "tshirt", hairStyle: "buzz", shoes: "#e6e6e2", build: 0.01, height: 1.02 },
+  "backend-developer": { hair: "#1d1d1d", skin: "#c68e5f", pants: "#34465f", style: "short", acc: ["hood"], outfit: "hoodie", hairStyle: "buzz", shoes: "#e6e6e2", build: 0.01, height: 1.02 },
   "frontend-developer": { hair: "#c99a3a", skin: "#e2ad7c", pants: "#9a8762", style: "short", acc: ["headphones"], outfit: "tshirt", hairStyle: "parted", shoes: "#e6e6e2", build: -0.004, height: 1.0 },
   "qa-engineer": { hair: "#8e3b2f", skin: "#f5d0b5", pants: "#3a4a66", style: "long", acc: ["clipboard"], outfit: "tshirt", hairStyle: "long", shoes: "#e6e6e2", build: 0, height: 0.99 },
   "database-engineer": { hair: "#5a3825", skin: "#eac09b", pants: "#30343c", style: "short", acc: ["cap", "beard"], outfit: "sweater", hairStyle: "parted", shoes: "#1b1b20", build: 0.02, height: 1.01 },
@@ -22,7 +22,7 @@ const SKINS = ["#f1c9a5", "#e0b48a", "#c68e5f", "#a8744f", "#eac09b", "#d39a6a"]
 const FEMALE_SKINS = ["#fbe0cf", "#f8d6c0", "#f5d0b5", "#fde4d6"];   // ayol xodimlar — faqat oq tanli
 const FEMALE_HAIRS = ["#3a2418", "#6b3e22", "#a0632e", "#d8b56a", "#1e1612", "#8a3b22"];   // to'q jigarrang, kashtan, karamel, sariq, qora, mis
 const STYLES = ["short", "long", "bun"];
-const OUTFIT_POOL = ["tshirt", "shirt", "sweater", "tshirt", "blazer", "shirt"];
+const OUTFIT_POOL = ["tshirt", "shirt", "sweater", "hoodie", "blazer", "shirt"];
 const PANTS = ["#34465f", "#2b2f3a", "#9a8762", "#4a4d55", "#3a4a66", "#2a2a2e"];   // jinsi, to'q, xaki, kulrang, ko'k, qora
 const SHOES = ["#1b1b20", "#e6e6e2", "#2a1d16", "#3b3f46"];
 const BUILDS = [-0.005, 0, 0.004, 0.008, 0.014, 0.02];
