@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { computeLayout, DEVICES, DESK_H, stationAnchors } from "../../public/src/scene/world/layout.js";
+import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, stationAnchors } from "../../public/src/scene/world/layout.js";
 
 const catalog = JSON.parse(readFileSync(new URL("../../public/models/furniture/catalog.json", import.meta.url), "utf8")).models;
 const EPS = 1e-3;
@@ -21,6 +21,8 @@ test("qurilmalar o'lchami catalog.json (GLB) bilan bir xil", () => {
   for (const [n, d] of Object.entries(DEVICES)) assert.deepEqual(d.size, catalog[n].size, n);
   near(DESK_H, catalog.desk.size[1], "stol balandligi");
 });
+
+test("laptop o'lchami catalog.json bilan bir xil", () => assert.deepEqual(LEAD_LAPTOP.size, catalog.laptop.size));
 
 test("qurilmalar real o'lchamda (monitor ~27\", klaviatura, sichqoncha)", () => {
   const [mw, mh] = DEVICES.computerScreen.size, [kw, kh, kd] = DEVICES.computerKeyboard.size, [sw, , sd] = DEVICES.computerMouse.size;
@@ -67,5 +69,31 @@ test("har ish joyi anchors oladi; st.screen dunyoda anchor bilan mos (burilgan i
     const st = L.stations[0], m = L.placements.find((p) => p[0] === "computerMouse");
     const lx = (m[1] - st.x) * Math.cos(st.ry) - (m[2] - st.z) * Math.sin(st.ry);
     assert.ok(lx < 0, `sichqoncha lokal x = ${lx}`);
+  }
+});
+
+/** Burilgan to'rtburchak (lokal tizim, XZ) — SAT bilan ajratish masofasi (manfiy = kesishadi). */
+const rect = (x, z, w, d, ry = 0) => ({ x, z, ry, hw: w / 2, hd: d / 2 });
+const axesOf = (b) => [[Math.cos(b.ry), -Math.sin(b.ry)], [Math.sin(b.ry), Math.cos(b.ry)]];
+function span(b, ax) {
+  const [u, v] = axesOf(b), c = b.x * ax[0] + b.z * ax[1];
+  const r = b.hw * Math.abs(u[0] * ax[0] + u[1] * ax[1]) + b.hd * Math.abs(v[0] * ax[0] + v[1] * ax[1]);
+  return [c - r, c + r];
+}
+const sep = (a, b) => Math.max(...[...axesOf(a), ...axesOf(b)].map((ax) => { const [a0, a1] = span(a, ax), [b0, b1] = span(b, ax); return Math.max(b0 - a1, a0 - b1); }));
+const devRect = (n) => rect(...DEVICES[n].at, DEVICES[n].size[0], DEVICES[n].size[2]);
+
+test("team-lead laptopi to'liq stol ustida, qurilmalarga tegmaydi (burilgan quti)", () => {
+  const { size: [w, , d], at: [x, z], ry } = LEAD_LAPTOP, lap = rect(x, z, w, d, ry), desk = devRect("desk");
+  for (const ax of [[1, 0], [0, 1]]) {
+    const [d0, d1] = span(desk, ax), [l0, l1] = span(lap, ax);
+    assert.ok(l0 >= d0 && l1 <= d1, `laptop stoldan ${(Math.max(d0 - l0, l1 - d1) * 100).toFixed(1)} sm chiqqan (o'q ${ax})`);
+  }
+  for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) assert.ok(sep(lap, devRect(n)) > EPS, `laptop ↔ ${n}`);
+  // dunyoda: team-lead ish joyidagi laptop LEAD_LAPTOP bo'yicha joylashgan va DESK_H da turadi
+  for (const nPods of [1, 2, 4]) {
+    const L = computeLayout(nPods), st = L.stations.find((s) => s.lead), p = L.placements.find((q) => q[0] === "laptop");
+    const lx = (p[1] - st.x) * Math.cos(st.ry) - (p[2] - st.z) * Math.sin(st.ry), lz = (p[1] - st.x) * Math.sin(st.ry) + (p[2] - st.z) * Math.cos(st.ry);
+    near(lx, x, "laptop lokal x"); near(lz, z, "laptop lokal z"); near(p[3], st.ry + ry, "laptop burilishi"); near(p[4], DESK_H, "laptop balandligi");
   }
 });

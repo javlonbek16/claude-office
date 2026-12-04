@@ -28,6 +28,8 @@ export const DEVICES = {
   computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
 };
 export const DESK_H = DEVICES.desk.size[1];
+// Team-lead stolidagi laptop (lokal [x, z], burilish): stolning chap (+x) chetida, monitor va klaviaturadan ~3 sm oraliq.
+export const LEAD_LAPTOP = { size: [0.362, 0.222, 0.329], at: [0.46, 0.78], ry: -0.5 };
 // Modelning ichki nuqtalari (tools/assets/furniture.mjs convert() bbox'idan, metr): displey paneli markazi balandligi,
 // uning old yuzasi (model markazidan −Z), o'rindiq yostig'i tepasi.
 const SCREEN_PANEL = { y: 0.269, front: 0.026, w: 0.594, h: 0.363 }, SEAT_TOP = 0.458;
@@ -108,7 +110,7 @@ export function computeLayout(nPods) {
   // ---- o'ng zona: team-lead shisha xonasi
   const lx0 = x1 - RIGHT_W, lz1 = z0 + 3.3;
   const lead = station(x1 - RIGHT_W / 2 + 0.15, z0 + 1.25, 0, "lampRoundTable", true);
-  put("laptop", ...toWorld(lead.x, lead.z, 0, 0.55, 0.85), -0.5, DESK_H);
+  put("laptop", ...toWorld(lead.x, lead.z, lead.ry, ...LEAD_LAPTOP.at), lead.ry + LEAD_LAPTOP.ry, DESK_H);
   put("bookcaseClosedWide", x1 - 0.75, z0 + 0.27, 0);
   put("pottedPlant", lx0 + 0.45, z0 + 0.38, 0);
   const glass = [
