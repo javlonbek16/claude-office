@@ -8,7 +8,8 @@
 
 - AI xodimlar (Claude Code sessiyalari) **mijozning o'z mashinasida** ishlaydi, mijozning o'z Claude obunasi/API kaliti bilan. Biz Claude tokenini sotmaymiz va mijoz kodini o'z serverimizda ishga tushirmaymiz.
 - SaaS = **hosted panel** (brauzerdagi 3D ofis, akkaunt, jamoa, to'lov) + mijoz mashinasidagi **connector** (bugungi cpanel + ofis serverining "agent" qismi). Connector bulutga o'zi chiquvchi shifrlangan ulanish ochadi — mashinada tashqariga port ochilmaydi.
-- Bulutda **holat va metadata** saqlanadi (ofis, xodim, status, token soni, bildirishnomalar). Terminal matni, task matni va ruxsat dialoglari bulut orqali faqat tranzitda o'tadi, saqlanmaydi (bugungi "loglarda terminal matni yo'q" qoidasining davomi).
+- Bulutda **holat va metadata** saqlanadi (ofis, xodim, status, token soni, bildirishnomalar). Terminal matni, task matni va ruxsat dialoglari bulut orqali faqat tranzitda o'tadi, saqlanmaydi (bugungi "loglarda terminal matni yo'q" qoidasining davomi). Lekin tranzitda ham bulut matnni ko'radi — shuning uchun MVP'da terminal ko'zgusi o'chiq (faqat holat), end-to-end shifrlash (E2E) bilan ko'zgu — beta'da (security.md §0–2; qaror §9 Q4).
+- **Masofadan yozish** (ruxsat javobi, task, terminalga kiritish) connector'da **sukut bo'yicha o'chiq**; mijoz uni o'z mashinasida lokal yoqadi. Bulut buzilsa ham barcha mijozlarda shell olinmasligi uchun.
 - Tenant = **workspace** (bitta odam yoki jamoa). Workspace ichida N ta **mashina**, har mashinada N ta **ofis** (loyiha papkasi).
 
 ## 1. Maqsadli mijozlar va og'riqlari
@@ -39,8 +40,9 @@ Birinchi navbatdagi segment taklifi: **A → B** (tez sotiladi, qisqa savdo sikl
 2. Mashinani ulash: connector o'rnatish + bir martalik juftlash kodi; mashinani o'chirish/qayta ulash, qurilma tokenini bekor qilish.
 3. Ofislar ro'yxati va 3D ofis jonli holati (bugungi UI: roster, statuslar, xodim kartasi, kontekst o'lchagichi, bugungi tokenlar).
 4. Bildirishnomalar (ruxsat kutyapti, ish tugadi) — panelda.
-5. Masofadan ruxsatga javob (Yes / Yes always / No) — bugungi stale-guard qoidalari bilan; faqat Owner/Admin. *(Security tasdig'i va §9 Q4 qaroriga bog'liq.)*
-6. Xodimga task yuborish va jonli terminalni ko'rish (Owner/Admin).
+5. Masofadan ruxsatga javob (Yes / Yes always / No) — bugungi stale-guard qoidalari bilan; faqat Owner/Admin va faqat connector'da yozish lokal yoqilgan bo'lsa. *(§9 Q4 qaroriga bog'liq.)*
+6. Xodimga task yuborish (shu shartlar bilan). Jonli terminal ko'zgusi MVP'da yo'q (faqat holat) — E2E bilan beta'da.
+10. Minimal audit barcha tariflarda: kirish, qurilma ulash/o'chirish, mehmon havolasi, har yozish buyrug'i (matnsiz).
 7. Jamoa a'zolari: taklif qilish, rol berish (Owner / Admin / Viewer), chiqarish.
 8. Mehmon havolasi: faqat o'qish, tanlangan ofislar, muddatli, bekor qilinadigan.
 9. To'lov: tarif tanlash, obuna, bekor qilish, limitlarni majburiy qo'llash.
@@ -48,7 +50,8 @@ Birinchi navbatdagi segment taklifi: **A → B** (tez sotiladi, qisqa savdo sikl
 ### Should (beta)
 - Brauzer push-bildirishnomalari (telefon PWA), email/Telegram xabarnoma.
 - 2FA (TOTP) — ruxsatga javob beradiganlar uchun.
-- Audit log (kim, qachon, qaysi ruxsatga qanday javob berdi; matnsiz).
+- To'liq audit log va eksport (Team): kim, qachon, qaysi ruxsatga qanday javob berdi; matnsiz.
+- Jonli terminal ko'zgusi end-to-end shifrlash bilan (bulut matnni ko'rmaydi).
 - Token/xarajat hisobotlari (kun, ofis, xodim bo'yicha).
 - Ofis rejimlari (full / backend / frontend / devops) — ROADMAP §2.
 - Ish tarixi: kim qaysi taskni qachon boshlab tugatdi (matnsiz timeline).
@@ -72,11 +75,13 @@ Claude xarajati mijozda qoladi, shuning uchun narx — **panel uchun**, token uc
 | Bir vaqtda ofis | 1 | cheksiz | cheksiz |
 | Xodimlar ofisda | ≤ 5 | cheksiz | cheksiz |
 | Jonli 3D ofis, statuslar, bildirishnoma (panelda) | ✓ | ✓ | ✓ |
-| Masofadan ruxsat javobi / task / terminal | ✓ (faqat panel ochiq bo'lganda) | ✓ | ✓ |
+| Masofadan ruxsat javobi / task (connector'da lokal yoqilsa) | ✓ (faqat panel ochiq bo'lganda) | ✓ | ✓ |
+| Jonli terminal ko'zgusi (E2E, beta) | — | ✓ | ✓ |
 | Push / Telegram bildirishnoma | — | ✓ | ✓ |
 | Mehmon havolasi | — | 3 faol | cheksiz |
 | Tarix / token hisoboti | 24 soat | 30 kun | 90 kun |
-| Rollar (Admin/Viewer), audit log | — | — | ✓ |
+| Minimal audit (kirish, qurilma, mehmon, yozish; matnsiz) | ✓ | ✓ | ✓ |
+| Rollar (Admin/Viewer), to'liq audit log + eksport | — | — | ✓ |
 | 2FA | ✓ | ✓ | ✓ (majburiy qilish mumkin) |
 
 Narx mantig'i: Pro — AgentOps/Langfuse Core ($29–40) dan pastda, chunki yakka dasturchi uchun "qulaylik" mahsuloti va Agent View bepul; Team — o'rin bo'yicha, LangSmith ($39/o'rin) dan arzon. 14 kunlik Pro/Team sinov, kartasiz. Yillikda ~17% chegirma.
@@ -102,14 +107,16 @@ Men, Owner/Admin sifatida, o'z mashinamni workspace'ga ulab, undagi ofislarni pa
 - QM-2.5: Mashinani panelda o'chirish qurilma tokenini darhol bekor qiladi; connector qayta ulana olmaydi (yangi juftlash kerak).
 - QM-2.6: Tarif limitidan ortiq mashina ulashga urinishda juftlash kodi berilmaydi va "Tarifni oshiring" xabari chiqadi.
 - QM-2.7: Mashinada tashqaridan kiruvchi port ochilmaydi (faqat chiquvchi ulanish) — security tekshiradi.
+- QM-2.8: Yangi o'rnatilgan connector'da masofadan yozish o'chiq: paneldan ruxsat javobi/task yuborilsa connector rad etadi va panel "yozish bu mashinada o'chiq" deb ko'rsatadi. Yoqish faqat mashinaning o'zida (lokal buyruq) mumkin; paneldan yoqib bo'lmaydi.
 
 ### US-3 Jonli ofisni ko'rish va boshqarish
 Men, workspace a'zosi sifatida, istalgan brauzerdan ofisdagi xodimlar holatini real vaqtda ko'rmoqchiman.
 - QM-3.1: Xodim holati o'zgargach (ishlayapti / kutyapti / bo'sh / uxlayapti) panelda ≤ 3 soniyada aks etadi.
 - QM-3.2: Ruxsat dialogi chiqqanda bildirishnoma ≤ 3 soniyada keladi; Owner/Admin javob bersa javob bugungi stale-guard bilan tekshiriladi, eskirgan dialogga tugma bosilmaydi va "dialog o'zgargan" xabari chiqadi.
 - QM-3.3: Viewer rolida terminal, task yuborish, model almashtirish va ruxsat tugmalari ko'rinmaydi va server tomonda ham rad etiladi.
-- QM-3.4: Terminal matni, task matni va ruxsat matni bulut bazasida/loglarida saqlanmaydi (security tekshiruvi).
+- QM-3.4: Terminal matni, task matni va ruxsat matni bulut bazasida/loglarida saqlanmaydi (security tekshiruvi). MVP'da terminal ko'zgusi bulut orqali umuman yuborilmaydi.
 - QM-3.5: Bitta foydalanuvchi faqat o'z workspace'i ofislarini ko'radi; boshqa workspace ofis id'si bilan so'rov 404 qaytaradi (tenant izolyatsiyasi).
+- QM-3.6: Har kirish, qurilma ulash/o'chirish, mehmon havolasi yaratish/bekor qilish va har yozish buyrug'i (ruxsat javobi, task) audit'ga matnsiz yoziladi (vaqt, aktor, amal, obyekt id); Owner o'z workspace audit'ini panelda ko'radi — barcha tariflarda.
 
 ### US-4 Jamoa a'zolari
 Men, Owner sifatida, hamkasblarimni workspace'ga taklif qilib, huquqlarini boshqarmoqchiman.
@@ -170,14 +177,16 @@ Men, Owner sifatida, workspace va ma'lumotlarimni butunlay o'chirmoqchiman.
 | MVP | Akkaunt + workspace | Magic-link/GitHub bilan kirib Free workspace oladi (US-1) | Must | SA: auth xizmati; security |
 | MVP | Connector + juftlash | Kod bilan mashina 30 s ichida online, tokenni bekor qilish ishlaydi (US-2) | Must | Panel CLI repoga olib kirilishi (ROADMAP §4.1); SA: relay |
 | MVP | Hosted jonli ofis | Holat ≤3 s, tenant izolyatsiyasi, Viewer cheklovi (US-3) | Must | Bugungi UI/protokol v2 multi-tenant'ga moslanishi |
-| MVP | Masofadan ruxsat/task/terminal | Stale-guard saqlangan, matn bulutda saqlanmaydi (QM-3.2, 3.4) | Must | Security tasdig'i; §9 Q4 |
+| MVP | Masofadan ruxsat/task | Stale-guard saqlangan, matn saqlanmaydi, connector'da yozish sukut bo'yicha o'chiq (QM-3.2, 3.4, 2.8) | Must | Security; §9 Q4 |
+| MVP | Minimal audit (barcha tariflar) | Kirish/qurilma/mehmon/yozish matnsiz yoziladi (QM-3.6) | Must | Security |
 | MVP | Jamoa a'zolari va rollar | Taklif, 3 rol, oxirgi Owner himoyasi (US-4) | Must | Akkaunt |
 | MVP | Mehmon havolasi | Muddatli, bekor qilinadi, faqat o'qish (US-5) | Must | Bugungi B9 mehmon filtri |
 | MVP | To'lov va limitlar | Checkout → ≤1 daq tarif, grace 7 kun, muzlatish (US-6) | Must | §9 Q3 provayder, yuridik shaxs |
 | MVP | Akkauntni o'chirish | 30 kunda to'liq o'chirish (US-7) | Must | Maxfiylik siyosati |
 | Beta | Push/Telegram bildirishnoma | Ruxsat kutganda telefon ≤10 s da xabar oladi | Should | PWA |
 | Beta | 2FA | TOTP; Team'da majburiy qilish mumkin | Should | Akkaunt |
-| Beta | Audit log | Har ruxsat javobi/kirish matnsiz yoziladi, Team'da ko'rinadi | Should | Security |
+| Beta | To'liq audit log + eksport | Team'da filtr va eksport | Should | Minimal audit |
+| Beta | E2E terminal ko'zgusi | Bulut terminal matnini o'qiy olmaydi (security tekshiradi) | Should | SA: kalit almashish |
 | Beta | Token/xarajat hisoboti | Kun/ofis/xodim kesimida, tarif bo'yicha tarix | Should | Connector metrikalari |
 | Beta | Ofis rejimlari | Ofis ochishda rejim tanlanadi (ROADMAP §2) | Should | Rollar konfiguratsiyasi |
 | 1.0 | SSO, hisob-faktura | Google/SAML bilan kirish; yillik invoice | Could | Team mijozlari talabi |
@@ -189,7 +198,7 @@ Men, Owner sifatida, workspace va ma'lumotlarimni butunlay o'chirmoqchiman.
 1. **Biznes modeli:** yopiq SaaS yoki open-core (lokal versiya ochiq va bepul, bulut/jamoa pullik)? README va ROADMAP §4 hozir "open source" deydi.
 2. **Mahsulot chegarasi:** biz o'z rollar/jamoa freymvorkimizni (cpanel + rollar) sotamizmi yoki **istalgan** Claude Code sessiyasini kuzatadigan panelni? Ikkinchisi bozorni kengaytiradi, lekin Agent View bilan to'g'ridan-to'g'ri raqobat.
 3. **Narx va to'lov:** Free / Pro $12 / Team $20·o'rin ma'qulmi? Provayder: Paddle/Lemon Squeezy (global, soliqni o'zi hal qiladi) yoki Payme/Click (UZ)? Qaysi yuridik shaxs nomidan sotiladi?
-4. **Masofadan boshqarish MVP'dami:** ruxsatga javob/task/terminal bulut orqali birinchi relizdayoq bo'ladimi yoki MVP faqat-ko'rish (xavfsizroq, lekin qiymati past)?
+4. **Masofadan boshqarish MVP'dami:** BA+security tavsiyasi — MVP'da ruxsat javobi/task bor, lekin connector'da sukut bo'yicha o'chiq (mijoz lokal yoqadi), terminal ko'zgusi yo'q, E2E ko'zgu beta'da. Muqobil: MVP butunlay faqat-ko'rish (xavfsizroq, qiymati past) yoki ko'zgu MVP'dayoq E2E'siz (tezroq, xavfliroq).
 5. **Birinchi segment:** yakka dasturchi (Pro) yoki jamoa/kompaniya (Team)? Ustuvorlik va marketing shunga qarab.
 
 ## Manbalar (raqobatchilar, 2026)
