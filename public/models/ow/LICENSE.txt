@@ -2,7 +2,12 @@ Office Worker personajlari (ow1, ow2, ow3, ow6 va -lod1 nusxalari):
   "Office Worker 1 - Animated", "Office Worker 2 - Animated", "Office Worker 3 - Animated",
   "Office Worker 6 - Animated" — muallif Tony Flanagan. Litsenziya: CC-BY (Creative Commons Attribution).
   Manba: Fab (foydalanuvchi 2026-12-04 da yuklagan zip'lar; zip ichida litsenziya fayli yo'q).
-  Aniq sahifa URL va CC BY versiyasi: [ANIQLANMOQDA — foydalanuvchi Fab sahifasidan beradi, Reliz F'dan oldin to'ldiriladi]
+  Fab yuklash oynasida: "Creative Commons (CC-BY)" — CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/;
+  versiyani foydalanuvchi tasdiqlaydi). Asli 2022 yil Sketchfab.
+    Office Worker 1 - Animated: https://www.fab.com/listings/c8b735b5-5f3f-499b-8e83-d53291f7303c
+    Office Worker 2 - Animated: https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839
+    Office Worker 3 - Animated: https://www.fab.com/listings/007f9793-e57c-47dd-9ee0-0829a57bf1e4
+    Office Worker 6 - Animated: https://www.fab.com/listings/c16b3db0-90ab-4e8d-b390-50a98403c651
   Arxivlar (sha256 boshi): office-worker-1-animated.zip e68951615bf8f8e8…, office-worker-2-animated.zip c9d0233b91de3a22…,
   office-worker-3-animated.zip 9a81a75560d50fbb…, office-worker-6-animated.zip 1bddca9b058ad14a…
 

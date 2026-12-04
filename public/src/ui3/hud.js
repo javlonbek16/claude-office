@@ -64,6 +64,10 @@ export function mount(el, { store, actions, scene, bus }) {
     row([["1"], " / ", ["2"], " / ", ["3"], ", ", ["Y"], " / ", ["N"]], K.permit),
     row([["Esc"]], K.close),
     row([["?"]], K.help),
+    // CC BY atributsiyasi (models/ow/LICENSE.txt: manba sahifalari va o'zgartirishlar)
+    h("div", { class: "co-keys__group" }, S.hud.creditsTitle),
+    h("div", { class: "co-keys__credits co-muted" }, S.hud.credits, " ",
+      h("a", { href: "models/ow/LICENSE.txt", target: "_blank", rel: "noopener" }, S.hud.creditsLink)),
     // hints.js: ko'rilgan maslahatlarni tozalaydi (bus "hints-reset")
     bus ? h("button", { type: "button", class: "co-linkbtn co-keys__reset", onclick: () => { bus.emit("hints-reset"); setHelp(false); } }, S.hints.reset) : null);
   const helpBtn = h("button", {

@@ -179,4 +179,4 @@ Loyiha hali tashqi hissalar uchun ochiq emas. Ommaviy relizgacha:
 
 **TBD** — hali tanlanmagan.
 
-Uchinchi tomon qismlari o'z litsenziyasida qoladi: three.js (MIT), xterm.js (MIT), ws (MIT), Office Worker personajlari — Tony Flanagan (CC BY, o'zgartirilgan — `public/models/ow/LICENSE.txt`), Quaternius personaj modellari va animatsiyalari (CC0), Inter va JetBrains Mono shriftlari (SIL OFL), Lucide ikonkalari (ISC). Asset'lar yonidagi `LICENSE.txt` / `README.md` fayllariga qarang.
+Uchinchi tomon qismlari o'z litsenziyasida qoladi: three.js (MIT), xterm.js (MIT), ws (MIT), Office Worker personajlari — Tony Flanagan (CC BY 4.0, o'zgartirilgan — `public/models/ow/LICENSE.txt`), Quaternius personaj modellari va animatsiyalari (CC0), Inter va JetBrains Mono shriftlari (SIL OFL), Lucide ikonkalari (ISC). Asset'lar yonidagi `LICENSE.txt` / `README.md` fayllariga qarang.
