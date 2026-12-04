@@ -1,5 +1,5 @@
 // WebSocket: ulanishlar, xabarlarni marshrutlash, klient holati, bildirishnoma broadcast'i.
-// Klient: { ws, office, v: 1|2|3, caps, visible, guest, mirror, chosen }. Klient {t:"hello", v} yuboradi (v>=3 — 3,
+// Klient: { ws, office, v: 1|2|3, vLocked, caps, visible, guest, mirror, chosen }. Klient {t:"hello", v} yuboradi (v>=3 — 3,
 // v>=2 — 2), yubormagani v1 (v1 va v2 — bir xil `pane` shakli, farq faqat bildirishnomalarda).
 // Ichki model — barqaror agent/servis id'lari (runtime `resolve`); wire shakli faqat chekkada: server/protocol/v2.js
 // (`pane`) yoki v3.js (`agentId`/`serviceId`), client.v bo'yicha. caps (server/policy.js) — ulanishda bir marta,
@@ -167,6 +167,10 @@ function createRouter({
     const r = validateClientFrame(raw, client.v);
     if (!r.ok) return rejected(client, r);
     const m = r.msg;
+    // Versiya ulanishda bir marta qotadi: birinchi hello bilan, hello'siz klientda — birinchi boshqa kadr bilan
+    // (pane shakli). Keyingi hello'lar jim tashlanadi (docs/decisions.md 2026-12-05)
+    const vLocked = client.vLocked;
+    client.vLocked = true;
     if (typeof m.dir === "string" && m.dir.trim()) m.dir = normalizeDir(m.dir, home);
     // close_office: ofis nomi yoki aynan "close" tasdig'i bo'lmasa — kadr tashlanadi (mehmonga ham javobsiz)
     if (m.t === "close_office" && (typeof m.office !== "string" || m.confirm !== "close")) {
@@ -190,7 +194,8 @@ function createRouter({
       case "hello": {
         // faqat son yoki satr: chuqur ichma-ich massivda Number() rekursiv toString bilan stack'ni to'ldiradi (chaos testi).
         // await'siz: keyingi kadr yangi RULES bilan tekshiriladi. v3 chegarasidan o'tilsa holat va bildirishnomalar
-        // yangi shaklda qayta yuboriladi
+        // yangi shaklda qayta yuboriladi. Qotgan versiyada hello — javobsiz, holat o'zgarmaydi
+        if (vLocked) return debug("ws: hello — versiya allaqachon qotgan");
         if (typeof m.v !== "number" && typeof m.v !== "string") break;
         const n = Number(m.v);
         const was = client.v;
@@ -412,7 +417,7 @@ function attachWs({
   });
 
   wss.on("connection", (ws, req) => {
-    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false, caps: null };
+    const client = { ws, office: null, v: 1, visible: true, guest, mirror: null, chosen: false, closed: false, caps: null, vLocked: false };
     // verifyClient va connection bir xil tick'da (sinxron) — tekshiruv va hisob orasida boshqa ulanish kirmaydi
     if (guest) {
       client.ip = clientIp(req);

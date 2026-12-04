@@ -127,7 +127,7 @@ test("v2|v3 bitta serverda: holat, ko'zgu, amallar, ruxsat, bildirishnoma — ha
   }
 });
 
-test("hello v3 await'siz: keyingi kadr shu zahoti v3 qoidalari bilan; v3 -> v2 qaytsa holat yana pane bilan", async () => {
+test("hello v3 await'siz: keyingi kadr shu zahoti v3 qoidalari bilan; keyingi hello v2 — jim, v3 qotgan", async () => {
   const s = await startServer();
   try {
     const c = s.connect();
@@ -136,10 +136,37 @@ test("hello v3 await'siz: keyingi kadr shu zahoti v3 qoidalari bilan; v3 -> v2 q
     c.send({ t: "hello", v: "3" });
     c.send({ t: "watch", agentId: LEAD }); // xuddi shu tick'da
     await c.next("screen", (m) => m.agentId === LEAD);
+    const n = c.msgs.length;
     c.send({ t: "hello", v: 2 });
+    c.send({ t: "office", sess: "cp-a" });
+    const st = await c.next("state", (m) => m.office);
+    assert.strictEqual(st.office.agents[0].agentId, LEAD);
+    assert.ok(!("pane" in st.office.agents[0]));
+    assert.ok(!c.msgs.slice(n).some((m) => m.t === "notifs" && m.initial), "takror hello'ga bildirishnoma qayta ketmaydi");
+  } finally {
+    await s.close();
+  }
+});
+
+test("versiya qotadi: v2 o'rtasida hello {v:3} — javobsiz, kadrlar baribir v2 (pane bor, agentId yo'q)", async () => {
+  const s = await startServer();
+  try {
+    const c = s.connect();
+    await c.opened;
+    c.send({ t: "hello", v: 2 });
+    await c.wait("state", (m) => m.office && m.office.sess === "cp-a");
+    const n = c.msgs.length;
+    c.send({ t: "hello", v: 3 });
+    c.send({ t: "office", sess: "cp-a" });
     const st = await c.next("state", (m) => m.office);
     assert.strictEqual(st.office.agents[0].pane, "%1");
     assert.ok(!("agentId" in st.office.agents[0]));
+    c.send({ t: "watch", pane: "%1" });
+    const scr = await c.next("screen", (m) => m.pane === "%1");
+    assert.ok(!("agentId" in scr));
+    const late = c.msgs.slice(n);
+    assert.ok(!late.some((m) => m.t === "hello" || (m.t === "notifs" && m.initial)), "takror hello'ga javob yo'q");
+    assert.ok(late.some((m) => S.paneKeys(m).length), "v2 kadrlarida pane bor");
   } finally {
     await s.close();
   }

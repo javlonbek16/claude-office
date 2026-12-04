@@ -287,6 +287,17 @@ test("hello: chuqur ichma-ich v (massiv) — xato tashlamaydi, v1 qoladi; son/sa
   assert.strictEqual(b.client.v, 2);
 });
 
+test("hello'siz klient: birinchi boshqa kadrdan keyin versiya qotadi, kech hello {v:3} — jim", async () => {
+  const { client, send } = setup();
+  await send({ t: "visibility", hidden: false });
+  await send({ t: "hello", v: 3 });
+  assert.strictEqual(client.v, 1);
+  const b = setup();
+  await b.send({ t: "hello", v: 2 });
+  await b.send({ t: "hello", v: 3 });
+  assert.strictEqual(b.client.v, 2);
+});
+
 // --- F-5a(2): caps (docs/protocol-v3.md §6.5) va v3 kadrlari ---
 
 test("caps: runtime'da close/permissions yo'q egasi — close_office va answer_permission err cap, task jim; mehmon — err guest", async () => {
