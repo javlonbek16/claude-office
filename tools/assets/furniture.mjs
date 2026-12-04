@@ -120,7 +120,7 @@ gltfpack -cc (EXT_meshopt_compression). Modellar (${names.length}): ${names.join
 Ish joyi qurilmalari (${names.filter((n) => manifest.models[n]._src === "fab-devices").join(", ")}) — Kenney EMAS:
 "Office Worker 2 - Animated" by Tony Flanagan — https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839
 (Fab; asli 2022 Sketchfab). Litsenziya: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
-(Fab listing license link; foydalanuvchi tasdiqlaydi — yuklash oynasida "Creative Commons (CC-BY)").
+(Fab yuklash oynasida "Creative Commons (CC-BY)"; litsenziya 2026-12-04 da foydalanuvchi tomonidan tasdiqlangan).
 O'zgartirilgan: OW2 sahnasidagi "Table" mesh'idan monitor va klaviatura ajratib olindi, klaviatura dekimatsiya qilindi (×0.25),
 materiallar palitra slotlariga almashtirildi (displey yuzasi "screen"), pivot pastki markazga ko'chirildi
 (tools/assets/blender/fab_devices.py → tools/assets/src/fab-devices/*.obj → furniture.mjs).
