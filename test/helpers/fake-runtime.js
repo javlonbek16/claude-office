@@ -59,7 +59,8 @@ function createFakeRuntime({ offices = {}, conversations = {}, terminal = false,
     },
   };
   const { runtime, emit } = createRuntime({
-    capabilities: { mirror: terminal, input: terminal, permissions, services: true, branch: false, terminal },
+    capabilities: { mirror: terminal, input: terminal, permissions, services: true, branch: false, terminal,
+      task: true, model: true, open: true, close: true, convos: true },
     ops: {
       listOffices: async () => ({ offices: Object.keys(world) }),
       snapshot: async ({ offices: list = [] }) => ({

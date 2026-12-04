@@ -87,7 +87,7 @@ const OFFICE_NAME = str({ pattern: /^cp-/ });       // listOffices faqat cp-* ni
 const LIMITS = Object.freeze({
   maxPayload: 64 * 1024, notifs: 200, helpers: 4,
   prompt: 200, detail: 200, label: 120, options: 9,
-  fitCols: [40, 400], fitRows: [10, 200], id: 64, choice: 8,
+  fitCols: [40, 400], fitRows: [10, 200], id: 64, choice: 8, agentId: 64,
 });
 const MODELS = ["opus", "sonnet", "haiku", "fable"]; // server/config.js MODELS
 const PERM_ERR = ["guest", "pane", "stale", "choice", "tmux"];
@@ -244,6 +244,28 @@ const CLIENT = {
   // confirm aynan "close" bo'lmasa server kadrni tashlaydi; mehmonga — close-result err:"guest"
   close_office: obj({ t: lit("close_office"), office: CLOSE_OFFICE, confirm: lit("close"), force: opt(bool()) }),
 };
+// --- klient -> server, v3 (docs/protocol-v3.md §3, §6.3): pane o'rniga agentId/serviceId; qolgan turlar CLIENT dagi kabi ---
+const AGENT_ID = str({ min: 1, max: LIMITS.agentId, pattern: /^[A-Za-z0-9_-]{1,64}$/ }); // server/ws-validate.js ID_RE
+const idOf = (m) => ["agentId", "serviceId"].filter((k) => m[k] != null && m[k] !== "");
+// watch: ko'pi bilan bittasi (ikkalasi bo'sh — drawer yopildi); fit/scroll/input: aynan bittasi (§7-1)
+const oneId = (m) => (idOf(m).length === 1 ? null : "agentId yoki serviceId — aynan bittasi");
+const target = { agentId: opt(AGENT_ID), serviceId: opt(AGENT_ID) };
+const v3 = (t, head, refine) => {
+  const { pane, t: _t, ...rest } = CLIENT[t].props; // pane va t tashlanadi
+  return obj({ t: lit(t), ...head, ...rest }, refine ? { refine } : {});
+};
+const CLIENT_V3 = {
+  ...CLIENT,
+  watch: obj({ t: lit("watch"), agentId: opt(any(nul(), lit(""), AGENT_ID)), serviceId: opt(any(nul(), lit(""), AGENT_ID)) },
+    { refine: (m) => (idOf(m).length > 1 ? "agentId yoki serviceId — ko'pi bilan bittasi" : null) }),
+  fit: v3("fit", target, oneId),
+  scroll: v3("scroll", target, oneId),
+  input: v3("input", target, oneId),
+  task: v3("task", { agentId: AGENT_ID }),
+  model: v3("model", { agentId: AGENT_ID }),
+  answer_permission: v3("answer_permission", { agentId: AGENT_ID }),
+};
+
 // Mehmon serveri qabul qiladigan turlar (server/ws.js GUEST_OK); answer_permission, close_office — faqat err:"guest" javobi
 const GUEST_CLIENT = ["hello", "visibility", "office"];
 
@@ -259,6 +281,6 @@ function check(dir, msg, { guest = false, showBranch = false } = {}) {
 
 module.exports = {
   validate, check, str, num, bool, nul, lit, any, arr, obj, opt,
-  SERVER, CLIENT, GUEST_SERVER, GUEST_CLIENT, guestServer,
+  SERVER, CLIENT, CLIENT_V3, GUEST_SERVER, GUEST_CLIENT, guestServer,
   Permission, PermissionCore, Agent, Office, Notif, LIMITS, MODELS, PERM_ERR, CLOSE_ERR,
 };

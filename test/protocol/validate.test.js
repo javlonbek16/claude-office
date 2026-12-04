@@ -95,3 +95,32 @@ test("schemas.cjs klient sxemasiga mos har kadr kadr tekshiruvidan o'tadi; chega
     assert.ok(r.ok, `${JSON.stringify(m)} → ${r.reason}`);
   }
 });
+
+test("v3: schemas.cjs CLIENT_V3 ga mos har kadr validateClientFrame(_, 3) dan o'tadi, v2 da pane'siz kadr rad", () => {
+  assert.strictEqual(LIMITS.agentId, S.LIMITS.agentId);
+  const A = "a_0123456789abcdef", SV = "s_0123456789abcdef";
+  const samples = [
+    { t: "hello", v: 3 }, { t: "visibility", hidden: false }, { t: "office", sess: "cp-a" },
+    { t: "watch", agentId: A }, { t: "watch", serviceId: SV }, { t: "watch", agentId: null }, { t: "watch", agentId: "", serviceId: "" },
+    { t: "fit", agentId: A, cols: 40, rows: 10 }, { t: "fit", serviceId: SV, cols: 400, rows: 200 },
+    { t: "scroll", agentId: A, up: true }, { t: "scroll", serviceId: SV, up: false, n: 2, x: 5, y: 5 },
+    { t: "input", agentId: A, data: "ls\r" }, { t: "input", serviceId: SV, data: "q" }, { t: "task", agentId: A, text: "x" },
+    ...S.MODELS.map((model) => ({ t: "model", agentId: A, model })),
+    { t: "convos", dir: "~/x" }, { t: "open", dir: "/x", resume: null },
+    { t: "answer_permission", agentId: "x".repeat(S.LIMITS.agentId), id: "a".repeat(S.LIMITS.id), choice: "y", confirm: "always" },
+    { t: "close_office", office: "cp-a", confirm: "close" },
+  ];
+  assert.deepStrictEqual(Object.keys(S.CLIENT_V3).sort(), Object.keys(S.CLIENT).sort());
+  for (const t of Object.keys(S.CLIENT_V3)) assert.ok(samples.some((m) => m.t === t), `namuna yo'q: ${t}`);
+  for (const m of samples) {
+    assert.deepStrictEqual(S.validate(S.CLIENT_V3[m.t], m), [], JSON.stringify(m));
+    const r = validateClientFrame(JSON.stringify(m), 3);
+    assert.ok(r.ok, `${JSON.stringify(m)} → ${r.reason}`);
+    if ("agentId" in m || "serviceId" in m) assert.match(validateClientFrame(JSON.stringify(m)).reason, /^unknown_field:(agentId|serviceId)$/);
+  }
+  // v3 sxemasida pane yo'q; aynan bitta id (ws.js tashlaydi, validator faqat tur)
+  for (const m of [{ t: "task", pane: "%1", text: "x" }, { t: "fit", agentId: A, serviceId: SV, cols: 40, rows: 10 }, { t: "input", data: "x" },
+    { t: "watch", agentId: A, serviceId: SV }]) {
+    assert.notDeepStrictEqual(S.validate(S.CLIENT_V3[m.t], m), [], JSON.stringify(m));
+  }
+});
