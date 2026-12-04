@@ -11,7 +11,7 @@ commercial="${COMMERCIAL:-}"
 out="${1:?Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>}"
 rm -rf "$out"
 mkdir -p "$out/node_modules/@xterm/xterm/lib" "$out/node_modules/@xterm/xterm/css"
-cp "$src/server.js" "$src/package.json" "$out/"
+cp "$src/server.js" "$src/package.json" "$src/THIRD_PARTY_NOTICES" "$out/"
 cp -r "$src/server" "$out/server"
 cp -r "$src/public" "$out/public"
 # Paketlar: manifest tekshiruvi, faol personaj paketi, tijoriy build'da notijoriy paketlar olib tashlanadi
