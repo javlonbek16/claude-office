@@ -46,6 +46,7 @@ const wrap = $("scene-wrap");
 const labelLayer = $("labels");
 const scene = createScene(wrap, {
   assetsBase: "models/", quality: store.get().ui.quality, labelLayer,
+  characters: params.get("chars") || undefined,         // personaj paketi id (public/packs/<id>), sukut — packs/index.json active
   roles: { HELPER_COLORS, SHORT, ALIAS },
   reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
 });
