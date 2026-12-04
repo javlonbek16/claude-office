@@ -4,7 +4,7 @@
 #   masalan: tools/qa/scene-accept.sh reliz-d 1a2b3c4 /tmp/qa-acc-E
 # Qadamlar: git archive → /tmp (node_modules symlink) · test/client (keyin) · sandbox 12 rol · ikki server (keyin 7781, oldin 7784)
 #   · VIS-01 sukut kadr oldin|keyin (haqiqiy ilova, 12 xodim) · VIS-02 harness 20 xodim (kunduz + kechqurun)
-#   · VIS-04 tri/draw 12/20 va idle 0 fps · VIS-05 IK/ifoda probe 12/20 · page-smoke (CSP, 404, konsol, close UI) keyin serverida.
+#   · VIS-04 tri/draw 12/20 va idle 0 fps · VIS-05 IK/ifoda probe 12/20 · VIS-08 kontakt (scene-contact.js) · page-smoke (CSP, 404, konsol, close UI) keyin serverida.
 # ~12–15 daqiqa (SwiftShader). Og'ir ish: oldin `uptime` (1-min load ≤ 16). Portlar: 7781–7784 (QA). Jonliga tegmaydi.
 set -u
 BEFORE_REF=${1:?oldin-ref kerak}; AFTER_REF=${2:?keyin-ref kerak}; OUT=${3:-/tmp/qa-acc-$(date +%H%M)}
@@ -57,6 +57,8 @@ node "$QA/scene-tris.js" '[["oldin n=12",7783,"n=12&hud=0",15000],["keyin n=12",
 step "VIS-05 IK/ifoda probe (keyin)"
 node "$QA/scene-probe.js" 7782 "n=12&hud=0" 15 "$OUT/probe-12.png" | tee "$OUT/probe-12.txt" | tail -1
 node "$QA/scene-probe.js" 7782 "n=20&hud=0" 25 "$OUT/probe-20.png" | tee "$OUT/probe-20.txt" | tail -1
+step "VIS-08 kontakt: laptop, barmoq↔laptop, idle qo'l↔bosh/bo'yin + kontakt varag'i (keyin)"
+node "$QA/scene-contact.js" 7782 "$OUT/contact" | tee "$OUT/contact.txt" | tail -1
 
 step "page-smoke (keyin serveri 7781)"
 node "$QA/page-smoke.js" 7781 "$OUT/smoke-after.png" > "$OUT/smoke.json"; echo "smoke exit $? — $OUT/smoke.json"

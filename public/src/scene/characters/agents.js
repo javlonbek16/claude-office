@@ -114,6 +114,8 @@ function headShapeOf(H) {
 // Soch qalinligi turmak bo'yicha (m).
 const HAIR_PAD = { afro: 0.06, long: 0.03, bob: 0.03, curly: 0.025, bald: 0.006, buzz: 0.008 };
 const NECK_R = 0.058, NECK_PAD = 0.018;
+// Bo'g'in markazidan barmoq sirtigacha (m): o'lchov suyak nuqtasida, kesishuv esa mesh sirtida ko'rinadi
+const FINGER_R = 0.009;
 // Yoqa/kapyushon bo'yin atrofida qalinroq (m): blazer va ko'ylak yoqasi, xudi kapyushoni
 const COLLAR_PAD = { blazer: 0.022, shirt: 0.012, hoodie: 0.025 };
 const PROBE_BONES = ["thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand",
@@ -130,12 +132,13 @@ function headPush(H, sd, sh, pad, collar, out) {
     if (!b) continue;
     const w = b.getWorldPosition(new THREE.Vector3());
     sh.bone.worldToLocal(_hl.copy(w)).sub(sh.c);
-    const q = Math.hypot(_hl.x / (sh.r.x + pad / s), _hl.y / (sh.r.y + pad / s), _hl.z / (sh.r.z + pad / s));
+    const pr = (pad + FINGER_R) / s;
+    const q = Math.hypot(_hl.x / (sh.r.x + pr), _hl.y / (sh.r.y + pr), _hl.z / (sh.r.z + pr));
     if (q < 1) {
       const depth = (1 - q) * _hl.length() * s;
       if (depth > worst) { worst = depth; out.copy(w).sub(_hc).normalize().multiplyScalar(depth); }
     }
-    const c = _ns.closestPointToPoint(w, true, _hp), d = w.distanceTo(c), depth = (NECK_R + NECK_PAD + collar) * s - d;
+    const c = _ns.closestPointToPoint(w, true, _hp), d = w.distanceTo(c), depth = (NECK_R + NECK_PAD + collar + FINGER_R) * s - d;
     if (depth > worst && d > 1e-5) { worst = depth; out.copy(w).sub(c).normalize().multiplyScalar(depth); }
   }
   return worst;
