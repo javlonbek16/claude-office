@@ -144,6 +144,7 @@ for (let i = 0; i < cols.length; i++) {
     const g = await load(gar[0]);
 
     g.scene.traverse((o) => {
+      if (o.name === "belt" && gar[1].pants && gar[1].top_blazer) gar[1].belt = [gar[1].pants[1]];
       if (!o.isSkinnedMesh || !gar[1][o.name]) return;
       const m = rebind(o, root); const pc = gar[1][o.name]; const pal = [0, 1, 2].map((k) => new THREE.Color(pc[k] || pc[0]));
       // COLOR_0: r asosiy, g aksent, b oq detal -> palitra (preview uchun vertex rangini qayta yozamiz)

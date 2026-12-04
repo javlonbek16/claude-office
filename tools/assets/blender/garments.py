@@ -32,7 +32,7 @@ CROTCH = min(p.z for p, b in PTS if b == "pelvis" and abs(p.x) < 0.03)
 Z_WAIST = bone("spine_01").z
 SH_X = bone("upperarm_l").x
 # etak balandligi (chotdan) — kamar to'qasi etak ostida qolsin
-HEM_UP = {"top_hoodie": 0.06 if F else 0.05, "top_long": 0.075}
+HEM_UP = {"top_hoodie": 0.08 if F else 0.05, "top_long": 0.088 if F else 0.075}   # ayolda chot oldida etak tirqishga kirmasin
 NECK_HW = max(abs(p.x) for p, b in PTS if b == "neck_01" and abs(p.z - Z_NB) < 0.03)
 TRUNK = {"pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"}
 
@@ -535,10 +535,10 @@ def pants():
     c = rings[1][0]; f = Vector((0, -1, 0)) * 0.0015
     q = [c + Vector((-0.02, 0, -0.016)) + f, c + Vector((0.02, 0, -0.016)) + f, c + Vector((0.02, 0, 0.016)) + f, c + Vector((-0.02, 0, 0.016)) + f]
     # to'qa olib tashlandi (2026-12-04): ustki kiyim etagi ostidan oltin to'rtburchak bo'lib chiqib turardi
+    # kamar alohida node: ustki kiyim (xudi/sviter/futbolka) ostida runtime yashiradi — etak ostidan tishli qora chiziq ko'rinmasin
     belt = bb.obj("belt", rim=0.004, gap=0.0)
-    bpy.ops.object.select_all(action="DESELECT"); belt.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o
-    bpy.ops.object.join()
     skin(o); material(o, "garment"); made.append(o)
+    skin(belt, override=lambda p: {"pelvis": 0.7, "spine_01": 0.3}); material(belt, "garment"); made.append(belt)
 
 for fn in (blazer, hoodie, collar, sneakers, lambda: crew_top("top_long"), lambda: crew_top("top_tee", sleeve_end_x=TEE_X), pants):
     fn()

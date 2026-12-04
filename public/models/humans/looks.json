@@ -27,7 +27,8 @@
      "shoes_sneaker": 624,
      "top_long": 1352,
      "top_tee": 1352,
-     "pants": 1381,
+     "pants": 1173,
+     "belt": 208,
      "top_blazer_lod1": 770,
      "top_hoodie_lod1": 607,
      "hood_hoodie_lod1": 184,
@@ -35,7 +36,8 @@
      "shoes_sneaker_lod1": 280,
      "top_long_lod1": 608,
      "top_tee_lod1": 608,
-     "pants_lod1": 620
+     "pants_lod1": 526,
+     "belt_lod1": 93
     }
    },
    "items": {
@@ -97,7 +99,20 @@
       "shin"
      ],
      "topY": 1,
-     "bottomY": 0.108
+     "bottomY": 0.108,
+     "with": [
+      "belt"
+     ]
+    },
+    "belt": {
+     "slot": "bottom_extra",
+     "cull": [],
+     "hideUnder": [
+      "top_hoodie",
+      "top_long",
+      "top_tee"
+     ],
+     "note": "faqat blazer bilan (yoki tuck) ko'rinadi"
     },
     "shoes_sneaker": {
      "slot": "shoes",
@@ -149,9 +164,9 @@
     "teeSleeveX": 0.29,
     "hemY": {
      "top_blazer": 0.8409,
-     "top_hoodie": 0.9309,
-     "top_long": 0.9459,
-     "top_tee": 0.9459
+     "top_hoodie": 0.9509,
+     "top_long": 0.9589,
+     "top_tee": 0.9589
     },
     "tris": {
      "top_blazer": 1768,
@@ -161,15 +176,17 @@
      "shoes_sneaker": 636,
      "top_long": 1352,
      "top_tee": 1352,
-     "pants": 1384,
+     "pants": 1176,
+     "belt": 208,
      "top_blazer_lod1": 794,
-     "top_hoodie_lod1": 608,
+     "top_hoodie_lod1": 607,
      "hood_hoodie_lod1": 184,
      "collar_shirt_lod1": 87,
      "shoes_sneaker_lod1": 286,
      "top_long_lod1": 608,
      "top_tee_lod1": 608,
-     "pants_lod1": 621
+     "pants_lod1": 529,
+     "belt_lod1": 93
     }
    },
    "items": {
@@ -193,7 +210,7 @@
       "upperarm",
       "forearm"
      ],
-     "hemY": 0.9309,
+     "hemY": 0.9509,
      "with": [
       "hood_hoodie"
      ]
@@ -205,7 +222,7 @@
       "upperarm",
       "forearm"
      ],
-     "hemY": 0.9459
+     "hemY": 0.9589
     },
     "top_tee": {
      "slot": "top",
@@ -213,7 +230,7 @@
       "torso",
       "upperarm"
      ],
-     "hemY": 0.9459,
+     "hemY": 0.9589,
      "sleeveEndX": 0.29
     },
     "hood_hoodie": {
@@ -231,7 +248,20 @@
       "shin"
      ],
      "topY": 0.97,
-     "bottomY": 0.094
+     "bottomY": 0.094,
+     "with": [
+      "belt"
+     ]
+    },
+    "belt": {
+     "slot": "bottom_extra",
+     "cull": [],
+     "hideUnder": [
+      "top_hoodie",
+      "top_long",
+      "top_tee"
+     ],
+     "note": "faqat blazer bilan (yoki tuck) ko'rinadi"
     },
     "shoes_sneaker": {
      "slot": "shoes",
