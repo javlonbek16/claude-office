@@ -136,7 +136,7 @@ Server o'qiydiganlari (`server/config.js`, `server/permission-wire.js`, `server/
 | `OFFICE_GUEST_MAX_PER_IP` | 3 | Mehmon rejimi: bitta IP'dan bir vaqtdagi WS ulanishlari (umumiy chegara 20). Oshsa 429 |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | 30 | Mehmon rejimi: barcha IP'lar uchun daqiqasiga `/login` urinishlari. Tugasa rad etilmaydi, sekinlashadi (pastga qarang) |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | 3000 | Global limit tugaganda har urinishga qo'shimcha kechikish; parol baribir tekshiriladi, to'g'ri parol o'tadi (bloklash DoS'iga yo'l qo'ymaslik uchun) |
-| `OFFICE_CSP` | `report` | Asosiy ilova HTML'i uchun CSP: `report` — `Content-Security-Policy-Report-Only`, `enforce` — `Content-Security-Policy`, `off` — yo'q. Noma'lum qiymat — `report` + ogohlantirish |
+| `OFFICE_CSP` | `enforce` | Asosiy ilova HTML'i uchun CSP: `enforce` — `Content-Security-Policy` (majburiy), `report` — `Content-Security-Policy-Report-Only` (faqat kuzatish), `off` — yo'q. Noma'lum qiymat — `enforce` + ogohlantirish |
 | `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
 | `OFFICE_STATE_CMD` | `cpanel-state` | Ofis holatini beradigan buyruq |
 | `OFFICE_CLOSE_CMD` | `cpanel-office` | UI'dan ofisni yopish (`close_office`): `<buyruq> close <ofis> [--force]`, 20 s, bolaga `CPANEL_CLOSE_BY=ui`. QA sandbox o'z nusxasiga yo'naltiradi |
@@ -211,7 +211,10 @@ Server `PATH` boshiga `~/.local/bin` ni o'zi qo'shadi (`cpanel-state`, `cpanel` 
 - Dev nusxalar faqat `127.0.0.1` va **7801+** portlarda. Port olishdan oldin `ss -ltn` va `tailscale serve status` bilan tekshiring. QA sandbox: 7781–7784.
 - Pane allowlist (`security.isOfficePane`): `watch`, `fit`, `scroll`, `input` — joriy ofisning agent yoki servis pane'i; `task`, `model`, `answer_permission` — faqat agent pane'i (servis stdin'iga matn tushmasin). Boshqa pane rad etiladi.
 - Haqiqiy cp-* ofislarga testdan kiritish yuborilmaydi: test serveri sandbox muhitida, brauzer testlari `tools/qa/ws-guard.js` bilan.
-- CSP (`OFFICE_CSP`): sarlavha faqat statik HTML javoblarida (304 da ham), JS/CSS/rasm/`/health` da yo'q. Inline `<script>` lar (redirect, importmap) `script-src` ga `sha256-...` hash bilan qo'shiladi (fayl size+mtime bo'yicha keshlanadi), `unsafe-inline`/`unsafe-eval` yo'q; `'wasm-unsafe-eval'` bor (sahnadagi meshopt dekoderi WebAssembly ishlatadi). `connect-src 'self' blob:`: 'self' shu host'dagi `ws:` ni ham qamraydi (CSP3), `blob:` — GLTFLoader GLB ichidagi teksturalarni blob: URL'dan oladi. Login sahifasining CSP'si alohida (`server/auth.js`), o'zgarmaydi. Tartib: avval `report` da 3D klient konsolida buzilishlar yo'qligini tekshiring, keyin `enforce`.
+- CSP (`OFFICE_CSP`): sarlavha faqat statik HTML javoblarida (304 da ham), JS/CSS/rasm/`/health` da yo'q. Inline `<script>` lar (redirect, importmap) `script-src` ga `sha256-...` hash bilan qo'shiladi (fayl size+mtime bo'yicha keshlanadi), `unsafe-inline`/`unsafe-eval` yo'q; `'wasm-unsafe-eval'` bor (sahnadagi meshopt dekoderi WebAssembly ishlatadi). `connect-src 'self' blob:`: 'self' shu host'dagi `ws:` ni ham qamraydi (CSP3), `blob:` — GLTFLoader GLB ichidagi teksturalarni blob: URL'dan oladi. Login sahifasining CSP'si alohida (`server/auth.js`), o'zgarmaydi.
+  - Reliz C dan standart `enforce` (Chrome/Firefox, https/wss mehmon sahifasida 0 buzilish tasdiqlangan). Buzilgan resurs brauzerda bloklanadi, konsolda `Refused to ...` chiqadi.
+  - Klientda yangi inline script, tashqi CDN yoki boshqa manba qo'shsangiz va sahifa buzilsa — vaqtincha `OFFICE_CSP=report` bilan qayta ishga tushiring (eski kuzatish rejimi), konsoldagi buzilishlarni tuzating, keyin env'ni olib tashlang.
+  - `off` faqat nosozlikni ajratish uchun; internetga ochiq (mehmon/Funnel) serverda ishlatmang.
 
 ### Egasi tokeni
 
