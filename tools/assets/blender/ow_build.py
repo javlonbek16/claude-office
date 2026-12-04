@@ -8,6 +8,12 @@ OUT, ARM = args[0], args[1]
 HAIR_SMOOTH = float(args[args.index("--hair-smooth") + 1]) if "--hair-smooth" in args else 0
 TIE_STRIPES = "--tie-stripes" in args   # OW2 galstugidagi brend-monogramma (LV uslubi) → diagonal yo'l-yo'l, alohida qism id 8
 TIE_ID = 8
+# --lod1: uzoq kadr uchun ~3.5k tri, bitta mesh (1 draw call), morph'siz, tishsiz, sochi silliqlanmaydi; UV — LOD0 atlasi bilan bir xil
+# (material LOD0 dan olinadi, GLB'ga tekstura yozilmaydi), skelet o'sha.
+LOD1 = "--lod1" in args
+LOD1_RATIO = {"top": 0.15, "bottom": 0.22, "shoes": 0.15, "body": 0.35, "hair": 0.6, "head": 0.3, "eyes": 0.5}
+if LOD1:
+    HAIR_SMOOTH = 0
 A = 2048                    # atlas tomoni (px). Har qism manba rezolyutsiyasida (foydalanuvchi: sifat siqish uchun pasaytirilmaydi)
 PAD = 8                     # slot ichki chegarasi (px) — mip'larda qo'shni slot oqib kirmasin
 # qism → (atlas slot u0, v0, o'lcham [UV, chap-past burchak], dekimatsiya ulushi, guruh, id)
@@ -23,11 +29,41 @@ SLOTS = {
     "eyes":   (0.125, 0.0,   0.0625, 1.0,  "head", 6),
 }
 
+def part_of_name(o):
+    n = o.data.materials[0].name if o.data.materials else o.name
+    return "eyes" if "eye" in n else "teeth" if "Teeth" in n else n
+
 arm = bpy.data.objects[ARM]
 meshes = [o for o in bpy.data.objects if o.parent == arm and o.type == "MESH"]
+if LOD1:
+    for o in [o for o in meshes if part_of_name(o) == "teeth"]:
+        meshes.remove(o); bpy.data.objects.remove(o, do_unlink=True)
 for o in list(bpy.data.objects):
     if o != arm and o not in meshes:
         bpy.data.objects.remove(o, do_unlink=True)
+
+def cull_under_hair(meshes):
+    """LOD1: bosh yuzalaridan soch bilan yopilganlarini o'chiradi (normal bo'ylab 4 sm ichida soch bor) — dekimatsiyadan keyin
+    bosh terisi sochdan chiqib qolmaydi, tri ham kamayadi."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    hair = next((o for o in meshes if part_of(o) == "hair"), None)
+    head = next((o for o in meshes if part_of(o) == "head"), None)
+    if not hair or not head:
+        return
+    hb = bmesh.new(); hb.from_mesh(hair.data); hb.transform(hair.matrix_world)
+    tree = BVHTree.FromBMesh(hb)
+    bm = bmesh.new(); bm.from_mesh(head.data)
+    M = head.matrix_world; N = M.to_3x3().inverted().transposed()
+    dead = []
+    for f in bm.faces:
+        c = M @ f.calc_center_median(); n = (N @ f.normal).normalized()
+        hit = tree.ray_cast(c + n * 0.001, n, 0.04)
+        if hit[0] is not None:
+            dead.append(f)
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    bm.to_mesh(head.data); bm.free(); hb.free()
+    print("head faces under hair removed", len(dead))
 
 def part_of(o):
     n = o.data.materials[0].name if o.data.materials else o.name
@@ -104,6 +140,11 @@ def bsdf_of(mat):
 
 done = set()
 PARTS = {o.name: part_of(o) for o in meshes}
+if LOD1:
+    for o in meshes:
+        if o.data.shape_keys:
+            o.shape_key_clear()
+    cull_under_hair(meshes)
 for o in meshes:
     part = part_of(o); u0, v0, s, ratio, grp, pid = SLOTS[part]
     mat = o.data.materials[0]
@@ -154,6 +195,10 @@ for o in meshes:
         print("tie loops", sum(1 for x in loop_pid if x == TIE_ID))
     me.uv_layers.active = me.uv_layers[uvname]; me.uv_layers[uvname].active_render = True
     # dekimatsiya (morph'siz mesh'lar)
+    if LOD1:
+        if me.shape_keys:
+            o.shape_key_clear()
+        ratio = LOD1_RATIO.get(part, ratio)
     if ratio < 1 and not me.shape_keys:
         bpy.context.view_layer.objects.active = o
         mod = o.modifiers.new("dec", "DECIMATE"); mod.ratio = ratio
@@ -195,9 +240,9 @@ nt.links.new(sep.outputs["Green"], b.inputs["Roughness"]); nt.links.new(sep.outp
 # guruhlab birlashtirish
 groups = {}
 for o in meshes:
-    groups.setdefault(SLOTS[PARTS[o.name]][4], []).append(o)
+    groups.setdefault("body" if LOD1 else SLOTS[PARTS[o.name]][4], []).append(o)
     o.data.materials.clear(); o.data.materials.append(M)
-names = {"head": "ow_head", "body": "ow_body"}
+names = {"head": "ow_head", "body": "ow_lod1" if LOD1 else "ow_body"}
 for g, objs in groups.items():
     bpy.ops.object.select_all(action="DESELECT")
     main = next((o for o in objs if o.data.shape_keys), objs[0])
@@ -206,13 +251,14 @@ for g, objs in groups.items():
     bpy.context.view_layer.objects.active = main
     if len(objs) > 1:
         bpy.ops.object.join()
-    main.name = names[g]
+    main.name = names[g]; main.data.name = names[g]     # glTF mesh nomi ham (gltfpack -kn)
     # Bo'sh shape key'larni olib tashlash shart emas: glTF eksporti nomlarni saqlaydi
 
 bpy.ops.object.select_all(action="SELECT")
+extra = dict(export_morph=False, export_animations=False, export_materials="PLACEHOLDER") if LOD1 else \
+    dict(export_morph=True, export_animations=True, export_image_format="WEBP", export_image_quality=90)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_yup=True, export_skins=True,
-                          export_morph=True, export_animations=True, export_vertex_color="NONE",
-                          export_image_format="WEBP", export_image_quality=90)
+                          export_vertex_color="NONE", **extra)
 tris = {}
 for o in bpy.data.objects:
     if o.type == "MESH":
