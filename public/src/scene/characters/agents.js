@@ -52,8 +52,8 @@ function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
 // Idle: kaftlar son ustida (tizzaga yaqin), barmoqlar bo'shashgan. Nishon son suyagi bo'ylab — bo'y/to'lalikdan qat'i nazar
 // son yuzasiga tushadi (son qalinligi ~ 0.075 m + kaft).
 const THIGH_TOP = 0.085;
-function restOnLap(H, dirW) {
-  for (const sd of ["l", "r"]) {
+function restOnLap(H, dirW, only) {
+  for (const sd of only ? [only] : ["l", "r"]) {
     const hip = H.bones["thigh_" + sd].getWorldPosition(_p), knee = H.bones["calf_" + sd].getWorldPosition(_t);
     const along = _w.copy(knee).sub(hip);
     const target = hip.clone().addScaledVector(along, 0.62).add(_d2.set(0, THIGH_TOP * H.model.scale.y, 0));
@@ -298,8 +298,29 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             }
             lookAt(H, L(0, 0.5, 0.4), 0.9);
           } else {
-            restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
-            lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
+            // idle pozasi (seed bo'yicha): son ustida / qo'llar ensada (orqaga suyangan) / iyak kaftda — sukut kamerada siluet farqi
+            if (P.idle === 1) {
+              leanForward(H, -0.16);
+              const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
+              for (const sd of ["l", "r"]) {
+                const sg = sd === "l" ? 1 : -1;
+                armIK(H, sd, hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), dirW(sg, 0.9, 0.1));
+                orientHand(H, sd, dirW(-sg, 0.3, 0), dirW(0, 0, 1));
+                resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
+              }
+              lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.5, 2), 0.4);
+            } else if (P.idle === 2) {
+              leanForward(H, 0.3);
+              restOnLap(H, dirW, "l");
+              const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
+              armIK(H, "r", hd.clone().add(dirW(-0.01, -0.13, 0.07)), dirW(-0.3, -1, 0.2));
+              orientHand(H, "r", dirW(0, 1, 0.2), dirW(0.6, 0, 0.8));
+              resetFingers(H, "r"); curlFingers(H, "r", () => 0.8, 0.3);
+              lookAt(H, L(A.screen.x + Math.sin(t * 0.25 + e.phase) * 0.4, A.screen.y, A.screen.z), 0.5);
+            } else {
+              restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
+              lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
+            }
           }
           H.root.updateMatrixWorld(true);
         }
