@@ -2,7 +2,7 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — stolga engashgan. Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, reachAssist, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { lookFor, personaOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
@@ -49,6 +49,11 @@ function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   // yozish: barmoqlar navbatma-navbat ko'tarilib tushadi (bukilish kamayadi — uch tugmadan uziladi, yana tegadi)
   resetFingers(H, sd);
   curlFingers(H, sd, (i) => c - tap(i), 0.35);
+}
+
+// placeHand'ning boshlang'ich bilak taxmini (reachAssist uchun): barmoq uchidan 15 sm orqada, kaft balandligida
+function wristGuess(key, keyTop, fwd) {
+  return _w.copy(fwd).setY(0).normalize().multiplyScalar(-0.15).add(key).setY(keyTop + PALM_LIFT).clone();
 }
 
 // Idle: kaftlar son ustida (tizzaga yaqin), barmoqlar bo'shashgan. Nishon son suyagi bo'ylab — bo'y/to'lalikdan qat'i nazar
@@ -389,7 +394,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             leanForward(H, 0.28 + P.lean + (lap ? LAPTOP_LEAN : 0));
             // sichqoncha/touchpad (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan unga o'tadi (silliq)
             const mw = M ? THREE.MathUtils.smoothstep(Math.sin(t * P.mouse + e.phase * 2), 0.35, 0.75) * (lap ? 0.85 : 1) : 0;
-            for (const sd of ["l", "r"]) {
+            const tgt = ["l", "r"].map((sd) => {
               const k = sd === "l" ? A.kbL : A.kbR, sg = sd === "l" ? 1 : -1;
               const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * P.tempo * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
               let key = L(k.x, k.y, k.z), top = k.y, tp = tap;   // o'rta barmoq uchi nishoni
@@ -398,11 +403,17 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
                 const m = L(M.x, M.y, M.z + (lap ? 0 : 0.035));   // touchpad: barmoq uchi pad markazida
                 key = key.lerp(m, mw); top = THREE.MathUtils.lerp(k.y, M.y - (lap ? 0 : 0.004), mw); tp = (i) => tap(i) * (1 - mw);
               }
-              placeHand(H, sd, key, top, dirW(-0.18 * sg, 0.22, 1), dirW(0.12 * sg, -1, 0.2), dirW(0.55 * sg, -1, -0.35), tp);
-            }
+              return { sd, key, top, tp, fwd: dirW(-0.18 * sg, 0.22, 1), down: dirW(0.12 * sg, -1, 0.2), pole: dirW(0.55 * sg, -1, -0.35) };
+            });
+            // kalta qo'l / chetdagi sichqoncha: tirsak to'g'rilanib ketmasin — avval yelka, yetmasa tana nishon tomonga engashadi
+            const rt = tgt[1];
+            reachAssist(H, "r", wristGuess(rt.key, rt.top, rt.fwd));
+            for (const g of tgt) placeHand(H, g.sd, g.key, g.top, g.fwd, g.down, g.pole, g.tp);
             lookAt(H, L(A.screen.x + P.gaze, A.screen.y, A.screen.z), lap ? LAPTOP_GAZE : 0.55);
           } else if (s === "waiting") {
-            placeHand(H, "l", L(A.kbL.x, A.kbL.y, A.kbL.z), A.kbL.y, dirW(-0.18, 0.22, 1), dirW(0.12, -1, 0.2), dirW(0.55, -1, -0.35), () => 0);   // chap qo'l klaviaturada kutadi
+            const kl = L(A.kbL.x, A.kbL.y, A.kbL.z), fl = dirW(-0.18, 0.22, 1);
+            reachAssist(H, "l", wristGuess(kl, A.kbL.y, fl));
+            placeHand(H, "l", kl, A.kbL.y, fl, dirW(0.12, -1, 0.2), dirW(0.55, -1, -0.35), () => 0);   // chap qo'l klaviaturada kutadi
             const sh = H.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
             armIK(H, "r", sh.add(dirW(-0.18 + Math.sin(t * 7) * 0.12 * motion, 0.5, 0.12)), dirW(-1, -0.3, -0.3));
             orientHand(H, "r", new THREE.Vector3(0, 1, 0), dirW(0, 0, 1));

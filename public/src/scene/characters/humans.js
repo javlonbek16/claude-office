@@ -661,3 +661,27 @@ export function leanForward(H, ang) {
   const right = _v1.set(1, 0, 0).applyQuaternion(H.root.quaternion);
   for (const [name, k] of [["spine_01", 0.3], ["spine_02", 0.4], ["spine_03", 0.3]]) rotateWorld(H.bones[name], _q1.setFromAxisAngle(right, ang * k));
 }
+
+// Cho'zilish yordami: bilak nishoni (wrist) yelkadan shunchalik uzoqki tirsak `maxElbow` dan ko'proq to'g'rilanadi
+// (kalta qo'l — OW6 ayol asosi, yoki sichqoncha klaviaturadan chetda). Odam kabi: avval yelka (clavicle) nishon tomonga
+// chiqadi (ko'pi bilan `maxClav` rad), yetmasa tananing yuqori qismi nishon tomonga engashadi (spine_02 + spine_03,
+// ko'pi bilan `maxLean` rad — ko'p engashsa bosh klaviaturaga tushadi). Qo'llar IK'sidan OLDIN chaqiriladi.
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3(), _rq = new THREE.Quaternion();
+export function reachAssist(H, side, wrist, maxElbow = 1.83, maxClav = 0.3, maxLean = 0.25) {
+  const B = H.bones, up = B["upperarm_" + side], lo = B["lowerarm_" + side], ha = B["hand_" + side];
+  if (!up || !lo || !ha) return;
+  const l1 = wpos(up, _ra).distanceTo(wpos(lo, _rb)), l2 = _rb.distanceTo(wpos(ha, _rc));
+  const dMax = Math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * Math.cos(maxElbow));
+  for (const [pivot, bones, cap] of [[B["clavicle_" + side], ["clavicle_" + side], maxClav], [B.spine_02, ["spine_02", "spine_03"], maxLean]]) {
+    if (!pivot) continue;
+    const S = wpos(up, _ra);
+    if (S.distanceTo(wrist) <= dMax) return;
+    // yelkani pivot atrofida bilak nishoni tomonga α ga burganda |S'−W| = dMax bo'lsin (kosinuslar teoremasi)
+    const P = wpos(pivot, _rb), v1 = S.sub(P), v2 = _rc.copy(wrist).sub(P);
+    const a = v1.length(), b = v2.length(), phi = v1.angleTo(v2), c = (a * a + b * b - dMax * dMax) / (2 * a * b);
+    const alpha = Math.min(cap, c >= 1 ? phi : Math.max(0, phi - Math.acos(Math.max(-1, c))));
+    if (alpha < 1e-3) continue;
+    const axis = v1.cross(v2).normalize();
+    for (const name of bones) rotateWorld(B[name], _rq.setFromAxisAngle(axis, alpha / bones.length));
+  }
+}

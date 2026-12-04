@@ -27,9 +27,9 @@ export async function loadOWKits(male, female = [], onProgress) {
 }
 // Klipdagi o'tirish: chanoq o'rindiq tepasidan shuncha yuqorida va o'rindiq markazidan shuncha oldinda bo'lsin (m)
 const PELVIS_ABOVE_SEAT = 0.085, PELVIS_FWD = -0.06;
-// Qo'l uzunligi (yelka→tirsak→bilak, masshtab bilan) shundan kalta bo'lsa chanoq farq qadar oldinga suriladi — klaviaturaga
-// tik cho'zilmaydi (OW6: ~0.42 m, erkak asoslar ~0.47–0.52 m)
-const ARM_REF = 0.49;
+// Yetish uzunligi (yelka→tirsak→bilak + kaft→o'rta barmoq uchi, masshtab bilan) shundan kalta bo'lsa chanoq farq qadar
+// oldinga suriladi — klaviatura va sichqonchaga tik cho'zilmaydi (OW6: ~0.59 m, erkak asoslar ~0.68–0.70 m)
+const REACH_REF = 0.68;
 
 /** GLB → kit: sahna (klonlanadi), kliplar (treklar UBC nomlarida), "o'tirish" kalibrlashi. LOD1 — "<nom>-lod1.glb" (ixtiyoriy). */
 export async function loadOWKit(url) {
@@ -301,5 +301,6 @@ function sitCalibration(H) {
   H.model.updateMatrixWorld(true);
   const B = H.bones, w = (b) => b.getWorldPosition(new THREE.Vector3());
   const arm = w(B.upperarm_l).distanceTo(w(B.lowerarm_l)) + w(B.lowerarm_l).distanceTo(w(B.hand_l));
-  return { pelvisY: p.y, pelvisZ: p.z, above: PELVIS_ABOVE_SEAT, fwd: PELVIS_FWD + Math.max(0, ARM_REF - arm), arm };
+  const tip = B.middle_04_leaf_l || B.middle_03_l, hand = tip ? w(B.hand_l).distanceTo(w(tip)) : 0.19;
+  return { pelvisY: p.y, pelvisZ: p.z, above: PELVIS_ABOVE_SEAT, fwd: PELVIS_FWD + Math.max(0, REACH_REF - arm - hand), arm, hand };
 }
