@@ -48,3 +48,4 @@ Bir qaror — bir qator. Format:
 - 2026-12-05 · team-lead (foydalanuvchi avtonomiya bergan, o'zi hali tasdiqlamagan) · SaaS Q8: devops-engineer MVP boshida (21.12) yollanadi, Faza 0 da kerak emas (token tejash) · qaytarish mumkin · docs/saas/roadmap.md
 - 2026-12-05 · project-manager · Faza 0 bugun boshlandi (rejadagi 07.12 o'rniga), tugash 18.12 o'zgarmaydi; Q2–Q7, Q10 foydalanuvchida · qaytarish mumkin · docs/saas/roadmap.md
 - 2026-12-05 · system-architect · SaaS = connector + hub (ADR-0028); UBC sukut personaj, OW faqat ixtiyoriy shaxsiy paket, rol/ofis/personaj — paketlar (ADR-0029) — yuqoridagi Q1/Q9 ADR shaklida yozildi · qaytarish mumkin · docs/adr.md
+- 2026-12-05 · backend-developer-2 · Panel CLI repo'ga: runner/cpanel/ (bayt-ma-bayt nusxa, 19 fayl), tools/install-cpanel.sh (sukut dry-run, --apply faqat SA + foydalanuvchi "ha"si), test/runner/ · qaytarish mumkin · runner/cpanel/README.md

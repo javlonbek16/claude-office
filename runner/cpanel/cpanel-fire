@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Xodimni ofisdan chiqarish (team-lead o'zi chaqiradi):
+#   - yollangan xodim (cpanel-hire bilan olingan) — bo'shatiladi;
+#   - asosiy jamoadan bo'lsa — FAQAT SHU LOYIHADA nafaqaga chiqadi (boshqa loyihalarda ishlayveradi),
+#     qaytarish: cpanel-hire <rol>. team-lead nafaqaga chiqmaydi.
+#
+#   cpanel-fire <rol> [--reason "sabab"] [--force]    --force: ishlayotgan bo'lsa ham
+#
+# Suhbati saqlanib qoladi (~/.claude/projects/...), panel qayta ochilganda bu loyihada qaytib kelmaydi.
+set -eu
+. "$(dirname "$(readlink -f "$0")")/cpanel-lib"
+
+die() { echo "✗ $*" >&2; exit 1; }
+role="${1:-}"
+[ -z "$role" ] || [ "$role" = -h ] || [ "$role" = --help ] && { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+shift
+force=0
+reason=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force) force=1; shift ;;
+    --reason) reason="${2:-}"; shift 2 ;;
+    *) die "noma'lum argument: $1" ;;
+  esac
+done
+[ "$role" = team-lead ] && die "team-lead ofisdan chiqmaydi"
+
+# CPANEL_SESSION=cp-<repo> — boshqa ofis uchun (masalan shaxsiy bosh agentdan); aks holda o'z ofisi
+if [ -n "${CPANEL_SESSION:-}" ]; then sess="$CPANEL_SESSION"
+elif [ -n "${TMUX_PANE:-}" ]; then sess="$(tmux display -p -t "$TMUX_PANE" '#{session_name}')"
+else sess=""; fi
+case "$sess" in cp-*) ;; *) die "cpanel paneli ichida ishga tushiring (yoki CPANEL_SESSION=cp-<repo> bering)" ;; esac
+repo="${sess#cp-}"
+file="$cpanel_hires_dir/$repo"
+base=0
+if ! grep -q "^$role|" "$file" 2>/dev/null; then
+  cpanel_base_entry "$role" >/dev/null || die "$role ofisda yo'q yoki yollangan xodim emas"
+  tmux show -v -t "$sess" @roles | tr ' ' '\n' | grep -qx "$role" || die "$role bu loyihada allaqachon nafaqada"
+  base=1
+fi
+
+pane="$(tmux list-panes -s -t "$sess" -F '#{pane_id}|#{@role}' | awk -F'|' -v r="$role" '$2==r {print $1; exit}')"
+if [ -n "$pane" ]; then
+  st="$(cpanel-state "$sess" | awk -F'|' -v r="$role" '$1==r {print $3}')"
+  [ "$st" = busy ] && [ "$force" = 0 ] && die "$role hozir ishlayapti. Ishini tugatishini kuting yoki: cpanel-fire $role --force"
+  [ "$pane" = "${TMUX_PANE:-}" ] && die "o'zingizni bo'shata olmaysiz"
+  if [ "$(tmux display -p -t "$pane" '#{pane_current_command}')" = claude ]; then
+    tmux send-keys -t "$pane" Escape
+    tmux send-keys -t "$pane" -l "/exit"
+    sleep 0.4
+    tmux send-keys -t "$pane" Enter
+    for _ in $(seq 1 20); do
+      [ "$(tmux display -p -t "$pane" '#{pane_current_command}')" = claude ] || break
+      sleep 0.5
+    done
+  fi
+  tmux kill-pane -t "$pane"
+fi
+roles="$(tmux show -v -t "$sess" @roles | tr ' ' '\n' | grep -vx "$role" | tr '\n' ' ')"
+tmux set -t "$sess" @roles "$roles"
+if [ "$base" = 1 ]; then
+  mkdir -p "$cpanel_retired_dir"
+  echo "$role|$(date +%F)|${reason//|//}" >>"$cpanel_retired_dir/$repo"
+  tmux display-message -t "$sess" -d 5000 "🏖 $role shu loyihada nafaqaga chiqdi" 2>/dev/null || true
+  echo "✓ $role $repo loyihasida nafaqaga chiqdi (boshqa loyihalarda ishlayveradi). Qaytarish: cpanel-hire $role. Ofisda $(echo $roles | wc -w) kishi qoldi."
+else
+  grep -v "^$role|" "$file" >"$file.tmp" || true
+  mv "$file.tmp" "$file"
+  tmux display-message -t "$sess" -d 5000 "－ $role bo'shatildi" 2>/dev/null || true
+  echo "✓ $role bo'shatildi. Ofisda $(echo $roles | wc -w) kishi qoldi."
+fi

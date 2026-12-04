@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""cpanel agentlari uchun Claude Code hook'i (cpanel har bir agentga --settings orqali ulaydi).
+
+  UserPromptSubmit / PreToolUse — @busy_since (ish boshlangan vaqt) va @what (oxirgi harakat)
+  Stop                          — @done_at; "✓ <rol> tugatdi" bildirishnomasi
+  Notification (ruxsat so'rash)  — "⚠ <rol> ruxsat kutyapti" bildirishnomasi
+
+Bildirishnomalar ~/.cache/cpanel/notifications.jsonl ga yoziladi — Claude Office ularni 🔔 ro'yxatida o'qilmagan
+deb ko'rsatadi. Ubuntu/macOS tizim bildirishnomasi faqat CPANEL_DESKTOP_NOTIFY=1 bo'lsa chiqadi.
+
+Hech narsa chop etmaydi (UserPromptSubmit chiqishi Claude kontekstiga qo'shilib ketadi) va doim 0 bilan chiqadi.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+pane = os.environ.get("TMUX_PANE")
+if not pane:
+    sys.exit(0)
+
+
+def tmux(*args):
+    return subprocess.run(["tmux", *args], capture_output=True, text=True).stdout.strip()
+
+
+def short(text, n=60):
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+NOTIF_FILE = os.path.expanduser("~/.cache/cpanel/notifications.jsonl")
+
+
+def notify(msg, role, always=False):
+    sess = tmux("display", "-p", "-t", pane, "#{session_name}")
+    # Claude Office tarixi (🔔): har bir hodisa yoziladi, sayt o'qilmagan deb ko'rsatadi
+    try:
+        os.makedirs(os.path.dirname(NOTIF_FILE), exist_ok=True)
+        ts = time.time()
+        line = json.dumps({"id": f"{ts:.3f}{pane}", "ts": ts, "sess": sess, "pane": pane, "role": role, "msg": msg,
+                           "warn": msg.startswith("⚠")}, ensure_ascii=False)
+        with open(NOTIF_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        if os.path.getsize(NOTIF_FILE) > 256 * 1024:   # o'sib ketmasin — oxirgi 300 tasi qoladi
+            with open(NOTIF_FILE, encoding="utf-8") as f:
+                rest = f.readlines()[-300:]
+            with open(NOTIF_FILE, "w", encoding="utf-8") as f:
+                f.writelines(rest)
+    except OSError:
+        pass
+    visible = tmux("display", "-p", "-t", pane, "#{&&:#{window_active},#{session_attached}}") == "1"
+    if visible and not always:
+        return
+    for client in tmux("list-clients", "-t", f"={sess}", "-F", "#{client_name}").splitlines():
+        tmux("display-message", "-c", client, "-d", "6000", msg)
+    # tizim (Ubuntu) bildirishnomasi — faqat so'ralsa; odatda xabarlar Claude Office'da (🔔) turadi
+    if os.environ.get("CPANEL_DESKTOP_NOTIFY") != "1":
+        return
+    title = f"Claude panel · {sess[3:] if sess.startswith('cp-') else sess}"
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "Claude panel", title, msg], capture_output=True)
+    elif shutil.which("osascript"):
+        subprocess.run(["osascript", "-e", f"display notification {json.dumps(msg)} with title {json.dumps(title)}"],
+                       capture_output=True)
+
+
+try:
+    data = json.load(sys.stdin)
+    event = data.get("hook_event_name", "")
+    role = tmux("show", "-pv", "-t", pane, "@role") or "agent"
+    now = str(int(time.time()))
+
+    if event == "PreToolUse" and data.get("tool_name") == "SendMessage":
+        # hamkasb uxlab yotgan bo'lsa — uyg'otib, sessiyasi tayyor bo'lguncha kutamiz (xabar yo'qolmasin)
+        to = str((data.get("tool_input") or {}).get("to", ""))
+        if to:
+            tmux("set", "-p", "-t", pane, "@what", short(f"⏰ {to} uyg'onyapti…"))
+            subprocess.run(["cpanel-wake", to, "--wait", "45"], capture_output=True, timeout=55)
+    if event in ("UserPromptSubmit", "PreToolUse"):
+        if not tmux("show", "-pv", "-t", pane, "@busy_since"):
+            tmux("set", "-p", "-t", pane, "@busy_since", now)
+        if event == "PreToolUse":
+            name = data.get("tool_name", "").replace("mcp__", "").replace("__", ":")
+            inp = data.get("tool_input") or {}
+            arg = next((inp[k] for k in ("command", "file_path", "pattern", "query", "jql", "url", "to") if k in inp), "")
+            if name in ("Agent", "Task"):
+                name, arg = f"→ {inp.get('subagent_type', 'agent')}", inp.get("description", "")
+            tmux("set", "-p", "-t", pane, "@what", short(f"{name} {arg}"))
+        else:
+            prompt = data.get("prompt", "")
+            if prompt.startswith("<agent-message"):
+                text = "yordamchidan javob keldi"
+            elif prompt.startswith("<cross-session-message"):
+                sender = prompt.split('from="', 1)[1].split('"', 1)[0] if 'from="' in prompt else ""
+                text = "hamkasbdan xabar" + (f": {sender.rsplit('/', 1)[-1]}" if sender and "/" not in sender[:5] else "")
+            else:
+                text = "topshiriq: " + prompt
+            tmux("set", "-p", "-t", pane, "@what", short(text))
+    elif event == "Stop":
+        tmux("set", "-p", "-u", "-t", pane, "@busy_since")
+        tmux("set", "-p", "-t", pane, "@done_at", now)
+        notify(f"✓ {role} tugatdi", role)
+    elif event == "Notification":
+        kind = data.get("notification_type", "")
+        message = data.get("message", "")
+        if kind == "permission_prompt" or "permission" in message.lower():
+            notify(f"⚠ {role} ruxsat kutyapti: {short(message, 70)}", role, always=True)
+except Exception:
+    pass
+sys.exit(0)

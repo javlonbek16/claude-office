@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Uxlab yotgan ofis xodimining oynasi: Enter bosilsa (yoki cpanel-wake chaqirilsa) Claude qayta ochiladi.
+# Team-lead o'z suhbatini davom ettiradi (@sid), qolganlar yangi suhbat bilan boshlaydi.
+pane="${TMUX_PANE:?}"
+role="$(tmux show -pv -t "$pane" @role 2>/dev/null)"
+sess="$(tmux display -p -t "$pane" '#{session_name}')"
+printf '\n  💤 %s uxlayapti — RAM tejash uchun Claude yopilgan.\n     Xabar yoki topshiriq kelsa o%suzi uyg%sonadi; hozir kerak bo%slsa: Enter\n\n' "$role" "'" "'" "'"
+read -r _ || exit 0
+launch="$(tmux show -pv -t "$pane" @launch 2>/dev/null)"
+[ -n "$launch" ] || { echo "@launch topilmadi — panelni qayta oching"; exit 1; }
+model="$(tmux show -pv -t "$pane" @model 2>/dev/null || echo sonnet)"
+sid="$(tmux show -pv -t "$pane" @sid 2>/dev/null || true)"
+cmd="${launch//__MODEL__/$model}"
+# suhbat fayli bo'lsagina davom ettiriladi (hali xabar olmagan sessiyaning suhbati yo'q)
+if [ -n "$sid" ] && ls "$HOME"/.claude/projects/*/"$sid".jsonl >/dev/null 2>&1; then cmd="$cmd -r $sid"; fi
+tmux set -p -u -t "$pane" @slept 2>/dev/null || true
+tmux set -p -u -t "$pane" @sid 2>/dev/null || true   # bir martalik: keyingi uxlashda yangilanadi
+tmux set -p -u -t "$pane" @done_at 2>/dev/null || true
+tmux set -p -t "$pane" @woke_at "$(date +%s)"
+clear
+eval "exec $cmd"   # exec: oynada "claude" ko'rinadi, u yopilsa oddiy terminal qoladi
