@@ -2,13 +2,58 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — stolga engashgan. Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, lookAt, leanForward, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { lookFor } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
 
 const HELPER_SLOTS = [[-0.72, 0.55], [0.72, 0.55], [-0.72, 1.25], [0.72, 1.25]];   // ish joyi lokal (x, z)
 const SETTLE = 0.7;                                     // holat almashgandan keyin animatsiya o'tishi (s)
+
+// Ish joyi kontakt nuqtalari (TA-2 kontrakti, layout.js → st.anchors): ish joyi LOKAL tizimi, metr; origin = st.x,0,st.z,
+// +z — monitor tomoni, +x — xodimning CHAP tomoni. kbL/kbR — klaviatura tepasidagi kaft nuqtalari, mouse — sichqoncha
+// tepasi (ixtiyoriy), screen — displey old markazi. layout anchor bermasa — hozirgi qurilmalar joyidan stub.
+const ANCHOR_STUB = {
+  kbL: { x: 0.1, y: 0.804, z: 0.57 }, kbR: { x: -0.1, y: 0.804, z: 0.57 },
+  screen: { x: 0, y: 1.085, z: 0.964 },
+};
+const PALM_LIFT = 0.012;     // kaft klaviatura tepasidan shuncha yuqorida (0–1.5 sm)
+const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
+const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3();
+
+// Kaftni nuqtaga qo'yish: bilak IK (2 iteratsiya — kaft markazi bilakdan oldinda), keyin barmoqlar bukiladi va
+// o'rta barmoq uchi tugma tepasiga tegguncha bukilish tuzatiladi (qo'l havoda ham, ichida ham emas).
+function placeHand(H, sd, palm, keyTop, fwd, down, pole, tap, w = 1) {
+  const hand = H.bones["hand_" + sd], knuckle = H.bones["middle_01_" + sd], tip = H.bones["middle_04_leaf_" + sd] || H.bones["middle_03_" + sd];
+  _w.copy(palm);
+  for (let i = 0; i < 2; i++) {
+    armIK(H, sd, _w, pole, w);
+    orientHand(H, sd, fwd, down, w);
+    hand.getWorldPosition(_p).add(knuckle.getWorldPosition(_t)).multiplyScalar(0.5);   // kaft markazi
+    _w.add(_t.copy(palm).sub(_p));
+  }
+  armIK(H, sd, _w, pole, w);
+  orientHand(H, sd, fwd, down, w);
+  let c = 0.6;
+  for (let i = 0; i < 3; i++) {
+    resetFingers(H, sd);
+    curlFingers(H, sd, () => c, 0.35);
+    const err = tip.getWorldPosition(_p).y - (keyTop + TIP_GAP);
+    if (Math.abs(err) < 0.002) break;
+    c = Math.min(1.5, Math.max(0.15, c + err / 0.05));
+  }
+  // yozish: barmoqlar navbatma-navbat ko'tarilib tushadi (bukilish kamayadi — uch tugmadan uziladi, yana tegadi)
+  resetFingers(H, sd);
+  curlFingers(H, sd, (i) => c - tap(i), 0.35);
+}
+
+// Yuz ifodasi: holat → qovoq/qosh; ko'z qisish faqat sahna baribir chizilayotganda (idle 0 fps qoidasi saqlanadi)
+const FACE = { busy: [0.22, -0.0006, -0.0022], waiting: [0.0, 0.0028, 0.0012], idle: [0.12, 0, 0], off: [1, -0.001, 0] };
+function blink(t, phase) {
+  const period = 3.2 + (phase % 2.6);                  // 3.2–5.8 s, har xodimda boshqa
+  const k = ((t + phase * 1.7) % period) / 0.16;        // 0.16 s yumilib-ochiladi
+  return k < 1 ? Math.sin(k * Math.PI) : 0;
+}
 
 // Skelet har SkinnedMesh uchun suyak DataTexture'ini yaratadi — xodim o'chirilganda bo'shatilmasa GPU'da to'planadi
 function disposeHuman(H) {
@@ -196,13 +241,24 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const r = H.root;
           const L = (x, y, z) => r.localToWorld(_v.set(x, y, z)).clone();
           const dirW = (x, y, z) => _d.set(x, y, z).applyQuaternion(r.quaternion).clone();
+          const A = e.st.anchors || ANCHOR_STUB;
+          const fc = FACE[s] || FACE.idle;
+          H.setFace(s === "off" ? 1 : Math.max(fc[0], motion ? blink(t, e.phase) : 0), fc[1], fc[2]);
           if (s === "busy") {
-            leanForward(H, 0.18);
+            leanForward(H, 0.14);
+            // sichqoncha (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan sichqonchaga o'tadi (silliq)
+            const mw = A.mouse ? THREE.MathUtils.smoothstep(Math.sin(t * 0.32 + e.phase * 2), 0.35, 0.75) : 0;
             for (const sd of ["l", "r"]) {
-              armIK(H, sd, L(sd === "l" ? 0.13 : -0.13, 0.8, 0.55), dirW(sd === "l" ? 0.4 : -0.4, -1, 0.3));
-              orientHand(H, sd, dirW(0, -0.25, 1), dirW(0, -1, 0));
-              curlFingers(H, sd, (i) => 0.55 + Math.pow(Math.max(0, Math.sin(t * 11 * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.6, 0.4);
+              const k = sd === "l" ? A.kbL : A.kbR, sg = sd === "l" ? 1 : -1;
+              const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
+              let palm = L(k.x, k.y + PALM_LIFT, k.z), top = k.y, tp = tap;
+              if (sd === "r" && mw > 0) {
+                const m = L(A.mouse.x, A.mouse.y + 0.008, A.mouse.z - 0.03);
+                palm = palm.lerp(m, mw); top = THREE.MathUtils.lerp(k.y, A.mouse.y - 0.01, mw); tp = (i) => tap(i) * (1 - mw);
+              }
+              placeHand(H, sd, palm, top, dirW(-0.18 * sg, -0.18, 1), dirW(0.12 * sg, -1, 0), dirW(0.55 * sg, -1, -0.35), tp);
             }
+            lookAt(H, L(A.screen.x, A.screen.y, A.screen.z), 0.55);
           } else if (s === "waiting") {
             const sh = H.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
             armIK(H, "r", sh.add(dirW(-0.18 + Math.sin(t * 7) * 0.12 * motion, 0.5, 0.12)), dirW(-1, -0.3, -0.3));

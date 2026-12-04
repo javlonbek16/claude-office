@@ -80,6 +80,58 @@ function clothMaterial(src, look, shirt, female) {
   return m;
 }
 
+// ---------- yuz: ko'z qovog'i va qosh (morph target yo'q — shader bilan) ----------
+// Ko'z: qovoq yuqoridan pastga tushadi (uLid 0 — ochiq, 1 — yumuq), qovoq = teri rangi, chetida kiprik chizig'i.
+// Qosh: vertex shader'da siljish (uBrow — butun qosh yuqoriga/pastga, uBrowIn — ichki uchlari: manfiy = jiddiy/diqqat).
+// Chegara qiymatlari geometriya bbox'idan (bind poza, metr) — boshqa model kelsa ham ishlaydi.
+const FACE_KEY = "office-face-v1";
+function eyeMaterial(src, geo, skin) {
+  const m = src.clone();
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const u = {
+    uLid: { value: 0 },
+    uEye: { value: new THREE.Vector2((bb.min.y + bb.max.y) / 2, (bb.max.y - bb.min.y) / 2) },   // markaz y, radius
+    uLidCol: { value: new THREE.Color(skin || "#d9a77c").multiplyScalar(0.8) },
+  };
+  m.userData.face = u;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFace;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFace = position;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uLid;\nuniform vec2 uEye;\nuniform vec3 uLidCol;\nvarying vec3 vFace;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        // qovoq cheti: uLid=0 da ko'z qorachig'idan biroz yuqorida (tabiiy ochiq ko'z), 1 da pastki chetgacha
+        float lidY = uEye.x + uEye.y * mix(0.62, -1.05, uLid);
+        float lid = smoothstep(lidY - 0.0006, lidY + 0.0006, vFace.y);
+        float lash = smoothstep(0.0024, 0.0, abs(vFace.y - lidY)) * (1.0 - lid * 0.6);
+        float lower = smoothstep(uEye.x - uEye.y * 0.78, uEye.x - uEye.y * 0.92, vFace.y);   // pastki qovoq chizig'i
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLidCol, max(lid, lower));
+        diffuseColor.rgb *= 1.0 - 0.75 * lash;`);
+  };
+  m.customProgramCacheKey = () => FACE_KEY + "-eye";
+  return m;
+}
+function browMaterial(m, geo) {
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const u = { uBrow: { value: 0 }, uBrowIn: { value: 0 }, uBrowX: { value: Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)) } };
+  m.userData.face = u;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uBrow, uBrowIn, uBrowX;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        float inner = 1.0 - smoothstep(0.15, 0.85, abs(position.x) / uBrowX);
+        transformed.y += uBrow + uBrowIn * inner;
+        transformed.z += 0.25 * abs(uBrow + uBrowIn * inner);   // peshona egri — siljiganda teriga botmasin`);
+  };
+  m.customProgramCacheKey = () => FACE_KEY + "-brow";
+  return m;
+}
+
 // ---------- odam ----------
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
@@ -108,14 +160,16 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   const bones = {};
   model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
   let body = null;
-  const lod0 = [], lod1 = [];
+  const lod0 = [], lod1 = [], face = {};
   const hairMat = (src) => { const m = src.clone(); m.color.set(look.hair || "#2b1d14").multiplyScalar(2.1); return m; };
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.frustumCulled = false;   // skinned mesh chegarasi bind pozadan olinadi — o'tirganda kesilib qolmasin
     lod0.push(o);
+    const nm = o.name + " " + (o.parent ? o.parent.name : "");
     if (o.userData.body) { body = o; o.material = clothMaterial(o.material, look, shirt, female); }
-    else if (/Hair/.test(o.material.name)) o.material = hairMat(o.material);   // qoshlar
+    else if (/Eyes/i.test(o.material.name) || /\bEyes\b/.test(nm)) { o.material = eyeMaterial(o.material, o.geometry, look.skin); face.eye = o.material.userData.face; }
+    else if (/Hair/.test(o.material.name)) { o.material = browMaterial(hairMat(o.material), o.geometry); face.brow = o.material.userData.face; }   // qoshlar
   });
   // soch turmagi (va soqol)
   const hairName = female ? "Hair_Long" : (seed % 3 === 0 ? "Hair_Buzzed" : "Hair_SimpleParted");
@@ -144,6 +198,11 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     lod0.forEach((m) => (m.visible = !l));
     lod1.forEach((m) => (m.visible = !!l));
   };
+  // yuz ifodasi (LOD0 da ko'rinadi): lid 0..1, brow/browIn metrda (±0.004 atrofida)
+  H.setFace = (lid, brow = 0, browIn = 0) => {
+    if (face.eye) face.eye.uLid.value = lid;
+    if (face.brow) { face.brow.uBrow.value = brow; face.brow.uBrowIn.value = browIn; }
+  };
   H.setShadow = (on) => [...lod0, ...lod1].forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set([...lod0, ...lod1].map((m) => m.material))];
   return H;
@@ -171,6 +230,14 @@ export function updateAnim(H, dt) {
   else H.base.forEach(([q, p], b) => { q.copy(b.quaternion); p.copy(b.position); });
   // yelka torroq (superqahramon emas): qo'l bo'g'imi o'mrov suyagiga yaqinroq
   for (const s of ["l", "r"]) H.bones["upperarm_" + s].position.multiplyScalar(H.female ? 0.8 : 0.9);
+  // bosh biroz kattaroq: Superhero 8 bosh → ~7.5 (oddiy odam proporsiyasi), yuz o'qilishi yaxshiroq
+  H.bones.Head.scale.setScalar(HEAD_SCALE);
+}
+const HEAD_SCALE = 1.07;
+
+// Barmoqlarni bog'lanish pozasiga (tekis) qaytarish — keyingi curlFingers mutlaq bukilishdan boshlanadi
+export function resetFingers(H, side) {
+  for (const [b, q] of H.rest) if (b.name.endsWith("_" + side) && /^(index|middle|ring|pinky|thumb)_0[123]_/.test(b.name)) b.quaternion.copy(q);
 }
 
 // Suyakni dunyo koordinatalarida aylantirish
