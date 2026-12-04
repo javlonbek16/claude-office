@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const h = require("./harness");
 
-const DEPS = ["package.json", "package-lock.json"];
+const DEPS = ["package.json", "package-lock.json", "server/package.json", "public/package.json", "runner/package.json"];
 // deploy.sh export_ref ham ref'ni ishchi daraxtdagi (SRC) fayllar bilan solishtiradi
 const sameDeps = (tag) => h.sh("git", ["-C", h.REPO, "diff", "--name-only", tag, "--", ...DEPS]).trim() === "";
 const relTags = h.git(h.REPO, "tag", "-l", "reliz-*", "--sort=-creatordate").split("\n").filter(Boolean);

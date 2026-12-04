@@ -4,12 +4,12 @@
   "private": true,
   "description": "Claude Code agentlari uchun piksel ofis interfeysi (cpanel ustida)",
   "main": "server.js",
+  "workspaces": [
+    "server",
+    "public",
+    "runner"
+  ],
   "scripts": {
     "start": "node server.js"
-  },
-  "dependencies": {
-    "@xterm/xterm": "^6.0.0",
-    "three": "^0.171.0",
-    "ws": "^8.23.1"
   }
 }

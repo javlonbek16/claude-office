@@ -345,12 +345,16 @@ export_ref() {
   git -C "$SRC" archive "$COMMIT" | tar -x -C "$BUILD_SRC"
   say "Eksport: $BUILD_SRC"
   # Bog'liqliklar bir xil bo'lsin — aks holda symlink qilingan node_modules ref'ga mos kelmaydi
+  # (F-3: npm workspaces — server/public/runner package.json lari ham; eski ref'da yo'q bo'lsa ham farq hisoblanadi)
   local f
-  for f in package.json package-lock.json; do
+  for f in package.json package-lock.json server/package.json public/package.json runner/package.json; do
     [ -e "$BUILD_SRC/$f" ] || [ -e "$SRC/$f" ] || continue
     cmp -s "$BUILD_SRC/$f" "$SRC/$f" || die "$f $REF da va $SRC da farq qiladi — node_modules mos kelmaydi"
   done
   [ ! -e "$BUILD_SRC/node_modules" ] || die "eksportda node_modules bor: $BUILD_SRC/node_modules"
+  # Diqqat: node_modules/@co/* (workspace symlinklari, nisbiy ../../server va h.k.) $nm ichida yechiladi, ya'ni
+  # eksportga emas, $SRC ishchi daraxtiga olib boradi. Shuning uchun build/buildcheck/testlar kodni hech qachon
+  # node_modules/@co orqali o'qimaydi: build.sh server/ va public/ ni $BUILD_SRC dan to'g'ridan-to'g'ri ko'chiradi.
   ln -s "$nm" "$BUILD_SRC/node_modules"
   say "package.json/package-lock.json bir xil; node_modules → $nm"
 }
@@ -374,9 +378,9 @@ preflight() {
     branch="$(git -C "$SRC" rev-parse --abbrev-ref HEAD)"
     [ "$branch" = main ] || bad "branch main emas: $branch"
     # Kuzatiladigan fayllarda o'zgarish bo'lmasin; build kirishlarida (server.js, package.json, server/, public/,
-    # build.sh) kuzatilmagan fayl ham bo'lmasin — ular build'ga tushib qoladi. Boshqa joydagi kuzatilmaganlar — ogohlantirish.
+    # build.sh; workspace manifestlari va lock — depcheck ularni o'qiydi) kuzatilmagan fayl ham bo'lmasin — ular build'ga tushib qoladi. Boshqa joydagi kuzatilmaganlar — ogohlantirish.
     git -C "$SRC" diff --quiet HEAD -- || bad "git toza emas (commit qilinmagan o'zgarishlar bor)"
-    out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json server public build.sh)"
+    out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json package-lock.json server public runner/package.json build.sh)"
     [ -z "$out" ] || bad "build kirishlarida kuzatilmagan fayllar: $(printf '%s' "$out" | head -5 | paste -sd' ')"
     out="$(git -C "$SRC" status --porcelain)"
     [ -z "$out" ] || warn "kuzatilmagan fayllar (build'ga tushmaydi): $(printf '%s' "$out" | head -5 | paste -sd' ')"

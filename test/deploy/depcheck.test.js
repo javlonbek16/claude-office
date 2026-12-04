@@ -1,6 +1,7 @@
 "use strict";
 // tools/depcheck.cjs va buildcheck'ning runtime paket versiyasi tekshiruvi — serversiz, tez:
 // node --test test/deploy/depcheck.test.js (test/deploy suite'i ham index.js orqali yuklaydi)
+// srcDir — workspace'siz eski lock (eski --ref back-compat), wsSrcDir — npm workspaces (F-3)
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -11,7 +12,7 @@ const { spawnSync } = require("child_process");
 const TOOLS = path.join(__dirname, "..", "..", "tools");
 const DEPCHECK = path.join(TOOLS, "depcheck.cjs");
 const BUILDCHECK = path.join(TOOLS, "buildcheck.cjs");
-const { checkInstalled } = require(DEPCHECK);
+const { checkInstalled, runtimeDeps } = require(DEPCHECK);
 
 const DEPS = { ws: "^8.23.1", three: "^0.171.0" };
 const PACKAGES = { "node_modules/ws": { version: "8.23.1" }, "node_modules/three": { version: "0.171.0" } };
@@ -27,6 +28,28 @@ function srcDir(t, { deps = DEPS, lockDeps = deps, packages = PACKAGES, installe
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   writeJson(path.join(dir, "package.json"), { name: "dt", version: "0.0.0", dependencies: deps });
   writeJson(path.join(dir, "package-lock.json"), lockOf(lockDeps, packages));
+  for (const [key, v] of Object.entries(installed)) writeJson(path.join(dir, key, "package.json"), { name: key.split("node_modules/").pop(), version: v });
+  return dir;
+}
+
+// npm workspaces (F-3) ko'rinishi: ildizda dependencies yo'q, ws — server/, three — public/ da; lock'da
+// packages["server"|"public"] va node_modules/@co/* link yozuvlari. over — lock packages ustiga yozish/o'chirish (undefined)
+const WS_DEPS = { server: { ws: "^8.23.1" }, public: { three: "^0.171.0" } };
+function wsLockOf(wsDeps = WS_DEPS, over = {}) {
+  const packages = { "": { name: "dt", version: "0.0.0", workspaces: Object.keys(wsDeps) }, ...PACKAGES };
+  for (const [d, deps] of Object.entries(wsDeps)) {
+    packages[d] = { name: `@co/${d}`, version: "0.1.0", dependencies: deps };
+    packages[`node_modules/@co/${d}`] = { resolved: d, link: true };
+  }
+  for (const [k, v] of Object.entries(over)) if (v === undefined) delete packages[k]; else packages[k] = v;
+  return { name: "dt", version: "0.0.0", lockfileVersion: 3, requires: true, packages };
+}
+function wsSrcDir(t, { wsDeps = WS_DEPS, lock = wsLockOf(), installed = INSTALLED } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-depcheck-ws-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  writeJson(path.join(dir, "package.json"), { name: "dt", version: "0.0.0", private: true, workspaces: Object.keys(wsDeps) });
+  for (const [d, deps] of Object.entries(wsDeps)) writeJson(path.join(dir, d, "package.json"), { name: `@co/${d}`, version: "0.1.0", dependencies: deps });
+  writeJson(path.join(dir, "package-lock.json"), lock);
   for (const [key, v] of Object.entries(installed)) writeJson(path.join(dir, key, "package.json"), { name: key.split("node_modules/").pop(), version: v });
   return dir;
 }
@@ -101,6 +124,50 @@ test("depcheck: missing or lockfileVersion 1 lock → exit 2", (t) => {
   assert.equal(r.code, 2, r.out);
 });
 
+test("depcheck (workspaces): workspace deps match the lock, @co links skipped → exit 0", (t) => {
+  const dir = wsSrcDir(t);
+  const r = run(DEPCHECK, dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^OK: .*\(2 ta paket\)/m);
+});
+
+test("depcheck (workspaces): workspace package.json out of sync with lock packages[ws] → exit 1", (t) => {
+  const lock = wsLockOf();
+  lock.packages.server.dependencies = { ws: "^8.22.0" };
+  const dir = wsSrcDir(t, { lock });
+  const r = run(DEPCHECK, dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^MOS EMAS: server\/package\.json dependencies\.ws \^8\.23\.1, package-lock\.json \^8\.22\.0$/m);
+  assert.match(r.out, /package-lock\.json ni package\.json bo'yicha yangilang/);
+});
+
+test("depcheck (workspaces): missing workspace manifest / lock entry / list mismatch → exit 1", (t) => {
+  let dir = wsSrcDir(t, { lock: wsLockOf(WS_DEPS, { public: undefined }) });
+  fs.rmSync(path.join(dir, "server/package.json"));
+  let r = run(DEPCHECK, dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^YO'Q: server\/package\.json$/m);
+  assert.match(r.out, /^YO'Q: package-lock\.json packages\["public"\]$/m);
+
+  dir = wsSrcDir(t, { lock: wsLockOf({ server: WS_DEPS.server }) });
+  r = run(DEPCHECK, dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^MOS EMAS: package\.json workspaces \[server, public\], package-lock\.json \[server\]$/m);
+});
+
+test("depcheck (workspaces): non-hoisted <ws>/node_modules entry is rejected (build.sh copies root node_modules only)", (t) => {
+  const dir = wsSrcDir(t, { lock: wsLockOf(WS_DEPS, { "server/node_modules/ws": { version: "8.20.0" } }) });
+  const r = run(DEPCHECK, dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^HOIST QILINMAGAN: server\/node_modules\/ws /m);
+});
+
+test("runtimeDeps: workspace lock — union of root and workspace deps; legacy lock — root deps", () => {
+  assert.deepEqual(runtimeDeps(wsLockOf()), ["three", "ws"]);
+  assert.deepEqual(runtimeDeps(lockOf(DEPS, PACKAGES)), ["three", "ws"]);
+  assert.deepEqual(runtimeDeps(lockOf(undefined, PACKAGES)), []);
+});
+
 test("checkInstalled({ only }): only listed top-level names, unknown name is a problem", (t) => {
   const dir = srcDir(t, { installed: { "node_modules/ws": "8.23.1" } });
   const lock = lockOf(DEPS, PACKAGES);
@@ -133,4 +200,26 @@ test("buildcheck: runtime package version in the build must equal the lock (2nd 
   r = run(BUILDCHECK, build, lockFile);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /^YO'Q: node_modules\/ws$/m);
+});
+
+test("buildcheck (workspaces): runtime packages come from lock workspaces even if build package.json has none", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-buildcheck-ws-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const build = path.join(dir, "build"), lockFile = path.join(dir, "package-lock.json");
+  fs.mkdirSync(path.join(build, "server"), { recursive: true });
+  fs.mkdirSync(path.join(build, "public/src"), { recursive: true });
+  fs.writeFileSync(path.join(build, "server/config.js"), "module.exports = { THREE_FILES: {} };\n");
+  writeJson(path.join(build, "package.json"), { name: "dt", version: "0.0.0", workspaces: ["server", "public"] });
+  writeJson(lockFile, wsLockOf());
+  writeJson(path.join(build, "node_modules/ws/package.json"), { name: "ws", version: "8.23.1" });
+  const threePkg = path.join(build, "node_modules/three/package.json");
+  writeJson(threePkg, { name: "three", version: "0.171.0" });
+  let r = run(BUILDCHECK, build, lockFile);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^OK: .*2 ta runtime paket/m);
+
+  writeJson(threePkg, { name: "three", version: "0.170.0" });
+  r = run(BUILDCHECK, build, lockFile);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^MOS EMAS: three o'rnatilgan 0\.170\.0, package-lock\.json 0\.171\.0$/m);
 });
