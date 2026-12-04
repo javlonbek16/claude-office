@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" role="img" aria-labelledby="title desc">
+<title id="title">How Claude Office works</title>
+<desc id="desc">You give a goal to the team lead, who splits it into tasks. Teammates such as the architect, backend developer, frontend developer and designer work on them in parallel. QA and review check the work, and a reviewed result comes out.</desc>
+<style>
+text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;fill:#E6E9F0}
+.h{font-size:20px;font-weight:600;fill:#F5F7FA}
+.sub{font-size:13px;fill:#98A0B3}
+.n{font-size:15px;font-weight:600}
+.m{font-size:12px;fill:#98A0B3}
+.r{font-size:13px;font-weight:600}
+.tk{font-size:11px;fill:#98A0B3}
+.ok{font-size:12px;font-weight:600;fill:#3FD08A}
+.cap{font-size:11px;font-weight:600;letter-spacing:.06em;fill:#98A0B3}
+.card{fill:#1C212C;stroke:#343C4D}
+.edge{stroke:#4A5366;stroke-width:1.5;fill:none}
+.glow{fill:rgba(240,145,107,.10);stroke:#F0916B;stroke-width:2;opacity:0}
+.glow.g{fill:rgba(63,208,138,.10);stroke:#3FD08A}
+.track{fill:#272E3C}
+.bar{transform-box:fill-box;transform-origin:0 50%}
+.pk{opacity:0;fill:#F0916B}
+.pk.g{fill:#3FD08A}
+#gYou{animation:gYou 10s infinite}
+#gLead{animation:gLead 10s infinite}
+#gQa{animation:gQa 10s infinite}
+#gRes{animation:gRes 10s infinite}
+#dLead{animation:dLead 10s infinite}
+#dQa{animation:dQa 10s infinite}
+#dA{animation:dA 10s infinite}#dB{animation:dB 10s infinite}#dC{animation:dC 10s infinite}#dD{animation:dD 10s infinite}
+#bA{animation:bA 10s infinite}#bB{animation:bB 10s infinite}#bC{animation:bC 10s infinite}#bD{animation:bD 10s infinite}
+#p0{animation:p0 10s infinite linear}#p5{animation:p5 10s infinite linear}
+#f1{animation:f1 10s infinite linear}#f2{animation:f2 10s infinite linear}#f3{animation:f3 10s infinite linear}#f4{animation:f4 10s infinite linear}
+#rA{animation:rA 10s infinite linear}#rB{animation:rB 10s infinite linear}#rC{animation:rC 10s infinite linear}#rD{animation:rD 10s infinite linear}
+#pass{animation:pass 10s infinite}
+#check{animation:check 10s infinite}
+@keyframes gYou{0%,2%{opacity:0}4%,10%{opacity:1}14%,100%{opacity:0}}
+@keyframes gLead{0%,9%{opacity:0}11%,26%{opacity:1}30%,100%{opacity:0}}
+@keyframes gQa{0%,50%{opacity:0}53%,80%{opacity:1}84%,100%{opacity:0}}
+@keyframes gRes{0%,86%{opacity:0}88%,96%{opacity:1}100%{opacity:0}}
+@keyframes dLead{0%,8%{fill:#868EA1}10%,26%{fill:#3FD08A}28%,97%{fill:#6CB6FF}100%{fill:#868EA1}}
+@keyframes dQa{0%,50%{fill:#868EA1}52%,80%{fill:#3FD08A}82%,97%{fill:#6CB6FF}100%{fill:#868EA1}}
+@keyframes dA{0%,27%{fill:#868EA1}28%,47%{fill:#3FD08A}49%,97%{fill:#6CB6FF}100%{fill:#868EA1}}
+@keyframes dB{0%,27%{fill:#868EA1}28%,61%{fill:#3FD08A}63%,97%{fill:#6CB6FF}100%{fill:#868EA1}}
+@keyframes dC{0%,27%{fill:#868EA1}28%,55%{fill:#3FD08A}57%,97%{fill:#6CB6FF}100%{fill:#868EA1}}
+@keyframes dD{0%,27%{fill:#868EA1}28%,43%{fill:#3FD08A}45%,97%{fill:#6CB6FF}100%{fill:#868EA1}}
+@keyframes bA{0%,28%{transform:scaleX(0);opacity:1}48%,96%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes bB{0%,28%{transform:scaleX(0);opacity:1}62%,96%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes bC{0%,28%{transform:scaleX(0);opacity:1}56%,96%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes bD{0%,28%{transform:scaleX(0);opacity:1}44%,96%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes p0{0%,2%{opacity:0;transform:translate(152px,232px)}3%{opacity:1;transform:translate(152px,232px)}10%{opacity:1;transform:translate(196px,232px)}11%,100%{opacity:0;transform:translate(196px,232px)}}
+@keyframes f1{0%,18%{opacity:0;transform:translate(336px,232px)}19%{opacity:1;transform:translate(336px,232px)}27%{opacity:1;transform:translate(392px,133px)}28%,100%{opacity:0;transform:translate(392px,133px)}}
+@keyframes f2{0%,18%{opacity:0;transform:translate(336px,232px)}19%{opacity:1;transform:translate(336px,232px)}27%{opacity:1;transform:translate(392px,199px)}28%,100%{opacity:0;transform:translate(392px,199px)}}
+@keyframes f3{0%,18%{opacity:0;transform:translate(336px,232px)}19%{opacity:1;transform:translate(336px,232px)}27%{opacity:1;transform:translate(392px,265px)}28%,100%{opacity:0;transform:translate(392px,265px)}}
+@keyframes f4{0%,18%{opacity:0;transform:translate(336px,232px)}19%{opacity:1;transform:translate(336px,232px)}27%{opacity:1;transform:translate(392px,331px)}28%,100%{opacity:0;transform:translate(392px,331px)}}
+@keyframes rA{0%,47%{opacity:0;transform:translate(592px,133px)}48%{opacity:1;transform:translate(592px,133px)}54%{opacity:1;transform:translate(648px,232px)}55%,100%{opacity:0;transform:translate(648px,232px)}}
+@keyframes rB{0%,61%{opacity:0;transform:translate(592px,199px)}62%{opacity:1;transform:translate(592px,199px)}68%{opacity:1;transform:translate(648px,232px)}69%,100%{opacity:0;transform:translate(648px,232px)}}
+@keyframes rC{0%,55%{opacity:0;transform:translate(592px,265px)}56%{opacity:1;transform:translate(592px,265px)}62%{opacity:1;transform:translate(648px,232px)}63%,100%{opacity:0;transform:translate(648px,232px)}}
+@keyframes rD{0%,43%{opacity:0;transform:translate(592px,331px)}44%{opacity:1;transform:translate(592px,331px)}50%{opacity:1;transform:translate(648px,232px)}51%,100%{opacity:0;transform:translate(648px,232px)}}
+@keyframes p5{0%,80%{opacity:0;transform:translate(788px,232px)}81%{opacity:1;transform:translate(788px,232px)}87%{opacity:1;transform:translate(828px,232px)}88%,100%{opacity:0;transform:translate(828px,232px)}}
+@keyframes pass{0%,79%{opacity:0}81%,95%{opacity:1}99%,100%{opacity:0}}
+@keyframes check{0%,87%{opacity:0}89%,95%{opacity:1}99%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<marker id="ah" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4A5366"/></marker>
+</defs>
+
+<rect x=".5" y=".5" width="959" height="439" rx="16" fill="#11141B" stroke="#343C4D"/>
+<text class="h" x="32" y="44">How Claude Office works</text>
+<text class="sub" x="32" y="66">One goal in, a team of Claude Code sessions working in parallel, one reviewed result out.</text>
+
+<!-- edges -->
+<line class="edge" x1="152" y1="232" x2="195" y2="232" marker-end="url(#ah)"/>
+<line class="edge" x1="336" y1="232" x2="391" y2="133" marker-end="url(#ah)"/>
+<line class="edge" x1="336" y1="232" x2="391" y2="199" marker-end="url(#ah)"/>
+<line class="edge" x1="336" y1="232" x2="391" y2="265" marker-end="url(#ah)"/>
+<line class="edge" x1="336" y1="232" x2="391" y2="331" marker-end="url(#ah)"/>
+<line class="edge" x1="592" y1="133" x2="647" y2="232" marker-end="url(#ah)"/>
+<line class="edge" x1="592" y1="199" x2="647" y2="232" marker-end="url(#ah)"/>
+<line class="edge" x1="592" y1="265" x2="647" y2="232" marker-end="url(#ah)"/>
+<line class="edge" x1="592" y1="331" x2="647" y2="232" marker-end="url(#ah)"/>
+<line class="edge" x1="788" y1="232" x2="827" y2="232" marker-end="url(#ah)"/>
+
+<!-- you -->
+<rect class="card" x="32" y="196" width="120" height="72" rx="12"/>
+<rect id="gYou" class="glow" x="32" y="196" width="120" height="72" rx="12"/>
+<text class="n" x="48" y="227">You</text>
+<text class="m" x="48" y="248">give a goal</text>
+
+<!-- team lead -->
+<rect class="card" x="196" y="196" width="140" height="72" rx="12"/>
+<rect id="gLead" class="glow" x="196" y="196" width="140" height="72" rx="12"/>
+<circle id="dLead" cx="214" cy="222" r="5" fill="#6CB6FF"/>
+<text class="n" x="226" y="227">Team lead</text>
+<text class="m" x="212" y="248">splits it into tasks</text>
+
+<!-- teammates -->
+<text class="cap" x="392" y="95">TEAMMATES · IN PARALLEL</text>
+<g>
+<rect class="card" x="392" y="107" width="200" height="52" rx="10"/>
+<circle id="dA" cx="410" cy="125" r="5" fill="#3FD08A"/>
+<text class="r" x="424" y="129">Architect</text>
+<text class="tk" x="576" y="129" text-anchor="end">API design</text>
+<rect class="track" x="424" y="139" width="152" height="6" rx="3"/>
+<rect id="bA" class="bar" x="424" y="139" width="152" height="6" rx="3" fill="#B48EAD"/>
+</g>
+<g>
+<rect class="card" x="392" y="173" width="200" height="52" rx="10"/>
+<circle id="dB" cx="410" cy="191" r="5" fill="#3FD08A"/>
+<text class="r" x="424" y="195">Backend dev</text>
+<text class="tk" x="576" y="195" text-anchor="end">endpoints</text>
+<rect class="track" x="424" y="205" width="152" height="6" rx="3"/>
+<rect id="bB" class="bar" x="424" y="205" width="152" height="6" rx="3" fill="#98C379"/>
+</g>
+<g>
+<rect class="card" x="392" y="239" width="200" height="52" rx="10"/>
+<circle id="dC" cx="410" cy="257" r="5" fill="#3FD08A"/>
+<text class="r" x="424" y="261">Frontend dev</text>
+<text class="tk" x="576" y="261" text-anchor="end">screens</text>
+<rect class="track" x="424" y="271" width="152" height="6" rx="3"/>
+<rect id="bC" class="bar" x="424" y="271" width="152" height="6" rx="3" fill="#61AFEF"/>
+</g>
+<g>
+<rect class="card" x="392" y="305" width="200" height="52" rx="10"/>
+<circle id="dD" cx="410" cy="323" r="5" fill="#3FD08A"/>
+<text class="r" x="424" y="327">Designer</text>
+<text class="tk" x="576" y="327" text-anchor="end">UX spec</text>
+<rect class="track" x="424" y="337" width="152" height="6" rx="3"/>
+<rect id="bD" class="bar" x="424" y="337" width="152" height="6" rx="3" fill="#C678DD"/>
+</g>
+<text class="m" x="392" y="382">+ security, database, PM, …</text>
+
+<!-- QA -->
+<text id="pass" class="ok" x="718" y="186" text-anchor="middle">✓ passed</text>
+<rect class="card" x="648" y="196" width="140" height="72" rx="12"/>
+<rect id="gQa" class="glow g" x="648" y="196" width="140" height="72" rx="12"/>
+<circle id="dQa" cx="666" cy="222" r="5" fill="#6CB6FF"/>
+<text class="n" x="678" y="227">QA &amp; review</text>
+<text class="m" x="664" y="248">tests and checks</text>
+
+<!-- result -->
+<rect class="card" x="828" y="196" width="100" height="72" rx="12"/>
+<rect id="gRes" class="glow g" x="828" y="196" width="100" height="72" rx="12"/>
+<text class="n" x="844" y="227">Result</text>
+<text class="m" x="844" y="248">reviewed</text>
+<text id="check" x="910" y="228" text-anchor="middle" style="font-size:16px;font-weight:700;fill:#3FD08A">✓</text>
+
+<!-- packets -->
+<circle id="p0" class="pk" r="5"/>
+<circle id="f1" class="pk" r="5"/><circle id="f2" class="pk" r="5"/><circle id="f3" class="pk" r="5"/><circle id="f4" class="pk" r="5"/>
+<circle id="rA" class="pk g" r="5"/><circle id="rB" class="pk g" r="5"/><circle id="rC" class="pk g" r="5"/><circle id="rD" class="pk g" r="5"/>
+<circle id="p5" class="pk g" r="5"/>
+
+<!-- footer -->
+<text class="m" x="32" y="418">Each teammate is its own Claude Code session. Idle ones sleep and wake on demand.</text>
+<circle cx="790" cy="414" r="4" fill="#868EA1"/><text class="m" x="799" y="418">off</text>
+<circle cx="836" cy="414" r="4" fill="#3FD08A"/><text class="m" x="845" y="418">busy</text>
+<circle cx="890" cy="414" r="4" fill="#6CB6FF"/><text class="m" x="899" y="418">idle</text>
+</svg>

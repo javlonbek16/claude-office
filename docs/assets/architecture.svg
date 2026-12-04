@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 0 960 400" role="img" aria-labelledby="title desc">
+<title id="title">Claude Office architecture</title>
+<desc id="desc">The browser UI talks to a small Node.js server over one WebSocket. The server reads Claude Code sessions running in tmux with capture-pane and sends input with send-keys.</desc>
+<style>
+text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;fill:#E6E9F0}
+.h{font-size:20px;font-weight:600;fill:#F5F7FA}
+.sub{font-size:13px;fill:#98A0B3}
+.n{font-size:15px;font-weight:600}
+.m{font-size:12px;fill:#98A0B3}
+.r{font-size:13px;font-weight:600}
+.s{font-size:12px}
+.tk{font-size:11px;fill:#98A0B3}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.lbl{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;fill:#98A0B3}
+.card{fill:#1C212C;stroke:#343C4D}
+.row{fill:#212734;stroke:#2C3341}
+.edge{stroke:#4A5366;stroke-width:1.5;fill:none}
+.pk{opacity:0}
+.wsL{animation:wsL 3s infinite linear}
+.wsR{animation:wsR 3s infinite linear}
+.txL{animation:txL 2.4s infinite linear}
+.txR{animation:txR 2.4s infinite linear}
+.d2{animation-delay:-1s}.d3{animation-delay:-2s}.d4{animation-delay:-1.5s}.d5{animation-delay:-1.2s}
+.st{animation:st 9s infinite}
+.pulse{animation:pulse 2s infinite}
+@keyframes wsL{0%{opacity:0;transform:translate(430px,196px)}8%,92%{opacity:1}100%{opacity:0;transform:translate(254px,196px)}}
+@keyframes wsR{0%{opacity:0;transform:translate(254px,262px)}8%,92%{opacity:1}100%{opacity:0;transform:translate(430px,262px)}}
+@keyframes txL{0%{opacity:0;transform:translate(718px,196px)}10%,90%{opacity:1}100%{opacity:0;transform:translate(630px,196px)}}
+@keyframes txR{0%{opacity:0;transform:translate(630px,262px)}10%,90%{opacity:1}100%{opacity:0;transform:translate(718px,262px)}}
+@keyframes st{0%,30%{fill:#3FD08A}34%,55%{fill:#6CB6FF}59%,70%{fill:#FFB84D}74%,100%{fill:#3FD08A}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<marker id="ah" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4A5366"/></marker>
+</defs>
+
+<rect x=".5" y=".5" width="959" height="399" rx="16" fill="#11141B" stroke="#343C4D"/>
+<text class="h" x="32" y="44">Architecture</text>
+<text class="sub" x="32" y="66">A small Node.js server mirrors Claude Code sessions running in tmux to your browser over one WebSocket.</text>
+
+<!-- browser -->
+<rect class="card" x="32" y="96" width="220" height="232" rx="12"/>
+<text class="n" x="48" y="124">Browser</text>
+<text class="m" x="48" y="142">single-page app</text>
+<rect class="row" x="48" y="156" width="188" height="44" rx="8"/>
+<text class="r" x="60" y="174">3D office</text>
+<text class="tk" x="60" y="191">live status of every teammate</text>
+<rect class="row" x="48" y="208" width="188" height="44" rx="8"/>
+<text class="r" x="60" y="226">Terminal mirror</text>
+<text class="tk" x="60" y="243">watch and type into a session</text>
+<rect class="row" x="48" y="260" width="188" height="44" rx="8"/>
+<text class="r" x="60" y="278">Prompts &amp; alerts</text>
+<text class="tk" x="60" y="295">approve tools, see what's done</text>
+
+<!-- websocket lane -->
+<text class="r" x="342" y="140" text-anchor="middle">WebSocket</text>
+<text class="lbl" x="342" y="156" text-anchor="middle">protocol v2</text>
+<line class="edge" x1="430" y1="196" x2="253" y2="196" marker-end="url(#ah)"/>
+<text class="lbl" x="342" y="216" text-anchor="middle">state · screen · notif-add</text>
+<line class="edge" x1="254" y1="262" x2="431" y2="262" marker-end="url(#ah)"/>
+<text class="lbl" x="342" y="282" text-anchor="middle">task · input · answer</text>
+
+<!-- server -->
+<rect class="card" x="432" y="96" width="196" height="232" rx="12"/>
+<text class="n" x="448" y="124">Node.js server</text>
+<text class="m" x="448" y="142">one process</text>
+<rect class="row" x="448" y="156" width="164" height="32" rx="8"/>
+<circle class="pulse" cx="462" cy="172" r="3.5" fill="#3FD08A"/><text class="s" x="474" y="176">state poller</text>
+<rect class="row" x="448" y="196" width="164" height="32" rx="8"/>
+<circle class="pulse d2" cx="462" cy="212" r="3.5" fill="#6CB6FF"/><text class="s" x="474" y="216">screen mirror</text>
+<rect class="row" x="448" y="236" width="164" height="32" rx="8"/>
+<circle class="pulse d3" cx="462" cy="252" r="3.5" fill="#FFB84D"/><text class="s" x="474" y="256">permission detector</text>
+<rect class="row" x="448" y="276" width="164" height="32" rx="8"/>
+<circle class="pulse d4" cx="462" cy="292" r="3.5" fill="#F0916B"/><text class="s" x="474" y="296">owner / guest auth</text>
+
+<!-- tmux lane -->
+<line class="edge" x1="718" y1="196" x2="629" y2="196" marker-end="url(#ah)"/>
+<text class="lbl" x="674" y="216" text-anchor="middle">capture-pane</text>
+<line class="edge" x1="630" y1="262" x2="719" y2="262" marker-end="url(#ah)"/>
+<text class="lbl" x="674" y="282" text-anchor="middle">send-keys</text>
+
+<!-- tmux -->
+<rect class="card" x="720" y="96" width="208" height="232" rx="12"/>
+<text class="n" x="736" y="124">tmux</text>
+<text class="m" x="736" y="142">one session per office</text>
+<rect class="row" x="736" y="156" width="176" height="32" rx="8"/>
+<circle class="st" cx="752" cy="172" r="4.5" fill="#3FD08A"/><text class="mono" x="764" y="176">team-lead</text><text class="lbl" x="900" y="176" text-anchor="end">claude</text>
+<rect class="row" x="736" y="196" width="176" height="32" rx="8"/>
+<circle class="st d2" cx="752" cy="212" r="4.5" fill="#6CB6FF"/><text class="mono" x="764" y="216">architect</text><text class="lbl" x="900" y="216" text-anchor="end">claude</text>
+<rect class="row" x="736" y="236" width="176" height="32" rx="8"/>
+<circle class="st d5" cx="752" cy="252" r="4.5" fill="#3FD08A"/><text class="mono" x="764" y="256">backend-dev</text><text class="lbl" x="900" y="256" text-anchor="end">claude</text>
+<rect class="row" x="736" y="276" width="176" height="32" rx="8"/>
+<circle class="st d3" cx="752" cy="292" r="4.5" fill="#FFB84D"/><text class="mono" x="764" y="296">qa-engineer</text><text class="lbl" x="900" y="296" text-anchor="end">claude</text>
+
+<!-- packets -->
+<circle class="pk wsL" r="4.5" fill="#3FD08A"/>
+<circle class="pk wsL d2" r="4.5" fill="#6CB6FF"/>
+<circle class="pk wsL d3" r="4.5" fill="#FFB84D"/>
+<circle class="pk wsR d4" r="4.5" fill="#F0916B"/>
+<circle class="pk txL" r="4" fill="#6CB6FF"/>
+<circle class="pk txL d5" r="4" fill="#6CB6FF"/>
+<circle class="pk txR d4" r="4" fill="#F0916B"/>
+
+<text class="m" x="32" y="370">State is pushed only when it changes. Owners open the office with a one-time link; guests get a read-only view.</text>
+</svg>

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 0 960 400" role="img" aria-labelledby="title desc">
+<title id="title">Teammate session lifecycle</title>
+<desc id="desc">A teammate session is off until a message arrives. SendMessage wakes it, it becomes busy, may wait for your permission, then goes idle when the task is done. A new message makes it busy again; after a while without work it goes back to sleep.</desc>
+<style>
+text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;fill:#E6E9F0}
+.h{font-size:20px;font-weight:600;fill:#F5F7FA}
+.sub{font-size:13px;fill:#98A0B3}
+.n{font-size:15px;font-weight:600}
+.m{font-size:12px;fill:#98A0B3}
+.tk{font-size:11px;fill:#98A0B3}
+.code{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;fill:#F6B497}
+.card{fill:#1C212C}
+.edge{stroke:#4A5366;stroke-width:1.5;fill:none}
+.glow{opacity:0;stroke-width:2}
+.z{font-size:12px;font-weight:700;fill:#868EA1;opacity:.8}
+#tok{opacity:0}
+#tok{animation:tok 14s infinite linear}
+#gOff{animation:gOff 14s infinite}
+#gWake{animation:gWake 14s infinite}
+#gBusy{animation:gBusy 14s infinite}
+#gWait{animation:gWait 14s infinite}
+#gIdle{animation:gIdle 14s infinite}
+#z1{animation:zz 2.4s infinite}#z2{animation:zz 2.4s infinite .8s}#z3{animation:zz 2.4s infinite 1.6s}
+#spin{transform-box:fill-box;transform-origin:50% 50%;animation:spin 1.2s infinite linear}
+@keyframes tok{
+0%,10%{opacity:0;transform:translate(192px,232px)}
+11%{opacity:1;transform:translate(192px,232px)}
+16%{opacity:1;transform:translate(277px,232px)}
+17%,26%{opacity:0;transform:translate(437px,232px)}
+27%{opacity:1;transform:translate(437px,232px)}
+30%{opacity:1;transform:translate(522px,232px)}
+31%,40%{opacity:0;transform:translate(590px,200px)}
+41%{opacity:1;transform:translate(590px,200px)}
+44%{opacity:1;transform:translate(590px,153px)}
+45%,53%{opacity:0;transform:translate(614px,153px)}
+54%{opacity:1;transform:translate(614px,153px)}
+57%{opacity:1;transform:translate(614px,200px)}
+58%,64%{opacity:0;transform:translate(682px,222px)}
+65%{opacity:1;transform:translate(682px,222px)}
+68%{opacity:1;transform:translate(767px,222px)}
+69%,80%{opacity:0;transform:translate(847px,264px)}
+81%{opacity:1;transform:translate(847px,264px)}
+82%{opacity:1;transform:translate(847px,330px)}
+90%{opacity:1;transform:translate(112px,330px)}
+91%{opacity:1;transform:translate(112px,264px)}
+92%,100%{opacity:0;transform:translate(112px,264px)}}
+@keyframes gOff{0%,9%{opacity:1}11%,91%{opacity:0}93%,100%{opacity:1}}
+@keyframes gWake{0%,15%{opacity:0}17%,27%{opacity:1}29%,100%{opacity:0}}
+@keyframes gBusy{0%,29%{opacity:0}31%,41%{opacity:1}43%,56%{opacity:0}58%,65%{opacity:1}67%,100%{opacity:0}}
+@keyframes gWait{0%,43%{opacity:0}45%,53%{opacity:1}55%,100%{opacity:0}}
+@keyframes gIdle{0%,67%{opacity:0}69%,80%{opacity:1}82%,100%{opacity:0}}
+@keyframes zz{0%{opacity:0;transform:translate(0,4px)}30%{opacity:.9}100%{opacity:0;transform:translate(4px,-8px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<marker id="ah" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4A5366"/></marker>
+</defs>
+
+<rect x=".5" y=".5" width="959" height="399" rx="16" fill="#11141B" stroke="#343C4D"/>
+<text class="h" x="32" y="44">Teammate session lifecycle</text>
+<text class="sub" x="32" y="66">Sessions sleep when there is no work and wake up as soon as a message arrives.</text>
+
+<!-- edges -->
+<line class="edge" x1="192" y1="232" x2="276" y2="232" marker-end="url(#ah)"/>
+<text class="code" x="234" y="222" text-anchor="middle">SendMessage</text>
+<line class="edge" x1="437" y1="232" x2="521" y2="232" marker-end="url(#ah)"/>
+<text class="tk" x="479" y="222" text-anchor="middle">ready</text>
+<line class="edge" x1="682" y1="222" x2="766" y2="222" marker-end="url(#ah)"/>
+<text class="tk" x="724" y="213" text-anchor="middle">task done</text>
+<line class="edge" x1="767" y1="242" x2="683" y2="242" marker-end="url(#ah)"/>
+<text class="tk" x="724" y="258" text-anchor="middle">new message</text>
+<line class="edge" x1="590" y1="200" x2="590" y2="153" marker-end="url(#ah)"/>
+<text class="tk" x="582" y="181" text-anchor="end">needs approval</text>
+<line class="edge" x1="614" y1="153" x2="614" y2="199" marker-end="url(#ah)"/>
+<text class="tk" x="622" y="181">answered</text>
+<path class="edge" d="M847 264V330H112V265" marker-end="url(#ah)"/>
+<rect x="364" y="318" width="232" height="24" rx="12" fill="#11141B" stroke="#343C4D"/>
+<text class="tk" x="480" y="334" text-anchor="middle">idle for a while: sleep, frees RAM</text>
+
+<!-- off -->
+<rect class="card" x="32" y="200" width="160" height="64" rx="12" stroke="rgba(134,142,161,.30)"/>
+<rect id="gOff" class="glow" x="32" y="200" width="160" height="64" rx="12" fill="rgba(134,142,161,.14)" stroke="#868EA1"/>
+<circle cx="52" cy="226" r="5" fill="#868EA1"/>
+<text class="n" x="66" y="231">Off</text>
+<text class="m" x="52" y="251">process stopped</text>
+<text id="z1" class="z" x="150" y="230">z</text><text id="z2" class="z" x="160" y="224">z</text><text id="z3" class="z" x="170" y="218">z</text>
+
+<!-- waking -->
+<rect class="card" x="277" y="200" width="160" height="64" rx="12" stroke="rgba(181,146,255,.35)"/>
+<rect id="gWake" class="glow" x="277" y="200" width="160" height="64" rx="12" fill="rgba(181,146,255,.14)" stroke="#B592FF"/>
+<circle cx="297" cy="226" r="5" fill="#B592FF"/>
+<text class="n" x="311" y="231">Waking</text>
+<text class="m" x="297" y="251">session starts up</text>
+<path id="spin" d="M413 220a6 6 0 1 1-6-6" fill="none" stroke="#B592FF" stroke-width="2" stroke-linecap="round"/>
+
+<!-- busy -->
+<rect class="card" x="522" y="200" width="160" height="64" rx="12" stroke="rgba(63,208,138,.35)"/>
+<rect id="gBusy" class="glow" x="522" y="200" width="160" height="64" rx="12" fill="rgba(63,208,138,.14)" stroke="#3FD08A"/>
+<circle cx="542" cy="226" r="5" fill="#3FD08A"/>
+<text class="n" x="556" y="231">Busy</text>
+<text class="m" x="542" y="251">working on a task</text>
+
+<!-- waiting -->
+<rect class="card" x="522" y="96" width="160" height="56" rx="12" stroke="rgba(255,184,77,.45)"/>
+<rect id="gWait" class="glow" x="522" y="96" width="160" height="56" rx="12" fill="rgba(255,184,77,.15)" stroke="#FFB84D"/>
+<circle cx="542" cy="118" r="5" fill="#FFB84D"/>
+<text class="n" x="556" y="123">Waiting</text>
+<text class="m" x="542" y="141">needs your approval</text>
+
+<!-- idle -->
+<rect class="card" x="767" y="200" width="160" height="64" rx="12" stroke="rgba(108,182,255,.32)"/>
+<rect id="gIdle" class="glow" x="767" y="200" width="160" height="64" rx="12" fill="rgba(108,182,255,.13)" stroke="#6CB6FF"/>
+<circle cx="787" cy="226" r="5" fill="#6CB6FF"/>
+<text class="n" x="801" y="231">Idle</text>
+<text class="m" x="787" y="251">waiting for work</text>
+
+<circle id="tok" r="6" fill="#F0916B" stroke="#11141B" stroke-width="2"/>
+
+<text class="m" x="32" y="378">Messaging a sleeping teammate wakes it automatically, so many teammates can share one machine.</text>
+</svg>
