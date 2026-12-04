@@ -1,0 +1,157 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Looks preview — kiyim/soch nomzodlari (TA-2)</title>
+  <!-- Ishlatish: /tools/assets/preview/looks.html?set=A&clip=Idle_Loop&view=close
+       Har ustun: UBC bosh (src/humans) + kiyim GLB (shu skelet, suyak nomi bo'yicha qayta bog'lanadi). -->
+  <style>html, body { margin: 0; background: #161A23; overflow: hidden; } canvas { display: block; }
+    .l { position: absolute; bottom: 8px; font: 12px ui-monospace, monospace; color: #c9ced8; transform: translate(-50%, 0); white-space: nowrap; }</style>
+  <script type="importmap">
+    { "imports": {
+        "three": "/tools/assets/node_modules/three/build/three.module.js",
+        "three/addons/": "/tools/assets/node_modules/three/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const q = new URLSearchParams(location.search);
+const SETS = {
+  // [label, base(male|female), outfit glb | null, hair node | null]
+  A: [
+    ["UBC asl (oldin)", "male", null, "Hair_SimpleParted"],
+    ["A: Peasant erkak", "male", "/tools/assets/src/outfits-fantasy/Male_Peasant.glb", "Hair_SimpleParted"],
+    ["UBC asl (oldin)", "female", null, "Hair_Long"],
+    ["A: Peasant ayol", "female", "/tools/assets/src/outfits-fantasy/Female_Peasant.glb", "Hair_Long"],
+  ],
+  // C: protsedurali ofis kiyimlari (blender/garments.py). 5-element: [glb, {node: [r, g, b rang]}]
+  CM: [
+    ["oldin", "male", null, "Hair_SimpleParted"],
+    ["blazer + shim", "male", null, "Hair_SimpleParted", ["/public/models/humans/garments/male.glb", { top_blazer: ["#3b4a63", "#2f3b52", "#f1eee8"], collar_shirt: ["#f1eee8"], pants: ["#40444f", "#2a2522", "#c9b27a"], shoes_sneaker: ["#2b2d33", "#f2f0ea"] }]],
+    ["xudi + shim", "male", null, "Hair_Buzzed", ["/public/models/humans/garments/male.glb", { top_hoodie: ["#7a8a6a", "#6b7a5c"], hood_hoodie: ["#7a8a6a", "#6b7a5c", "#eeeeee"], pants: ["#3d5170", "#2a2522", "#c9b27a"], shoes_sneaker: ["#e9e6df", "#ffffff"] }]],
+    ["futbolka + shim", "male", null, "Hair_SimpleParted", ["/public/models/humans/garments/male.glb", { top_tee: ["#c45c4a", "#b04f40"], pants: ["#c2b59b", "#4a3a2c", "#c9b27a"], shoes_sneaker: ["#59606b", "#f2f0ea"] }]],
+  ],
+  CF: [
+    ["oldin", "female", null, "Hair_Long"],
+    ["blazer + shim", "female", null, "Hair_Buns", ["/public/models/humans/garments/female.glb", { top_blazer: ["#7b3b46", "#6a3240", "#f1eee8"], collar_shirt: ["#f1eee8"], pants: ["#2f3138", "#1f1b19", "#c9b27a"], shoes_sneaker: ["#1d1d22", "#efe9e2"] }]],
+    ["uzun yeng + shim", "female", null, "Hair_Long", ["/public/models/humans/garments/female.glb", { top_long: ["#d8cbb5", "#c4b59c"], pants: ["#3d5170", "#2a2522", "#c9b27a"], shoes_sneaker: ["#f2efe9", "#ffffff"] }]],
+    ["xudi + shim", "female", null, "Hair_Buns", ["/public/models/humans/garments/female.glb", { top_hoodie: ["#c9a46a", "#b8945c"], hood_hoodie: ["#c9a46a", "#b8945c", "#f2efe9"], pants: ["#55505a", "#2a2522", "#c9b27a"], shoes_sneaker: ["#8a4b3c", "#f2efe9"] }]],
+  ],
+};
+const cols = (q.get("cols") ? JSON.parse(q.get("cols")) : SETS[q.get("set") || "A"]);
+const clipName = q.get("clip") || "Idle_Loop";
+const view = q.get("view") || "full";
+
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#2a2f3a");
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+const sun = new THREE.DirectionalLight("#fff4e6", 2.2); sun.position.set(2, 4, 3); sun.castShadow = true; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: "#5a5f6a" }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const load = (u) => new Promise((res, rej) => loader.load(u, res, undefined, rej));
+const [male, female, hair, anims] = await Promise.all(
+  ["/tools/assets/src/humans/male.glb", "/tools/assets/src/humans/female.glb", "/tools/assets/src/humans/hair.glb", "/tools/assets/src/humans/anims.glb"].map(load));
+const clip = anims.animations.find((c) => c.name === clipName) || anims.animations[0];
+const hairNodes = {}; hair.scene.traverse((o) => { if (o.isSkinnedMesh) hairNodes[o.name] = o; });
+
+const { clone } = await import("three/addons/utils/SkeletonUtils.js");
+const HEAD = new Set(["Head", "neck_01"]);
+function headOnly(mesh) {
+  // faqat bosh/bo'yin uchburchaklari qoladi (dominant suyak bo'yicha) — kiyim tanani yopadi
+  const g = mesh.geometry.clone(), j = g.getAttribute("skinIndex"), w = g.getAttribute("skinWeight"), idx = g.index.array, keep = [];
+  const dom = (v) => { let b = 0, bw = -1; for (let k = 0; k < 4; k++) { const x = w.getComponent(v, k); if (x > bw) { bw = x; b = j.getComponent(v, k); } } return mesh.skeleton.bones[b].name; };
+  for (let i = 0; i < idx.length; i += 3) if (HEAD.has(dom(idx[i])) && HEAD.has(dom(idx[i + 1])) && HEAD.has(dom(idx[i + 2]))) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+  g.setIndex(keep); mesh.geometry = g;
+}
+// preview: kiyim ostidagi tana uchburchaklari yashiriladi (runtime'da TA-1 shader discard qiladi);
+// blazer yorig'idagi ko'krak — oq "ko'ylak" mesh
+const TRUNK = ["spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"], ARMS = ["upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r"];
+const COVER = { top_blazer: [...TRUNK, ...ARMS, "pelvis"], top_hoodie: [...TRUNK, ...ARMS], top_long: [...TRUNK, ...ARMS], top_tee: [...TRUNK, "upperarm_l", "upperarm_r"],
+  pants: ["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r"], shoes_sneaker: ["foot_l", "foot_r", "ball_l", "ball_r"] };
+const LIMIT = { top_tee: (x, y) => Math.abs(x) < 0.27, pants: (x, y) => y > 0.12 };
+function cover(mesh, nodes, root) {
+  const hideBy = {}; for (const n of nodes) for (const b of COVER[n] || []) (hideBy[b] = hideBy[b] || []).push(LIMIT[n] || (() => true));
+  const hide = new Set(Object.keys(hideBy)); if (!hide.size) return;
+  const g = mesh.geometry, j = g.getAttribute("skinIndex"), w = g.getAttribute("skinWeight"), pos = g.getAttribute("position"), idx = g.index.array, keep = [], shirt = [];
+  const dom = (v) => { let b = 0, bw = -1; for (let k = 0; k < 4; k++) { const x = w.getComponent(v, k); if (x > bw) { bw = x; b = j.getComponent(v, k); } } return mesh.skeleton.bones[b].name; };
+  const zNeck = root.getObjectByName("neck_01").getWorldPosition(new THREE.Vector3()).y;
+  for (let i = 0; i < idx.length; i += 3) {
+    const t = [idx[i], idx[i + 1], idx[i + 2]];
+    if (!t.every((v) => hide.has(dom(v)) && hideBy[dom(v)].some((f) => f(pos.getX(v), pos.getY(v))))) { keep.push(...t); continue; }
+    const cx = t.reduce((a, v) => a + pos.getX(v), 0) / 3, cy = t.reduce((a, v) => a + pos.getY(v), 0) / 3, cz = t.reduce((a, v) => a + pos.getZ(v), 0) / 3;
+    if (nodes.includes("top_blazer") && cz > 0 && Math.abs(cx) < 0.13 && cy > zNeck - 0.5 && cy < zNeck + 0.03) shirt.push(...t);
+  }
+  const g2 = g.clone(); g2.setIndex(keep); mesh.geometry = g2;
+  if (shirt.length) {
+    const g3 = g.clone(); g3.setIndex(shirt);
+    const sm = new THREE.SkinnedMesh(g3, new THREE.MeshStandardMaterial({ color: "#eeeae4", roughness: 0.8 }));
+    sm.bind(mesh.skeleton, mesh.bindMatrix); mesh.parent.add(sm);
+  }
+}
+function rebind(src, root) {
+  const byName = {}; root.traverse((o) => { if (o.isBone) byName[o.name] = o; });
+  const nm = (b) => (byName[b.name] ? b.name : b.name.replace(/_\d+$/, "")); const miss = src.skeleton.bones.filter((b) => !byName[nm(b)]).map((b) => b.name);
+  if (miss.length) console.warn("missing bones", src.name, miss.join(","));
+  const m = src.clone(); m.castShadow = true;
+  m.bind(new THREE.Skeleton(src.skeleton.bones.map((b) => byName[nm(b)]), src.skeleton.boneInverses), m.bindMatrix);
+  return m;
+}
+const mixers = [], stats = [];
+const span = cols.length > 4 ? 0.8 : 1.05;
+for (let i = 0; i < cols.length; i++) {
+  const [label, base, outfit, hairName, gar] = cols[i];
+  const root = clone((base === "male" ? male : female).scene);
+  let skel = null, body = null, tris = 0;
+  root.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; skel = skel || o.skeleton; if (/Superhero|Regular/i.test(o.material.name)) body = o; } });
+  if (outfit) {
+    headOnly(body);
+    const g = await load(outfit);
+    g.scene.traverse((o) => { if (o.isSkinnedMesh) root.add(rebind(o, root)); });
+  }
+  if (gar) {
+    cover(body, Object.keys(gar[1]), root);
+    const g = await load(gar[0]);
+
+    g.scene.traverse((o) => {
+      if (!o.isSkinnedMesh || !gar[1][o.name]) return;
+      const m = rebind(o, root); const pc = gar[1][o.name]; const pal = [0, 1, 2].map((k) => new THREE.Color(pc[k] || pc[0]));
+      // COLOR_0: r asosiy, g aksent, b oq detal -> palitra (preview uchun vertex rangini qayta yozamiz)
+      const ca = m.geometry.getAttribute("color"), geo = m.geometry.clone(), out = new Float32Array(ca.count * 3);
+      for (let k = 0; k < ca.count; k++) { const r = ca.getX(k), gg = ca.getY(k), b = ca.getZ(k); const t = r + gg + b || 1; out.set([0, 1, 2].map((ch) => (pal[0].toArray()[ch] * r + pal[1].toArray()[ch] * gg + pal[2].toArray()[ch] * b) / t), k * 3); }
+      geo.setAttribute("color", new THREE.BufferAttribute(out, 3)); m.geometry = geo;
+      m.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+      root.add(m);
+    });
+  }
+  if (hairName && hairNodes[hairName]) root.add(rebind(hairNodes[hairName], root));
+  root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+  root.position.x = (i - (cols.length - 1) / 2) * span;
+  scene.add(root);
+  const mx = new THREE.AnimationMixer(root); mx.clipAction(clip).play(); mx.setTime(0.8); mixers.push(mx);
+  stats.push({ label, tris: Math.round(tris) });
+  const d = document.createElement("div"); d.className = "l"; d.textContent = `${label} · ${Math.round(tris / 100) / 10}k tri`;
+  d.style.left = `${50 + (i - (cols.length - 1) / 2) * (100 / cols.length)}%`; document.body.appendChild(d);
+}
+const cam = new THREE.PerspectiveCamera(view === "close" ? 18 : 30, W / H, 0.05, 50);
+if (view === "close") { cam.position.set(0, 1.55, 6.2); cam.lookAt(0, 1.45, 0); }
+else if (view === "feet") { cam.fov = 14; cam.updateProjectionMatrix(); cam.position.set(1.2, 0.9, 4.5); cam.lookAt(0.3, 0.08, 0); }
+else { cam.position.set(0, 1.2, 4.6); cam.lookAt(0, 0.9, 0); }
+renderer.render(scene, cam);
+window.__ready = { clip: clip.name, stats };
+</script>
+</body>
+</html>

@@ -23,6 +23,9 @@ node tools/assets/build.mjs furniture
 | `bake-humans.mjs` | Odamlar: runtime prepBody/lengthenHair'ni offline bajaradi. Tana va kiyim qobiqlarini bitta primitive'ga birlashtiradi. Kiyim ulushlari COLOR_0'ga yoziladi, tanaga `extras.body` qo'yiladi. LOD1: kiyim ostidagi ko'rinmas tana, ko'z va qosh olib tashlanadi. `trimAnims` — dam holatiga teng o'zgarmas track'lar olib tashlanadi |
 | `lib/human-prep.mjs` | `public/humans.js` (af71e4d) dan **aynan** ko'chirilgan prep kodi. Qo'lda tahrirlamang |
 | `furniture.mjs` + `furniture.json` | Mebel: Kenney OBJ/MTL → metr, pivot pastki markazda, old tomon −Z. Material nomi palitra slotiga aylantiriladi, slot bo'yicha birlashtiriladi, keyin gltfpack -cc. Manifestda palitra, standart slotlar va model bo'yicha almashtirishlar bor |
+| `blender/garments.py` | Kiyimlar (Blender headless): tana kesimlarining qavariq qobig'idan halqalar (blazer, xudi, uzun yeng, futbolka), shim — tana qobig'i (bisect, silliqlash, offset), krossovka; yelka shrinkwrap, to'qnashuv, solidify rim, vaznlar Data Transfer, LOD1 45% |
+| `garments-post.mjs` | Blender eksportidan keyin suyak TRS va IBM'ni asl UBC GLB'dan nom bo'yicha qo'yadi (rebind aniq tushadi) |
+| `garments.mjs` | Blender → post → `src/garments/{male,female}.glb + .json` (Blender kerak, natija repoda; `build.mjs garments` Blender'siz ishlaydi) |
 | `inspect.mjs` | GLB tuzilishi: node, skin, atributlar, tri. `node tools/assets/inspect.mjs <f.glb>…` |
 | `src/humans/` | Quaternius xom GLB'lari (CC0) + LICENSE |
 | `src/kenney-furniture/` | Kenney Furniture Pack 1.0 dan tanlangan OBJ/MTL (CC0) + asl `License.txt` |
@@ -57,6 +60,7 @@ node tools/assets/build.mjs furniture
   - `-cc` (kvantlash). Sahna kvantlash transformini instance matritsasiga ko'paytiradi.
   - Har yangi model turi = slot soni × 2 pass draw call. Nusxalar (instance) bepul.
 - **Texture'lar:** odamlarda asl webp, bayt-bayt o'zgarmaydi. Mebelda texture yo'q.
+- **Kiyimlar:** `node tools/assets/garments.mjs` (Blender 5.x, snap: ish katalogi $HOME), keyin `node tools/assets/build.mjs garments` → `public/models/humans/garments/` + `looks.json` (slot, cull zonalari, landmarks). Preview: `/tools/assets/preview/looks.html?set=CM|CF[&clip=Sitting_Idle_Loop][&view=close|feet]`.
 - **Tekshiruv** — `python3 -m http.server 7794 --bind 127.0.0.1` (repo ildizidan; 7788 va 7799 portlari taqiqlangan), keyin:
   - `/tools/assets/preview/furniture.html` — mebel katalogi.
 

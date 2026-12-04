@@ -1,0 +1,32 @@
+{
+ "neckY": 1.5325,
+ "crotchY": 0.8899,
+ "waistY": 1.072,
+ "beltY": 1.0,
+ "ankleY": 0.108,
+ "teeSleeveX": 0.34,
+ "hemY": {
+  "top_blazer": 0.8299,
+  "top_hoodie": 0.9399,
+  "top_long": 0.9649,
+  "top_tee": 0.9649
+ },
+ "tris": {
+  "top_blazer": 1656,
+  "top_hoodie": 1296,
+  "hood_hoodie": 410,
+  "collar_shirt": 194,
+  "shoes_sneaker": 624,
+  "top_long": 1300,
+  "top_tee": 1300,
+  "pants": 1714,
+  "top_blazer_lod1": 744,
+  "top_hoodie_lod1": 583,
+  "hood_hoodie_lod1": 184,
+  "collar_shirt_lod1": 87,
+  "shoes_sneaker_lod1": 280,
+  "top_long_lod1": 585,
+  "top_tee_lod1": 585,
+  "pants_lod1": 771
+ }
+}

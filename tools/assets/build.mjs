@@ -1,7 +1,7 @@
 // Asset pipeline (offline, internetsiz). Repo ildizidan:
 //   (cd tools/assets && npm ci)        — bir marta: @gltf-transform, meshoptimizer, gltfpack (wasm), three@0.171
 //   node tools/assets/build.mjs        — hammasi
-//   node tools/assets/build.mjs humans — faqat odamlar (yoki: furniture)
+//   node tools/assets/build.mjs humans — faqat odamlar (yoki: furniture, garments)
 // Natija: public/models/humans/*.glb, public/models/furniture/*.glb, hisobot: tools/assets/report.json
 // Deterministik: bir xil manba → bayt-bayt bir xil natija.
 import { execFileSync } from "node:child_process";
@@ -45,6 +45,21 @@ async function stats(file) {
 }
 
 const report = existsJSON(join(HERE, "report.json"));
+// Kiyim katalogi (looks.json): slot, yashiriladigan tana zonalari (TA-1 shader nomlari), LOD1 node'i.
+// Zonalar: torso | upperarm | forearm | thigh | shin | foot. Chegaralar landmarks'da (bind poza, metr, y yuqori).
+function GARMENTS(m) {
+  const it = (slot, cull, extra = {}) => ({ slot, cull, ...extra });
+  return {
+    top_blazer: it("top", ["torso", "upperarm", "forearm"], { hemY: m.hemY.top_blazer, keepFrontV: true, with: ["collar_shirt"] }),
+    top_hoodie: it("top", ["torso", "upperarm", "forearm"], { hemY: m.hemY.top_hoodie, with: ["hood_hoodie"] }),
+    top_long: it("top", ["torso", "upperarm", "forearm"], { hemY: m.hemY.top_long }),
+    top_tee: it("top", ["torso", "upperarm"], { hemY: m.hemY.top_tee, sleeveEndX: m.teeSleeveX }),
+    hood_hoodie: it("top_extra", []),
+    collar_shirt: it("top_extra", []),
+    pants: it("bottom", ["thigh", "shin"], { topY: m.beltY, bottomY: m.ankleY }),
+    shoes_sneaker: it("shoes", ["foot"]),
+  };
+}
 function existsJSON(f) { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return {}; } }
 
 if (what === "all" || what === "humans") {
@@ -72,6 +87,23 @@ if (what === "all" || what === "humans") {
   console.log(`humans: ${Date.now() - t0} ms`);
   report.humans = { bake: { lod0: bake0, lod1: bake1, animTracks: animTrim }, lod0: LOD0P, lod1: LOD1, files: {} };
   for (const f of readdirSync(dst).filter((f) => f.endsWith(".glb")).sort()) report.humans.files[f] = await stats(join(dst, f));
+}
+
+if (what === "all" || what === "garments") {
+  // Kiyimlar: src/garments (garments.mjs — Blender bilan yasalgan, repoda) → gltfpack → public/models/humans/garments/
+  const src = join(HERE, "src/garments"), dst = join(ROOT, "public/models/humans/garments");
+  mkdirSync(dst, { recursive: true });
+  const looks = { version: 1, colors: "COLOR_0: r asosiy mato, g aksent (lacan, rezinka, taglik, kamar), b oq detal (manjet, bog'ich, to'qa)", genders: {} };
+  report.garments = { files: {} };
+  for (const g of ["male", "female"]) {
+    pack(join(src, `${g}.glb`), join(dst, `${g}.glb`), ["-vpf"]);
+    const meta = JSON.parse(readFileSync(join(src, `${g}.json`), "utf8"));
+    looks.genders[g] = { file: `garments/${g}.glb`, landmarks: meta, items: GARMENTS(meta) };
+    report.garments.files[`garments/${g}.glb`] = await stats(join(dst, `${g}.glb`));
+  }
+  writeFileSync(join(ROOT, "public/models/humans/looks.json"), JSON.stringify(looks, null, 1) + "\n");
+  writeFileSync(join(dst, "LICENSE.txt"), "Kiyimlar: claude-office loyihasida protsedurali yasalgan (tools/assets/blender/garments.py), " +
+    "Quaternius Universal Base Characters (CC0 1.0) tanasi va skeletiga moslangan. Litsenziya: CC0 1.0.\n");
 }
 
 if (what === "all" || what === "furniture") {
