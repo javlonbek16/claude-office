@@ -1,6 +1,6 @@
 # WS protokoli v3 — v2 ga nisbatan farqlar (qoralama, F-5)
 
-Holat: **qoralama**. Mualliflar: frontend-developer (klient), backend-developer (server). Ko'rib chiqadi: system-architect.
+Holat: **tasdiqlangan** (system-architect, 2026-12-05). Mualliflar: frontend-developer (klient), backend-developer (server). Kod — F-2 merge'dan keyin.
 Kim uchun: frontend, backend, QA. Roadmap: F-5 (`docs/saas/roadmap.md`), qaror manbai: ADR-0006, `docs/saas/architecture.md` (G3).
 
 Bu hujjat faqat **farqlarni** yozadi. Qolgan hamma narsa (kadr hajmi, tekshiruv, poll tezligi, xato kodlari) `docs/protocol-v2.md` dagi kabi.
@@ -20,7 +20,7 @@ v3 v2 bilan **parallel** ishlaydi: lokal UI v2 da qolishi mumkin, hub faqat v3 d
 - Xodim qayta ishga tushsa yoki pane o'zgarsa ham `agentId` o'zgarmaydi.
 - Klient uni **parse qilmaydi**: faqat kalit sifatida saqlaydi, solishtiradi va qaytarib yuboradi.
 - v3 kadrlarida `pane` **umuman yo'q**. Pane lokal tafsilot, brauzerga ham, bulutga ham chiqmaydi (security T3).
-- Chegarasi va belgilar to'plami — server belgilaydi (§6). Klient uni 1–64 belgili satr deb hisoblaydi.
+- Shakli §6.1 da: base64url alifbosi, ≤ 22 belgi. Klient uni 1–64 belgili satr deb hisoblaydi (kelajakdagi shakl o'zgarishiga chidamli).
 
 ## 3. Kadr o'zgarishlari
 
@@ -81,6 +81,7 @@ R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane`
 
 - Barqaror manba — `(office, role)`. `role` = tmux oyna nomi = `@role`, ofis ichida yagona (ikkinchi nusxa `-2` oladi, `liveSessions` kaliti ham `<repo>-<role>`). `pane` (`%12`) tmux yoki xodim qayta ishga tushsa o'zgaradi — kalit bo'la olmaydi.
 - Shakli: `a_` + `sha256(office + "\0" + role)` ning birinchi 16 hex belgisi (jami 18). Sabab: `cp-<64>` + rol 64 dan oshadi; xesh uzunligi qat'iy, klient parse qila olmaydi. Id sir emas: himoya egalik tekshiruviga tayanadi, taxmin qilib bo'lmasligiga emas.
+- SA sharti: id shaffof — ichida pane, yo'l yoki qurilma ma'lumoti yo'q; base64url alifbosi (`[A-Za-z0-9_-]`), ≤ 22 belgi, `ID_RE` ga mos. `a_` + 16 hex shu shartga to'g'ri keladi. Hub'da manba `(tenant, device, office, role)`. `agentId` auth emas, egalik baribir serverda tekshiriladi.
 - Servis: `s_` + `sha256(office + "\0srv:" + name)` 16 hex (§7, 1-savol).
 - Simdagi qoida: `^[A-Za-z0-9_-]{1,64}$`. Hub o'z shaklini (`device, office, role`) shu chegara ichida tanlaydi.
 - Teskari jadval runtime'da: `tmux-cpanel` har `snapshot()` da `Map<id, {office, kind, pane}>` ni qayta quradi. Port `resolve(id)` → `{office, kind: agent|service} | null` beradi, pane'ni bermaydi. `capture`/`sendInput`/`scroll`/`fit`/`sendTask`/`setModel`/`answerPermission` id oladi, pane'ni o'zi topadi. ws.js va poller pane'ni ko'rmaydi.
@@ -93,7 +94,7 @@ R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane`
 
 - `GET /catalog.json` baytlarining (repo standarti + foydalanuvchi qoplamasi, birlashtirilgan) `sha256` idan birinchi 12 hex. Javobning `ETag` i ham shu; klient `/catalog.json?v=<catalogVersion>` ni uzoq keshlaydi.
 - O'zgaradi: server ishga tushganda (deploy) va qoplama fayli o'zgarganda (mtime+size, `guest-share` kabi). Faqat `hello` da ketadi: sessiya ichidagi o'zgarishni klient qayta ulanishda biladi. Alohida kadr kerak bo'lsa — keyin, qo'shimcha sifatida.
-- R3 (katalog) gacha `catalogVersion: ""` — klient ichki jadvallarini ishlatadi. SA tasdiqlasin.
+- R3 (katalog) gacha `catalogVersion: ""` — klient ichki jadvallarini ishlatadi (SA tasdiqladi).
 
 ### 6.3 `ws-validate.js` v3 RULES
 
@@ -109,30 +110,31 @@ R2 dan keyin yoziladi: ws.js faqat `AgentRuntime` porti bilan gaplashadi, `pane`
 ### 6.4 v2 va v3 klientlar bitta serverda
 
 - Server `hello` hammaga bir xil: `{guest, v: 3, caps, catalogVersion}` (v2 klient ortiqcha maydonni e'tiborsiz qoldiradi). Klient obyektida `v: 1|2|3`; klient hello'sigacha v2 shakli (hozirgi standart). hello v3 kelsa `poller.refresh(client)` — `state` darhol v3 shaklida qayta ketadi.
-- Ichki model bitta: runtime snapshot'ida agent/servis `agentId`/`serviceId` bilan, pane'siz. Serializer faqat chekkada (`server/protocol/v2.js`, `v3.js`). v2 uchun `pane := runtime.localRef(id)`, kiruvchi v2 `pane` → `runtime.idOfPane(office, pane)`, keyin umumiy handler. Bu ikki metod faqat in-process runtime'da, v2 bilan birga o'chadi. SA tasdiqlasin.
+- Ichki model bitta: runtime snapshot'ida agent/servis `agentId`/`serviceId` bilan, pane'siz. Serializer faqat chekkada (`server/protocol/v2.js`, `v3.js`). v2 uchun `pane := runtime.localRef(id)`, kiruvchi v2 `pane` → `runtime.idOfPane(office, pane)`, keyin umumiy handler. Bu ikki metod AgentRuntime port kontraktiga **kirmaydi**: ular alohida `legacyPaneMap` interfeysida, faqat in-process tmux runtime'da bo'ladi va v2 bilan birga o'chadi. Remote runtime va hub uni hech qachon implement qilmaydi (SA).
 - Broadcast: har variant ko'pi bilan bir marta. `state-poller` keshidagi `e.msg[kind]`: `full|guest` → `full2|full3|guest2|guest3`. `broadcastNotifs` dagi `full`/`add` — versiya bo'yicha. `screen` va `permission-result` klientga xos: klient yuborgan id qaytadi (`echo`), jadval kerak emas.
 - Notif: hook yozuvidagi `pane` v3 da `agentId` (`sess`+`role`) yoki `serviceId` (`sess`+`service`) bo'ladi, `key` o'zgarmaydi.
-- Mehmon — alohida jarayon (`OFFICE_GUEST=1`), xuddi shu serializer `guestView` dan keyin. v3 mehmon `agentId` oladi (ofis va rol unga baribir ko'rinadi), `pane: ""` maydoni yo'qoladi. SA tasdiqlasin.
+- Mehmon — alohida jarayon (`OFFICE_GUEST=1`), xuddi shu serializer `guestView` dan keyin. v3 mehmon `agentId` oladi (ofis va rol unga baribir ko'rinadi), `pane: ""` maydoni yo'qoladi (SA tasdiqladi, §6.1 shaffoflik sharti bilan).
 - v2 standart bo'lib qoladi. Deprecation (v2 serializer, `localRef`, `idOfPane` ni o'chirish) — alohida ADR. Hub faqat v3.
 
 ### 6.5 `caps`
 
 - `caps = CAPS.filter((c) => runtimeHas(c) && policy.can(principal, c, office))`. Runtime xaritasi: `mirror` → `watch`, `input` → `input`, `permissions` → `permit`; `task`, `model`, `open`, `close`, `convos` tmux-cpanel'da doim bor (port `capabilities` iga qo'shiladi). `view` — doim.
 - `policy`: egasi — hammasi, mehmon — `["view"]`. Hozirgi `GUEST_OK` shu qoidaning xususiy holiga aylanadi.
-- Server `hello` yasalganda hisoblanadi, `client.caps` da saqlanadi (principal ulanish davomida o'zgarmaydi). Ofisga qarab farq kerak bo'lsa (ofis turlari) — keyin `state.office.caps` qo'shimcha maydon. SA tasdiqlasin.
+- Server `hello` yasalganda hisoblanadi, `client.caps` da saqlanadi (principal ulanish davomida o'zgarmaydi). Ofisga qarab farq kerak bo'lsa (ofis turlari) — keyin `state.office.caps` qo'shimcha maydon (SA tasdiqladi: hozir ulanish bo'yicha).
 - Validatordan keyin `CAP_OF[t]` (§4 jadvali) `client.caps` da bo'lmasa xabar bajarilmaydi (§7, 2-savol). Tekshiruv v2 klientlarga ham ishlaydi: caps hisoblanadi, faqat yuborilmaydi.
 
 ## 7. Ochiq savollar
 
 1. Servislar: `services[]` ham `agentId` oladimi? Yoki alohida `serviceId`, va `watch`/`fit`/`scroll`/`input` ikkalasidan aynan bittasini qabul qiladimi? Klient uchun ikkalasi ham bir xil oson.
-   - **Backend fikri:** alohida `serviceId`; `watch`/`fit`/`scroll`/`input` aynan bittasini oladi (ikkalasi yoki hech biri — jim tashlanadi; `watch` da ikkalasi bo'sh — drawer yopildi). Sabab: servis agent emas (task/model/permission yo'q, `agentsOnly` tur tekshiruviga aylanadi), kalit manbai ham boshqa (`srv:<name>` oyna).
+   - **Qaror (SA tasdiqladi):** alohida `serviceId`; `watch`/`fit`/`scroll`/`input` aynan bittasini oladi (ikkalasi yoki hech biri — jim tashlanadi; `watch` da ikkalasi bo'sh — drawer yopildi). Sabab: servis agent emas (task/model/permission yo'q, `agentsOnly` tur tekshiruviga aylanadi), kalit manbai ham boshqa (`srv:<name>` oyna).
 2. `cap` yo'q xabar uchun javob: v2 dagi kabi jim tashlanadimi, yoki `permission-result`/`close-result` ga yangi `err: "cap"` qaytadimi?
-   - **Backend fikri:** `permission-result`/`close-result` → `err: "cap"`; mehmonga avvalgidek `err: "guest"` (audit `close_denied` o'zgarmaydi). Qolganlari jim tashlanadi, `debug` log. Sabab: v2 da ham mehmonga faqat shu ikkisiga javob ketadi, qolganlari jim; boshqa tugmalarni UI `can()` bilan yashiradi.
+   - **Qaror (SA tasdiqladi):** `permission-result`/`close-result` → `err: "cap"`; mehmonga avvalgidek `err: "guest"` (audit `close_denied` o'zgarmaydi). Qolganlari jim tashlanadi, `debug` log. Sabab: v2 da ham mehmonga faqat shu ikkisiga javob ketadi, qolganlari jim; boshqa tugmalarni UI `can()` bilan yashiradi.
 3. v3 da `err: "pane"` nomi qoladimi yoki `"agent"` bo'ladimi?
-   - **Backend fikri:** v3 da `"agent"`, v2 da `"pane"` qoladi, adapter `normalize` da `pane` → `agent`. Sabab: v3 da pane tushunchasi yo'q, kod nomi maydon nomiga mos bo'lsin.
+   - **Qaror (SA tasdiqladi):** v3 da `"agent"`, v2 da `"pane"` qoladi, adapter `normalize` da `pane` → `agent`. Sabab: v3 da pane tushunchasi yo'q, kod nomi maydon nomiga mos bo'lsin.
 
 ## 8. Testlar
 
-- `test/protocol`: v3 sxemalari va v2|v3 jadval testi (bitta server, ikki klient). Har bir kadrda `pane` yo'qligi tekshiriladi.
+- `test/protocol`: v3 sxemalari va v2|v3 jadval testi (bitta server, ikki klient). Har bir kadrda `pane` yo'qligi tekshiriladi. Server `hello` hammaga `v: 3` — sxema shunga yangilanadi.
+- Majburiy test (SA): eski klient `hello {v: 2}` bilan javob beradi va butun ulanish davomida v2 shaklini oladi (`pane` bor, `agentId` yo'q).
 - `test/client`: `normalize`/`wire` unit testi (v2 ↔ v3) va `can()` (mehmon, v2 dagi fallback).
 - ADR-0006 qoidasi: yangi maydon qo'shilsa, RULES, shu hujjat va `test/protocol` bitta commit'da yangilanadi.
