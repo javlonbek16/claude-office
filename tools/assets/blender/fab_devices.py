@@ -2,13 +2,16 @@
 # Fab "Office Worker" (Tony Flanagan, CC-BY) sahnasidagi ish joyi qurilmalari → furniture.mjs uchun OBJ/MTL (material = palitra sloti):
 #   "Table" mesh'i ichida birlashtirilgan monitor va klaviatura alohida (loose) bo'laklardan ajratiladi, sichqoncha — alohida obyekt.
 #   monitor: old (foydalanuvchi) tomonga qaragan eng katta tekis yuza(lar) → "screen", qolgani → "graphite";
-#   klaviatura: tugmalar (asos tepasidan baland yuzalar) → "metalDark", asos → "graphite"; dekimatsiya KB_RATIO;
+#   klaviatura: tugmalar (asos tepasidan baland yuzalar) → "metalDark", asos → "graphite"; planar dekimatsiya (KB_ANGLE);
 #   sichqoncha → "graphite". Eksport: metr, OBJ -Z oldinga / Y tepaga (Blender +Y — foydalanuvchi tomoni → GLB −Z, Kenney bilan bir xil).
 import bpy, bmesh, sys, os
 from mathutils import Vector
 
 OUT = sys.argv[sys.argv.index("--") + 1]
-KB_RATIO = 0.25
+import math
+# klaviatura: planar dekimatsiya (bir tekislikdagi yuzalar birlashadi) — tugma qutichalari shaklini saqlaydi; collapse (×0.25)
+# tugma qatorlarini dog'larga aylantirardi (QA fab-devices kb-zoom)
+KB_ANGLE = math.radians(1.0)
 os.makedirs(OUT, exist_ok=True)
 
 table = bpy.data.objects["Table"]
@@ -48,8 +51,14 @@ print("display faces", len(disp), "area", round(sum(p.area for p in disp), 4))
 
 # klaviatura: dekimatsiya, keyin tugma/asos slotlari
 bpy.context.view_layer.objects.active = keyboard
-mod = keyboard.modifiers.new("dec", "DECIMATE"); mod.ratio = KB_RATIO
+mod = keyboard.modifiers.new("dec", "DECIMATE"); mod.decimate_type = "DISSOLVE"; mod.angle_limit = KB_ANGLE
 bpy.ops.object.modifier_apply(modifier=mod.name)
+# yashirin yuzalar: pastga qaragan (tugma ostlari asos ichida, asos osti stolga tegadi) — hech qachon ko'rinmaydi
+bm = bmesh.new(); bm.from_mesh(keyboard.data)
+Mk = keyboard.matrix_world.to_3x3()
+down = [f for f in bm.faces if (Mk @ f.normal).normalized().z < -0.9]
+bmesh.ops.delete(bm, geom=down, context="FACES"); bm.to_mesh(keyboard.data); bm.free()
+print("keyboard hidden down faces removed", len(down))
 slots(keyboard, ["graphite", "metalDark"])
 kmin, kmax = wbox(keyboard)
 key_z = kmin.z + 0.55 * (kmax.z - kmin.z)

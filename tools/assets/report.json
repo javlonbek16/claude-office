@@ -134,7 +134,7 @@
  },
  "furniture": {
   "count": 38,
-  "bytes": 156372,
+  "bytes": 164860,
   "files": {
    "desk.glb": {
     "bytes": 4268,
@@ -161,10 +161,10 @@
     "clips": []
    },
    "computerKeyboard.glb": {
-    "bytes": 12928,
+    "bytes": 21416,
     "tris": {
-     "computerKeyboard_graphite": 154,
-     "computerKeyboard_metalDark": 610
+     "computerKeyboard_graphite": 337,
+     "computerKeyboard_metalDark": 1963
     },
     "clips": []
    },
