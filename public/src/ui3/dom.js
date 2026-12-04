@@ -75,14 +75,19 @@ export const plainKey = (e) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.repea
 /**
  * Modal foni (scrim) bosilganda yopish — "click"da, pointerdown'da emas: pointerdown'da yopilsa keyingi
  * mousedown amali opener'ga qaytarilgan fokusni body'ga oladi. Bosish fonda boshlanib fonda tugashi kerak
- * (modal ichidan fonga sudrash yopmaydi).
+ * (modal ichidan fonga yoki fondan modal ichiga sudrash yopmaydi).
  */
 export function onScrimClick(root, fn) {
+  // click target'iga tayanib bo'lmaydi: fonda bosib oyna ichida qo'yilsa Chrome click'ni umumiy ajdodga
+  // (ya'ni scrim'ga) yuboradi. Shuning uchun down ham, up ham scrim'da bo'lishi kerak.
   let down = false;
-  root.addEventListener("pointerdown", (e) => { down = e.target === root; });
+  let up = false;
+  root.addEventListener("pointerdown", (e) => { down = e.target === root; up = false; });
+  root.addEventListener("pointerup", (e) => { up = e.target === root; });
+  root.addEventListener("pointercancel", () => { down = up = false; });
   root.addEventListener("click", (e) => {
-    const hit = down && e.target === root;
-    down = false;
+    const hit = down && up && e.target === root;
+    down = up = false;
     if (hit) fn(e);
   });
 }

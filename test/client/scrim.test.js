@@ -19,6 +19,7 @@ test("fonda pointerdown — yopilmaydi; fonda click — bir marta yopiladi", () 
   onScrimClick(root, () => n++);
   root.fire("pointerdown", root);
   assert.equal(n, 0, "pointerdown'da yopilmasligi kerak");
+  root.fire("pointerup", root);
   root.fire("click", root);
   assert.equal(n, 1);
   root.fire("click", root);
@@ -31,6 +32,7 @@ test("modal ichida boshlanib fonda tugagan bosish (sudrash) — yopmaydi", () =>
   let n = 0;
   onScrimClick(root, () => n++);
   root.fire("pointerdown", inner);
+  root.fire("pointerup", root);
   root.fire("click", root);
   assert.equal(n, 0);
 });
@@ -41,8 +43,36 @@ test("fonda boshlanib modal ichida tugagan bosish — yopmaydi", () => {
   let n = 0;
   onScrimClick(root, () => n++);
   root.fire("pointerdown", root);
+  root.fire("pointerup", inner);
   root.fire("click", inner);
   assert.equal(n, 0);
   root.fire("click", root);
   assert.equal(n, 0, "holat click'dan keyin tozalanadi");
+});
+
+test("fonda bosib oyna ichida qo'yilsa, Chrome click'ni scrim'ga yuborsa ham — yopmaydi", () => {
+  // Chrome: down=scrim, up=oyna ichi → click target = umumiy ajdod = scrim.
+  const root = fakeRoot();
+  const inner = {};
+  let n = 0;
+  onScrimClick(root, () => n++);
+  root.fire("pointerdown", root);
+  root.fire("pointerup", inner);
+  root.fire("click", root);
+  assert.equal(n, 0);
+  root.fire("pointerdown", root);
+  root.fire("pointerup", root);
+  root.fire("click", root);
+  assert.equal(n, 1, "keyingi toza bosish yopadi");
+});
+
+test("pointercancel'dan keyin kelgan click — yopmaydi", () => {
+  const root = fakeRoot();
+  let n = 0;
+  onScrimClick(root, () => n++);
+  root.fire("pointerdown", root);
+  root.fire("pointerup", root);
+  root.fire("pointercancel", root);
+  root.fire("click", root);
+  assert.equal(n, 0);
 });
