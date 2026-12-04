@@ -5,6 +5,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { renameMixamo, ubcName } from "./rig-map.js";
+import { SKINS, FEMALE_SKINS } from "./looks.js";
 
 // Asoslarning bind bo'yi har xil (OW2 ~1.85 m, OW6 ~1.81 m) — stol/stul uchun bo'y shu qiymatlarga keltiriladi
 // (keyin look.height bilan ±4 % variatsiya). 1.76 m = oldingi OW2 × 0.95 kalibrlashi.
@@ -111,6 +112,7 @@ function restWorld(scene) {
  */
 export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
   const vary = owVariation(ow, seed);
+  cloth = { ...cloth, shirt: shirtTone(shirt, cloth.pants) };   // asosiy kiyim — UI rol rangi (chip tokeni), teridan uzoq
   const model = SkeletonUtils.clone(ow.scene);
   const root = new THREE.Group();
   root.add(model);
@@ -166,7 +168,11 @@ export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
     set("browInnerUp", Math.max(0, up, inn));
     set("browDownLeft", Math.max(0, -up, -inn)); set("browDownRight", Math.max(0, -up, -inn));
   };
-  H.setShirt = (c) => { H.shirt.set(c); };   // kiyim rangi rol jadvalidan (ow-roles.js), UI rangi o'zgarsa ham o'zgarmaydi
+  H.setShirt = (c) => {                        // UI rangi o'zgarsa (tmux @color) ko'ylak ham o'zgaradi
+    H.shirt.set(c);
+    const t = shirtTone(c, cloth.pants);
+    for (const m of mats.values()) m.userData.u.uShirt.value.set(t);
+  };
   H.setBreath = () => {};
   H.setShadow = (on) => meshes.forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set(meshes.map((m) => m.material))];
@@ -230,6 +236,46 @@ function tintMaterial(src, cloth, step, vary) {
   };
   m.customProgramCacheKey = () => "ow-cloth2-" + step.toFixed(5);
   return m;
+}
+
+// Asosiy kiyim rangi = UI rol rangi (core/roles.js colorOf — yorliq chipi bilan bir xil token). Teri tuslariga (CIELAB
+// ΔE76 < 25) yoki shimga (< 21) yaqin bo'lsa ton (h) saqlanadi, to'yinganlik/yorqinlik eng kam o'zgarish bilan suriladi
+// (masalan sariq #e5c07b → #ecbf5f). Natija keshlanadi. Tekshiruv: docs/production/ow-role-palette.md.
+let SKIN_ALL = null; const skinAll = () => (SKIN_ALL ||= [...OW_SKINS, ...SKINS, ...FEMALE_SKINS]);
+const SKIN_DE = 25, PANTS_DE = 21;
+const toneCache = new Map();
+export function shirtTone(hex, pants) {
+  const key = hex + "|" + pants;
+  if (toneCache.has(key)) return toneCache.get(key);
+  const skins = skinAll().map(labOf), pl = pants ? labOf(pants) : null;
+  const ok = (l) => skins.every((s) => dE(l, s) >= SKIN_DE) && (!pl || dE(l, pl) >= PANTS_DE);
+  const [L, a, b] = labOf(hex), C = Math.hypot(a, b), h = Math.atan2(b, a);
+  let best = ok([L, a, b]) ? hex : null, cost = 0;
+  if (!best) {
+    cost = Infinity;
+    for (let dL = -30; dL <= 10; dL++) for (let i = 0; i <= 20; i++) {
+      const k = 1 + i * 0.05, c = C * k, x = labToHex(L + dL, c * Math.cos(h), c * Math.sin(h)), w = Math.abs(dL) + Math.abs(c - C) * 0.5;
+      if (x && w < cost && ok(labOf(x))) { cost = w; best = x; }
+    }
+  }
+  best = best || hex;
+  toneCache.set(key, best);
+  return best;
+}
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const fLab = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+function labOf(hex) {
+  const n = parseInt(String(hex).slice(1), 16), r = lin((n >> 16 & 255) / 255), g = lin((n >> 8 & 255) / 255), b = lin((n & 255) / 255);
+  const x = fLab((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = fLab(0.2126 * r + 0.7152 * g + 0.0722 * b), z = fLab((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const dE = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+function labToHex(L, a, b) {
+  const fy = (L + 16) / 116, inv = (t) => (t ** 3 > 0.008856 ? t ** 3 : (t - 16 / 116) / 7.787);
+  const x = inv(fy + a / 500) * 0.95047, y = inv(fy), z = inv(fy - b / 200) * 1.08883;
+  const rgb = [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z];
+  if (rgb.some((c) => c < -1e-4 || c > 1 + 1e-4)) return null;      // sRGB gamutidan tashqarida
+  return "#" + rgb.map((c) => { c = Math.min(1, Math.max(0, c)); c = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055; return Math.round(c * 255).toString(16).padStart(2, "0"); }).join("");
 }
 
 // Tashqi ko'rinish variatsiyasi (seed=role, barqaror): bir asos bir necha xodimda takrorlanganda (masalan 4 ayol — bitta

@@ -1,5 +1,6 @@
 // Sof yordamchilar (DOM yo'q). Integratsiyada core/format.js va core/roles.js ga ko'chadi.
 import { S, STATE_LABEL } from "./strings.js";
+import { PERSON_TOKEN } from "../core/roles.js";
 
 // Token soni: 1234567 -> "1.2M", 45600 -> "46k" (core/format.js bilan bir xil)
 export function fmtTok(n) {
@@ -62,19 +63,8 @@ export const agentInitials = (office, role) =>
 
 export const MODEL_LIST = ["opus", "sonnet", "haiku", "fable"];
 
-// tmux @color -> shaxsiy rang tokeni (design-system §2.4: 19 rang -> 8 token)
-const PERSON = {
-  yellow: "yellow", colour220: "yellow",
-  blue: "blue", colour39: "blue", colour45: "blue",
-  green: "green", colour118: "green",
-  colour141: "purple", colour99: "purple",
-  colour208: "orange", colour214: "orange",
-  magenta: "magenta", colour177: "magenta", colour170: "magenta",
-  cyan: "cyan", colour37: "cyan",
-  red: "red", colour203: "red",
-};
 /** CSS qiymati `--person` uchun: "var(--co-person-blue)" yoki null (standart rang). */
-export const personVar = (color) => (PERSON[color] ? `var(--co-person-${PERSON[color]})` : null);
+export const personVar = (color) => (PERSON_TOKEN[color] ? `var(--co-person-${PERSON_TOKEN[color]})` : null);
 
 /** Kontekst limiti: "[1m]" li modellar — 1M, qolganlari — 200k. */
 export const ctxLimit = (model) => (/\[1m\]/i.test(String(model || "")) ? 1e6 : 2e5);

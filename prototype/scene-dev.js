@@ -4,13 +4,19 @@
 //  ?ow=<glb url>[,<glb url>…] (erkak OW asoslari o'rniga; ?ow=0 — UBC personajlari) · ?owf=<glb url>[,…] (ayol asoslari) · ?helpers=1 · ?services=1 (bittasi to'xtagan) · ?rm=1 (reduced motion) · ?states=busy,waiting,idle,off …
 import * as THREE from "three";
 import { createScene } from "../public/src/scene/new.js";
+import { colorOf } from "../public/src/core/roles.js";
 
 const qs = new URLSearchParams(location.search);
 const N = +(qs.get("n") || 12);
 const ROLES = ["team-lead", "system-architect", "backend-developer", "frontend-developer", "qa-engineer", "ui-ux-designer", "technical-artist",
   "project-manager", "business-analyst", "database-engineer", "database-architect", "security-engineer", "frontend-developer-2", "backend-developer-2",
   "technical-artist-2", "devops-engineer", "mobile-developer", "game-designer", "qa-engineer-2", "system-architect-2"];
-const COLORS = ["#F0916B", "#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff", "#f7768e", "#73daca", "#ff9e64", "#c0caf5"];
+// tmux @color (cpanel) — jonli ofisdagi rol ranglari (2026-12-04); sahnaga ilovadagi kabi colorOf() orqali (chip tokeni)
+const TMUX = { "team-lead": "yellow", "system-architect": "colour39", "project-manager": "magenta", "business-analyst": "cyan",
+  "backend-developer": "blue", "frontend-developer": "green", "qa-engineer": "colour177", "database-engineer": "colour208",
+  "database-architect": "colour141", "security-engineer": "red", "ui-ux-designer": "colour45", "technical-artist": "colour214",
+  "frontend-developer-2": "green", "technical-artist-2": "colour214", "backend-developer-2": "blue" };
+const EXTRA = ["colour118", "colour99", "colour170", "colour37", "colour203"];
 const STATES = (qs.get("states") || "busy,busy,waiting,idle,busy,off,busy,idle,busy,waiting,busy,idle").split(",");
 
 const labelLayer = document.getElementById("labels");
@@ -23,17 +29,18 @@ window.__THREE = THREE;   // tools/qa/pose-probe.js (cho'qqi skinning)
 window.__stats = () => scene.stats();
 
 let agents = ROLES.slice(0, N).map((role, i) => ({
-  role, state: STATES[i % STATES.length], color: COLORS[i % COLORS.length], model: "opus",
+  role, state: STATES[i % STATES.length], tmux: TMUX[role] || EXTRA[i % EXTRA.length], model: "opus",
   helpers: qs.has("helpers") && i % 3 === 1 ? [{ type: "Explore" }, { type: "coder" }].slice(0, 1 + (i % 2)) : [],
   what: "",
 }));
 const services = qs.has("services") ? [{ name: "api", running: true }, { name: "web", running: true }, { name: "db", running: false }, { name: "redis", running: true }] : [];
-const push = () => scene.setOffice({ sess: "claude-office", repo: "claude-office", agents: agents.map((a) => ({ ...a })), services });
+const push = () => scene.setOffice({ sess: "claude-office", repo: "claude-office", agents: agents.map(({ tmux, ...a }) => ({ ...a, color: colorOf({ color: tmux }) })), services });
 push();
 
 if (qs.get("labels") !== "0") {
   for (const a of agents) {
     const el = document.createElement("div"); el.className = "lbl";
+    el.style.setProperty("--person", colorOf({ color: a.tmux }));
     const chip = document.createElement("span");
     chip.innerHTML = `<i style="background:var(--c)"></i>${a.role}`;
     el.append(chip);
@@ -43,7 +50,8 @@ if (qs.get("labels") !== "0") {
     scene.attachLabel(a.role, el, { anchor: "head" });
   }
   if (services.length) {
-    const el = document.createElement("div"); el.className = "lbl"; el.innerHTML = "<span>servislar 3/4</span>";
+    const el = document.createElement("div"); el.className = "lbl";
+    el.style.setProperty("--person", colorOf({ color: a.tmux })); el.innerHTML = "<span>servislar 3/4</span>";
     labelLayer.append(el); scene.attachLabel("rack", el);
   }
 }

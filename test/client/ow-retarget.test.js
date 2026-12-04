@@ -47,11 +47,39 @@ test("klipsiz asos klipni retarget qilib oladi: dunyo pozasi donor bilan bir xil
   for (const n of ["spine_01", "Head"]) assert.ok(dA[n].angleTo(dB[n]) < 1e-4, `${n}: ${dA[n].angleTo(dB[n])}`);
 });
 
-test("rol kiyim ranglari: jadvaldagi rol o'z rangini, notanish rol barqaror fallback oladi", () => {
-  assert.equal(owRoleLook("team-lead").shirt, OW_ROLE_LOOKS["team-lead"].shirt);
+test("rol kiyim ranglari: jadvaldagi rol o'z rangini, notanish rol barqaror fallback oladi; ko'ylak jadvalda yo'q (UI rangidan)", () => {
+  assert.equal(owRoleLook("team-lead").pants, OW_ROLE_LOOKS["team-lead"].pants);
   const a = owRoleLook("yangi-rol", 12345), b = owRoleLook("yangi-rol", 12345);
   assert.deepEqual(a, b);
-  for (const k of ["shirt", "pants", "tie"]) assert.match(a[k], /^#[0-9A-Fa-f]{6}$/);
+  for (const k of ["pants", "tie", "shoes"]) assert.match(a[k], /^#[0-9A-Fa-f]{6}$/);
+  for (const v of Object.values(OW_ROLE_LOOKS)) assert.equal(v.shirt, undefined);
+});
+
+test("ko'ylak tusi: UI rol rangi (chip tokeni) — teridan uzoq bo'lsa o'zgarmaydi, yaqin bo'lsa ton saqlanib suriladi", async () => {
+  const { shirtTone, OW_SKINS } = await import("../../public/src/scene/characters/humans-ow.js");
+  const { SKINS, FEMALE_SKINS } = await import("../../public/src/scene/characters/looks.js");
+  const lab = (h) => { const c = new THREE.Color(h); const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const x = f((0.4124 * c.r + 0.3576 * c.g + 0.1805 * c.b) / 0.95047), y = f(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b), z = f((0.0193 * c.r + 0.1192 * c.g + 0.9505 * c.b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
+  const dE = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const hue = (l) => Math.atan2(l[2], l[1]);
+  const TOKENS = ["#e5c07b", "#61afef", "#98c379", "#b48ead", "#e07b39", "#c678dd", "#56b6c2", "#e06c75", "#8899aa"];
+  for (const t of TOKENS) for (const pants of ["#2B2F3A", "#6B7078", "#55585F"]) {
+    const s = shirtTone(t, pants), L = lab(s);
+    for (const k of [...OW_SKINS, ...SKINS, ...FEMALE_SKINS]) assert.ok(dE(L, lab(k)) >= 24.9, `${t}→${s} teri ${k}: ${dE(L, lab(k)).toFixed(1)}`);
+    assert.ok(dE(L, lab(pants)) >= 20.9, `${t}→${s} shim ${pants}`);
+    assert.ok(Math.abs(hue(L) - hue(lab(t))) < 0.06, `${t}→${s} ton o'zgardi`);
+  }
+  assert.equal(shirtTone("#61afef", "#2B2F3A"), "#61afef");   // uzoq rang — o'zi
+  assert.notEqual(shirtTone("#e5c07b", "#2B2F3A"), "#e5c07b"); // sariq teriga yaqin — suriladi
+});
+
+test("colorOf: chip tokeni bo'lmasa (node) tmux rangi, noma'lum — standart; personVar bilan bir jadval", async () => {
+  const { colorOf, TMUX_COLORS, DEFAULT_COLOR, PERSON_TOKEN } = await import("../../public/src/core/roles.js");
+  const { personVar } = await import("../../public/src/ui3/util.js");
+  assert.equal(colorOf({ color: "blue" }), TMUX_COLORS.blue);
+  assert.equal(colorOf({ color: "nimadir" }), DEFAULT_COLOR);
+  for (const [c, t] of Object.entries(PERSON_TOKEN)) assert.equal(personVar(c), `var(--co-person-${t})`);
 });
 
 test("ko'rinish variatsiyasi: seed bo'yicha barqaror, teri asosdan uzoq tonga o'tmaydi", async () => {
