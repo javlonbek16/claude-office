@@ -1,0 +1,14 @@
+#!/bin/bash
+# cpanel oynasiga menyu/ramka ko'rinishini beradi. Bular tmux'da oyna (window) opsiyalari,
+# shuning uchun har bir oynaga alohida qo'yiladi (break-pane bilan yangi oyna ochilganda ham).
+# Foydalanish: cpanel-style <sessiya:oyna> [border-status: off|top]
+set -eu
+w="$1"
+tmux set -w -t "$w" window-status-separator '│'
+# Claude sarlavhasining birinchi belgisi: ✳ — bo'sh, aylanuvchi belgi — ishlayapti
+tmux set -w -t "$w" window-status-format ' #[fg=#{?@color,#{@color},colour250}]#I #W#[default] #{?#{==:#{pane_current_command},claude},#{=1:pane_title},} '
+tmux set -w -t "$w" window-status-current-format '#[bg=#{?@color,#{@color},colour250},fg=black,bold] #I #W #{?#{==:#{pane_current_command},claude},#{=1:pane_title},} '
+tmux set -w -t "$w" pane-border-lines heavy
+tmux set -w -t "$w" pane-border-format ' #[fg=#{@color},bold]#{@label}#[default] · #{pane_title} '
+tmux set -w -t "$w" pane-active-border-style 'fg=yellow,bold'
+tmux set -w -t "$w" pane-border-status "${2:-off}"

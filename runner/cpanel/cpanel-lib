@@ -1,0 +1,145 @@
+# cpanel umumiy funksiyalari — cpanel, cpanel-hire va cpanel-fire shu faylni `source` qiladi (o'zi ishga tushirilmaydi).
+
+CPANEL_MAX_STAFF=20       # ofisdagi jami xodimlar (3D ofisda 21 ta stol bor)
+CPANEL_MAX_PER_ROLE=2     # bitta rolda ko'pi bilan nechta xodim (backend-developer, backend-developer-2)
+CPANEL_MIN_FREE_MB=1200   # yangi xodim yollash uchun kamida shuncha bo'sh RAM (Linux)
+cpanel_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/cpanel"
+cpanel_models_file="$cpanel_cfg/models.json"
+cpanel_hires_dir="$cpanel_cfg/hires"     # <repo> fayli: yollangan xodimlar, har qatorda rol|agent|model|rang
+cpanel_retired_dir="$cpanel_cfg/retired" # <repo> fayli: shu loyihada nafaqaga chiqqan asosiy xodimlar, rol|sana|sabab
+cpanel_kinds_dir="$cpanel_cfg/kinds"     # <repo> fayli: loyiha turi — kompaniya | shaxsiy
+
+# Asosiy jamoa: rol | standart model | rang. Model ofisdan almashtiriladi (~/.config/cpanel/models.json).
+CPANEL_STAFF=(
+  "team-lead|opus|yellow"
+  "system-architect|opus|colour39"
+  "project-manager|sonnet|magenta"
+  "business-analyst|sonnet|cyan"
+  "backend-developer|sonnet|blue"
+  "frontend-developer|sonnet|green"
+  "qa-engineer|sonnet|colour177"
+  "database-engineer|sonnet|colour208"
+  "database-architect|opus|colour141"
+  "security-engineer|sonnet|red"
+)
+cpanel_base_entry() { # <rol> — asosiy jamoadan bo'lsa "rol|model|rang" chiqaradi
+  local r
+  for r in "${CPANEL_STAFF[@]}"; do [ "${r%%|*}" = "$1" ] && { echo "$r"; return 0; }; done
+  return 1
+}
+cpanel_is_retired() { # <repo> <rol>
+  grep -q "^$2|" "$cpanel_retired_dir/$1" 2>/dev/null
+}
+
+cpanel_model_for() { # <rol> <standart>
+  local m
+  m="$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1])).get(sys.argv[2]) or sys.argv[3])
+except Exception: print(sys.argv[3])' "$cpanel_models_file" "$1" "$2")"
+  cpanel_model_upgrade "$m"
+}
+# Model qoidasi (Javlonbek, 2026-11-25) — barcha ofislar, yangi ochiladiganlari ham:
+# sonnet -> opus, sonnetdan past (haiku) -> sonnet; opus va boshqalar o'zgarmaydi.
+cpanel_model_upgrade() { # <model>
+  case "$1" in
+    sonnet) echo opus ;;
+    haiku) echo sonnet ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# Holat va bildirishnomalar uchun hook'lar (faqat panel agentlariga, global sozlamaga tegmaydi)
+cpanel_hooks() {
+  local h='{"type":"command","command":"cpanel-hook","timeout":5}'
+  local hw='{"type":"command","command":"cpanel-hook","timeout":60}'   # SendMessage: uxlab yotgan hamkasbni uyg'otadi
+  echo "{\"hooks\":{\"UserPromptSubmit\":[{\"hooks\":[$h]}],\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[$hw]}],\"Stop\":[{\"hooks\":[$h]}],\"Notification\":[{\"hooks\":[$h]}]}}"
+}
+
+cpanel_roster() { # <sessiya> — hamkasblarning to'liq sessiya nomlari
+  local s="$1" repo="${1#cp-}" r out=""
+  for r in $(tmux show -v -t "$s" @roles 2>/dev/null); do out+=" $repo-$r"; done
+  echo "$out"
+}
+
+cpanel_team_prompt() { # <sessiya> <papka> <rol> <agent>
+  local s="$1" dir="$2" role="$3" agent="$4" repo="${1#cp-}"
+  printf '%s' "You are the $role of the Claude office team for repo $dir. Your colleagues are separate Claude sessions, each at its own desk; reach them with SendMessage using these FULL session names:$(cpanel_roster "$s"). Idle colleagues sleep to save RAM; SendMessage wakes them automatically (the call may take ~20 s), so just send. The team can grow — the team-lead may hire more staff; run \`cpanel-team\` (Bash) to see the current roster with states. Never send to bare names like 'coder', 'tester' or 'jira' — those are your own subagents (Agent tool), not colleagues. When a task came from a colleague (cross-session message), send your final short report back to that sender with SendMessage. Reply to the user in Uzbek."
+  case "$(tmux show -v -t "$s" @kind 2>/dev/null)" in
+    kompaniya) printf '%s' " Project type: COMPANY project (ISHONCH IT) — company Jira/KPI rules from CLAUDE.md apply; Notion tasks of this office are company work." ;;
+    shaxsiy) printf '%s' " Project type: PERSONAL project of Javlonbek, NOT company work — do not create or touch company Jira tasks, KM ishlari comments or the PM Jira list for it; in Notion mark its rows \"Shaxsiy loyiha\" = yes." ;;
+    *) [ "$agent" = team-lead ] && printf '%s' " Project type is UNKNOWN: before starting any work ask the user once \"Bu kompaniya (ISHONCH IT) loyihasimi yoki shaxsiy loyihami?\" and record the answer with \`cpanel-kind kompaniya\` or \`cpanel-kind shaxsiy\` (Bash), then tell your staff." ;;
+  esac
+  # Vaqtinchalik DB taqiqi (Javlonbek): fayl bor ekan har xodim promptiga qo'shiladi; bekor qilish — faylni o'chirish
+  [ -f "$HOME/.config/cpanel/db-freeze" ] && printf ' %s' "$(cat "$HOME/.config/cpanel/db-freeze")"
+  printf '%s' " Laptop resource rule (Javlonbek, 2026-11-25): this is one shared laptop (16 cores, 30 GB RAM) for all offices. Run at most ONE heavy job at a time — Unity editor or batch build, Maven/Gradle/full test suite, docker image build, webpack/vite production build. Never start parallel copies of a heavy job. Before starting one check \`uptime\`: if the 1-minute load is above 16 or another heavy job is already running (pgrep -f '[U]nity/Hub/Editor|[s]urefire|[G]radleDaemon' | xargs -r ps -o comm= -p | grep -vxE 'claude|zsh|bash|sh' — empty output means none), wait and retry later. Prefer targeted tests over the full suite. Close browsers, editors and containers you started when you finish."
+  printf '%s' " Model rule (Javlonbek, 2026-11-25): when you start subagents or hire staff never pick a model below what this rule gives — sonnet becomes opus, haiku becomes sonnet, opus stays opus. Do not pass the model sonnet or haiku to the Agent tool or cpanel-hire; use opus (or sonnet where haiku was meant)."
+  [ "$agent" = team-lead ] || printf '%s' " Skip the session-start Jira deadline check from CLAUDE.md — the team-lead does it."
+  if [ "$role" != "$agent" ]; then
+    printf '%s' " You are an ADDITIONAL $agent (session $repo-$role), hired because the first one ($repo-$agent) has too much work. Split the work with it and never edit the same files at the same time: make your code changes in a separate git worktree and branch, and tell the other $agent which files you touch."
+  fi
+}
+
+# Har rol faqat o'ziga kerakli MCP serverlarini ishga tushiradi (aks holda har sessiya hammasini ochib,
+# 10 kishilik ofis ~3.5 GB RAM yeydi). Ro'yxat: rol -> serverlar; ta'riflar ~/.claude.json dan olinadi.
+cpanel_mcp_for() { # <rol> <agent>
+  case "$2" in
+    javlonbek-lead) echo "gitlab atlassian telegram-mcp playwright context7 notion" ;;
+    team-lead) echo "gitlab atlassian telegram-mcp playwright notion" ;;
+    project-manager) echo "atlassian gitlab telegram-mcp notion" ;;
+    business-analyst) echo "atlassian telegram-mcp" ;;
+    frontend-developer|qa-engineer) echo "gitlab atlassian context7 playwright" ;;
+    *) echo "gitlab atlassian context7" ;;
+  esac
+}
+cpanel_mcp_config() { # <agent> — rol uchun MCP fayli yo'lini chiqaradi (tokenlar bor: faqat egasiga o'qiladi)
+  local dir="${XDG_CACHE_HOME:-$HOME/.cache}/cpanel/mcp" f
+  f="$dir/$1.json"
+  (umask 077; mkdir -p "$dir"; python3 - "$f" $(cpanel_mcp_for "$1" "$1") <<'PY'
+import json, os, sys
+out, want = sys.argv[1], sys.argv[2:]
+try:
+    have = json.load(open(os.path.expanduser("~/.claude.json"))).get("mcpServers", {})
+except Exception:
+    have = {}
+json.dump({"mcpServers": {n: have[n] for n in want if n in have}}, open(out, "w"))
+PY
+  )
+  echo "$f"
+}
+
+# Xodimni ishga tushiradi: oyna, pane opsiyalari va claude buyrug'i. Qo'shimcha argumentlar claude'ga uzatiladi.
+cpanel_start_staff() { # <sessiya> <oyna> <rol> <agent> <model> <rang> <papka> [claude argumentlari...]
+  local s="$1" i="$2" role="$3" agent="$4" model="$5" color="$6" dir="$7"
+  shift 7
+  local repo="${s#cp-}" cmd a
+  tmux list-windows -t "$s" -F '#{window_index}' | grep -qx "$i" || tmux new-window -d -t "$s:$i" -n "$role" -c "$dir"
+  tmux set -w -t "$s:$i" @color "$color"
+  cpanel-style "$s:$i"
+  tmux set -p -t "$s:$i.0" @role "$role"
+  tmux set -p -t "$s:$i.0" @agent "$agent"
+  tmux set -p -t "$s:$i.0" @color "$color"
+  tmux set -p -t "$s:$i.0" @model "$model"
+  tmux set -p -t "$s:$i.0" @label "$i $role ($model)"
+  cmd="claude -n $repo-$role --agent $agent --model $model --strict-mcp-config --mcp-config $(cpanel_mcp_config "$agent") --settings $(printf '%q' "$(cpanel_hooks)") --append-system-prompt $(printf '%q' "$(cpanel_team_prompt "$s" "$dir" "$role" "$agent")")"
+  # Ofis modelni almashtirganda shu buyruq bilan (__MODEL__ o'rniga yangi model, -r <session>) qayta ochadi
+  tmux set -p -t "$s:$i.0" @launch "${cmd/--model $model/--model __MODEL__}"
+  for a in "$@"; do cmd+=" $(printf '%q' "$a")"; done
+  # Shell ichida: Claude yopilsa ham oyna terminal bo'lib qoladi.
+  # CPANEL_SLEEP=1 — Claude ochilmaydi (uxlab turadi), birinchi xabar/topshiriqda cpanel-wake ochadi
+  if [ "${CPANEL_SLEEP:-0}" = 1 ]; then
+    tmux set -p -t "$s:$i.0" @slept "$(date +%s)"
+    tmux send-keys -t "$s:$i.0" "clear; cpanel-zzz" Enter
+  else
+    tmux send-keys -t "$s:$i.0" "clear; $cmd" Enter
+  fi
+}
+
+# Yollangan xodimlar uchun bo'sh oyna raqami (xodimlar 1–20, faoliyat 21, sessiyalar 22, servislar 30+)
+cpanel_free_window() { # <sessiya>
+  local s="$1" i used
+  used=" $(tmux list-windows -t "$s" -F '#{window_index}' | tr '\n' ' ') "
+  for i in $(seq 2 "$CPANEL_MAX_STAFF"); do
+    case "$used" in *" $i "*) ;; *) echo "$i"; return 0 ;; esac
+  done
+  return 1
+}

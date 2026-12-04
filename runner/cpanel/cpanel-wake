@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Uxlab yotgan (Claude yopilgan) ofis xodimini uyg'otadi — o'sha stolda yangi Claude sessiyasi ochiladi.
+# SendMessage yuborilganda hook o'zi chaqiradi; ofisda topshiriq yozilganda server chaqiradi.
+#   cpanel-wake <sessiya-nomi>        masalan cash-backend-qa-engineer
+#   cpanel-wake --pane <%id>
+#   --wait N   sessiya ro'yxatga tushguncha N soniya kutadi (standart 0)
+set -eu
+pane=""; name=""; wait=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --pane) pane="$2"; shift 2 ;;
+    --wait) wait="$2"; shift 2 ;;
+    *) name="$1"; shift ;;
+  esac
+done
+if [ -z "$pane" ]; then
+  [ -n "$name" ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+  name="${name##*/}"
+  for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^cp-'); do
+    repo="${s#cp-}"
+    case "$name" in "$repo"-*) ;; *) continue ;; esac
+    role="${name#"$repo"-}"
+    pane="$(tmux list-panes -s -t "$s" -F '#{pane_id}|#{@role}' | awk -F'|' -v r="$role" '$2==r {print $1; exit}')"
+    [ -n "$pane" ] && break
+  done
+  [ -n "$pane" ] || exit 2   # ofis xodimi emas (yoki ofis yopiq)
+fi
+cur="$(tmux display -p -t "$pane" '#{pane_current_command}')"
+[ "$cur" = claude ] && exit 0   # allaqachon uyg'oq
+[ -n "$(tmux show -pv -t "$pane" @launch 2>/dev/null || true)" ] || exit 3
+if [ "$cur" = cpanel-zzz ]; then
+  tmux send-keys -t "$pane" Enter                       # uxlash oynasi o'zi ochadi
+else
+  tmux send-keys -t "$pane" C-u "clear; cpanel-zzz" Enter
+  sleep 0.6
+  tmux send-keys -t "$pane" Enter
+fi
+[ "$wait" -gt 0 ] || exit 0
+role="$(tmux show -pv -t "$pane" @role)"
+repo="$(tmux display -p -t "$pane" '#{session_name}')"; repo="${repo#cp-}"
+want="$repo-$role"
+for _ in $(seq 1 $((wait * 2))); do
+  python3 - "$want" <<'PY' && break
+import glob, json, os, sys
+for f in glob.glob(os.path.expanduser("~/.claude/sessions/*.json")):
+    try:
+        d = json.load(open(f)); os.kill(d["pid"], 0)
+        if d.get("name") == sys.argv[1]:
+            sys.exit(0)
+    except Exception:
+        pass
+sys.exit(1)
+PY
+  sleep 0.5
+done
+sleep 2   # ro'yxatga tushgach xabar qabul qilishga tayyor bo'lishi uchun

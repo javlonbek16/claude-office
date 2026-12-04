@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""cpanel agentlarining holati (menyu uchun).
+
+Foydalanish: cpanel-state <tmux-sessiya>
+Chiqish ("|" bilan): rol, pane_id, holat, vaqt, oxirgi harakat (42 belgigacha),
+  so'ng token sarfi: bugun, butun suhbat, joriy kontekst, bugun yordamchilarniki,
+  bugungi taqsimot (kirish, kesh yozish, kesh o'qish, chiqish). "Bugun" va "suhbat" — xodim + yordamchilari.
+  holat: busy (ishlayapti) | waiting (javob/ruxsat kutyapti, yoki papkaga ishonch so'rayapti) | idle (bo'sh) | off (Claude ishlamayapti)
+
+Foydalanish: cpanel-state --all --json
+Barcha cp-* tmux sessiyalari uchun bitta JSON obyekt (qiymatlar "|" rejimidagi bilan bir xil, faqat nomlangan):
+  {"ts": <unix>, "offices": {"cp-<repo>": {"agents": [{"role", "pane", "state", "since", "what",
+   "tokens": {"today", "convo", "ctx", "helpers_today", "split": [kirish, kesh yozish, kesh o'qish, chiqish]}}]}}}
+  tmux bir marta (list-panes -a) va o'chiq pane'lar ekrani uchun yana ko'pi bilan bir marta chaqiriladi.
+  Tokenlar 5 s da ko'pi bilan bir marta skanerlanadi (natija ~/.cache/cpanel/all-tokens.json da), holat esa har safar yangi.
+  Xato bo'lsa ham chiqish kodi 0: muammoli ofisga yoki yuqori darajaga "error" maydoni qo'yiladi.
+
+Manba: Claude Code'ning ~/.claude/sessions/<pid>.json fayllari (status maydoni) — sessiya nomi
+<repo>-<rol>; vaqt va oxirgi harakat cpanel-hook qo'ygan pane opsiyalaridan (@busy_since, @done_at, @what).
+Tokenlar Claude transkriptlaridagi message.usage'dan (~/.claude/projects/<papka>/<sessiya>.jsonl va
+<sessiya>/subagents/agent-*.jsonl); o'qilgan joy ~/.cache/cpanel/usage.json da saqlanadi.
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+import re
+import tempfile
+import time
+from datetime import datetime
+
+
+def tmux(*args):
+    return subprocess.run(["tmux", *args], capture_output=True, text=True).stdout
+
+
+status = {}
+sessions = {}  # nom -> (sessionId, cwd)
+
+
+def load_registry():
+    status.clear()  # --serve rejimida o'chgan sessiyalar eskirib qolmasin
+    sessions.clear()
+    for reg in glob.glob(os.path.expanduser("~/.claude/sessions/*.json")):
+        try:
+            with open(reg) as f:
+                info = json.load(f)
+            os.kill(int(info["pid"]), 0)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if info.get("name"):
+            status[info["name"]] = info.get("status", "idle")
+            sessions[info["name"]] = (info.get("sessionId"), info.get("cwd"))
+
+
+def ago(ts):
+    try:
+        s = max(0, int(time.time()) - int(ts))
+    except ValueError:
+        return ""
+    if s < 60:
+        return f"{s}s"
+    if s < 3600:
+        return f"{s // 60}m"
+    return f"{s // 3600}h{(s % 3600) // 60:02d}m"
+
+
+# ---------- token sarfi ----------
+
+CACHE = os.path.expanduser("~/.cache/cpanel/usage.json")
+cache = {}
+cache_dirty = False
+today = time.strftime("%Y-%m-%d")
+
+
+def load_cache():
+    global cache
+    try:
+        with open(CACHE) as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+
+
+def write_atomic(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(obj, f)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def save_cache():
+    global cache_dirty
+    if cache_dirty:
+        write_atomic(CACHE, cache)
+        cache_dirty = False
+
+
+def scan(path):
+    """Fayldagi yangi qatorlarni o'qiydi; {kun: [kirish, kesh yozish, kesh o'qish, chiqish]} va kontekstni yangilaydi."""
+    global cache_dirty
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return None
+    c = cache.get(path)
+    if c is None or size < c["off"]:
+        c = cache[path] = {"off": 0, "days": {}, "ctx": 0, "last": None}
+    if size > c["off"]:
+        with open(path, "rb") as f:
+            f.seek(c["off"])
+            data = f.read()
+        end = data.rfind(b"\n") + 1  # yarim yozilgan qator keyingi safarga
+        c["off"] += end
+        cache_dirty = True
+        for line in data[:end].splitlines():
+            if b'"usage"' not in line:
+                continue
+            try:
+                rec = json.loads(line)
+                msg = rec.get("message") or {}
+                u = msg.get("usage")
+                if rec.get("type") != "assistant" or not isinstance(u, dict):
+                    continue
+                vec = [int(u.get(k) or 0) for k in
+                       ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")]
+                ts = rec.get("timestamp", "")
+                day = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d") if ts else today
+            except (ValueError, TypeError, AttributeError):
+                continue
+            mid = msg.get("id")
+            last = c["last"]
+            # Bitta javob har bir blok uchun alohida qator bo'lib yoziladi (usage takrorlanadi) — oxirgisini olamiz
+            if mid and last and last[0] == mid:
+                old = c["days"].setdefault(last[1], [0, 0, 0, 0])
+                for i in range(4):
+                    old[i] -= last[2][i]
+            bucket = c["days"].setdefault(day, [0, 0, 0, 0])
+            for i in range(4):
+                bucket[i] += vec[i]
+            c["last"] = [mid, day, vec]
+            c["ctx"] = vec[0] + vec[1] + vec[2]
+    return c
+
+
+def usage(name):
+    """(bugun [4], suhbat jami, kontekst, bugun yordamchilar jami)"""
+    sid, cwd = sessions.get(name, (None, None))
+    zero = ([0, 0, 0, 0], 0, 0, 0)
+    if not sid or not cwd:
+        return zero
+    proj = os.path.expanduser("~/.claude/projects/" + re.sub(r"[^A-Za-z0-9]", "-", cwd))
+    main = scan(os.path.join(proj, sid + ".jsonl"))
+    if main is None:
+        return zero
+    day, total, helpers = list(main["days"].get(today, [0, 0, 0, 0])), sum(map(sum, main["days"].values())), 0
+    for path in glob.glob(os.path.join(proj, sid, "subagents", "agent-*.jsonl")):
+        c = scan(path)
+        if not c:
+            continue
+        d = c["days"].get(today, [0, 0, 0, 0])
+        day = [a + b for a, b in zip(day, d)]
+        helpers += sum(d)
+        total += sum(map(sum, c["days"].values()))
+    return day, total, main["ctx"], helpers
+
+
+# ---------- bitta agent qatori (ikkala rejim uchun umumiy) ----------
+
+def state_of(name):
+    st = status.get(name, "off")
+    if st not in ("busy", "waiting", "idle"):
+        st = "off" if st == "off" else "idle"
+    return st
+
+
+def agent_row(repo, role, pane, capture, tokens=usage):
+    """(rol, pane_id, holat, vaqt, harakat, bugun [4], suhbat, kontekst, yordamchilar)"""
+    pid, busy_since, done_at, what = pane
+    st = state_of(f"{repo}-{role}")
+    if st == "off" and "trust this folder" in capture(pid):
+        # Yangi papkada birinchi ochilganda Claude "Do you trust this folder?" deb so'raydi
+        st, what = "waiting", "papkaga ishonch: Yes ni tanlang"
+    when = ago(busy_since) if st in ("busy", "waiting") and busy_since else (ago(done_at) if done_at else "")
+    what = " ".join(what.replace("|", "/").split())
+    if len(what) > 42:
+        what = what[:41] + "…"
+    day, total, ctx, helpers = tokens(f"{repo}-{role}")
+    return role, pid, st, when, what, day, total, ctx, helpers
+
+
+def main_one(sess):
+    repo = sess[3:] if sess.startswith("cp-") else sess
+    load_registry()
+    roles = tmux("show", "-v", "-t", sess, "@roles").split()
+    panes = {}
+    fmt = "#{@role}\t#{pane_id}\t#{@busy_since}\t#{@done_at}\t#{@what}"
+    for line in tmux("list-panes", "-s", "-t", sess, "-F", fmt).splitlines():
+        role, pid, busy_since, done_at, what = (line.split("\t") + [""] * 5)[:5]
+        if role:
+            panes[role] = (pid, busy_since, done_at, what)
+    load_cache()
+    for role in roles:
+        if role not in panes:
+            continue
+        role, pid, st, when, what, day, total, ctx, helpers = agent_row(
+            repo, role, panes[role], lambda p: tmux("capture-pane", "-p", "-t", p))
+        print("|".join([role, pid, st, when, what, str(sum(day)), str(total), str(ctx), str(helpers), *map(str, day)]))
+    save_cache()
+
+
+# ---------- --all --json ----------
+
+TOKCACHE = os.path.expanduser("~/.cache/cpanel/all-tokens.json")
+TOK_TTL = 5
+
+
+def capture_many(pids):
+    """Bir nechta pane ekranini bitta tmux chaqiruvida oladi: {pane_id: matn}."""
+    if not pids:
+        return {}
+    tag = f"CPSMARK{os.getpid()}x"
+    args = ["tmux"]
+    for i, pid in enumerate(pids):
+        args += [";"] if i else []
+        args += ["capture-pane", "-p", "-t", pid, ";", "display-message", "-p", f"{tag}{i}"]
+    out = subprocess.run(args, capture_output=True, text=True).stdout
+    res, buf = {}, []
+    for line in out.split("\n"):
+        n = line[len(tag):] if line.startswith(tag) else ""
+        if n.isdigit() and int(n) < len(pids):
+            res[pids[int(n)]] = "\n".join(buf)
+            buf = []
+        else:
+            buf.append(line)
+    # Pane o'rtada yopilsa tmux qolgan buyruqlarni bajarmaydi — qolganlarini alohida olamiz
+    for pid in pids:
+        if pid not in res:
+            res[pid] = tmux("capture-pane", "-p", "-t", pid)
+    return res
+
+
+def main_all():
+    out = {"ts": int(time.time()), "offices": {}}
+    errors = []
+    try:
+        load_registry()
+    except Exception as e:
+        errors.append(f"sessions: {e}")
+
+    fmt = "#{session_name}\t#{@roles}\t#{@role}\t#{pane_id}\t#{@busy_since}\t#{@done_at}\t#{@what}"
+    offices = {}  # sessiya -> (rollar, {rol: (pane_id, busy_since, done_at, what)})
+    try:
+        r = subprocess.run(["tmux", "list-panes", "-a", "-F", fmt], capture_output=True, text=True)
+        if r.returncode != 0:
+            errors.append("tmux: " + (r.stderr.strip() or f"exit {r.returncode}"))
+        for line in r.stdout.splitlines():
+            s, roles, role, pid, busy_since, done_at, what = (line.split("\t") + [""] * 7)[:7]
+            if not s.startswith("cp-"):
+                continue
+            o = offices.setdefault(s, (roles.split(), {}))
+            if role:
+                o[1][role] = (pid, busy_since, done_at, what)
+    except Exception as e:
+        errors.append(f"tmux: {e}")
+
+    # Tokenlar: 5 s ichida bo'lsa oldingi natija (sessionId o'zgarmagan bo'lsa), aks holda bitta skaner
+    names = [f"{s[3:]}-{role}" for s, (roles, panes) in offices.items() for role in roles if role in panes]
+    live = {n: list(sessions[n]) for n in names if n in sessions and all(sessions[n])}
+    tok = None
+    try:
+        with open(TOKCACHE) as f:
+            tc = json.load(f)
+        if (0 <= time.time() - tc["ts"] < TOK_TTL and tc["today"] == today
+                and all(tc["tok"].get(n, [None])[0] == v for n, v in live.items())):
+            tok = {n: tc["tok"][n][1] for n in live}
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+        pass
+    if tok is None:
+        tok = {}
+        try:
+            load_cache()
+        except Exception as e:
+            errors.append(f"usage cache: {e}")
+        for n in live:
+            try:
+                tok[n] = list(usage(n))
+            except Exception as e:
+                errors.append(f"tokens {n}: {e}")
+        try:
+            save_cache()
+            write_atomic(TOKCACHE, {"ts": time.time(), "today": today,
+                                    "tok": {n: [live[n], tok[n]] for n in tok}})
+        except Exception as e:
+            errors.append(f"usage cache write: {e}")
+
+    def tokens(name):
+        t = tok.get(name)
+        return tuple(t) if t else ([0, 0, 0, 0], 0, 0, 0)
+
+    off = [panes[role][0] for s, (roles, panes) in offices.items() for role in roles
+           if role in panes and state_of(f"{s[3:]}-{role}") == "off"]
+    try:
+        screens = capture_many(off)
+    except Exception as e:
+        screens = {}
+        errors.append(f"capture: {e}")
+
+    for s, (roles, panes) in offices.items():
+        office = out["offices"][s] = {"agents": []}
+        try:
+            for role in roles:
+                if role not in panes:
+                    continue
+                role, pid, st, when, what, day, total, ctx, helpers = agent_row(
+                    s[3:], role, panes[role], lambda p: screens.get(p, ""), tokens)
+                office["agents"].append({
+                    "role": role, "pane": pid, "state": st, "since": when, "what": what,
+                    "tokens": {"today": sum(day), "convo": total, "ctx": ctx, "helpers_today": helpers,
+                               "split": list(day)}})
+        except Exception as e:
+            office["error"] = str(e)
+
+    if errors:
+        out["error"] = "; ".join(errors)
+    print(json.dumps(out, separators=(",", ":")))
+
+
+def serve():
+    """--all --json --serve: stdin'dagi har qatorga bitta JSON qator; stdin yopilsa (EOF) chiqadi.
+    Python start va import narxi bir marta to'lanadi; holat har so'rovda yangi o'qiladi."""
+    global today
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            return
+        today = time.strftime("%Y-%m-%d")
+        try:
+            main_all()
+        except Exception as e:
+            print(json.dumps({"ts": int(time.time()), "offices": {}, "error": str(e)}))
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    if "--all" in sys.argv[1:]:
+        if "--json" not in sys.argv[1:]:
+            sys.exit("foydalanish: cpanel-state --all --json [--serve]")
+        if "--serve" in sys.argv[1:]:
+            try:
+                serve()
+            except (KeyboardInterrupt, BrokenPipeError):
+                pass
+            sys.exit(0)
+        try:
+            main_all()
+        except Exception as e:
+            print(json.dumps({"ts": int(time.time()), "offices": {}, "error": str(e)}))
+    else:
+        main_one(sys.argv[1])

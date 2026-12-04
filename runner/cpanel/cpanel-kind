@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Ofis loyiha turini ko'rsatadi yoki yozadi: kompaniya (ISHONCH IT) | shaxsiy.
+#   cpanel-kind                 joriy ofis turini chiqaradi
+#   cpanel-kind kompaniya|shaxsiy   yozadi (ofis ichida yoki CPANEL_SESSION=cp-<repo>)
+set -eu
+. "$(dirname "$(readlink -f "$0")")/cpanel-lib"
+s="${CPANEL_SESSION:-}"
+[ -n "$s" ] || { [ -n "${TMUX:-}" ] && s="$(tmux display -p '#{session_name}')"; }
+case "$s" in cp-*) ;; *) echo "Ofis topilmadi: CPANEL_SESSION=cp-<repo> bering"; exit 1 ;; esac
+repo="${s#cp-}"
+if [ $# -eq 0 ]; then tmux show -v -t "$s" @kind 2>/dev/null || cat "$cpanel_kinds_dir/$repo" 2>/dev/null || echo nomalum; exit 0; fi
+case "$1" in kompaniya|shaxsiy) ;; *) echo "kompaniya yoki shaxsiy"; exit 1 ;; esac
+mkdir -p "$cpanel_kinds_dir"; echo "$1" >"$cpanel_kinds_dir/$repo"
+tmux set -t "$s" @kind "$1" 2>/dev/null || true
+echo "$repo: $1"

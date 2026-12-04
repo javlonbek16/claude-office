@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# cpanel servislari: har bir servis panelning alohida tmux oynasida (srv:<nom>) ishlaydi —
+# foydalanuvchi uni menyudan (Ctrl+b m → Servislar) ochib, logini jonli ko'radi.
+#
+#   cpanel-srv start <nom> <buyruq...>   servisni ishga tushirish (joriy papkada)
+#   cpanel-srv stop <nom>                Ctrl+C yuborib, oynani yopish
+#   cpanel-srv restart <nom>             xuddi shu buyruq bilan qayta ishga tushirish
+#   cpanel-srv logs <nom> [qatorlar]     oxirgi log qatorlari (standart 80)
+#   cpanel-srv list                      barcha servislar va holati
+#
+# Panel sessiyasi: $CPANEL_SESSION, yoki tmux ichida bo'lsa joriy sessiya, yoki cp-<papka nomi>.
+set -eu
+
+sess="${CPANEL_SESSION:-}"
+[ -z "$sess" ] && [ -n "${TMUX:-}" ] && sess="$(tmux display -p '#S')"
+[ -z "$sess" ] && sess="cp-$(basename "$PWD" | tr -c 'A-Za-z0-9_-' '-' | sed 's/-*$//')"
+tmux has-session -t "=$sess" 2>/dev/null || { echo "Panel topilmadi: $sess"; exit 1; }
+
+win() {
+  tmux list-windows -t "=$sess" -F '#{window_index}|#{window_name}' | awk -F'|' -v n="srv:$1" '$2==n {print $1; exit}'
+}
+
+need() { [ -n "${1:-}" ] || { echo "Servis nomi kerak"; exit 1; }; }
+
+start() {
+  local n="$1"; shift
+  [ $# -gt 0 ] || { echo "Buyruq kerak: cpanel-srv start $n <buyruq...>"; exit 1; }
+  [ -z "$(win "$n")" ] || { echo "srv:$n allaqachon bor — restart yoki stop qiling"; exit 1; }
+  # Servis oynalari 30-dan boshlanadi: xodimlar (1–20) va faoliyat/sessiyalar (21–22) raqamlariga tegmaydi
+  local idx=30
+  while tmux list-windows -t "=$sess" -F '#{window_index}' | grep -qx "$idx"; do idx=$((idx + 1)); done
+  # Bitta tmux chaqiruvida: buyruq tez yiqilsa ham oyna (va xato logi) yopilib ketmaydi
+  tmux new-window -d -t "=$sess:$idx" -n "srv:$n" -c "$PWD" "$*" \; \
+    set -w -t "=$sess:$idx" remain-on-exit on \; \
+    set -w -t "=$sess:$idx" @color colour141
+  cpanel-style "$sess:$idx" 2>/dev/null || true
+  echo "Ishga tushdi: srv:$n (oyna $idx): $*"
+}
+
+stop() {
+  local i; i="$(win "$1")"
+  [ -n "$i" ] || { echo "srv:$1 yo'q"; return 0; }
+  tmux send-keys -t "=$sess:$i" C-c 2>/dev/null || true
+  for _ in 1 2 3 4 5; do
+    [ "$(tmux display -p -t "=$sess:$i" '#{pane_dead}')" = 1 ] && break
+    sleep 1
+  done
+  tmux kill-window -t "=$sess:$i"
+  echo "To'xtatildi: srv:$1"
+}
+
+case "${1:-}" in
+  start)
+    need "${2:-}"; n="$2"; shift 2; start "$n" "$@" ;;
+  stop)
+    need "${2:-}"; stop "$2" ;;
+  restart)
+    need "${2:-}"; i="$(win "$2")"
+    [ -n "$i" ] || { echo "srv:$2 yo'q"; exit 1; }
+    cmd="$(tmux display -p -t "=$sess:$i" '#{pane_start_command}')"
+    dir="$(tmux display -p -t "=$sess:$i" '#{pane_start_path}')"
+    stop "$2"
+    cd "$dir"
+    start "$2" "$cmd" ;;
+  logs)
+    need "${2:-}"; i="$(win "$2")"
+    [ -n "$i" ] || { echo "srv:$2 yo'q"; exit 1; }
+    tmux capture-pane -p -J -S -2000 -t "=$sess:$i" | sed '/^[[:space:]]*$/d' | tail -n "${3:-80}" ;;
+  list)
+    tmux list-windows -t "=$sess" -F '#{window_name}|#{pane_dead}|#{pane_dead_status}|#{pane_start_command}' |
+      awk -F'|' '$1 ~ /^srv:/ { st = ($2 == 1) ? "to‘xtagan (kod " $3 ")" : "ishlayapti"; printf "%-22s %-22s %s\n", $1, st, $4 }' ;;
+  *)
+    sed -n '2,10p' "$0"; exit 1 ;;
+esac
