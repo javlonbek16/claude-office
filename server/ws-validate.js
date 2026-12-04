@@ -10,7 +10,7 @@ const MAX_KEYS = 64;   // barcha darajalardagi kalit va massiv elementlari jami
 const LIMITS = Object.freeze({ pane: 16, id: 64, choice: 8, model: 32, sess: 128, resume: 64, helloV: 16 });
 
 const PANE_RE = /^%\d+$/;
-const OFFICE_RE = /^cp-[A-Za-z0-9._-]{1,64}$/; // close_office.office (server/office-close.js bilan bir xil)
+const { OFFICE_NAME_RE: OFFICE_RE } = require("./office-name"); // close_office.office (server/office-close.js bilan bir xil)
 const isStr = (max, min = 0) => (v) => typeof v === "string" && v.length >= min && v.length <= max;
 const anyStr = (v) => typeof v === "string"; // uzunligi faqat kadr chegarasi (MAX_PAYLOAD) bilan — hozirgi xulq
 const isBool = (v) => typeof v === "boolean";

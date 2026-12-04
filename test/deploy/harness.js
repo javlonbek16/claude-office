@@ -244,7 +244,7 @@ if [ "\${1:-}" = guest ]; then
   for a in "$@"; do
     case "$a" in
       --show-branch) gbranch=true ;;
-      cp-javlonbek) echo "cp-javlonbek mehmonga ulashilmaydi"; exit 1 ;;
+      cp-shaxsiy) echo "cp-shaxsiy mehmonga ulashilmaydi"; exit 1 ;;
       cp-*) gshare="\${gshare:+$gshare,}$a" ;;
       *) echo "Noma'lum argument: $a"; exit 1 ;;
     esac

@@ -11,6 +11,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const log = require("./log").createLogger("guest-audit");
+const { OFFICE_NAME_RE } = require("./office-name");
 
 const GUEST_AUDIT_FILE = process.env.OFFICE_GUEST_AUDIT
   || path.join(os.homedir(), ".cache", "cpanel", "guest-audit.jsonl");
@@ -18,7 +19,7 @@ const MAX_BYTES = 1 << 20;
 const MINUTE = 60 * 1000;
 const UA_MAX = 120;
 const ORIGIN_MAX = 100;
-const REQ_RE = /^cp-[A-Za-z0-9._-]{1,64}$/;
+const REQ_RE = OFFICE_NAME_RE;
 const COOKIE_RE = /(?:^|;\s*)co_guest=([a-f0-9]{64})/;
 
 const NOOP = Object.freeze({ record() {}, flush() {}, stop() {}, stats: () => ({ pending: 0, dropped: 0 }) });

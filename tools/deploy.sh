@@ -247,7 +247,8 @@ guest_detect() {
     GUEST_SKIP="$GUEST_PORT dagi mehmon jarayoni ($lp) pid fayldagi (${fp:-mavjud emas}) emas — guest start uni to'xtata olmaydi"
     say "Mehmon serveri ($GUEST_PORT): ishlayapti, pid $lp; $GUEST_SKIP"
   fi
-  # Ulashish fayli: {enabled, port, offices, showBranch, since} → guest start argumentlari (har qatorda bittadan)
+  # Ulashish fayli: {enabled, port, offices, showBranch, since} → guest start argumentlari (har qatorda bittadan).
+  # OFFICE_PROTECTED (vergul bilan, standart bo'sh) dagi ofislar ham yaroqsiz (guest start ularni o'zi ham rad etadi)
   if out="$(node -e '
     const bad = (m) => { console.error(m); process.exit(1); };
     let j;
@@ -256,8 +257,9 @@ guest_detect() {
     if (!j || j.enabled !== true) bad("enabled true emas");
     if (String(j.port) !== process.argv[2]) bad(`port ${j.port}, kutilgan ${process.argv[2]}`);
     if (!Array.isArray(j.offices)) bad("offices massiv emas");
+    const prot = String(process.env.OFFICE_PROTECTED || "").split(",").map((s) => s.trim()).filter(Boolean);
     for (const o of j.offices)
-      if (typeof o !== "string" || !/^cp-[A-Za-z0-9._-]+$/.test(o) || o === "cp-javlonbek") bad(`noto'"'"'g'"'"'ri ofis: ${o}`);
+      if (typeof o !== "string" || !/^cp-[A-Za-z0-9._-]+$/.test(o) || prot.includes(o)) bad(`noto'"'"'g'"'"'ri ofis: ${o}`);
     if (typeof j.showBranch !== "boolean") bad("showBranch boolean emas");
     for (const o of j.offices) console.log(o);
     if (j.showBranch) console.log("--show-branch");
@@ -380,7 +382,7 @@ preflight() {
     # Kuzatiladigan fayllarda o'zgarish bo'lmasin; build kirishlarida (server.js, package.json, server/, public/,
     # build.sh; workspace manifestlari va lock — depcheck ularni o'qiydi) kuzatilmagan fayl ham bo'lmasin — ular build'ga tushib qoladi. Boshqa joydagi kuzatilmaganlar — ogohlantirish.
     git -C "$SRC" diff --quiet HEAD -- || bad "git toza emas (commit qilinmagan o'zgarishlar bor)"
-    out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json package-lock.json server public runner/package.json build.sh)"
+    out="$(git -C "$SRC" status --porcelain --untracked-files=all -- server.js package.json package-lock.json server public runner/package.json domain/package.json build.sh)"
     [ -z "$out" ] || bad "build kirishlarida kuzatilmagan fayllar: $(printf '%s' "$out" | head -5 | paste -sd' ')"
     out="$(git -C "$SRC" status --porcelain)"
     [ -z "$out" ] || warn "kuzatilmagan fayllar (build'ga tushmaydi): $(printf '%s' "$out" | head -5 | paste -sd' ')"

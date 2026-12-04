@@ -119,10 +119,12 @@ OFFICE_PORT=7801 node /tmp/claude-office-build/server.js
 ### Testlar
 
 ```bash
-timeout 60 node --test test/server      # server
-timeout 60 node --test test/protocol    # WebSocket protokoli sxemalari
-node --test test/client                 # brauzer tomoni: store, tarmoq va sahna yordamchilari
+npm test               # server, WebSocket protokoli, brauzer tomoni yordamchilari va chegara testi
+npm run test:arch      # faqat chegara testi: require/import grafi bog'liqlik qoidalariga qarshi
+npm run test:deploy    # tools/deploy.sh qum qutida (~3 daq, og'ir — bir vaqtda bitta og'ir ish)
 ```
+
+`npm test` `test/setup.js` ni yuklaydi: vaqtinchalik `HOME` va `tmux`, `cpanel-*` uchun `PATH` shim'lari — soxtasi unutilgan test haqiqiy ofisga tegmaydi, "tashqi buyruq chaqirildi" bilan yiqiladi. Umumiy yordamchilar (`sleep`, `until`, `tmpDir`, `listen0`) — `test/helpers/`.
 
 QA vositalari (soxta ofisli sandbox, WebSocket zondi, CPU va FPS o'lchovlari) `tools/qa/` da.
 
@@ -171,7 +173,7 @@ Loyiha hali tashqi hissalar uchun ochiq emas. Ommaviy relizgacha:
 - Ish feature branch'larda olib boriladi; `main` ga system architect merge qiladi.
 - Kichik qadamlar, testlar bilan; refaktorda xulq o'zgarmaydi.
 - Repoda sirlar, shaxsiy yo'llar, haqiqiy sessiya yoki kompaniya nomlari bo'lmasin.
-- Merge so'rashdan oldin `node --test test/server`, `node --test test/protocol` va `node --test test/client` ni ishga tushiring.
+- Merge so'rashdan oldin `npm test` ni ishga tushiring.
 
 `CONTRIBUTING.md` open source relizi bilan qo'shiladi.
 

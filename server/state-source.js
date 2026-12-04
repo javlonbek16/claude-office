@@ -7,6 +7,7 @@
 const fsp = require("fs").promises;
 const path = require("path");
 const { STATE_CMD } = require("./config");
+const { OFFICE_PREFIX, officeRepo } = require("./office-name");
 const log = require("./log").createLogger("state-source");
 
 // Matn qatori: role|pane|state|when|what|today|total|ctx|helpers|parts...
@@ -163,7 +164,7 @@ function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = lo
       // tmux serveri umuman yo'q — ofis ham yo'q; boshqa xato (socket, resurs) — oxirgi ro'yxat saqlanadi
       return /no server running|error connecting to|No such file or directory/i.test(r.stderr || "") ? [] : null;
     }
-    return r.stdout.split("\n").filter((s) => s.startsWith("cp-"));
+    return r.stdout.split("\n").filter((s) => s.startsWith(OFFICE_PREFIX));
   }
 
   // Bitta ofis uchun agent qatorlari matn yo'li bilan; bo'sh yoki xato — null
@@ -199,7 +200,7 @@ function createSource({ runFull, tmux, sessions, stateCmd = STATE_CMD, warn = lo
   async function assemble(sess, rows, snapshot) {
     const [snap, live] = await Promise.all([snapshot(), sessions.liveSessions()]);
     const { meta, cwd: dir } = snap.panes.get(sess) || { meta: {}, cwd: "" };
-    const repo = sess.slice(3);
+    const repo = officeRepo(sess);
     const agents = await Promise.all(rows.map(async (r) => ({
       ...r, ...(meta[r.pane] || {}), helpers: await sessions.activeHelpers(live[`${repo}-${r.role}`]),
     })));

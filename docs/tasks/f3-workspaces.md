@@ -7,9 +7,10 @@ Repo'ni paketlarga bo'lishga tayyorlash: har qatlam (server, klient, runner) o'z
 Kod mantig'i o'zgarmaydi, papkalar ko'chirilmaydi.
 
 ## SA qarori
-- Papkalar ko'chirilmaydi: workspaces joyida e'lon qilinadi — ildiz `package.json` da `"workspaces": ["server", "public", "runner"]`.
+- Papkalar ko'chirilmaydi: workspaces joyida e'lon qilinadi — ildiz `package.json` da `"workspaces": ["server", "public", "runner", "domain"]`.
 - Nomlar `@co/<papka>` — vaqtinchalik scope (`private: true`, `0.1.0`). Yakuniy nom keyin tanlanadi.
-- `domain` va `protocol` workspace'lari keyin (F-1 va boshqalar) qo'shiladi — bu ishda yaratilmaydi.
+- `domain` — F-1 merge'dan keyin qo'shildi (`@co/domain`, ESM, bog'liqliksiz; server hali talab qilmaydi — artefaktga
+  kirmaydi). `protocol` workspace'i keyin qo'shiladi.
 - `packages/` ga ko'chirish keyinroq, sof rename sifatida (mantiq o'zgarmaydi).
 
 ## Nima o'zgardi
@@ -18,7 +19,7 @@ Kod mantig'i o'zgarmaydi, papkalar ko'chirilmaydi.
 - `package-lock.json` (lockfileVersion 3) `npm install --offline` bilan qayta yaratildi: paket versiyalari o'zgarmadi,
   `packages["server"|"public"|"runner"]` va `node_modules/@co/*` link yozuvlari qo'shildi. node_modules ildizda hoist qilingan.
 - `public/package.json` da `"type": "module"` (public/src — ES modullar; `node --test test/client` shu bilan o'tadi).
-  `server/` va `runner/` — `type` yo'q (CommonJS).
+  `domain/package.json` da ham `"type": "module"` (F-1 dagidek). `server/` va `runner/` — `type` yo'q (CommonJS).
 - `build.sh`: `public/package.json` artefaktga olinmaydi (public/ statik xizmat qilinadi). `node_modules/@co` ko'chirilmaydi.
 - `tools/depcheck.cjs`: ildiz + har workspace `package.json` dependencies ↔ lock `packages[""]`/`packages["<ws>"]`;
   workspaces ro'yxati lock'dagidek; `<ws>/node_modules/*` (hoist qilinmagan) — xato. Workspace'siz eski lock avvalgidek.
@@ -47,5 +48,8 @@ Kod mantig'i o'zgarmaydi, papkalar ko'chirilmaydi.
 - Artefakt: main va branch build'lari `diff -r` — farq faqat `package.json` va qo'shilgan `server/package.json`.
 - `node --test test/deploy`, `test/server`, `test/client`, `test/protocol`, `test/runner` — yashil.
 
+- `test/arch` (F-1): `server` ↛ `public` (server-web) va `domain` hech narsani import qilmaydi (domain-pure) — F-1 da bor;
+  qo'shildi: `workspace-pkg` — `@co/*` nomi bilan import yo'q (build.sh `node_modules/@co` ni ko'chirmaydi).
+
 ## Keyingi qadam
-F-1 merge bo'lgach `test/arch` ga paket chegaralari qoidalari: `server` ↛ `public`, `domain` hech narsani import qilmaydi.
+Build `@co/*` importlarini qo'llay boshlasa (yoki `packages/` ga ko'chirilsa) — `workspace-pkg` qoidasini yumshatish.
