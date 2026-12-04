@@ -1,11 +1,13 @@
 # blender -b --disable-autoexec <office_worker.blend> --python tools/assets/blender/ow_build.py -- <out.glb> <armature> [--hair-smooth 3.5]
 # Fab Office Worker → bitta atlas material (rang/normal 2048 WebP, ORM 256) + 2 mesh (bosh: morph'lar bilan; tana: morph'siz) = 2 draw call.
-# Dekimatsiya obyektma-obyekt (bosh, tana/qo'l, soch kesilmaydi). TEXCOORD_1.x = qism id / 8 (rol rangini tint qilish uchun; gltfpack -kv).
+# Dekimatsiya obyektma-obyekt (bosh, tana/qo'l, soch kesilmaydi). TEXCOORD_1.x = qism id / 8 (rol rangini tint qilish uchun; gltfpack -kv). --tie-stripes: galstuk naqshi almashtiriladi, id 8.
 import bpy, sys, numpy as np
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, ARM = args[0], args[1]
 HAIR_SMOOTH = float(args[args.index("--hair-smooth") + 1]) if "--hair-smooth" in args else 0
+TIE_STRIPES = "--tie-stripes" in args   # OW2 galstugidagi brend-monogramma (LV uslubi) → diagonal yo'l-yo'l, alohida qism id 8
+TIE_ID = 8
 A = 2048                    # atlas tomoni (px). Har qism manba rezolyutsiyasida (foydalanuvchi: sifat siqish uchun pasaytirilmaydi)
 PAD = 8                     # slot ichki chegarasi (px) — mip'larda qo'shni slot oqib kirmasin
 # qism → (atlas slot u0, v0, o'lcham [UV, chap-past burchak], dekimatsiya ulushi, guruh, id)
@@ -64,6 +66,35 @@ def put(atlas, px, u0, v0, s):
     atlas[y0:y0 + S, x0:x0 + S] = block[:S, :S]
     return n
 
+def box(x, r):
+    """Ikki o'qli box-blur (cumsum, chetlari cho'zilgan)."""
+    for ax in (0, 1):
+        pad = [(r + 1, r) if i == ax else (0, 0) for i in range(2)]
+        c = np.cumsum(np.pad(x, pad, mode="edge"), axis=ax)
+        n = x.shape[ax]
+        x = (np.take(c, range(2 * r + 1, n + 2 * r + 1), axis=ax) - np.take(c, range(0, n), axis=ax)) / (2 * r + 1)
+    return x
+
+def restripe(px):
+    """Pushti galstuk piksellari: monogramma o'rniga 45° yo'l-yo'l, burma soyasi (katta radiusli yorqinlik) saqlanadi.
+    Qaytaradi: yangi piksellar va galstuk niqobi (0..1)."""
+    rgb = px[..., :3]; r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    mx = rgb.max(-1); sat = (mx - rgb.min(-1)) / np.maximum(mx, 1e-4)
+    pink = ((r > g * 1.5) & (r > b) & (sat > 0.35)).astype(np.float32)
+    a = np.clip((sat - 0.3) / 0.2, 0, 1) * pink
+    L = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    R = 14                                               # monogramma motivlari (~20 px) yo'qolsin, burmalar qolsin
+    Lb = box(L * pink, R) / np.maximum(box(pink, R), 1e-4)
+    sel = pink > 0.5
+    base = np.median(rgb[sel], axis=0); shade = np.clip(Lb / max(float(np.median(L[sel])), 1e-4), 0.55, 1.35)
+    yy, xx = np.mgrid[0:px.shape[0], 0:px.shape[1]]
+    tone = np.where(((xx + yy) // 10) % 2 == 0, 1.0, 0.7).astype(np.float32)
+    new = base[None, None, :] * (tone * shade)[..., None]
+    out = px.copy(); out[..., :3] = rgb * (1 - a[..., None]) + new * a[..., None]
+    print("tie pixels", int(sel.sum()), "base", np.round(base, 3))
+    return out, a
+
+TIE_MASK = None
 col = np.zeros((A, A, 4), np.float32); col[..., 3] = 1
 nrm = np.zeros((A, A, 4), np.float32); nrm[...] = (0.5, 0.5, 1.0, 1.0)
 orm = np.zeros((A, A, 4), np.float32); orm[...] = (1.0, 0.6, 0.0, 1.0)
@@ -81,7 +112,10 @@ for o in meshes:
         done.add(part)
         b = img_of(mat, "Base Color")
         if b and b.size[0] > 1:
-            put(col, pixels(b, n), u0, v0, s)
+            px = pixels(b, n)
+            if part == "top" and TIE_STRIPES:
+                px, TIE_MASK = restripe(px)
+            put(col, px, u0, v0, s)
         else:   # tekis rang (tana: 1×1 tekstura)
             c = (np.array(list(b.pixels[:4])) if b else np.array(list(bsdf_of(mat).inputs["Base Color"].default_value)))
             put(col, np.tile(c.astype(np.float32), (n, n, 1)), u0, v0, s)
@@ -99,6 +133,8 @@ for o in meshes:
     # UV → slot (shim UV'si u bo'yicha 0..2: har yuz o'z butun qismiga suriladi)
     me = o.data; uvl = me.uv_layers.active; uvname = uvl.name
     k = n / A; base_u = u0 + PAD / A; base_v = v0 + PAD / A
+    loop_pid = [pid] * len(me.loops)
+    tie = TIE_MASK if part == "top" else None
     for poly in me.polygons:
         us = [uvl.data[li].uv[0] for li in poly.loop_indices]
         off = np.floor(min(us) + 1e-6)
@@ -106,11 +142,16 @@ for o in meshes:
             off = 0.0
         for li in poly.loop_indices:
             u, v = uvl.data[li].uv
-            uvl.data[li].uv = (base_u + min(max(u - off, 0), 1) * k, base_v + min(max(v, 0), 1) * k)
+            uu, vv = min(max(u - off, 0), 1), min(max(v, 0), 1)
+            if tie is not None and tie[int(vv * (n - 1)), int(uu * (n - 1))] > 0.5:
+                loop_pid[li] = TIE_ID
+            uvl.data[li].uv = (base_u + uu * k, base_v + vv * k)
     # qism id → vertex rang
     pl = me.uv_layers.new(name="part")                    # glTF: TEXCOORD_1.u = qism id (gltfpack maxsus atributlarni tashlaydi)
-    for d in pl.data:
-        d.uv = (pid / 8, 0.0)
+    for li, d in enumerate(pl.data):
+        d.uv = (loop_pid[li] / 8, 0.0)
+    if tie is not None:
+        print("tie loops", sum(1 for x in loop_pid if x == TIE_ID))
     me.uv_layers.active = me.uv_layers[uvname]; me.uv_layers[uvname].active_render = True
     # dekimatsiya (morph'siz mesh'lar)
     if ratio < 1 and not me.shape_keys:
