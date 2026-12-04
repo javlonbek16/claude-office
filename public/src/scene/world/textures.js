@@ -123,7 +123,7 @@ export function logoTexture(brand = {}, image = null) {
     let px = 54;
     g.font = `bold ${px}px sans-serif`;
     const maxW = w - 110 - 12;
-    while (px > 22 && g.measureText(name).width > maxW) { px -= 2; g.font = `bold ${px}px sans-serif`; }
+    while (px > 34 && g.measureText(name).width > maxW) { px -= 2; g.font = `bold ${px}px sans-serif`; }
     g.fillStyle = "#2A2E36"; g.textBaseline = "middle"; g.fillText(name, 110, 66, maxW);
   });
 }
