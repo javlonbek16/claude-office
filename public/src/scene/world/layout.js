@@ -28,8 +28,16 @@ export const DEVICES = {
   computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
 };
 export const DESK_H = DEVICES.desk.size[1];
-// Team-lead stolidagi laptop (lokal [x, z], burilish): stolning chap (+x) chetida, monitor va klaviaturadan ~3 sm oraliq.
-export const LEAD_LAPTOP = { size: [0.362, 0.222, 0.329], at: [0.46, 0.78], ry: -0.5 };
+// Team-lead ish joyi: monitor/klaviatura/sichqoncha o'rniga laptop — xodim qarshisida, klaviatura qo'l ostida
+// (laptop klaviaturasi markazi = oddiy klaviatura joyi z 0.6, x 0). Laptop old tomoni (klaviatura) −Z, qopqoq +Z.
+// Ichki nuqtalar laptop lokal tizimida (tools/assets/src/kenney-furniture/laptop.obj × furniture.json scale·_scale, metr):
+//   deck — klaviatura paneli tepasi, keys — asosiy tugmalar bloki home row markazi, pad — touchpad markazi,
+//   panel — displey markazi (y, z), kengligi, qiya balandligi, qiyalik (vertikaldan orqaga, rad).
+export const LEAD_LAPTOP = {
+  size: [0.362, 0.222, 0.329], at: [-0.042, 0.627], ry: 0,
+  deck: 0.0181, keys: { x: 0.042, z: -0.027 }, pad: { x: 0.038, z: -0.1205 },
+  panel: { y: 0.1201, z: 0.1025, w: 0.3136, h: 0.1747, tilt: Math.atan2(0.0713, 0.1595) },
+};
 // Modelning ichki nuqtalari (tools/assets/furniture.mjs convert() bbox'idan, metr): displey paneli markazi balandligi,
 // uning old yuzasi (model markazidan −Z), o'rindiq yostig'i tepasi.
 const SCREEN_PANEL = { y: 0.269, front: 0.026, w: 0.594, h: 0.363 }, SEAT_TOP = 0.458;
@@ -51,6 +59,24 @@ export function stationAnchors() {
   };
 }
 const ANCHORS = Object.freeze(stationAnchors());
+
+/**
+ * Team-lead ish joyi (laptop) kontakt nuqtalari — stationAnchors() bilan bir xil kontrakt. kbL/kbR — laptop klaviaturasi
+ * home row'i, touchpad — touchpad markazi (sichqoncha yo'q: `mouse` berilmaydi), screen — laptop displeyi old markazi,
+ * screenN — displey normali (xodim tomonga va biroz tepaga; qopqoq qiya).
+ */
+export function laptopAnchors() {
+  const L = LEAD_LAPTOP, P = L.panel, top = DESK_H + L.deck, kz = L.at[1] + L.keys.z, kx = L.at[0] + L.keys.x;
+  return {
+    kbL: { x: kx + 0.09, y: top, z: kz },
+    kbR: { x: kx - 0.09, y: top, z: kz },
+    touchpad: { x: L.at[0] + L.pad.x, y: top, z: L.at[1] + L.pad.z },
+    screen: { x: L.at[0], y: DESK_H + P.y, z: L.at[1] + P.z },
+    screenN: { x: 0, y: Math.sin(P.tilt), z: -Math.cos(P.tilt) },
+    seat: { x: DEVICES.chairDesk.at[0], y: SEAT_TOP, z: DEVICES.chairDesk.at[1] },
+  };
+}
+const LEAD_ANCHORS = Object.freeze(laptopAnchors());
 
 import { DESK_DECOS as DECOS, libraryNook, gameCorner, meetingTable, podEnds, wallSconces } from "../props/decor.js";
 
@@ -86,12 +112,19 @@ export function computeLayout(nPods) {
     const D = DEVICES;
     put("desk", ...L(...D.desk.at), ry);
     put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);
-    for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) put(n, ...L(...D[n].at), ry, DESK_H);
+    if (lead) put("laptop", ...L(...LEAD_LAPTOP.at), ry + LEAD_LAPTOP.ry, DESK_H);
+    else for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) put(n, ...L(...D[n].at), ry, DESK_H);
     if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, DESK_H);
-    // fx ekran tekisligi displey old yuzasidan 4 mm oldinda (z-fighting yo'q)
-    const a = ANCHORS.screen, [sx, sz] = L(a.x, a.z - 0.004);
-    const st = { x, z, ry, lead, anchors: ANCHORS,
-      screen: { x: sx, y: a.y, z: sz, ry: ry + Math.PI, w: SCREEN_PANEL.w * 0.96, h: SCREEN_PANEL.h * 0.93 } };
+    // fx ekran tekisligi displey old yuzasidan 4 mm oldinda (z-fighting yo'q). rx — qiyalik (laptop qopqog'i orqaga yotgan).
+    let screen;
+    if (lead) {
+      const a = LEAD_ANCHORS.screen, n = LEAD_ANCHORS.screenN, P = LEAD_LAPTOP.panel, [sx, sz] = L(a.x + n.x * 0.004, a.z + n.z * 0.004);
+      screen = { x: sx, y: a.y + n.y * 0.004, z: sz, ry: ry + Math.PI, rx: -P.tilt, w: P.w * 0.96, h: P.h * 0.93 };
+    } else {
+      const a = ANCHORS.screen, [sx, sz] = L(a.x, a.z - 0.004);
+      screen = { x: sx, y: a.y, z: sz, ry: ry + Math.PI, rx: 0, w: SCREEN_PANEL.w * 0.96, h: SCREEN_PANEL.h * 0.93 };
+    }
+    const st = { x, z, ry, lead, anchors: lead ? LEAD_ANCHORS : ANCHORS, screen };
     stations.push(st);
     return st;
   }
@@ -110,7 +143,6 @@ export function computeLayout(nPods) {
   // ---- o'ng zona: team-lead shisha xonasi
   const lx0 = x1 - RIGHT_W, lz1 = z0 + 3.3;
   const lead = station(x1 - RIGHT_W / 2 + 0.15, z0 + 1.25, 0, "lampRoundTable", true);
-  put("laptop", ...toWorld(lead.x, lead.z, lead.ry, ...LEAD_LAPTOP.at), lead.ry + LEAD_LAPTOP.ry, DESK_H);
   put("bookcaseClosedWide", x1 - 0.75, z0 + 0.27, 0);
   put("pottedPlant", lx0 + 0.45, z0 + 0.38, 0);
   const glass = [
