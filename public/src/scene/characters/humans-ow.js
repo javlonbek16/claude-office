@@ -9,12 +9,13 @@ import { renameMixamo, ubcName } from "./rig-map.js";
 // UBC tanasi ~1.75 m; OW ~1.85 m — bir xil stol/stul uchun kichraytiriladi
 export const OW_SCALE = 0.95;
 // Klipdagi o'tirish: chanoq o'rindiq tepasidan shuncha yuqorida va o'rindiq markazidan shuncha oldinda bo'lsin (m)
-const PELVIS_ABOVE_SEAT = 0.085, PELVIS_FWD = 0.02;
+const PELVIS_ABOVE_SEAT = 0.085, PELVIS_FWD = -0.06;
 
 /** GLB → kit: sahna (klonlanadi), kliplar (treklar UBC nomlarida), "o'tirish" kalibrlashi. */
 export async function loadOWKit(url) {
   const g = await loadGLB(url);
   const scene = g.scene;
+  scene.traverse((o) => { if (o.isMesh) o.material.userData.shared = true; });   // klonlar materialni bo'lishadi — disposeHuman o'chirmasin
   const report = renameMixamo(scene);
   if (report.missing.length) console.warn("[ow] yetishmayotgan suyaklar:", report.missing.join(", "));
   const clips = g.animations.map((c) => {
@@ -79,8 +80,11 @@ export function makeHumanOW(ow, look, shirt) {
 function sitCalibration(H) {
   const a = H.actions.Sitting_Idle_Loop;
   if (!a) return null;
+  const saved = Object.values(H.bones).map((b) => [b, b.quaternion.clone(), b.position.clone()]);
   a.play(); H.mixer.update(0); H.model.updateMatrixWorld(true);
   const p = H.bones.pelvis.getWorldPosition(new THREE.Vector3());
   a.stop();
+  for (const [b, q, v] of saved) { b.quaternion.copy(q); b.position.copy(v); }   // skelet bind pozaga qaytadi
+  H.model.updateMatrixWorld(true);
   return { pelvisY: p.y, pelvisZ: p.z, above: PELVIS_ABOVE_SEAT, fwd: PELVIS_FWD };
 }

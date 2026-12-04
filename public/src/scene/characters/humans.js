@@ -7,6 +7,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { addAccessories } from "./accessories.js";
+import { makeHumanOW } from "./humans-ow.js";
 
 // O'tirish animatsiyasida chanoq ildizdan 0.33 m orqada va stul o'rindig'i ~7 sm balandroq
 export const SIT_BACK = 0.331, SIT_LIFT = 0.07;
@@ -363,6 +364,7 @@ function bindTo(src, bones, material, parent) {
  * @param shirt ko'ylak rangi (xodimning shaxsiy rangi)
  */
 export function makeHuman(kit, look, shirt, seed = 0) {
+  if (kit.ow) return makeHumanOW(kit.ow, look, shirt);   // Office Worker (Mixamo) prototipi
   const female = look.style === "long" || look.style === "bun";
   const model = SkeletonUtils.clone(female ? kit.female : kit.male);
   const root = new THREE.Group();
@@ -488,6 +490,7 @@ export function play(H, name, fade = 0.35, timeScale = 1) {
 export function updateAnim(H, dt) {
   if (H.base) H.base.forEach(([q, p], b) => { b.quaternion.copy(q); b.position.copy(p); });
   H.mixer.update(dt);
+  if (H.kind === "ow") { if (!H.base) H.base = new Map(Object.values(H.bones).map((b) => [b, [b.quaternion.clone(), b.position.clone()]])); else H.base.forEach(([q, p], b) => { q.copy(b.quaternion); p.copy(b.position); }); return; }
   if (!H.base) H.base = new Map(Object.values(H.bones).map((b) => [b, [b.quaternion.clone(), b.position.clone()]]));
   else H.base.forEach(([q, p], b) => { q.copy(b.quaternion); p.copy(b.position); });
   // yelka torroq (superqahramon emas): qo'l bo'g'imi o'mrov suyagiga yaqinroq

@@ -17,6 +17,7 @@ import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
 import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
 import { createFurnitureMaterials, loadFurniture, buildFurniture, bakeFloorAO } from "./props/furniture.js";
 import { loadHumanKit } from "./characters/humans.js";
+import { loadOWKit } from "./characters/humans-ow.js";
 import { createAgents } from "./characters/agents.js";
 import { isLead } from "./characters/looks.js";
 import { createRings, createDiamonds, createSleepZ, createBlobs, createSelection, createScreens, createRackLeds, createHelpers, createEnvelopes } from "./fx/indicators.js";
@@ -205,6 +206,7 @@ export function createScene(container, opts = {}) {
     try {
       if (opts.debug) console.log("[scene] humans…");
       const kit = await loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
+      if (opts.owUrl) kit.ow = await loadOWKit(opts.owUrl);   // dev: Office Worker prototipi (?ow=)
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
       // 1) bitta vaqtinchalik odam bilan shader'lar parallel kompilyatsiya (asosiy oqim to'silmaydi)

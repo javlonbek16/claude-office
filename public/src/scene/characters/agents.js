@@ -67,33 +67,46 @@ function restOnLap(H, dirW, only) {
   }
 }
 
-// Bosh shakli (Head suyagi lokal tizimida): iyak nuqtasi va bosh ellipsoidi (markaz + yarim o'qlar). Tana mesh'ining bind
-// pozasidagi Head'ga bog'langan cho'qqilaridan bir marta hisoblanadi (geometriya bo'yicha kesh) — bosh qanday egilmasin, suyak bilan yuradi.
-// Iyak: o'rta chiziq (|x| < 2 sm), yuz old qismi (z > 6 sm), eng pastki cho'qqi.
+// Bosh shakli (Head suyagi lokal tizimida): iyak nuqtasi va bosh ellipsoidi (markaz + yarim o'qlar). Odam yaratilganda
+// (skelet bind pozada, tik turadi) bir marta hisoblanadi va geometriya bo'yicha keshlanadi — keyin bosh qanday egilmasin,
+// suyak bilan yuradi. Cho'qqi → Head lokal: boneInverse × bindMatrix × pos (gltfpack kvantlashida dekvantlash IBM ichida,
+// shuning uchun "bind space" metr bo'lmasligi mumkin — faqat suyak lokal tizimiga ishonamiz).
+// Iyak: root tizimida o'rta chiziq (|x − markaz| < 2 sm), yuz old qismi (z > markaz + 4 sm), eng pastki cho'qqi.
 const HEAD_SHAPE = new WeakMap();
-function headShapeOf(H) {
+function headShapeAtBind(H) {
   const m = H.body;
   if (!m || !m.skeleton) return null;
   const hi = m.skeleton.bones.findIndex((b) => b.name === "Head");
   if (hi < 0) return null;
+  const bone = m.skeleton.bones[hi];
   let sh = HEAD_SHAPE.get(m.geometry);
   if (!sh) {
+    H.root.updateMatrixWorld(true);
     const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-    const inv = m.skeleton.boneInverses[hi], v = new THREE.Vector3(), box = new THREE.Box3();
-    let chin = null;
+    const toBone = new THREE.Matrix4().multiplyMatrices(m.skeleton.boneInverses[hi], m.bindMatrix);
+    const toRoot = new THREE.Matrix4().copy(H.root.matrixWorld).invert().multiply(bone.matrixWorld);
+    const loc = [], rl = [], box = new THREE.Box3(), c = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
       let bi = -1, bw = 0;
-      for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bi = si.getComponent(i, c); } }
+      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
       if (bi !== hi) continue;
-      v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix);
-      if (Math.abs(v.x) < 0.02 && v.z > 0.06 && (!chin || v.y < chin.y)) chin = v.clone();
-      box.expandByPoint(v.applyMatrix4(inv));
+      const v = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toBone);
+      loc.push(v); box.expandByPoint(v);
+      const r = v.clone().applyMatrix4(toRoot); rl.push(r); c.add(r);
     }
-    if (!chin) return null;
-    sh = { chin: chin.applyMatrix4(inv), c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
+    if (!loc.length) return null;
+    c.divideScalar(rl.length);
+    let ci = -1;
+    for (let i = 0; i < rl.length; i++) if (Math.abs(rl[i].x - c.x) < 0.02 && rl[i].z > c.z + 0.04 && (ci < 0 || rl[i].y < rl[ci].y)) ci = i;
+    if (ci < 0) return null;
+    sh = { chin: loc[ci], c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
     HEAD_SHAPE.set(m.geometry, sh);
   }
-  return { bone: m.skeleton.bones[hi], ...sh };
+  return sh;
+}
+function headShapeOf(H) {
+  const m = H.body, sh = m && HEAD_SHAPE.get(m.geometry);
+  return sh ? { bone: m.skeleton.bones.find((b) => b.name === "Head"), ...sh } : null;
 }
 
 // Barmoqlar bosh/soch va bo'yin ichiga kirmasin: bo'g'in bosh ellipsoidi (+ soch qalinligi) yoki bo'yin kapsulasi
@@ -103,7 +116,8 @@ const HAIR_PAD = { afro: 0.06, long: 0.03, bob: 0.03, curly: 0.025, bald: 0.006,
 const NECK_R = 0.058, NECK_PAD = 0.018;
 // Yoqa/kapyushon bo'yin atrofida qalinroq (m): blazer va ko'ylak yoqasi, xudi kapyushoni
 const COLLAR_PAD = { blazer: 0.022, shirt: 0.012, hoodie: 0.025 };
-const PROBE_BONES = ["thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand"];
+const PROBE_BONES = ["thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand",
+  "index_04_leaf", "middle_04_leaf", "ring_04_leaf", "pinky_04_leaf", "thumb_04_leaf"];
 const _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
 function headPush(H, sd, sh, pad, collar, out) {
   const s = sh.bone.getWorldScale(_hp).x;
@@ -156,6 +170,11 @@ function chinOnFist(H, dirW, sd = "r") {
   return true;
 }
 
+// O'tirish: UBC klipi chanoqni ildizdan SIT_BACK orqada, SIT_LIFT pastda qo'yadi. Boshqa rig (Office Worker) o'z
+// kalibrlashini beradi (H.sit: klipdagi chanoq joyi) — chanoq o'rindiq tepasida, markazidan biroz oldinda bo'ladi.
+const sitBack = (H) => (H.sit ? -H.sit.pelvisZ + H.sit.fwd : SIT_BACK);
+const sitLift = (H, seat) => (H.sit ? (seat ? seat.y : 0.458) + H.sit.above - H.sit.pelvisY : SIT_LIFT);
+
 // Yuz ifodasi: holat → qovoq/qosh; ko'z qisish faqat sahna baribir chizilayotganda (idle 0 fps qoidasi saqlanadi)
 const FACE = { busy: [0.22, -0.0006, -0.0022], waiting: [0.0, 0.0028, 0.0012], idle: [0.12, 0, 0], off: [1, -0.001, 0] };
 function blink(t, phase) {
@@ -191,7 +210,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); e.ph = null; }
     if (kit) {
       const H = makeHuman(kit, e.look, e.color, e.seed);
-      H.model.position.z = SIT_BACK; H.model.position.y = SIT_LIFT;
+      headShapeAtBind(H);                         // bind pozada (tik) — idle pozalar uchun iyak/bosh shakli
+      H.model.position.z = sitBack(H); H.model.position.y = sitLift(H, null);
       H.setShadow(shadows);
       play(H, "Sitting_Idle_Loop", 0);
       H.root.userData.role = e.role;
@@ -208,7 +228,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
   function place(e) {
     const st = e.st;
     if (e.H) {
-      e.H.model.position.z = SIT_BACK + (st.anchors && st.anchors.seat ? st.anchors.seat.z : 0) + SEAT_FWD;
+      e.H.model.position.z = sitBack(e.H) + (st.anchors && st.anchors.seat ? st.anchors.seat.z : 0) + SEAT_FWD;
+      e.H.model.position.y = sitLift(e.H, st.anchors && st.anchors.seat);
       e.H.root.position.set(st.x, 0, st.z); e.H.root.rotation.y = st.ry; e.H.root.updateMatrixWorld(true);
     }
     if (e.ph) e.ph.position.set(st.x, 0.82, st.z);
