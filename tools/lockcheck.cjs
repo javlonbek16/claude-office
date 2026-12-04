@@ -3,31 +3,36 @@
 // paketlar (node_modules/<nom>, ichma-ich ham) aynan shu versiyada o'rnatilgan bo'lishi shart. package.json/lock bayt-ma-bayt
 // solishtirilmaydi: workspace'li yangi $SRC eski (workspace'siz) teglarni ham chiqara olsin, agar versiyalar bir xil bo'lsa.
 // E'tiborsiz: workspace papka yozuvlari ("", "server", "public", ...), "link": true (node_modules/@co/*), o'rnatilganlardagi
-// symlinklar (workspace link'lari). dev yozuvlar versiyasi tekshirilmaydi; optional yo'q bo'lsa — mayli.
+// node_modules/@co/* symlinklari (workspace link'lari); boshqa har qanday symlink — XATO (SYMLINK). dev yozuvlar versiyasi tekshirilmaydi; optional yo'q bo'lsa — mayli.
 // Chiqish kodi: 0 — mos, 1 — farq bor (MOS EMAS / YO'Q / ORTIQCHA), 2 — lock o'qilmadi.
 const fs = require("fs"), path = require("path");
 const { readLock } = require("./depcheck.cjs");
 
 const NM = "node_modules/";
 
-// <root>/node_modules dagi o'rnatilgan paketlar kalitlari ("node_modules/a", "node_modules/@s/b", "node_modules/a/node_modules/c");
-// symlinklar (workspace link'lari) va nuqtali nomlar (.bin, .package-lock.json) o'tkazib yuboriladi
-function installedKeys(root) {
-  const out = [];
+const WS_LINK = NM + "@co/";
+
+// <root>/node_modules ni aylanadi: keys — o'rnatilgan paketlar ("node_modules/a", "node_modules/@s/b", "node_modules/a/node_modules/c"),
+// links — node_modules/@co/* dan boshqa symlinklar (lock'dan tashqari kod kirib qolmasin). Nuqtali nomlar (.bin, .package-lock.json) o'tkaziladi
+function scanInstalled(root) {
+  const keys = [], links = [];
   const walk = (dir, prefix) => {
     let ents;
     try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
-      if (e.name.startsWith(".") || e.isSymbolicLink() || !e.isDirectory()) continue;
+      if (e.name.startsWith(".")) continue;
       const p = path.join(dir, e.name), key = prefix + e.name;
+      if (e.isSymbolicLink()) { if (!key.startsWith(WS_LINK) || key.slice(WS_LINK.length).includes("/")) links.push(key); continue; }
+      if (!e.isDirectory()) continue;
       if (e.name.startsWith("@")) { walk(p, key + "/"); continue; }
-      out.push(key);
+      keys.push(key);
       walk(path.join(p, "node_modules"), key + "/" + NM);
     }
   };
   walk(path.join(root, "node_modules"), NM);
-  return out.sort();
+  return { keys: keys.sort(), links: links.sort() };
 }
+const installedKeys = (root) => scanInstalled(root).keys;
 
 // teg lock'i ↔ <nmRoot>/node_modules; massiv (muammolar) + checked (tekshirilgan paketlar soni)
 function checkTagLock(lock, nmRoot) {
@@ -45,13 +50,16 @@ function checkTagLock(lock, nmRoot) {
       continue;
     }
     checked++;
-    if (e.version && v !== e.version) probs.push(`MOS EMAS: ${label} teg ${e.version}, o'rnatilgan ${v ?? "?"}`);
+    if (!e.version) { probs.push(`MOS EMAS: ${label} teg lock'ida versiya yo'q, o'rnatilgan ${v ?? "?"}`); continue; }
+    if (v !== e.version) probs.push(`MOS EMAS: ${label} teg ${e.version}, o'rnatilgan ${v ?? "?"}`);
   }
-  for (const key of installedKeys(nmRoot)) if (!known.has(key)) probs.push(`ORTIQCHA: ${key.slice(NM.length)} o'rnatilgan, teg lock'ida yo'q`);
+  const { keys, links } = scanInstalled(nmRoot);
+  for (const key of links) probs.push(`SYMLINK: ${key.slice(NM.length)} — faqat node_modules/@co/* workspace link'lariga ruxsat`);
+  for (const key of keys) if (!known.has(key)) probs.push(`ORTIQCHA: ${key.slice(NM.length)} o'rnatilgan, teg lock'ida yo'q`);
   return Object.assign(probs, { checked });
 }
 
-module.exports = { checkTagLock, installedKeys };
+module.exports = { checkTagLock, installedKeys, scanInstalled };
 
 if (require.main === module) {
   const [lockFile, src] = [process.argv[2], path.resolve(process.argv[3] || ".")];

@@ -91,3 +91,23 @@ test("lockcheck CLI: exit 0 / 1 / 2", (t) => {
   fs.rmSync(lockFile);
   assert.equal(run().status, 2);
 });
+
+test("lockcheck: only node_modules/@co/* symlinks are allowed — any other symlink is SYMLINK error (security nit)", (t) => {
+  const dir = srcDir(t, { workspaces: ["server"] });
+  const evil = fs.mkdtempSync(path.join(os.tmpdir(), "co-lockcheck-evil-"));
+  t.after(() => fs.rmSync(evil, { recursive: true, force: true }));
+  writeJson(path.join(evil, "package.json"), { name: "evil", version: "1.0.0" });
+  fs.symlinkSync(evil, path.join(dir, "node_modules/evil"));
+  fs.mkdirSync(path.join(dir, "node_modules/@x"), { recursive: true });
+  fs.symlinkSync(evil, path.join(dir, "node_modules/@x/y"));
+  assert.deepEqual([...checkTagLock(LEGACY, dir)], [
+    "SYMLINK: @x/y — faqat node_modules/@co/* workspace link'lariga ruxsat",
+    "SYMLINK: evil — faqat node_modules/@co/* workspace link'lariga ruxsat",
+  ]);
+});
+
+test("lockcheck: non-link lock entry without version is MOS EMAS (security nit)", (t) => {
+  const dir = srcDir(t);
+  const l = lock({ ...LEGACY.packages, "node_modules/ws": {} });
+  assert.deepEqual([...checkTagLock(l, dir)], ["MOS EMAS: ws teg lock'ida versiya yo'q, o'rnatilgan 8.23.1"]);
+});
