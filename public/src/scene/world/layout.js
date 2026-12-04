@@ -4,6 +4,7 @@
 //   o'ng zona — team-lead shisha xonasi (orqa) va uchrashuv stoli (old). Server rack orqa devorda.
 // Koordinatalar: metr, y — tepaga. Kamera standart holatda +x +z tomondan qaraydi (orqa devor z0, chap devor x0).
 // Ish joyi lokal tizimi: xodim (0,0) da +z ga qaraydi; stol +0.83, monitor +1.0 (Kenney old tomoni −Z).
+//   +x — xodimning CHAP tomoni (o'ng qo'l −x da), y — poldan.
 
 export const POD_SEATS = 6;
 // Bo'sh joy (reliz-b.2, "xodimlar juda zich"): stol 1.44 m, stul ~0.66×0.62 m, suyanchig'i xodimdan ~0.33 m orqada.
@@ -16,6 +17,40 @@ const POD_W = SEAT_DX * 3, POD_D = 2 * SEAT_DZ + 1.1;
 const AISLE_X = 1.8, AISLE_Z = 2.0;
 const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 1.3, BACK = 1.8, FRONT = 1.8;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
+
+// Ish joyi qurilmalari. size = public/models/furniture/catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
+// at = model markazining ish joyidagi lokal [x, z]. Real o'lcham: furniture.json _scale (monitor 27", klaviatura 44×14 sm).
+export const DEVICES = {
+  desk:             { size: [1.44, 0.753, 0.769], at: [0, 0.83] },
+  chairDesk:        { size: [0.657, 1.191, 0.616], at: [0, -0.02] },
+  computerScreen:   { size: [0.616, 0.461, 0.163], at: [0, 1.0] },
+  computerKeyboard: { size: [0.442, 0.032, 0.139], at: [0, 0.6] },
+  computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
+};
+export const DESK_H = DEVICES.desk.size[1];
+// Team-lead stolidagi laptop (lokal [x, z], burilish): stolning chap (+x) chetida, monitor va klaviaturadan ~3 sm oraliq.
+export const LEAD_LAPTOP = { size: [0.362, 0.222, 0.329], at: [0.46, 0.78], ry: -0.5 };
+// Modelning ichki nuqtalari (tools/assets/furniture.mjs convert() bbox'idan, metr): displey paneli markazi balandligi,
+// uning old yuzasi (model markazidan −Z), o'rindiq yostig'i tepasi.
+const SCREEN_PANEL = { y: 0.269, front: 0.026, w: 0.594, h: 0.363 }, SEAT_TOP = 0.458;
+
+/**
+ * Kontakt nuqtalari (ish joyi lokal tizimida, metr): kbL/kbR — klaviatura tepa yuzasidagi kaft nuqtalari,
+ * mouse — sichqoncha tepasi markazi, screen — displey old markazi, seat — o'rindiq tepasi markazi.
+ * IK: H.root (st.x, 0, st.z, ry = st.ry) → H.root.localToWorld(a).
+ */
+export function stationAnchors() {
+  const D = DEVICES, kb = D.computerKeyboard, ms = D.computerMouse, sc = D.computerScreen;
+  const kbTop = DESK_H + kb.size[1];
+  return {
+    kbL: { x: kb.at[0] + 0.09, y: kbTop, z: kb.at[1] },
+    kbR: { x: kb.at[0] - 0.09, y: kbTop, z: kb.at[1] },
+    mouse: { x: ms.at[0], y: DESK_H + ms.size[1], z: ms.at[1] },
+    screen: { x: sc.at[0], y: DESK_H + SCREEN_PANEL.y, z: sc.at[1] - SCREEN_PANEL.front },
+    seat: { x: D.chairDesk.at[0], y: SEAT_TOP, z: D.chairDesk.at[1] },
+  };
+}
+const ANCHORS = Object.freeze(stationAnchors());
 
 import { DESK_DECOS as DECOS, libraryNook, gameCorner, meetingTable, podEnds, wallSconces } from "../props/decor.js";
 
@@ -48,14 +83,15 @@ export function computeLayout(nPods) {
   const stations = [];
   function station(x, z, ry, deco, lead = false) {
     const L = (lx, lz) => toWorld(x, z, ry, lx, lz);
-    put("desk", ...L(0, 0.83), ry);
-    put("chairDesk", ...L(0, -0.02), ry + Math.PI);
-    put("computerScreen", ...L(0, 1.0), ry, 0.75);
-    put("computerKeyboard", ...L(0, 0.62), ry, 0.75);
-    put("computerMouse", ...L(0.38, 0.62), ry, 0.75);
-    if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, 0.75);
-    const [sx, sz] = L(0, 1.0 - 0.036);
-    const st = { x, z, ry, lead, screen: { x: sx, y: 0.75 + 0.335, z: sz, ry: ry + Math.PI } };
+    const D = DEVICES;
+    put("desk", ...L(...D.desk.at), ry);
+    put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);
+    for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) put(n, ...L(...D[n].at), ry, DESK_H);
+    if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, DESK_H);
+    // fx ekran tekisligi displey old yuzasidan 4 mm oldinda (z-fighting yo'q)
+    const a = ANCHORS.screen, [sx, sz] = L(a.x, a.z - 0.004);
+    const st = { x, z, ry, lead, anchors: ANCHORS,
+      screen: { x: sx, y: a.y, z: sz, ry: ry + Math.PI, w: SCREEN_PANEL.w * 0.96, h: SCREEN_PANEL.h * 0.93 } };
     stations.push(st);
     return st;
   }
@@ -74,7 +110,7 @@ export function computeLayout(nPods) {
   // ---- o'ng zona: team-lead shisha xonasi
   const lx0 = x1 - RIGHT_W, lz1 = z0 + 3.3;
   const lead = station(x1 - RIGHT_W / 2 + 0.15, z0 + 1.25, 0, "lampRoundTable", true);
-  put("laptop", ...toWorld(lead.x, lead.z, 0, 0.55, 0.85), -0.5, 0.75);
+  put("laptop", ...toWorld(lead.x, lead.z, lead.ry, ...LEAD_LAPTOP.at), lead.ry + LEAD_LAPTOP.ry, DESK_H);
   put("bookcaseClosedWide", x1 - 0.75, z0 + 0.27, 0);
   put("pottedPlant", lx0 + 0.45, z0 + 0.38, 0);
   const glass = [

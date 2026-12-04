@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { bakeHumans, trimAnims } from "./bake-humans.mjs";
+import { bakeHumans, trimAnims, LOD0P } from "./bake-humans.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "../..");
@@ -19,8 +19,9 @@ const OUT = join(HERE, ".out");
 const GLTFPACK = join(HERE, "node_modules/.bin/gltfpack");
 const what = process.argv[2] || "all";
 
-// Odam LOD1: ~0.4 uchburchak (tana+kiyim ≤ ~7k). -se: ruxsat etilgan xato (model o'lchamiga nisbatan).
-const LOD1 = { body: 0.45, hair: 0.5, error: 0.02 };
+// Odam LOD0: bake'da meshopt dekimatsiya (LOD0P, jami 3–6k/odam). LOD1: umumiy kadr, ~2–2.5k tana+kiyim.
+// -se: ruxsat etilgan xato (model o'lchamiga nisbatan).
+const LOD1 = { body: 0.17, hair: 0.4, error: 0.03 };
 
 function pack(src, dst, extra = []) {
   // -vpf: pozitsiya float (kiyim shader'i object-space pozitsiyadan mato shovqinini oladi; kvantlash buzadi)
@@ -52,9 +53,9 @@ if (what === "all" || what === "humans") {
   for (const d of ["lod0", "lod1"]) mkdirSync(join(OUT, "humans", d), { recursive: true });
   mkdirSync(dst, { recursive: true });
   const t0 = Date.now();
-  // LOD0: legacy bilan piksel-aniq (cull yo'q — erkak ko'kragida tana ko'ylakdan biroz chiqadi, olib tashlansa ko'ylak
-  // ostidagi iz ochiladi). LOD1: kiyim ostidagi ko'rinmas tana olib tashlanadi + soddalashtirish.
-  const bake0 = await bakeHumans(src, join(OUT, "humans/lod0"));
+  // LOD0: kiyim osti olib tashlanadi + zonali dekimatsiya (bosh zichroq), ko'z/qosh saqlanadi.
+  // LOD1: kiyim ostidagi ko'rinmas tana olib tashlanadi + gltfpack soddalashtirish, ko'z/qoshsiz.
+  const bake0 = await bakeHumans(src, join(OUT, "humans/lod0"), { lod0p: LOD0P });
   const bake1 = await bakeHumans(src, join(OUT, "humans/lod1"), { lod1: true });
   for (const n of ["male", "female"]) {
     pack(join(OUT, "humans/lod0", `${n}.glb`), join(dst, `${n}.glb`), ["-vpf"]);
@@ -69,7 +70,7 @@ if (what === "all" || what === "humans") {
   writeFileSync(join(dst, "LICENSE.txt"), readFileSync(join(src, "LICENSE.txt"), "utf8") +
     "Offline bake (tools/assets/bake-humans.mjs: kiyim qobiqlari, tana shakli, uzun soch) va gltfpack -cc (meshopt) bilan siqilgan.\n");
   console.log(`humans: ${Date.now() - t0} ms`);
-  report.humans = { bake: { lod0: bake0, lod1: bake1, animTracks: animTrim }, lod1: LOD1, files: {} };
+  report.humans = { bake: { lod0: bake0, lod1: bake1, animTracks: animTrim }, lod0: LOD0P, lod1: LOD1, files: {} };
   for (const f of readdirSync(dst).filter((f) => f.endsWith(".glb")).sort()) report.humans.files[f] = await stats(join(dst, f));
 }
 

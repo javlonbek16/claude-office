@@ -47,4 +47,18 @@ export function lookFor(role) {
   return L;
 }
 
+// Xodim "fe'li" (seed = hashStr(role) dan, barqaror): yuzning tinch holati, yozish tezligi, engashish, sichqoncha odati,
+// nigoh — har kim biroz boshqacha. Yangi geometriya/draw call yo'q, faqat parametrlar.
+const bits = (seed, sh, n) => ((seed >>> sh) % n) / (n - 1);    // 0..1
+export function personaOf(seed) {
+  return {
+    lid: (bits(seed, 0, 7) - 0.3) * 0.14,           // −0.04…+0.10 — ba'zilar ko'zini biroz qisib qaraydi
+    brow: (bits(seed, 3, 5) - 0.5) * 0.0012,        // ±0.6 mm — qoshning tinch balandligi
+    tempo: 0.8 + bits(seed, 6, 9) * 0.4,             // yozish tezligi ×0.8…1.2
+    lean: (bits(seed, 10, 5) - 0.5) * 0.08,          // engashish ±0.04 rad
+    mouse: 0.24 + bits(seed, 13, 7) * 0.16,          // sichqonchaga o'tish chastotasi
+    gaze: (bits(seed, 16, 5) - 0.5) * 0.12,          // ekranga qarash nuqtasi ±6 sm
+  };
+}
+
 export const isLead = (role) => splitRole(role).base === "team-lead";
