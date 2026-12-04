@@ -70,7 +70,8 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
   tools/deploy.sh --apply [--yes]      haqiqiy yangilash ("ha" tasdig'i so'raladi; --yes bilan so'ralmaydi)
   tools/deploy.sh --ref <git-ref> ...  ishchi daraxt/HEAD o'rniga berilgan ref (tag, commit, branch) chiqariladi:
                                        git archive → /tmp, node_modules — $SRC/node_modules ga symlink
-                                       (package.json/package-lock.json farq qilsa — xato), build va testlar
+                                       (teg lock'idagi runtime paket versiyalari o'rnatilganidan farq qilsa —
+                                       xato, tools/lockcheck.cjs), build va testlar
                                        ref'ning o'z build.sh va test/server i bilan. Masalan:
                                        tools/deploy.sh --ref reliz-a --dry-run --with-smoke
   tools/deploy.sh --rollback [<zaxira>] [--apply [--yes]]
@@ -344,19 +345,18 @@ export_ref() {
   mkdir "$BUILD_SRC"
   git -C "$SRC" archive "$COMMIT" | tar -x -C "$BUILD_SRC"
   say "Eksport: $BUILD_SRC"
-  # Bog'liqliklar bir xil bo'lsin — aks holda symlink qilingan node_modules ref'ga mos kelmaydi
-  # (F-3: npm workspaces — server/public/runner package.json lari ham; eski ref'da yo'q bo'lsa ham farq hisoblanadi)
-  local f
-  for f in package.json package-lock.json server/package.json public/package.json runner/package.json; do
-    [ -e "$BUILD_SRC/$f" ] || [ -e "$SRC/$f" ] || continue
-    cmp -s "$BUILD_SRC/$f" "$SRC/$f" || die "$f $REF da va $SRC da farq qiladi — node_modules mos kelmaydi"
-  done
+  # Bog'liqliklar mos bo'lsin — aks holda symlink qilingan node_modules ref'ga mos kelmaydi. Semantik tekshiruv (F-3):
+  # teg lock'idagi runtime paketlar (nom → versiya) = $SRC/node_modules; package.json/lock bayt-ma-bayt solishtirilmaydi,
+  # shuning uchun workspace'siz eski teglar (reliz-f.1 va oldingi) versiyalar bir xil bo'lsa chiqariladi; @co/* e'tiborsiz
+  say "Bog'liqliklar (teg lock'i ↔ o'rnatilgan): node tools/lockcheck.cjs"
+  node "$SRC/tools/lockcheck.cjs" "$BUILD_SRC/package-lock.json" "$SRC" | sed 's/^/  /' \
+    || die "$REF runtime bog'liqliklari $SRC/node_modules ga mos emas — bu tegga --rollback (zaxira) bilan qayting"
   [ ! -e "$BUILD_SRC/node_modules" ] || die "eksportda node_modules bor: $BUILD_SRC/node_modules"
   # Diqqat: node_modules/@co/* (workspace symlinklari, nisbiy ../../server va h.k.) $nm ichida yechiladi, ya'ni
   # eksportga emas, $SRC ishchi daraxtiga olib boradi. Shuning uchun build/buildcheck/testlar kodni hech qachon
   # node_modules/@co orqali o'qimaydi: build.sh server/ va public/ ni $BUILD_SRC dan to'g'ridan-to'g'ri ko'chiradi.
   ln -s "$nm" "$BUILD_SRC/node_modules"
-  say "package.json/package-lock.json bir xil; node_modules → $nm"
+  say "runtime bog'liqliklar mos; node_modules → $nm"
 }
 
 # --- preflight -----------------------------------------------------------------

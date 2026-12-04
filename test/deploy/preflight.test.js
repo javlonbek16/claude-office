@@ -94,7 +94,7 @@ test("--ref errors and staging failures stop before the swap (unknown ref, packa
   const { sb, unchanged } = await liveSandbox(t);
   const cases = [
     ["dt-nope", /ref topilmadi: dt-nope/],
-    ["dt-pkgdiff", /package\.json dt-pkgdiff da va \S+ da farq qiladi/],
+    ["dt-pkgdiff", /dt-pkgdiff runtime bog'liqliklari \S+ ga mos emas/],
     ["dt-failtest", /testlar o'tmadi/],
     ["dt-junk", /build'da keraksiz fayllar: \.\/public\/deploy-test\.js\.map/],
     ["dt-smokefail", /smoke serveri ishga tushmadi/],

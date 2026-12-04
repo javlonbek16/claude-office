@@ -23,9 +23,10 @@ Kod mantig'i o'zgarmaydi, papkalar ko'chirilmaydi.
 - `tools/depcheck.cjs`: ildiz + har workspace `package.json` dependencies ↔ lock `packages[""]`/`packages["<ws>"]`;
   workspaces ro'yxati lock'dagidek; `<ws>/node_modules/*` (hoist qilinmagan) — xato. Workspace'siz eski lock avvalgidek.
 - `tools/buildcheck.cjs`: runtime paketlar = build `package.json` + lock'dagi ildiz va workspace dependencies birlashmasi.
-- `tools/deploy.sh`: `--ref` eksportida `server|public|runner/package.json` ham solishtiriladi; `git status` ro'yxatiga
-  `package-lock.json`, `runner/package.json` qo'shildi.
-- `test/deploy`: workspace lock va eski lock uchun depcheck/buildcheck testlari.
+- `tools/deploy.sh`: `--ref` eksportida `package.json`/lock bayt-ma-bayt `cmp` o'rniga semantik tekshiruv —
+  `tools/lockcheck.cjs` (teg lock'idagi runtime paketlar nom → versiya = `$SRC/node_modules`, `@co/*` link'lar e'tiborsiz);
+  `git status` ro'yxatiga `package-lock.json`, `runner/package.json` qo'shildi.
+- `test/deploy`: workspace lock va eski lock uchun depcheck/buildcheck/lockcheck testlari; `--ref reliz-f.1` (o'tadi), `--ref reliz-b.2` (rad).
 
 ## Xavflar
 - `node_modules/@co/*` — nisbiy symlinklar (`../../server`). deploy `--ref` eksportida node_modules `$SRC` dan symlink
@@ -34,9 +35,9 @@ Kod mantig'i o'zgarmaydi, papkalar ko'chirilmaydi.
   build shunga moslanmaguncha.
 - `public/package.json` repo'dan ishga tushirilgan dev serverda `/package.json` sifatida ochiq (faqat egasi yoki parol
   ortida). O'rnatilgan nusxada yo'q.
-- Lock formati o'zgardi: workspace'siz eski reliz teglarini yangi `$SRC` dan `--ref` bilan chiqarib bo'lmaydi
-  (package.json farq qiladi — avvalgidek xato bilan to'xtaydi). Yangi reliz tegi chiqmaguncha `test/deploy/ref.test.js`
-  dagi `--ref` muvaffaqiyatli yo'li o'tkazib yuboriladi (skip).
+- Lock formati o'zgardi: workspace'siz eski teglar `--ref` bilan faqat runtime versiyalari o'rnatilganiga mos bo'lsa
+  chiqariladi (`reliz-f.1` — ha; `reliz-b.2`, ws 8.22.2 — yo'q, `MOS EMAS` bilan to'xtaydi, unga `--rollback` bilan qaytiladi).
+  `test/deploy/ref.test.js` ikkalasini tekshiradi.
 - Artefaktda `server/package.json` bor (zararsiz, xizmat qilinmaydi), ildiz `package.json` da `runner` workspace'i
   ko'rsatilgan, lekin runner artefaktda yo'q — jonli `node server.js` bilan ishlaydi, npm chaqirilmaydi.
 

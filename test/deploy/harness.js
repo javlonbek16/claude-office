@@ -142,10 +142,11 @@ function makeFixture() {
   // Preflight testlari yiqiladi
   variant("dt-failtest", (r) => fs.writeFileSync(path.join(r, "test/server/index.js"),
     '"use strict";\nrequire("node:test")("deploy-test: failing", () => { throw new Error("deploy-test: preflight test fails"); });\n'));
-  // package.json farq qiladi — symlink qilingan node_modules mos kelmaydi
+  // Teg lock'idagi ws versiyasi o'rnatilganidan farq qiladi — symlink qilingan node_modules mos kelmaydi (lockcheck)
   variant("dt-pkgdiff", (r) => {
-    const p = path.join(r, "package.json");
-    fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace('"version": "0.1.0"', '"version": "0.1.0-dt"'));
+    const p = path.join(r, "package-lock.json"), lock = JSON.parse(fs.readFileSync(p, "utf8"));
+    lock.packages["node_modules/ws"].version = "0.0.0-dt";
+    fs.writeFileSync(p, JSON.stringify(lock, null, 2) + "\n");
   });
   // Jonli serverda (DEPLOY_STUB_LIVE=1) birinchi X-Forwarded-For so'rovida (deploy.sh jonli tekshiruvi, restartdan
   // keyin) DEPLOY_TEST_LOG_MODE bo'yicha logga yozadi — jonli log tekshiruvi uchun
