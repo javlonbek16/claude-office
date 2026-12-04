@@ -15,6 +15,7 @@ function tmpTree() {
   fs.mkdirSync(path.join(root, "public2"));
   fs.writeFileSync(path.join(pub, "index.html"), "<h1>ofis</h1>");
   fs.writeFileSync(path.join(pub, "app.woff2"), "font");
+  for (const f of ["logo.png", "logo.jpg", "logo.jpeg", "logo.webp"]) fs.writeFileSync(path.join(pub, f), "img");
   for (const f of ["fonts", "tokens", "components", "login"]) fs.writeFileSync(path.join(pub, "styles", f + ".css"), "body{}");
   fs.writeFileSync(path.join(pub, "styles", "other.css"), "x{}");
   fs.writeFileSync(path.join(pub, "icons.svg"), "<svg/>");
@@ -60,6 +61,10 @@ test("ETag/Last-Modified va 304; yangi MIME turlari; traversal", async () => {
     const r4 = await req("/index.html", { headers: { "If-None-Match": 'W/"1-1"' } });
     assert.strictEqual(r4.status, 200);
     assert.strictEqual((await req("/app.woff2")).headers["content-type"], "font/woff2");
+    // brend logosi (config/brand.json, TA-1): klient blob.type bo'yicha PNG/JPEG/WebP qabul qiladi
+    for (const [f, t] of [["logo.png", "image/png"], ["logo.jpg", "image/jpeg"], ["logo.jpeg", "image/jpeg"], ["logo.webp", "image/webp"]]) {
+      assert.strictEqual((await req("/" + f)).headers["content-type"], t, f);
+    }
     assert.strictEqual((await req("/health")).body, "ok");
     for (const p of ["/../server.js", "/..%2fserver.js", "/%2e%2e/server.js", "/../public2/secret.txt", "/vendor/three/__proto__", "/vendor/three/../../server.js"]) {
       const x = await req(p);
