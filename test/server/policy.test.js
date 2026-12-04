@@ -84,3 +84,10 @@ test("port capabilities: task, model, open, close, convos kontraktda; tmux-cpane
   // soxta runtime standart: terminalsiz va ruxsatsiz — watch/input/permit yo'q
   assert.deepStrictEqual(capsFor({ runtimeCaps: fake.capabilities, principal: OWNER }), ["view", "task", "model", "open", "close", "convos"]);
 });
+
+test("can/capsFor: role faqat o'z xossasidan o'qiladi (prototipdan emas)", () => {
+  const proto = Object.create({ role: "owner" });
+  assert.strictEqual(can(proto, "input", "cp-a"), false);
+  assert.strictEqual(can({ role: "owner" }, "input", "cp-a"), true);
+  assert.deepStrictEqual(capsFor({ runtimeCaps: ALL_RT, principal: proto, office: "cp-a" }), ["view"]);
+});
