@@ -71,3 +71,18 @@ export function isEditable(target) {
 
 /** Global klaviatura yorlig'i uchun: modifikatorsiz va tahrir joyidan tashqarida. */
 export const plainKey = (e) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !isEditable(e.target);
+
+/**
+ * Modal foni (scrim) bosilganda yopish — "click"da, pointerdown'da emas: pointerdown'da yopilsa keyingi
+ * mousedown amali opener'ga qaytarilgan fokusni body'ga oladi. Bosish fonda boshlanib fonda tugashi kerak
+ * (modal ichidan fonga sudrash yopmaydi).
+ */
+export function onScrimClick(root, fn) {
+  let down = false;
+  root.addEventListener("pointerdown", (e) => { down = e.target === root; });
+  root.addEventListener("click", (e) => {
+    const hit = down && e.target === root;
+    down = false;
+    if (hit) fn(e);
+  });
+}
