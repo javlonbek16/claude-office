@@ -49,7 +49,9 @@ echo '{"ok":false,"err":"failed"}'; exit 1
   };
 }
 
-const OFFICES = ["cp-ok", "cp-gone", "cp-busy", "cp-personal", "cp-junk", "cp-fail", "cp-usage", "cp-slow", "cp-gated", "cp-javlonbek"];
+const OFFICES = ["cp-ok", "cp-gone", "cp-busy", "cp-personal", "cp-junk", "cp-fail", "cp-usage", "cp-slow", "cp-gated", "cp-shaxsiy"];
+// Himoyalangan ofis (jonli muhitda OFFICE_PROTECTED beradi; bu yerda closer va router'ga aniq beriladi)
+const PROTECTED = ["cp-shaxsiy"];
 const STATES = {
   "cp-gated": { sess: "cp-gated", agents: [{ pane: "%7", state: "idle" }], services: [{ name: "app", pane: "%8" }] },
   "cp-ok": { sess: "cp-ok", agents: [{ pane: "%1", state: "idle" }], services: [] },
@@ -73,11 +75,11 @@ function setup({ guest = false, slowTimeout = 150, audit } = {}) {
     model: async (c, m) => calls.push(["model", m.pane]),
   };
   const clients = new Set();
-  const normal = createOfficeCloser({ cmd: fake.cmd });
-  const slow = createOfficeCloser({ cmd: fake.cmd, timeout: slowTimeout });
+  const normal = createOfficeCloser({ cmd: fake.cmd, protectedOffices: PROTECTED });
+  const slow = createOfficeCloser({ cmd: fake.cmd, timeout: slowTimeout, protectedOffices: PROTECTED });
   const closeOffice = (office, force) => (office === "cp-slow" ? slow : normal)(office, force);
   const router = createRouter({
-    guest, home: "/h", poller, actions, clients, closeOffice, audit,
+    guest, home: "/h", poller, actions, clients, closeOffice, audit, protectedOffices: PROTECTED,
     warn: (w) => warns.push(w), info: (w) => infos.push(w),
     answerPermission: async () => { calls.push(["answer"]); return { ok: true }; },
   });
@@ -108,7 +110,7 @@ const strip = ({ t, ...r }) => r;
 test("closer: chiqish kodlari va stdout xato kodlariga aylanadi; args — faqat close, ofis, --force; CPANEL_CLOSE_BY=ui", async () => {
   const fake = fakeCloseCmd();
   try {
-    const close = createOfficeCloser({ cmd: fake.cmd });
+    const close = createOfficeCloser({ cmd: fake.cmd, protectedOffices: PROTECTED });
     assert.deepStrictEqual(await close("cp-ok"), { ok: true });
     assert.deepStrictEqual(await close("cp-gone"), { ok: false, err: "unknown" });
     assert.deepStrictEqual(await close("cp-busy"), { ok: false, err: "busy", busy: ["coder", "qa"] });
@@ -119,7 +121,7 @@ test("closer: chiqish kodlari va stdout xato kodlariga aylanadi; args — faqat 
     assert.deepStrictEqual(await close("cp-usage"), { ok: false, err: "failed" });
     // shaxsiy ofis va noto'g'ri nom — buyruq umuman chaqirilmaydi
     const n = fake.calls().length;
-    assert.deepStrictEqual(await close("cp-javlonbek", true), { ok: false, err: "personal" });
+    assert.deepStrictEqual(await close("cp-shaxsiy", true), { ok: false, err: "personal" });
     assert.deepStrictEqual(await close("--force"), { ok: false, err: "refused" });
     assert.strictEqual(fake.calls().length, n);
     assert.deepStrictEqual(fake.calls(), [
@@ -191,19 +193,19 @@ test("mehmon: close-result err guest, buyruq chaqirilmaydi, guest-audit'da close
   }
 });
 
-test("egasi: noma'lum ofis — unknown, cp-javlonbek — personal; ikkalasida buyruq chaqirilmaydi, broadcast yo'q", async () => {
+test("egasi: noma'lum ofis — unknown, cp-shaxsiy — personal; ikkalasida buyruq chaqirilmaydi, broadcast yo'q", async () => {
   const s = setup();
   try {
     const c = s.client();
     await s.close(c, "cp-yoq");
-    await s.close(c, "cp-javlonbek", { force: true });
+    await s.close(c, "cp-shaxsiy", { force: true });
     assert.deepStrictEqual(results(c).map(strip), [
-      { ok: false, office: "cp-yoq", err: "unknown" }, { ok: false, office: "cp-javlonbek", err: "personal" },
+      { ok: false, office: "cp-yoq", err: "unknown" }, { ok: false, office: "cp-shaxsiy", err: "personal" },
     ]);
     assert.deepStrictEqual(c.msgs("office-closing"), []);
     assert.deepStrictEqual(s.fake.calls(), []);
     assert.deepStrictEqual(s.kicks, []);
-    assert.deepStrictEqual(s.warns, ["close_office cp-yoq force=false -> unknown", "close_office cp-javlonbek force=true -> personal"]);
+    assert.deepStrictEqual(s.warns, ["close_office cp-yoq force=false -> unknown", "close_office cp-shaxsiy force=true -> personal"]);
   } finally {
     s.fake.rm();
   }

@@ -10,7 +10,7 @@ const { isOfficePane, isLocalRequest, isLocalOrigin } = security;
 const log = require("./log").createLogger("ws");
 const { validateClientFrame } = require("./ws-validate");
 const { sidFromReq, NOOP } = require("./guest-audit");
-const { PERSONAL_OFFICE } = require("./office-close");
+const { PROTECTED, isProtected } = require("./office-name");
 
 // Mehmon faqat ofislar orasida o'tadi (va ko'rinish/versiya xabarlari)
 const GUEST_OK = new Set(["office", "hello", "visibility"]);
@@ -43,10 +43,11 @@ function sameHostOrigin(origin, host) {
 }
 
 // closeOffice — server/office-close.js (egasi serverida; null — yopish "failed"), clients — broadcast va mirror'lar uchun,
-// audit — guest-audit (mehmonning close_office urinishi), info — close_office natijasi logi (ok)
+// audit — guest-audit (mehmonning close_office urinishi), info — close_office natijasi logi (ok),
+// protectedOffices — OFFICE_PROTECTED (shaxsiy ofis: close_office -> personal, buyruq chaqirilmaydi)
 function createRouter({
   guest = false, home, poller, actions, answerPermission = null, warn = log.warn, now = Date.now,
-  closeOffice = null, clients = new Set(), audit = NOOP, info = log.info,
+  closeOffice = null, clients = new Set(), audit = NOOP, info = log.info, protectedOffices = PROTECTED,
 }) {
   // permission-result'da klientga qaytariladigan qiymat: faqat qisqa satr
   const echo = (x) => (typeof x === "string" && x.length <= 64 ? x : null);
@@ -213,7 +214,7 @@ function createRouter({
   async function closeOfficeReq(client, office, force) {
     if (client.closing || closing.has(office)) return closeResult(client, office, force, { ok: false, err: "busy-request" });
     if (!poller.offices().includes(office)) return closeResult(client, office, force, { ok: false, err: "unknown" });
-    if (office === PERSONAL_OFFICE) return closeResult(client, office, force, { ok: false, err: "personal" });
+    if (isProtected(office, protectedOffices)) return closeResult(client, office, force, { ok: false, err: "personal" });
     closing.set(office, { office, warned: false });
     client.closing = office;
     let r;

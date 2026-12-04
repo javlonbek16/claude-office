@@ -5,6 +5,7 @@
 const path = require("path");
 const os = require("os");
 const log = require("./log").createLogger("config");
+const { OFFICE_NAME_ANY_RE } = require("./office-name");
 
 const HOME = os.homedir();
 // Ilovalar menyusidan ochilganda PATH'da ~/.local/bin bo'lmasligi mumkin (cpanel-state, cpanel shu yerda)
@@ -22,9 +23,9 @@ if (GUEST && GUEST_PASSWORD.length < 10) {
   log.error("OFFICE_PASSWORD kamida 10 belgi bo'lsin (cpanel-office guest start o'zi yaratadi)");
   process.exit(1);
 }
-// Mehmonga ko'rinadigan ofislar (OFFICE_GUEST_OFFICES="cp-a,cp-b"): faqat shu cp-* sessiyalar. Bo'sh yoki berilmagan —
+// Mehmonga ko'rinadigan ofislar (OFFICE_GUEST_OFFICES="<ofis>,<ofis>"): faqat shu ofis sessiyalari. Bo'sh yoki berilmagan —
 // mehmon hech bir ofisni ko'rmaydi (fail closed). cpanel-office `guest start --office <nom>` beradi
-const GUEST_OFFICE_RE = /^cp-[A-Za-z0-9._-]+$/;
+const GUEST_OFFICE_RE = OFFICE_NAME_ANY_RE;
 function parseGuestOffices(v, warn = log.warn) {
   const all = String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
   const bad = all.filter((s) => !GUEST_OFFICE_RE.test(s));

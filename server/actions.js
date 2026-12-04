@@ -6,6 +6,7 @@ const path = require("path");
 const childProcess = require("child_process");
 const exec = require("./exec");
 const config = require("./config");
+const { OFFICE_PREFIX, officeRepo } = require("./office-name");
 const log = require("./log").createLogger("actions");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,7 +64,7 @@ function createActions({
     const fail = (err) => client.send({ t: "model-result", ok: false, role, err });
     if (!launch) return fail("bu panel eski versiyada ochilgan — panelni qayta oching");
     if (st && st.state === "busy") return fail(`${role} hozir band — ishini tugatgach almashtiring`);
-    const live = (await sessions.liveSessions())[`${office.slice(3)}-${role}`];
+    const live = (await sessions.liveSessions())[`${officeRepo(office)}-${role}`];
     if (!live) return fail(`${role} sessiyasi topilmadi`);
     // /model global standart modelni ham o'zgartiradi — shuning uchun o'sha suhbatni yangi model bilan qayta ochamiz
     await sendTask(pane, "/exit");
@@ -136,7 +137,7 @@ function createActions({
       if (client.closed) return;
       // cpanel ochilgan (yoki allaqachon ochiq) ofis nomini aytadi — bir xil nomli papkalar farqlanadi
       const named = /^OFFICE=(\S+)/m.exec(out);
-      const office = named ? named[1] : "cp-" + path.basename(m.dir).replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+$/, "");
+      const office = named ? named[1] : OFFICE_PREFIX + path.basename(m.dir).replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+$/, "");
       poller.subscribe(client, office);
       poller.activity(office);
     });

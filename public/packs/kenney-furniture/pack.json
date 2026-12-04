@@ -1,0 +1,69 @@
+{
+  "id": "kenney-furniture",
+  "kind": "props",
+  "version": "1.0.0",
+  "name": {
+    "uz": "Mebel va ish joyi qurilmalari",
+    "en": "Furniture and desk devices"
+  },
+  "author": "Kenney",
+  "source": "biz",
+  "minPlatform": "0.1.0",
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercial": true,
+    "file": "models/furniture/LICENSE.txt",
+    "attribution": [
+      {
+        "title": "Furniture Pack 1.0",
+        "author": "Kenney",
+        "url": "https://www.kenney.nl",
+        "license": "CC0-1.0",
+        "changes": "OBJ → GLB, metrga, pivot pastki markazda, materiallar palitra slotlariga, meshopt bilan siqilgan"
+      }
+    ]
+  },
+  "base": "models/furniture/",
+  "files": [
+    "models/furniture/LICENSE.txt",
+    "models/furniture/bookcaseClosedWide.glb",
+    "models/furniture/bookcaseOpen.glb",
+    "models/furniture/bookcaseOpenLow.glb",
+    "models/furniture/books.glb",
+    "models/furniture/cabinetTelevision.glb",
+    "models/furniture/cardboardBoxClosed.glb",
+    "models/furniture/catalog.json",
+    "models/furniture/chairCushion.glb",
+    "models/furniture/chairDesk.glb",
+    "models/furniture/coatRackStanding.glb",
+    "models/furniture/computerKeyboard.glb",
+    "models/furniture/computerMouse.glb",
+    "models/furniture/computerScreen.glb",
+    "models/furniture/desk.glb",
+    "models/furniture/kitchenBar.glb",
+    "models/furniture/kitchenCabinet.glb",
+    "models/furniture/kitchenCoffeeMachine.glb",
+    "models/furniture/kitchenFridge.glb",
+    "models/furniture/lampRoundFloor.glb",
+    "models/furniture/lampRoundTable.glb",
+    "models/furniture/lampSquareFloor.glb",
+    "models/furniture/lampSquareTable.glb",
+    "models/furniture/laptop.glb",
+    "models/furniture/loungeChair.glb",
+    "models/furniture/loungeChairRelax.glb",
+    "models/furniture/loungeSofa.glb",
+    "models/furniture/loungeSofaOttoman.glb",
+    "models/furniture/pillow.glb",
+    "models/furniture/plantSmall1.glb",
+    "models/furniture/plantSmall2.glb",
+    "models/furniture/plantSmall3.glb",
+    "models/furniture/pottedPlant.glb",
+    "models/furniture/speakerSmall.glb",
+    "models/furniture/stoolBar.glb",
+    "models/furniture/table.glb",
+    "models/furniture/tableCoffee.glb",
+    "models/furniture/tableRound.glb",
+    "models/furniture/televisionModern.glb",
+    "models/furniture/trashcan.glb"
+  ]
+}

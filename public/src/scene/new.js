@@ -37,6 +37,8 @@ function deadScene(err) {
 }
 
 const STATES = new Set(["busy", "waiting", "idle", "off"]);
+const DEFAULT_PACK = "quaternius-ubc";                 // sukut personaj paketi (CC0) — packs/index.json "default" bilan bir xil
+const PACK_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 const HUMAN_LOD_PX = PX_PER_M_REF * 1.6;               // shundan kichik masshtabda odamlar LOD1 da (umumiy kadr)
 
 /**
@@ -52,7 +54,9 @@ export function createScene(container, opts = {}) {
   const assetsBase = opts.assetsBase ?? "models/";
   const furnitureBase = opts.furnitureBase ?? `${assetsBase}furniture/`;
   const humansBase = opts.humansBase ?? `${assetsBase}humans/`;
-  const owBase = opts.owBase ?? `${assetsBase}ow/`;
+  const packRoot = opts.packRoot ?? `${assetsBase}../`;   // public/ ildizi: pack.json yo'llari (base, files) shunga nisbatan
+  const packsBase = opts.packsBase ?? `${packRoot}packs/`;
+  let activePack = null;                               // faol personaj paketi manifesti (loadPeople)
   const labelLayer = opts.labelLayer || null;
   const motion = opts.reducedMotion ? 0 : 1;
   const listeners = {};
@@ -230,16 +234,41 @@ export function createScene(container, opts = {}) {
     if (!disposed) { prog.done = true; emit("progress", { loaded: prog.f[1] + prog.h[1], total: prog.f[1] + prog.h[1], ratio: 1, stage: "compile" }); emit("ready"); }
   })();
 
-  // Odamlar: Office Worker (Fab, CC-BY) asoslari; opts.ow === false yoki yuklanmasa — UBC (CC0) kit'i.
-  // dev: opts.owUrl / opts.owFemaleUrl — "url,url" (sukut ro'yxat o'rniga)
+  // Odamlar — personaj paketi (ADR-0029, public/packs/<id>/pack.json). Tanlov: opts.characters (URL ?chars=<id>) →
+  // packs/index.json "active" → sukut quaternius-ubc (Quaternius UBC, CC0). OW (Fab, shaxsiy, notijoriy) faqat aniq yoqilganda;
+  // paket topilmasa yoki yuklanmasa — UBC. Faol paket manifesti: "pack" hodisasi va stats().pack (credits oynasi uchun).
+  // dev: opts.owUrl / opts.owFemaleUrl — "url,url" (OW paketida sukut ro'yxat o'rniga); opts.ow === false — doim UBC (eski ?ow=0)
   async function loadPeople() {
-    if (opts.ow !== false) {
-      const list = (v, names) => (v ? String(v).split(",").filter(Boolean) : names.map((n) => `${owBase}${n}.glb`));
+    const m = await resolveCharacterPack();
+    if (m && m.loader === "ow") {
+      const base = opts.owBase ?? packRoot + m.base;
+      const list = (v, names) => (v ? String(v).split(",").filter(Boolean) : names.map((n) => `${base}${n}.glb`));
       try {
-        return await loadOWKits(list(opts.owUrl, OW_FILES.male), list(opts.owFemaleUrl, OW_FILES.female), (l, t) => progress("humans", l, t));
-      } catch (err) { console.warn("[scene] Office Worker asoslari yuklanmadi — UBC personajlari", err); }
+        const kit = await loadOWKits(list(opts.owUrl, OW_FILES.male), list(opts.owFemaleUrl, OW_FILES.female), (l, t) => progress("humans", l, t));
+        setPack(m);
+        return kit;
+      } catch (err) { console.warn(`[scene] '${m.id}' personaj paketi yuklanmadi — sukut (UBC)`, err); }
     }
-    return loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
+    const kit = await loadHumanKit(opts.humansBase ?? (m && m.loader === "ubc" ? packRoot + m.base : humansBase), (loaded, total) => progress("humans", loaded, total));
+    setPack(m && m.loader === "ubc" ? m : await fetchPack(DEFAULT_PACK));
+    return kit;
+  }
+  function setPack(m) { if (!m) return; activePack = m; emit("pack", m); }
+  async function fetchPack(id) {
+    if (!PACK_ID.test(id)) return null;
+    try {
+      const r = await fetch(`${packsBase}${id}/pack.json`, { credentials: "same-origin" });
+      const m = r.ok ? await r.json() : null;
+      return m && m.id === id && m.kind === "character" && (m.loader === "ubc" || m.loader === "ow") && typeof m.base === "string" ? m : null;
+    } catch { return null; }
+  }
+  async function resolveCharacterPack() {
+    if (opts.ow === false) return fetchPack(DEFAULT_PACK);
+    let id = opts.characters;
+    if (!id) {
+      try { const r = await fetch(`${packsBase}index.json`, { credentials: "same-origin" }); if (r.ok) id = (await r.json()).active; } catch {}
+    }
+    return (id && (await fetchPack(id))) || (id !== DEFAULT_PACK ? fetchPack(DEFAULT_PACK) : null);
   }
 
   // Devordagi brend belgisi (white-label): config/brand.json (public/ ildiziga nisbatan; opts.brandUrl). Fayl yo'q, bo'sh yoki
@@ -632,7 +661,7 @@ export function createScene(container, opts = {}) {
     },
     on(name, cb) { (listeners[name] ||= []).push(cb); return () => { listeners[name] = (listeners[name] || []).filter((f) => f !== cb); }; },
     // mode — joriy rejim (oxirgi chizilgan kadrniki emas); idle'da fps 0
-    stats: () => ({ ...stats, startup: { ...startup }, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods }),
+    stats: () => ({ ...stats, startup: { ...startup }, mode, fps: mode === "idle" || document.hidden ? 0 : stats.fps, quality: pipe.quality, evening, pixelRatio: pipe.renderer.getPixelRatio(), agents: agents.ents.size, pods: nPods, pack: activePack && activePack.id }),
     /** dev/QA: ichki obyektlar (faqat diagnostika uchun) */
     get _debug() {
       return { scene, camera, renderer: pipe.renderer, layout, agents, rig, fx,

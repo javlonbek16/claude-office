@@ -1,0 +1,65 @@
+{
+  "id": "quaternius-ubc",
+  "kind": "character",
+  "version": "1.0.0",
+  "name": {
+    "uz": "Quaternius personajlari (sukut)",
+    "en": "Quaternius characters (default)"
+  },
+  "author": "Quaternius; kiyim va sochlar — claude-office",
+  "source": "biz",
+  "minPlatform": "0.1.0",
+  "license": {
+    "spdx": "CC0-1.0",
+    "commercial": true,
+    "file": "models/humans/LICENSE.txt",
+    "attribution": [
+      {
+        "title": "Universal Base Characters [Standard]",
+        "author": "Quaternius",
+        "url": "https://quaternius.com",
+        "license": "CC0-1.0",
+        "changes": "teksturalar kichraytirilgan (webp), kiyim qobiqlari va tana shakli bake qilingan, meshopt bilan siqilgan"
+      },
+      {
+        "title": "Universal Animation Library [Standard]",
+        "author": "Quaternius",
+        "url": "https://quaternius.com",
+        "license": "CC0-1.0",
+        "changes": "faqat kerakli animatsiyalar qoldirilgan"
+      },
+      {
+        "title": "Kiyimlar va sochlar",
+        "author": "claude-office",
+        "url": "",
+        "license": "CC0-1.0",
+        "changes": "protsedurali yasalgan (tools/assets/blender/garments.py, hair.py)"
+      }
+    ]
+  },
+  "loader": "ubc",
+  "base": "models/humans/",
+  "looks": "models/humans/looks.json",
+  "files": [
+    "models/humans/LICENSE.txt",
+    "models/humans/anims.glb",
+    "models/humans/female.glb",
+    "models/humans/female_lod1.glb",
+    "models/humans/garments/LICENSE.txt",
+    "models/humans/garments/female.glb",
+    "models/humans/garments/male.glb",
+    "models/humans/hair.glb",
+    "models/humans/hair/LICENSE.txt",
+    "models/humans/hair/female.glb",
+    "models/humans/hair/male.glb",
+    "models/humans/hair_lod1.glb",
+    "models/humans/looks.json",
+    "models/humans/male.glb",
+    "models/humans/male_lod1.glb",
+    "models/anims.glb",
+    "models/female.glb",
+    "models/hair.glb",
+    "models/male.glb",
+    "models/LICENSE.txt"
+  ]
+}

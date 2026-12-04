@@ -1,0 +1,62 @@
+{
+  "id": "ow",
+  "kind": "character",
+  "version": "1.0.0",
+  "name": {
+    "uz": "Office Worker (ixtiyoriy shaxsiy paket)",
+    "en": "Office Worker (optional personal pack)"
+  },
+  "author": "Tony Flanagan",
+  "source": "mijoz",
+  "minPlatform": "0.1.0",
+  "license": {
+    "spdx": "CC-BY-4.0",
+    "commercial": false,
+    "file": "models/ow/LICENSE.txt",
+    "notes": "Ready Player Me (shaxsiy, notijoriy) va Mixamo asosi — tijoriy build va hosted deploy'ga kirmaydi (docs/saas/security.md §3.1, ADR-0029)",
+    "attribution": [
+      {
+        "title": "Office Worker 1 - Animated",
+        "author": "Tony Flanagan",
+        "url": "https://www.fab.com/listings/c8b735b5-5f3f-499b-8e83-d53291f7303c",
+        "license": "CC-BY-4.0",
+        "changes": "bitta atlas, kiyim neytral rangda, dekimatsiya va LOD1, skelet normallashtirilgan (models/ow/LICENSE.txt)"
+      },
+      {
+        "title": "Office Worker 2 - Animated",
+        "author": "Tony Flanagan",
+        "url": "https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839",
+        "license": "CC-BY-4.0",
+        "changes": "bitta atlas, kiyim neytral rangda, dekimatsiya va LOD1, skelet normallashtirilgan (models/ow/LICENSE.txt)"
+      },
+      {
+        "title": "Office Worker 3 - Animated",
+        "author": "Tony Flanagan",
+        "url": "https://www.fab.com/listings/007f9793-e57c-47dd-9ee0-0829a57bf1e4",
+        "license": "CC-BY-4.0",
+        "changes": "bitta atlas, kiyim neytral rangda, dekimatsiya va LOD1, skelet normallashtirilgan (models/ow/LICENSE.txt)"
+      },
+      {
+        "title": "Office Worker 6 - Animated",
+        "author": "Tony Flanagan",
+        "url": "https://www.fab.com/listings/c16b3db0-90ab-4e8d-b390-50a98403c651",
+        "license": "CC-BY-4.0",
+        "changes": "bitta atlas, kiyim neytral rangda, dekimatsiya va LOD1, skelet normallashtirilgan (models/ow/LICENSE.txt)"
+      }
+    ]
+  },
+  "loader": "ow",
+  "base": "models/ow/",
+  "looks": "builtin:ow-roles",
+  "files": [
+    "models/ow/LICENSE.txt",
+    "models/ow/ow1-lod1.glb",
+    "models/ow/ow1.glb",
+    "models/ow/ow2-lod1.glb",
+    "models/ow/ow2.glb",
+    "models/ow/ow3-lod1.glb",
+    "models/ow/ow3.glb",
+    "models/ow/ow6-lod1.glb",
+    "models/ow/ow6.glb"
+  ]
+}
