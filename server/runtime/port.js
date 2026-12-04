@@ -2,8 +2,9 @@
 // orqali gaplashadi. Xabar shaklida — keyin xuddi shu chaqiruvlar runner ⇄ server transporti orqali yuradi:
 //   call(op, args) -> Promise<natija>: args va natija — faqat JSON obyekt (funksiya, callback, Buffer yo'q);
 //   on(event, fn) -> off(): hodisalar oqimi (hozirgi adapter push qilmaydi — nomlar zahirada);
-//   capabilities: { mirror, input, permissions, services, branch, terminal } — UI qaysi panelni ko'rsatishi uchun
-//   (terminal:false — terminalsiz runtime, V6: terminal amallari "unsupported").
+//   capabilities: { mirror, input, permissions, services, branch, terminal, task, model, open, close, convos } — UI qaysi
+//   panelni ko'rsatishi uchun (terminal:false — terminalsiz runtime, V6: terminal amallari "unsupported"); v3 `caps`
+//   shundan hisoblanadi (server/policy.js, docs/protocol-v3.md §6.5).
 // Xato: RuntimeError { code, message } (toJSON shu ikki maydon): unknown_op | bad_args | unsupported | runtime.
 // Muayyan adapterni (server/runtime/<nom>/) faqat server/index.js tanlaydi; qolgan modullar faqat shu faylga tayanadi.
 // Op'lar v2 klient xabarlariga yaqin, agent hozircha v2 `pane` id bilan (v3 agentId — keyin, docs/protocol-v3.md §6):
@@ -38,7 +39,7 @@ const TERMINAL_OPS = Object.freeze(["capture", "sendInput", "scroll", "fit", "re
 const PERMISSION_OPS = Object.freeze(["detectPermission", "answerPermission"]);
 // §7.6 hodisalar oqimi (zahira: hozirgi adapter holatni poll orqali beradi)
 const EVENTS = Object.freeze(["snapshot", "screen", "permission", "notif"]);
-const CAPABILITIES = Object.freeze(["mirror", "input", "permissions", "services", "branch", "terminal"]);
+const CAPABILITIES = Object.freeze(["mirror", "input", "permissions", "services", "branch", "terminal", "task", "model", "open", "close", "convos"]);
 // Wire protokol v2 xato kodi (ws.js, permission-wire.js, adapterlarning answerPermission): agent terminaliga amal bajarilmadi.
 // Qiymat tarixiy, protokolning bir qismi — o'zgarmaydi (ADR-0025)
 const ERR_RUNTIME = "tmux";

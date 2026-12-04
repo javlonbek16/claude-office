@@ -133,7 +133,8 @@ function createTmuxCpanelRuntime(config, deps = {}) {
   };
 
   const { runtime } = createRuntime({
-    capabilities: { mirror: true, input: true, permissions: true, services: true, branch: true, terminal: true },
+    capabilities: { mirror: true, input: true, permissions: true, services: true, branch: true, terminal: true,
+      task: true, model: true, open: true, close: true, convos: true },
     ops,
   });
 
