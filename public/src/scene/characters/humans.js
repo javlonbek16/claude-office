@@ -379,7 +379,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     const nm = o.name + " " + (o.parent ? o.parent.name : "");
     if (o.userData.body) { body = o; o.material = clothMaterial(o.material, look, shirt, female); }
     else if (/Eyes/i.test(o.material.name) || /\bEyes\b/.test(nm)) { o.material = eyeMaterial(o.material, o.geometry, look.skin); face.eye = o.material.userData.face; }
-    else if (/Hair/.test(o.material.name)) { o.material = browMaterial(hairMat(o.material), o.geometry); face.brow = o.material.userData.face; }   // qoshlar
+    else if (/Hair/.test(o.material.name)) { const bm = hairMat(o.material); bm.color.multiplyScalar(0.8); o.material = browMaterial(bm, o.geometry); face.brow = o.material.userData.face; }   // qosh sochdan biroz to'qroq   // qoshlar
   });
   // soch turmagi (va soqol)
   const HAIR = { parted: "Hair_SimpleParted", buzz: "Hair_Buzzed", long: "Hair_Long", bun: "Hair_Buns", bald: null };
@@ -416,7 +416,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     const ids = [];
     for (const id of base) for (const x of [id, ...((gar[id] && gar[id].with) || [])]) if (!ids.includes(x)) ids.push(x);
     for (let i = ids.length - 1; i >= 0; i--) { const g = gar[ids[i]]; if (g && (g.hideUnder || []).some((t) => ids.includes(t))) ids.splice(i, 1); }
-    if (female) { const c = ids.indexOf("collar_shirt"); if (c >= 0 && look.outfit === "blazer") ids.splice(c, 1); }   // ayol blazerida yoqa iyakkacha chiqadi (TA-2 tuzatguncha)
+    if (look.outfit === "blazer" && !look.collar) { const c = ids.indexOf("collar_shirt"); if (c >= 0) ids.splice(c, 1); }   // blazer yoqasi yaqin kadrda tishli (TA-2 tuzatguncha); V ichidagi ko'ylak qobiqdan
     for (const id of ids) {
       const g = gar[id];
       if (!g) continue;

@@ -21,11 +21,14 @@ function part(g, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) {
   return g.clone().applyMatrix4(m);
 }
 
-function headphones(h, key, accent) {
-  const shell = geo(`hp-${key}`, () => {
+// soch hajmi (bosh tepasidan): quloqchin bandi soch ustidan o'tsin, ichiga kirmasin
+const HAIR_VOL = { quiff: 1.13, curly: 1.1, afro: 1.28, bunTop: 1.06, ponytail: 1.04, long: 1.05, bob: 1.06, parted: 1.06, buzz: 1.02, bald: 1.0 };
+
+function headphones(h, key, accent, vol = 1.04) {
+  const shell = geo(`hp-${key}-${vol}`, () => {
     const cup = new THREE.CylinderGeometry(0.042, 0.046, 0.034, 14).rotateZ(Math.PI / 2);
     return mergeGeometries([
-      part(new THREE.TorusGeometry(1, 0.11, 6, 18, Math.PI), 0, h.y - 0.005, h.z, h.r * 1.02, h.r * 1.06, h.r),
+      part(new THREE.TorusGeometry(1, 0.11, 6, 18, Math.PI), 0, h.y - 0.005, h.z, h.r * 1.02, h.r * 1.02 * vol, h.r),
       part(cup, -h.r * 0.93, h.y - 0.02, h.z + 0.005), part(cup, h.r * 0.93, h.y - 0.02, h.z + 0.005),
     ].map((g) => g.toNonIndexed()));
   });
@@ -57,7 +60,7 @@ function cap(h, key, color) {
 export function addAccessories(H, look, shirt) {
   const key = H.female ? "female" : "male", acc = look.acc || [], h = HEAD[key], parts = [];
   const accent = "#" + shirt.getHexString();
-  if (acc.includes("headphones")) parts.push(headphones(h, key, accent));
+  if (acc.includes("headphones")) parts.push(headphones(h, key, accent, HAIR_VOL[look.hairStyle] || 1.04));
   if (acc.includes("cap")) parts.push(cap(h, key, look.capColor || "#2f3540"));
   const meshes = [];
   for (const p of parts) {

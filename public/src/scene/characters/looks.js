@@ -10,7 +10,7 @@ const LOOK = {
   "business-analyst": { hair: "#6e4423", skin: "#fbe0cf", pants: "#40394a", style: "long", acc: ["glasses"], outfit: "sweater", hairStyle: "long", shoes: "#5a4032", build: 0.002, height: 0.97 },
   "backend-developer": { hair: "#1d1d1d", skin: "#c68e5f", pants: "#34465f", style: "short", acc: ["hood"], outfit: "hoodie", hairStyle: "curly", shoes: "#e6e6e2", build: 0.01, height: 1.02 },
   "frontend-developer": { hair: "#c99a3a", skin: "#e2ad7c", pants: "#9a8762", style: "short", acc: ["headphones"], outfit: "tshirt", hairStyle: "quiff", shoes: "#e6e6e2", build: -0.004, height: 1.0 },
-  "qa-engineer": { hair: "#8e3b2f", skin: "#f5d0b5", pants: "#3a4a66", style: "long", acc: ["clipboard"], outfit: "tshirt", hairStyle: "ponytail", shoes: "#e6e6e2", build: 0, height: 0.99 },
+  "qa-engineer": { hair: "#8e3b2f", skin: "#f5d0b5", pants: "#3a4a66", style: "long", acc: ["clipboard"], outfit: "tshirt", hairStyle: "long", shoes: "#e6e6e2", build: 0, height: 0.99 },
   "database-engineer": { hair: "#5a3825", skin: "#eac09b", pants: "#30343c", style: "short", acc: ["cap", "beard"], outfit: "sweater", hairStyle: "buzz", shoes: "#1b1b20", build: 0.02, height: 1.01 },
   "database-architect": { hair: "#b5b5b5", skin: "#e8c39e", pants: "#5d5a52", style: "short", acc: ["glasses"], outfit: "shirt", hairStyle: "bald", shoes: "#2a1d16", build: 0.008, height: 1.0 },
   "security-engineer": { hair: "#111111", skin: "#a8744f", pants: "#1f2228", style: "short", acc: ["headband"], outfit: "sweater", hairStyle: "afro", shoes: "#1b1b20", build: -0.005, height: 1.04 },
