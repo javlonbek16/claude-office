@@ -143,7 +143,7 @@ function cullGeometry(geo, P) {
 // outfit → kiyim geometriyasi (bo'lsa). Qolgan turlar tana qobig'ida shader bilan.
 const OUTFIT_GARMENTS = {
   tshirt: ["top_tee", "pants"], shirt: ["top_long", "collar_shirt", "pants"], sweater: ["top_long", "pants"],
-  blazer: ["top_blazer", "collar_shirt", "pants"], hoodie: ["top_hoodie", "hood_hoodie", "pants"],
+  blazer: ["top_blazer", "pants"],   // yoqa: V ichidagi ko'ylak qobiqdan (collar_shirt bo'yinni halqa bo'lib o'raydi — TA-2 ochiq yoqa qilguncha) hoodie: ["top_hoodie", "hood_hoodie", "pants"],
 };
 const SNEAKER = (c) => new THREE.Color(c || "#000").getHSL({}).l > 0.6;
 
@@ -416,7 +416,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     const ids = [];
     for (const id of base) for (const x of [id, ...((gar[id] && gar[id].with) || [])]) if (!ids.includes(x)) ids.push(x);
     for (let i = ids.length - 1; i >= 0; i--) { const g = gar[ids[i]]; if (g && (g.hideUnder || []).some((t) => ids.includes(t))) ids.splice(i, 1); }
-    if (look.outfit === "blazer" && !look.collar) { const c = ids.indexOf("collar_shirt"); if (c >= 0) ids.splice(c, 1); }   // blazer yoqasi yaqin kadrda tishli (TA-2 tuzatguncha); V ichidagi ko'ylak qobiqdan
+    if (!OUTFIT_GARMENTS[look.outfit]?.includes("collar_shirt") && ids.includes("collar_shirt")) ids.splice(ids.indexOf("collar_shirt"), 1);   // yoqa faqat outfit ro'yxatida bo'lsa
     for (const id of ids) {
       const g = gar[id];
       if (!g) continue;

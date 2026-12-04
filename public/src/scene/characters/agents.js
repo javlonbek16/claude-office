@@ -308,7 +308,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
                 orientHand(H, sd, dirW(-sg, 0.3, 0), dirW(0, 0, 1));
                 resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
               }
-              lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.5, 2), 0.4);
+              lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
             } else if (P.idle === 2) {
               leanForward(H, 0.3);
               restOnLap(H, dirW, "l");
