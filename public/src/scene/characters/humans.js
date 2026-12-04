@@ -7,6 +7,8 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { addAccessories } from "./accessories.js";
+import { makeHumanOW } from "./humans-ow.js";
+import { owRoleLook } from "./ow-roles.js";
 
 // O'tirish animatsiyasida chanoq ildizdan 0.33 m orqada va stul o'rindig'i ~7 sm balandroq
 export const SIT_BACK = 0.331, SIT_LIFT = 0.07;
@@ -61,6 +63,8 @@ const GEO2 = { male: [0.706, 0.108, 0.463, 0], female: [0.641, 0.094, 0.392, 0] 
 // Kontrast: sukut kamerada (~30–70 px) ko'ylak teridan, shim ko'ylakdan ajralib tursin. Rol rangi (tani) saqlanadi —
 // faqat yorug'ligi siljiydi: teriga yaqin ton (masalan clay #F0916B) chuqurroq qilinadi.
 const _hs = {}, _hk = {};
+/** Bir nechta OW asosi bo'lsa xodimga seed (rol xeshi) bo'yicha — har yuklashda bir xil */
+export const owBaseFor = (bases, seed) => bases[(seed >>> 7) % bases.length];
 export function clothTones(shirt, skin, pants) {
   const S = new THREE.Color(shirt), K = new THREE.Color(skin || "#d9a77c"), P = new THREE.Color(pants || "#2b2f3a");
   // 30 px'da pastel rol ranglari och-bej pol/stol bilan aralashib ketadi: ton saqlanadi, to'yinganlik oshadi, yorug'lik o'rtaga tushadi
@@ -362,8 +366,13 @@ function bindTo(src, bones, material, parent) {
  * @param look { style, hair, skin, pants, acc[] }
  * @param shirt ko'ylak rangi (xodimning shaxsiy rangi)
  */
-export function makeHuman(kit, look, shirt, seed = 0) {
+export function makeHuman(kit, look, shirt, seed = 0, role = "") {
+  // Office Worker (Fab): asos seed bo'yicha, kiyim ranglari rol jadvalidan (ow-roles.js, TA-2)
   const female = look.style === "long" || look.style === "bun";
+  if (kit.ow && kit.ow.length) {
+    const fb = female && kit.owF && kit.owF.length;    // ayol asosi bo'lmasa — erkak asosda (rol ranglari bilan)
+    return makeHumanOW(owBaseFor(fb ? kit.owF : kit.ow, seed), look, shirt, owRoleLook(role, seed), !!fb, seed);
+  }
   const model = SkeletonUtils.clone(female ? kit.female : kit.male);
   const root = new THREE.Group();
   root.add(model);
@@ -488,6 +497,7 @@ export function play(H, name, fade = 0.35, timeScale = 1) {
 export function updateAnim(H, dt) {
   if (H.base) H.base.forEach(([q, p], b) => { b.quaternion.copy(q); b.position.copy(p); });
   H.mixer.update(dt);
+  if (H.kind === "ow") { if (!H.base) H.base = new Map(Object.values(H.bones).map((b) => [b, [b.quaternion.clone(), b.position.clone()]])); else H.base.forEach(([q, p], b) => { q.copy(b.quaternion); p.copy(b.position); }); return; }
   if (!H.base) H.base = new Map(Object.values(H.bones).map((b) => [b, [b.quaternion.clone(), b.position.clone()]]));
   else H.base.forEach(([q, p], b) => { q.copy(b.quaternion); p.copy(b.position); });
   // yelka torroq (superqahramon emas): qo'l bo'g'imi o'mrov suyagiga yaqinroq
@@ -532,7 +542,29 @@ function wpos(b, out) { return b.getWorldPosition(out); }
 
 // Ikki bo'g'inli IK (yelka → tirsak → bilak): bilak nishonga, tirsak "pole" tomonga qaraydi. w — ta'sir (0..1)
 export function armIK(H, side, target, pole, w = 1) {
-  const a = H.bones["upperarm_" + side], b = H.bones["lowerarm_" + side], c = H.bones["hand_" + side];
+  limbIK(H.bones["upperarm_" + side], H.bones["lowerarm_" + side], H.bones["hand_" + side], target, pole, w);
+}
+
+// Oyoqlar polga: to'piq nishoni — joriy (klipdagi) joyi, balandligi bind pozadagi to'piq balandligi (H.ankleH, dunyo
+// metrida, poldan). Klip bitta bo'y uchun yozilgan — boshqa bo'yda chanoq o'rindiqqa qo'yilganda oyoq osilib qoladi yoki
+// polga kiradi. Tizza joriy tomonga (oldinga) qaraydi, panja dunyo yo'nalishi saqlanadi (taglik tekis qoladi).
+export function plantFeet(H, floor = 0) {
+  if (!H.ankleH) return;
+  for (const sd of ["l", "r"]) {
+    const hip = H.bones["thigh_" + sd], knee = H.bones["calf_" + sd], foot = H.bones["foot_" + sd];
+    const A = wpos(hip, new THREE.Vector3()), K = wpos(knee, new THREE.Vector3()), F = wpos(foot, new THREE.Vector3());
+    const T = F.clone().setY(floor + H.ankleH);
+    if (Math.abs(T.y - F.y) < 0.002) continue;
+    const pole = K.sub(_v1.copy(A).add(F).multiplyScalar(0.5)).normalize();
+    const q = foot.getWorldQuaternion(new THREE.Quaternion());
+    limbIK(hip, knee, foot, T, pole);
+    foot.parent.getWorldQuaternion(_rq1);
+    foot.quaternion.copy(_rq1.invert().multiply(q));
+    foot.updateMatrixWorld(true);
+  }
+}
+
+function limbIK(a, b, c, target, pole, w = 1) {
   const A = wpos(a, new THREE.Vector3()), B = wpos(b, new THREE.Vector3()), C = wpos(c, new THREE.Vector3());
   const T = new THREE.Vector3().lerpVectors(C, target, w);
   const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
@@ -628,4 +660,28 @@ export function lookAt(H, target, w = 0.7) {
 export function leanForward(H, ang) {
   const right = _v1.set(1, 0, 0).applyQuaternion(H.root.quaternion);
   for (const [name, k] of [["spine_01", 0.3], ["spine_02", 0.4], ["spine_03", 0.3]]) rotateWorld(H.bones[name], _q1.setFromAxisAngle(right, ang * k));
+}
+
+// Cho'zilish yordami: bilak nishoni (wrist) yelkadan shunchalik uzoqki tirsak `maxElbow` dan ko'proq to'g'rilanadi
+// (kalta qo'l — OW6 ayol asosi, yoki sichqoncha klaviaturadan chetda). Odam kabi: avval yelka (clavicle) nishon tomonga
+// chiqadi (ko'pi bilan `maxClav` rad), yetmasa tananing yuqori qismi nishon tomonga engashadi (spine_02 + spine_03,
+// ko'pi bilan `maxLean` rad — ko'p engashsa bosh klaviaturaga tushadi). Qo'llar IK'sidan OLDIN chaqiriladi.
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3(), _rq = new THREE.Quaternion();
+export function reachAssist(H, side, wrist, maxElbow = 1.83, maxClav = 0.3, maxLean = 0.25) {
+  const B = H.bones, up = B["upperarm_" + side], lo = B["lowerarm_" + side], ha = B["hand_" + side];
+  if (!up || !lo || !ha) return;
+  const l1 = wpos(up, _ra).distanceTo(wpos(lo, _rb)), l2 = _rb.distanceTo(wpos(ha, _rc));
+  const dMax = Math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * Math.cos(maxElbow));
+  for (const [pivot, bones, cap] of [[B["clavicle_" + side], ["clavicle_" + side], maxClav], [B.spine_02, ["spine_02", "spine_03"], maxLean]]) {
+    if (!pivot) continue;
+    const S = wpos(up, _ra);
+    if (S.distanceTo(wrist) <= dMax) return;
+    // yelkani pivot atrofida bilak nishoni tomonga α ga burganda |S'−W| = dMax bo'lsin (kosinuslar teoremasi)
+    const P = wpos(pivot, _rb), v1 = S.sub(P), v2 = _rc.copy(wrist).sub(P);
+    const a = v1.length(), b = v2.length(), phi = v1.angleTo(v2), c = (a * a + b * b - dMax * dMax) / (2 * a * b);
+    const alpha = Math.min(cap, c >= 1 ? phi : Math.max(0, phi - Math.acos(Math.max(-1, c))));
+    if (alpha < 1e-3) continue;
+    const axis = v1.cross(v2).normalize();
+    for (const name of bones) rotateWorld(B[name], _rq.setFromAxisAngle(axis, alpha / bones.length));
+  }
 }

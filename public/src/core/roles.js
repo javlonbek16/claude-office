@@ -29,7 +29,32 @@ export const MODEL_LIST = ["opus", "sonnet", "haiku", "fable"];
 
 export const DEFAULT_COLOR = "#8899aa";
 
-// Agent rangi hex ko'rinishida (sahnaga tayyor holda beriladi)
+// tmux @color → shaxsiy rang tokeni (design-system §2.4: 19 rang → 8 token). UI chip/halqa `--co-person-<token>` ni
+// ko'rsatadi (ui3/util.js personVar); sahna ham shu tokenning hex'ini oladi — yorliq va xodim kiyimi bir xil tonda.
+export const PERSON_TOKEN = {
+  yellow: "yellow", colour220: "yellow",
+  blue: "blue", colour39: "blue", colour45: "blue",
+  green: "green", colour118: "green",
+  colour141: "purple", colour99: "purple",
+  colour208: "orange", colour214: "orange",
+  magenta: "magenta", colour177: "magenta", colour170: "magenta",
+  cyan: "cyan", colour37: "cyan",
+  red: "red", colour203: "red",
+};
+
+const tokenHex = new Map();
+function personHex(token) {
+  if (!tokenHex.has(token)) {
+    const v = typeof document !== "undefined" && typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement).getPropertyValue(`--co-person-${token}`).trim() : "";
+    if (!/^#[0-9a-f]{6}$/i.test(v)) return null;          // tokenlar hali yuklanmagan — keshlanmaydi
+    tokenHex.set(token, v.toLowerCase());
+  }
+  return tokenHex.get(token);
+}
+
+// Agent rangi hex ko'rinishida (sahnaga tayyor holda beriladi): chip tokeni (tokens.css), u bo'lmasa (node testlari,
+// tokensiz sahifa) — tmux rangining o'zi
 export function colorOf(agent) {
-  return (agent && TMUX_COLORS[agent.color]) || DEFAULT_COLOR;
+  const c = agent && agent.color, t = c && PERSON_TOKEN[c];
+  return (t && personHex(t)) || (c && TMUX_COLORS[c]) || DEFAULT_COLOR;
 }

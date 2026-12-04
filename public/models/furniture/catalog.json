@@ -128,38 +128,48 @@
   },
   "computerScreen": {
    "size": [
-    0.616,
-    0.461,
-    0.163
+    0.583,
+    0.374,
+    0.1
    ],
    "slots": [
     "graphite",
     "screen"
    ],
-   "tris": 72
+   "tris": 60,
+   "display": {
+    "center": [
+     0,
+     0.2214,
+     0.0143
+    ],
+    "w": 0.5471,
+    "h": 0.2872,
+    "tilt": 0.1513
+   }
   },
   "computerKeyboard": {
    "size": [
-    0.442,
-    0.032,
-    0.139
+    0.459,
+    0.013,
+    0.157
    ],
    "slots": [
     "graphite",
     "metalDark"
    ],
-   "tris": 32
+   "tris": 2300
   },
   "computerMouse": {
    "size": [
-    0.066,
-    0.031,
-    0.113
+    0.071,
+    0.025,
+    0.093
    ],
    "slots": [
-    "metalDark"
+    "graphite"
    ],
-   "tris": 71
+   "tris": 176
   },
   "laptop": {
    "size": [
@@ -545,7 +555,17 @@
     "graphite",
     "screen"
    ],
-   "tris": 72
+   "tris": 72,
+   "display": {
+    "center": [
+     0,
+     0.5138,
+     -0.0419
+    ],
+    "w": 1.3094,
+    "h": 0.7222,
+    "tilt": 0
+   }
   },
   "cabinetTelevision": {
    "size": [

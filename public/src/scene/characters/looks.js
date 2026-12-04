@@ -18,8 +18,8 @@ const LOOK = {
   "mobile-developer": { hair: "#3a2418", skin: "#fde4d6", pants: "#2c3446", style: "bun", acc: ["glasses"], outfit: "shirt", hairStyle: "bob", shoes: "#e6e6e2", build: -0.003, height: 0.97 },
 };
 const HAIRS = ["#1c1714", "#3b2417", "#5a3a22", "#c9a55a", "#8a3a22", "#2b1d14", "#6e4423", "#c99a3a", "#1d1d1d", "#8e3b2f", "#5a3825", "#3b2a1a", "#9a9a9a"];
-const SKINS = ["#f1c9a5", "#e0b48a", "#c68e5f", "#a8744f", "#eac09b", "#d39a6a"];
-const FEMALE_SKINS = ["#fbe0cf", "#f8d6c0", "#f5d0b5", "#fde4d6"];   // ayol xodimlar — faqat oq tanli
+export const SKINS = ["#f1c9a5", "#e0b48a", "#c68e5f", "#a8744f", "#eac09b", "#d39a6a"];
+export const FEMALE_SKINS = ["#fbe0cf", "#f8d6c0", "#f5d0b5", "#fde4d6"];   // ayol xodimlar — faqat oq tanli
 const FEMALE_HAIRS = ["#3a2418", "#6b3e22", "#a0632e", "#d8b56a", "#1e1612", "#8a3b22"];   // to'q jigarrang, kashtan, karamel, sariq, qora, mis
 const STYLES = ["short", "long", "bun"];
 const OUTFIT_POOL = ["tshirt", "shirt", "sweater", "hoodie", "blazer", "shirt"];

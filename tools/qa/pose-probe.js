@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Idle pozalari: qo'l ↔ bosh/bo'yin kesishuvi (test-plan VIS-08). Harness prototype/scene-dev.html, barcha xodimlar idle.
-//   node tools/qa/pose-probe.js <port> [n=20] [poza=0,1,2] [skrinshot-prefiks]
+//   node tools/qa/pose-probe.js <port> [n=20] [poza=0,1,2] [skrinshot-prefiks] [qo'shimcha query, masalan "ow=../public/models/ow/ow2-lod0.glb"]
 // Har xodim × har poza: qo'l (bilak, kaft, barmoq bo'g'inlari + oraliq nuqtalar) va bilak (lowerarm) nuqtalari uchun
 // eng yaqin bosh/bo'yin cho'qqisigacha ishorali masofa (cho'qqi normali bo'yicha; < 0 — ichida). Bosh/bo'yin = dominant
 // suyagi Head yoki neck_01 bo'lgan tana va kiyim cho'qqilari (soch hisobga olinmaydi). FLAG: ichkarilik > 4 mm.
 // Iyak pozasida (2) qo'shimcha: kaft tepasi (mushtning eng yuqori nuqtasi) iyak ostidan qancha (mm, + — pastda).
 const { chromium } = require(process.env.QA_PLAYWRIGHT || "/home/everlast/.local/share/mcp-servers/node_modules/playwright");
-const [port, n = "20", poses = "0,1,2", shot = ""] = process.argv.slice(2);
+const [port, n = "20", poses = "0,1,2", shot = "", extra = ""] = process.argv.slice(2);
 if (!port) { console.error("kerak: <port> [n] [pozalar] [skrinshot-prefiks]"); process.exit(2); }
 const TOL = 0.004;
 
@@ -16,8 +16,8 @@ const TOL = 0.004;
   const p = await b.newPage({ viewport: { width: 1400, height: 900 } }); const errs = [];
   p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
   const states = Array(+n).fill("idle").join(",");
-  await p.goto(`http://127.0.0.1:${port}/prototype/scene-dev.html?n=${n}&hud=0&labels=0&states=${states}`, { waitUntil: "load" });
-  await p.waitForFunction(() => window.__ready, null, { timeout: 120000 });
+  await p.goto(`http://127.0.0.1:${port}/prototype/scene-dev.html?n=${n}&hud=0&labels=0&states=${states}${extra ? "&" + extra : ""}`, { waitUntil: "load" });
+  await p.waitForFunction(() => window.__ready && [...window.__scene._debug.agents.ents.values()].every((e) => e.H), null, { timeout: 180000 });
   await p.waitForTimeout(3000);
   let flags = 0;
   for (const k of poses.split(",").map(Number)) {

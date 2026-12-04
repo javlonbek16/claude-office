@@ -17,6 +17,7 @@ import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
 import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
 import { createFurnitureMaterials, loadFurniture, buildFurniture, bakeFloorAO } from "./props/furniture.js";
 import { loadHumanKit } from "./characters/humans.js";
+import { loadOWKits, OW_FILES } from "./characters/humans-ow.js";
 import { createAgents } from "./characters/agents.js";
 import { isLead } from "./characters/looks.js";
 import { createRings, createDiamonds, createSleepZ, createBlobs, createSelection, createScreens, createRackLeds, createHelpers, createEnvelopes } from "./fx/indicators.js";
@@ -49,6 +50,7 @@ export function createScene(container, opts = {}) {
   const assetsBase = opts.assetsBase ?? "models/";
   const furnitureBase = opts.furnitureBase ?? `${assetsBase}furniture/`;
   const humansBase = opts.humansBase ?? `${assetsBase}humans/`;
+  const owBase = opts.owBase ?? `${assetsBase}ow/`;
   const labelLayer = opts.labelLayer || null;
   const motion = opts.reducedMotion ? 0 : 1;
   const listeners = {};
@@ -204,7 +206,7 @@ export function createScene(container, opts = {}) {
     } catch (err) { emit("error", { stage: "assets", err }); }
     try {
       if (opts.debug) console.log("[scene] humans…");
-      const kit = await loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
+      const kit = await loadPeople();
       if (opts.debug) console.log("[scene] humans loaded");
       if (disposed) return;
       // 1) bitta vaqtinchalik odam bilan shader'lar parallel kompilyatsiya (asosiy oqim to'silmaydi)
@@ -224,6 +226,18 @@ export function createScene(container, opts = {}) {
     } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
     if (!disposed) { prog.done = true; emit("progress", { loaded: prog.f[1] + prog.h[1], total: prog.f[1] + prog.h[1], ratio: 1, stage: "compile" }); emit("ready"); }
   })();
+
+  // Odamlar: Office Worker (Fab, CC-BY) asoslari; opts.ow === false yoki yuklanmasa — UBC (CC0) kit'i.
+  // dev: opts.owUrl / opts.owFemaleUrl — "url,url" (sukut ro'yxat o'rniga)
+  async function loadPeople() {
+    if (opts.ow !== false) {
+      const list = (v, names) => (v ? String(v).split(",").filter(Boolean) : names.map((n) => `${owBase}${n}.glb`));
+      try {
+        return await loadOWKits(list(opts.owUrl, OW_FILES.male), list(opts.owFemaleUrl, OW_FILES.female), (l, t) => progress("humans", l, t));
+      } catch (err) { console.warn("[scene] Office Worker asoslari yuklanmadi — UBC personajlari", err); }
+    }
+    return loadHumanKit(humansBase, (loaded, total) => progress("humans", loaded, total));
+  }
 
   // ---------------------------------------------------------------- setOffice
   function setOffice(snap) {

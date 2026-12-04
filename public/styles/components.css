@@ -812,6 +812,8 @@ body:has([data-guestcard="open"]) .co-hud__help { display: none; }
 .co-keys__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--co-space-5); align-items: center; font: var(--co-text-caption); color: var(--co-text); padding: 2px 0; }
 .co-keys__k { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--co-text-muted); }
 .co-keys__v { color: var(--co-text); }
+.co-keys__credits { font: var(--co-text-caption); color: var(--co-text-muted); }
+.co-keys__credits a { color: var(--co-text); }
 
 /* Sessiya eskirgan (conn "denied", empty.js banneri + topbar pill): xato uslubida, doimiy */
 .co-conn[data-conn="denied"] { background: var(--co-error-soft); color: var(--co-error); border-color: var(--co-error-line); }
