@@ -125,7 +125,7 @@ Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat te
 | F-1 | backend-developer | f0-r0-r1 | 05.12 | 07.12 | QA'da (05.12, @ 90f089e, npm test yashil) |
 | F-2 | backend-developer | — | 08.12 | 12.12 | F-1 merge'ini kutadi |
 | F-4 | backend-developer-2 | f0-e1-cpanel | 05.12 | 11.12 | **bajarildi**: QA 05.12, main fcdc3cc |
-| F-3 | backend-developer-2 | f0-f3-workspaces | 05.12 | 16.12 | ishlanmoqda (kataloglar ko'chirilmaydi, F-2 ni kutmaydi) |
+| F-3 | backend-developer-2 | f0-f3-workspaces | 05.12 | 16.12 | QA'da (05.12, @ 59a671c; kataloglar ko'chmadi). Qoldiq: test/arch paket qoidalari F-1 merge'idan keyin |
 | F-5 | backend-developer + frontend-developer | — | 13.12 | 18.12 | F-1 merge'idan keyin karta |
 | F-6 | technical-artist + frontend-developer-2 | f6-commercial-assets (+ f6-credits) | 05.12 | 09.12 | QA'da (05.12, @ 5510d21; manifest sxemasi, litsenziya majburiy, fe-2 credits ichida) |
 
