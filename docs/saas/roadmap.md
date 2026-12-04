@@ -122,7 +122,7 @@ Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat te
 
 | ID | Egasi | Branch | Reja boshi | Reja oxiri (QA'ga) | Holat (06.12 01:30) |
 |---|---|---|---|---|---|
-| F-1 | backend-developer | f0-r0-r1 | 05.12 | 07.12 | ishlanmoqda |
+| F-1 | backend-developer | f0-r0-r1 | 05.12 | 07.12 | QA'da (05.12, @ 90f089e, npm test yashil) |
 | F-2 | backend-developer | — | 08.12 | 12.12 | F-1 merge'ini kutadi |
 | F-4 | backend-developer-2 | f0-e1-cpanel | 05.12 | 11.12 | **bajarildi**: QA 05.12, main fcdc3cc |
 | F-3 | backend-developer-2 | f0-f3-workspaces | 05.12 | 16.12 | ishlanmoqda (kataloglar ko'chirilmaydi, F-2 ni kutmaydi) |
