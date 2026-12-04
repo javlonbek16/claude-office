@@ -58,11 +58,14 @@ const BODY_VS = `
 const GEO = { male: [1.535, 1.0, 0.34, 0], female: [1.487, 0.97, 0.29, 1] };   // bo'yin asosi y, bel y, kalta yeng uchi |x|, ayol
 const GEO2 = { male: [0.706, 0.108, 0.463, 0], female: [0.641, 0.094, 0.392, 0] };   // bilak |x|, tufli yuqori cheti y, tirsak |x|
 
-// Kontrast: sukut kamerada (~70 px) ko'ylak teridan, shim ko'ylakdan ajralib tursin. Rol rangi (tani) saqlanadi —
+// Kontrast: sukut kamerada (~30–70 px) ko'ylak teridan, shim ko'ylakdan ajralib tursin. Rol rangi (tani) saqlanadi —
 // faqat yorug'ligi siljiydi: teriga yaqin ton (masalan clay #F0916B) chuqurroq qilinadi.
 const _hs = {}, _hk = {};
 export function clothTones(shirt, skin, pants) {
   const S = new THREE.Color(shirt), K = new THREE.Color(skin || "#d9a77c"), P = new THREE.Color(pants || "#2b2f3a");
+  // 30 px'da pastel rol ranglari och-bej pol/stol bilan aralashib ketadi: ton saqlanadi, to'yinganlik oshadi, yorug'lik o'rtaga tushadi
+  S.getHSL(_hs);
+  if (_hs.s > 0.08) S.setHSL(_hs.h, Math.min(0.85, _hs.s * 1.1 + 0.1), THREE.MathUtils.clamp(_hs.l * 0.8, 0.25, 0.56));
   S.getHSL(_hs); K.getHSL(_hk);
   const dh = Math.min(Math.abs(_hs.h - _hk.h), 1 - Math.abs(_hs.h - _hk.h));
   if (dh < 0.07 && _hs.s > 0.15 && Math.abs(_hs.l - _hk.l) < 0.22) S.setHSL(_hs.h, Math.min(1, _hs.s * 1.1), Math.max(0.16, _hk.l - 0.3));
@@ -71,15 +74,13 @@ export function clothTones(shirt, skin, pants) {
   return { shirt: S, pants: P };
 }
 
-// Kiyim geometriyasi (Reliz E, TA-2 bake): garments/looks.json → { male|female: { file, items: { id: { slot, cull, keepFrontV } } } }.
-// Har item — tana skeletiga nom bo'yicha bog'lanadigan SkinnedMesh; COLOR_0: r asosiy mato, g aksent, b oq detal.
+// Kiyim geometriyasi (Reliz E, TA-2 bake): humans/looks.json → { genders: { male|female: { file, items: { id: { slot, cull, keepFrontV, with } } } } }.
+// Har item — tana skeletiga nom bo'yicha bog'lanadigan SkinnedMesh (+ "<id>_lod1"); COLOR_0: r asosiy mato, g aksent, b oq detal.
 async function loadGarments(base) {
   let cat;
-  try { const r = await fetch(`${base}garments/looks.json`); if (!r.ok) return null; cat = await r.json(); } catch { return null; }
+  try { const r = await fetch(`${base}looks.json`); if (!r.ok) return null; cat = await r.json(); } catch { return null; }
   const out = {};
-  for (const sex of ["male", "female"]) {
-    const c = cat[sex];
-    if (!c) continue;
+  for (const [sex, c] of Object.entries(cat.genders || {})) {
     try {
       const g = await loadGLB(base + c.file), meshes = {};
       g.scene.traverse((o) => {
@@ -89,14 +90,17 @@ async function loadGarments(base) {
         meshes[o.name] = o;
       });
       out[sex] = {};
-      for (const [id, it] of Object.entries(c.items)) if (meshes[id]) out[sex][id] = { ...it, mesh: meshes[id] };
+      for (const [id, it] of Object.entries(c.items)) if (meshes[id]) out[sex][id] = { ...it, mesh: meshes[id], lod1: meshes[id + "_lod1"] || null };
     } catch (err) { console.warn("[scene] kiyim yuklanmadi:", sex, err); }
   }
   return out;
 }
 
 // outfit → kiyim geometriyasi (bo'lsa). Qolgan turlar tana qobig'ida shader bilan.
-const OUTFIT_GARMENTS = { blazer: ["top_blazer", "collar_shirt"], hoodie: ["top_hoodie", "hood_hoodie"] };
+const OUTFIT_GARMENTS = {
+  tshirt: ["top_tee", "pants"], shirt: ["top_long", "collar_shirt", "pants"], sweater: ["top_long", "collar_shirt", "pants"],
+  blazer: ["top_blazer", "collar_shirt", "pants"], hoodie: ["top_hoodie", "hood_hoodie", "pants"],
+};
 const SNEAKER = (c) => new THREE.Color(c || "#000").getHSL({}).l > 0.6;
 
 function garmentMaterial(src, cols, look, female) {
@@ -158,12 +162,6 @@ function clothMaterial(src, look, shirt, female) {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG, uG2, uHide;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
       .replace("#include <map_fragment>", `#include <map_fragment>
-        // ustida kiyim geometriyasi bo'lsa tana qobig'i ko'rinmaydi (blazer: old V — ichki ko'ylak qoladi)
-        {
-          float frontV = step(0.0, vObj.z) * step(uG.x - 0.5, vObj.y) * step(abs(vObj.x), 0.02 + (vObj.y - uG.x + 0.5) * 0.22);
-          float hideK = dot(step(vec3(0.5), vCloth), uHide.xyz) * (1.0 - uHide.w * frontV);
-          if (hideK > 0.5) discard;
-        }
         // Kiyim chegaralari ANALITIK (bind poza chiziqlari, fwidth bilan silliq): yoqa, yeng uchi, kamar, pocha.
         // Qobiqning geometrik (tishli) cheti chiziqdan tashqarida qoladi va teri/shim rangiga bo'yaladi — "yirtiq" ko'rinmaydi.
         float isT = 1.0 - step(0.5, abs(uOutfit - 1.0)), isShirt = 1.0 - step(0.5, abs(uOutfit - 2.0)), isBlazer = 1.0 - step(0.5, abs(uOutfit - 3.0));
@@ -177,6 +175,14 @@ function clothMaterial(src, look, shirt, female) {
         float shoeK = 1.0 - smoothstep(uG2.y - aaY, uG2.y + aaY, vObj.y);
         float pa = (1.0 - smoothstep(uG.y - aaY, uG.y + aaY, vObj.y)) * (1.0 - shoeK);
         vec3 cw = vec3(sh, pa, shoeK);
+        // ustida kiyim geometriyasi bo'lsa qobiq faqat kiyim zonasida yashiriladi (futbolkada bilak terisi qobiqda qoladi);
+        // blazer: old V'da ichki ko'ylak qoladi
+        {
+          float frontV = step(0.0, vObj.z) * step(uG.x - 0.5, vObj.y) * step(abs(vObj.x), 0.02 + (vObj.y - uG.x + 0.5) * 0.22);
+          vec3 shellOf = step(vec3(0.5), vCloth);
+          float hideK = (shellOf.x * uHide.x * step(0.5, sh) * (1.0 - uHide.w * frontV) + shellOf.y * uHide.y + shellOf.z * uHide.z * step(0.5, shoeK + pa));
+          if (hideK > 0.5) discard;
+        }
         float clothAmt = clamp(sh + pa + shoeK, 0.0, 1.0);
         cw /= max(clothAmt, 1e-4);
         float band = 0.0;   // choklar: chegaradan ichkarida 6–8 mm to'qroq tasma
@@ -215,7 +221,7 @@ function clothMaterial(src, look, shirt, female) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, clothK);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clothK));");
   };
-  m.customProgramCacheKey = () => "office-cloth-v7";
+  m.customProgramCacheKey = () => "office-cloth-v8";
   return m;
 }
 
@@ -327,22 +333,26 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   }
   const lsrc = kit.lod && kit.lod[female ? "female" : "male"];
   if (lsrc) lod1.unshift(bindTo(lsrc, bones, body.material, body.parent));
-  // kiyim geometriyasi (ikkala LOD'da ko'rinadi — sukut kamerada siluet uchun)
+  // kiyim geometriyasi: LOD0 va LOD1 variantlari (LOD1 bo'lmasa LOD0 ikkalasida ko'rinadi)
   const both = [], gar = kit.garments && kit.garments[female ? "female" : "male"];
   if (gar) {
-    const u = body.material.userData.u, sh = u.uShirt.value, inner = u.uInner.value;
+    const u = body.material.userData.u, sh = u.uShirt.value, inner = u.uInner.value, pants = u.uPants.value;
     const ids = [...(OUTFIT_GARMENTS[look.outfit] || [])];
     if (SNEAKER(look.shoes)) ids.push("shoes_sneaker");
+    const covered = look.outfit === "hoodie" || look.outfit === "sweater" || look.outfit === "shirt" || look.outfit === "tshirt";
     for (const id of ids) {
       const g = gar[id];
       if (!g) continue;
-      const dark = (c, k) => c.clone().multiplyScalar(k);
-      const cols = id === "shoes_sneaker" ? { main: new THREE.Color(look.shoeTop || "#2c3038"), accent: new THREE.Color("#f2f2ee"), detail: new THREE.Color("#ffffff") }
-        : id === "collar_shirt" ? { main: inner.clone(), accent: dark(inner, 0.9), detail: inner.clone() }
-        : { main: sh, accent: dark(sh, 0.72), detail: id === "top_blazer" ? inner : new THREE.Color("#ececec") };
-      const mesh = bindTo(g.mesh, bones, garmentMaterial(g.mesh.material, cols, look, female), body.parent);
-      both.push(mesh);
+      const k = (c, f) => c.clone().multiplyScalar(f);
+      const cols = id === "shoes_sneaker" ? { main: new THREE.Color(look.shoes), accent: new THREE.Color("#f6f6f1"), detail: new THREE.Color("#ffffff") }
+        : id === "pants" ? { main: pants, accent: new THREE.Color("#2a1f18"), detail: covered ? k(pants, 0.8) : new THREE.Color("#c9c9c9") }   // to'qa kiyim ostidan chiqmasin
+        : id === "collar_shirt" ? (look.outfit === "shirt" ? { main: sh, accent: k(sh, 0.85), detail: sh } : { main: inner, accent: k(inner, 0.9), detail: inner })
+        : { main: sh, accent: k(sh, id === "top_blazer" ? 0.72 : 0.85), detail: id === "top_blazer" ? inner : new THREE.Color("#ececec") };
+      const mat = garmentMaterial(g.mesh.material, cols, look, female);
+      const m0 = bindTo(g.mesh, bones, mat, body.parent);
+      if (g.lod1) { lod0.push(m0); lod1.push(bindTo(g.lod1, bones, mat, body.parent)); } else both.push(m0);
       if (g.slot === "top") { u.uHide.value.x = 1; if (g.keepFrontV) u.uHide.value.w = 1; }
+      if (g.slot === "pants" || g.slot === "bottom") u.uHide.value.y = 1;
       if (g.slot === "shoes") u.uHide.value.z = 1;
     }
   }
