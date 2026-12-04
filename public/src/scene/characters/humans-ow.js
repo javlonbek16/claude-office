@@ -11,9 +11,14 @@ export const OW_SCALE = 0.95;
 // Klipdagi o'tirish: chanoq o'rindiq tepasidan shuncha yuqorida va o'rindiq markazidan shuncha oldinda bo'lsin (m)
 const PELVIS_ABOVE_SEAT = 0.085, PELVIS_FWD = -0.06;
 
-/** GLB → kit: sahna (klonlanadi), kliplar (treklar UBC nomlarida), "o'tirish" kalibrlashi. */
+/** GLB → kit: sahna (klonlanadi), kliplar (treklar UBC nomlarida), "o'tirish" kalibrlashi. LOD1 — "<nom>-lod1.glb" (ixtiyoriy). */
 export async function loadOWKit(url) {
-  const g = await loadGLB(url);
+  const [g, l] = await Promise.all([loadGLB(url), loadGLB(url.replace(/\.glb$/, "-lod1.glb")).catch(() => null)]);
+  let lod1 = null;
+  if (l) {
+    renameMixamo(l.scene);
+    l.scene.traverse((o) => { if (o.isSkinnedMesh && !lod1) lod1 = o; });
+  }
   const scene = g.scene;
   scene.traverse((o) => { if (o.isMesh) o.material.userData.shared = true; });   // klonlar materialni bo'lishadi — disposeHuman o'chirmasin
   const report = renameMixamo(scene);
@@ -27,7 +32,7 @@ export async function loadOWKit(url) {
     }
     return k;
   });
-  return { scene, clips, report, partStep: partStep(scene) };
+  return { scene, clips, report, lod1, partStep: partStep(scene) };
 }
 
 /**
@@ -55,6 +60,16 @@ export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
       o.material = mats.get(o.material);
     }
   });
+  // LOD1: bitta mesh, shu skeletga nom bo'yicha bog'lanadi, LOD0 materiali (atlas va UV bir xil)
+  const lod0 = [...meshes], lod1 = [];
+  if (ow.lod1 && mats.size) {
+    const src = ow.lod1, mesh = new THREE.SkinnedMesh(src.geometry, [...mats.values()][0]);
+    mesh.frustumCulled = false;
+    mesh.bind(new THREE.Skeleton(src.skeleton.bones.map((b) => bones[b.name] || bones.Head), src.skeleton.boneInverses), src.bindMatrix);
+    head.parent.add(mesh);
+    mesh.visible = false;
+    lod1.push(mesh); meshes.push(mesh);
+  }
   model.scale.setScalar(OW_SCALE * (look.height || 1));
   model.updateMatrixWorld(true);
   const H = { kind: "ow", root, model, bones, body: head, female: false, shirt: new THREE.Color(shirt), mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0 };
@@ -63,7 +78,13 @@ export function makeHumanOW(ow, look, shirt, tone = (c) => new THREE.Color(c)) {
   if (clip) for (const n of ["Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Typing"]) H.actions[n] = H.mixer.clipAction(clip);
   H.rest = new Map(Object.values(bones).map((b) => [b, b.quaternion.clone()]));
   H.sit = sitCalibration(H);
-  H.setLod = () => {};
+  H.setLod = (l) => {
+    l = l && lod1.length ? 1 : 0;
+    if (l === H.lod) return;
+    H.lod = l;
+    lod0.forEach((m) => (m.visible = !l));
+    lod1.forEach((m) => (m.visible = !!l));
+  };
   // lid 0..1, brow/browIn metrda (UBC shader shkalasi, ±0.004 atrofida) → ARKit 0..1
   const set = (name, v) => { for (const m of morphs) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
   H.setFace = (lid, brow = 0, browIn = 0) => {
