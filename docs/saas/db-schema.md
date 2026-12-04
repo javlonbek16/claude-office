@@ -113,10 +113,10 @@ Natijadan keyin hub `withTenant` ochadi; qolgan hamma ish oddiy RLS ostida.
 | Mashina va ofis nomi | devices, offices | ehtimol (hostname odam ismi bo'lishi mumkin) | Mashina/workspace o'chirilguncha |
 | Xodim holati | agents | yo'q | Oxirgi holat; ofis o'chsa CASCADE |
 | Bildirishnoma tarixi | notifications | yo'q | Tarif: Free 24 soat, Pro 30 kun, Team 90 kun (`entitlements.history_days`) |
-| Audit | audit_log | aktor id + IP | 365 kun barcha tariflarda (taklif, §6 savol 3) |
+| Audit | audit_log | aktor id + IP | 365 kun barcha tariflarda (taklif, §8 savol 3) |
 | Tokenlar | *_hash ustunlar | — | Faqat HMAC-SHA256 (server pepper secret manager'da) — DB yolg'iz sizsa token tiklanmaydi. Muddati o'tgan magic-link/pairing 24 soatdan keyin o'chiriladi |
 | TOTP siri | users.totp_secret_enc | maxfiy | Shifrlangan, 2FA o'chirilsa NULL |
-| Billing | subscriptions, billing_events | provayder id'lari | Obuna tugagach 7 yil (buxgalteriya talabi bo'lishi mumkin — huquqshunos, §6 savol 5); karta yo'q |
+| Billing | subscriptions, billing.events, billing.archive | provayder id'lari | Obuna tugagach 7 yil (buxgalteriya talabi bo'lishi mumkin — huquqshunos, §8 savol 5); karta yo'q |
 | Terminal / task / ruxsat / bildirishnoma matni | **hech qayerda** | — | Ustun yo'q (P0-5, QM-3.4) |
 
 Tozalash: kunlik job, hub `co_app` sifatida har tenant uchun `withTenant` ichida `app.purge_*` (egasi `co_maint`) funksiyalarini chaqiradi, 5 000 qatorlik partiyalar, tungi vaqt; o'chirilgan qatorlar soni logga yoziladi. Akkaunt/workspace o'chirish: darhol `devices.revoked_at`, `guest_links.revoked_at`, mehmon sessiyalari, takliflar bekor; `workspaces.deleted_at`, `purge_after = now() + 30 kun`; 30-kuni `app.purge_workspace` billing'ni `billing.archive` ga ko'chiradi, keyin workspace qatorini o'chiradi va CASCADE audit bilan birga barcha tenant qatorlarini olib ketadi. Audit uchun 365 kun faqat tirik workspace'larga tegishli: o'chirish so'rovi (US-7) undan ustun. Yolg'iz Owner akkauntini o'chirsa — uning workspace'lari ham shu tartibda o'chiriladi. Backup'lardagi nusxa backup saqlash muddati (taklif 30 kun) o'tgach yo'qoladi — maxfiylik siyosatida "≤ 60 kun" deb yoziladi.
