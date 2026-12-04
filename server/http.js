@@ -102,6 +102,8 @@ const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options
 // health — server/health.js createHealth() (berilmasa /health doim "ok", JSON yo'q)
 function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "enforce", health = null }) {
   if (!guest && owner === undefined) throw new Error("createHttpHandler: owner berilmagan (egasi tokeni yoki aniq false)");
+  // Noma'lum csp satri sarlavhasiz qolmasin (fail-closed): faqat aniq "off" o'chiradi
+  if (csp !== "off" && !CSP_HEADER[csp]) csp = "enforce";
   return (req, res) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham

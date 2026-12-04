@@ -9,7 +9,7 @@ const path = require("path");
 const http = require("http");
 const { createHttpHandler, inlineScriptHashes, appCsp } = require("../../server/http");
 const { createAuth, LOGIN_CSP } = require("../../server/auth");
-const { parseCspMode } = require("../../server/config");
+const { parseCspMode, warnCspOff } = require("../../server/config");
 
 const RO = "content-security-policy-report-only";
 const EN = "content-security-policy";
@@ -174,4 +174,30 @@ test("config.CSP_MODE env'dan: berilmasa enforce, OFFICE_CSP=report — eski Rep
   assert.strictEqual(mode({}), "enforce");
   assert.strictEqual(mode({ OFFICE_CSP: "report" }), "report");
   assert.strictEqual(mode({ OFFICE_CSP: "off" }), "off");
+});
+
+test("warnCspOff: off'da ogohlantirish, mehmon rejimida kuchliroq; boshqa rejimlarda jim", () => {
+  const warns = [];
+  const warn = (m) => warns.push(m);
+  warnCspOff("enforce", true, warn);
+  warnCspOff("report", false, warn);
+  assert.strictEqual(warns.length, 0);
+  warnCspOff("off", false, warn);
+  warnCspOff("off", true, warn);
+  assert.strictEqual(warns.length, 2);
+  assert.match(warns[0], /OFFICE_CSP=off/);
+  assert.doesNotMatch(warns[0], /internetga/);
+  assert.match(warns[1], /mehmon rejimida.*internetga ochiq/);
+});
+
+test("createHttpHandler: noma'lum csp satri — enforce (fail-closed)", async () => {
+  const t = tmpTree();
+  for (const bad of ["strict", "Report", null]) {
+    await serve(handlerFor(t, bad), async (req) => {
+      const r = await req("/");
+      assert.ok(r.headers[EN], String(bad));
+      assert.strictEqual(r.headers[RO], undefined, String(bad));
+    });
+  }
+  fs.rmSync(t.root, { recursive: true, force: true });
 });

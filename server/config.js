@@ -46,7 +46,14 @@ function parseCspMode(v, warn = log.warn) {
   warn(`OFFICE_CSP="${v}" noma'lum (report|enforce|off) — enforce ishlatiladi`);
   return "enforce";
 }
+// off — ovozsiz yoqilmasin; mehmon (internetga ochiq) serverda kuchliroq ogohlantirish
+function warnCspOff(mode, guest, warn = log.warn) {
+  if (mode !== "off") return;
+  warn(guest ? "OFFICE_CSP=off mehmon rejimida: CSP o'chiq, server internetga ochiq — faqat nosozlikni ajratish uchun"
+    : "OFFICE_CSP=off: asosiy ilova CSP'si o'chiq");
+}
 const CSP_MODE = parseCspMode(process.env.OFFICE_CSP);
+warnCspOff(CSP_MODE, GUEST);
 
 const PUBLIC = path.join(ROOT, "public");
 const XTERM = path.join(ROOT, "node_modules", "@xterm", "xterm");
@@ -95,7 +102,7 @@ const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
 const CLOSE_CMD = process.env.OFFICE_CLOSE_CMD || "cpanel-office";
 
 module.exports = {
-  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode,
+  HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode, warnCspOff,
   GUEST_OFFICES, GUEST_SHOW_BRANCH, parseGuestOffices,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, CLOSE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN_ON,
