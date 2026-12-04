@@ -213,3 +213,17 @@ Shablon:
 - Qaror (arxitektura): runner ⇄ server chegarasi = `AgentRuntime` porti. U hozirdan xabar shaklida (JSON buyruqlar + hodisalar oqimi) loyihalanadi. Buyruqlar WS v2 klient xabarlaridan qayta foydalanadi va o'sha validatsiyadan o'tadi. Transport bosqichma-bosqich almashadi: in-process → lokal jarayon → outbound WS. Pane egaligi va permission stale-guard runner'da ham tekshiriladi.
 - Rad etilgan: runner uchun alohida, yangi protokol (ikki manba); hozirdan hosted infratuzilma qurish (ehtiyoj yo'q).
 - Oqibat: refactor R2 shu chegarani tayyorlaydi (`docs/architecture-review.md` §7.6, §8). Ochiq savollar: Anthropic shartlari va API key rejimi, tariflar, runner OS'lari, oflayn litsenziya, prompt'larni himoyalash.
+
+## ADR-0028 — SaaS: mijozdagi connector + bulut hub
+- Sana: 2026-12-05 · Holat: Qabul qilingan (team-lead, foydalanuvchi vakolati bilan; qaytarish mumkin)
+- Kontekst: mahsulot SaaS bo'lib sotiladi (foydalanuvchi, 05.12). Talablar: terminal matni bulutda saqlanmaydi; bulut buzilsa ham mijozlarda shell olinmaydi; Claude obunasi va kalitlari mijozda qoladi.
+- Qaror: (a) variant — mijoz mashinasida connector (bugungi `server/` runtime qismi + cpanel, faqat chiquvchi WSS, lokal port yo'q, yozish sukut bo'yicha o'chiq), bulutda hub (akkaunt, tenant, WS relay, mehmon, billing, audit, hosted UI). Routing kaliti `(tenant, device, office, agent)`, `tenant_id` faqat server tomonida + RLS. Batafsil — `docs/saas/architecture.md`, xavfsizlik — `docs/saas/security.md`.
+- Rad etilgan: (b) to'liq bulut (mijoz kodi va kalitlari bizda, xarajat 10–100x, huquqiy xavf); (c) faqat lokal litsenziya (masofadan kirish va jamoa qiymati yo'qoladi).
+- Oqibat: Faza 0 — R0–R2 (`AgentRuntime` porti), protokolga `agentId` (v3, v2 bilan parallel), npm workspaces (architecture-review §7.2 dagi A → B sharti bajarildi: hub ikkinchi iste'molchi), panel CLI repo'ga. ADR-0027 ning davomi. Ochiq: litsenziya modeli (yopiq / open core), mahsulot nomi, hosting va to'lov — foydalanuvchida.
+
+## ADR-0029 — Kengaytirish paketlari: rol, ofis turi va personaj paketlari almashtiriladigan ma'lumot
+- Sana: 2026-12-05 · Holat: Qabul qilingan (team-lead, foydalanuvchi vakolati bilan; qaytarish mumkin)
+- Kontekst: platforma faqat dasturchilar uchun emas (biznes ofis, dasturchi bo'lmagan ish oqimlari). OW personajlari (Ready Player Me asosi) tijoriy build'ga kira olmaydi (`docs/saas/security.md` §3.1).
+- Qaror: rollar, ofis turlari va personajlar — **paket** (ma'lumot + asset, versiyalangan manifest bilan), kodda emas (ADR-0024 ning kengaytmasi). Sukut personaj paketi — Quaternius UBC (CC0). OW — faqat ixtiyoriy shaxsiy paket, tijoriy artefakt va hosted deploy'ga kirmaydi. Domain modeli terminalga bog'lanmaydi: `Task` va natija (artefakt havolasi) alohida tushuncha, terminal — runtime'ning bir imkoniyati (`capabilities`).
+- Rad etilgan: personaj va rollarni kodda qoldirish; OW'ni tijoriy versiyada saqlash (litsenziya bloker).
+- Oqibat: paket manifesti sxemasi `packages/protocol` (yoki `catalog/`) da; manifestda litsenziya maydoni majburiy, tijoriy build litsenziyasi mos kelmaydigan paketni rad etadi. R3/R5 katalog ishlari shu formatga mos qilinadi.
