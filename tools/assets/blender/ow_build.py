@@ -8,10 +8,14 @@ OUT, ARM = args[0], args[1]
 HAIR_SMOOTH = float(args[args.index("--hair-smooth") + 1]) if "--hair-smooth" in args else 0
 TIE_STRIPES = "--tie-stripes" in args   # OW2 galstugidagi brend-monogramma (LV uslubi) → diagonal yo'l-yo'l, alohida qism id 8
 TIE_ID = 8
+MORPHS = args[args.index("--morphs") + 1] if "--morphs" in args else None    # ow_morphs_dump.py npz (morph'siz RPM boshi uchun)
+STRIP_PREFIX = "--strip-prefix" in args
+APPLY_XFORM = "--apply-xform" in args     # Mixamo FBX: armatura 0.01 masshtab + X 90° → transformlar qo'llanadi (suyaklar metrda, OW2 kabi)
+NO_ANIM = "--no-anim" in args             # o'z klipi kerak emas yoki eski birlikda (OW3: sm) — eksport qilinmaydi   # "mixamorig:Hips" → "Hips" (OW2/RPM nomlari bilan bir xil)
 # --lod1: uzoq kadr uchun ~3.5k tri, bitta mesh (1 draw call), morph'siz, tishsiz, sochi silliqlanmaydi; UV — LOD0 atlasi bilan bir xil
 # (material LOD0 dan olinadi, GLB'ga tekstura yozilmaydi), skelet o'sha.
 LOD1 = "--lod1" in args
-LOD1_RATIO = {"top": 0.15, "bottom": 0.22, "shoes": 0.15, "body": 0.35, "hair": 0.6, "head": 0.3, "eyes": 0.5}
+LOD1_RATIO = {"top": 0.15, "bottom": 0.22, "shoes": 0.15, "body": 0.35, "hair": 0.6, "head": 0.3, "eyes": 0.5, "glasses": 0.3}
 if LOD1:
     HAIR_SMOOTH = 0
 A = 2048                    # atlas tomoni (px). Har qism manba rezolyutsiyasida (foydalanuvchi: sifat siqish uchun pasaytirilmaydi)
@@ -27,11 +31,13 @@ SLOTS = {
     "body":   (0.75,  0.25,  0.25,   1.0,  "body", 5),
     "hair":   (0.0,   0.0,   0.125,  1.0,  "body", 4),
     "eyes":   (0.125, 0.0,   0.0625, 1.0,  "head", 6),
+    "glasses": (0.1875, 0.0, 0.0625, 1.0,  "head", 9),     # OW1: ko'zoynak (id 9 — tint qilinmaydi)
 }
 
 def part_of_name(o):
     n = o.data.materials[0].name if o.data.materials else o.name
-    return "eyes" if "eye" in n else "teeth" if "Teeth" in n else n
+    n = {"Wolf3D_Outfit_Top": "top", "Wolf3D_Teeth": "teeth"}.get(n, n)
+    return "eyes" if "eye" in n.lower() else "teeth" if "teeth" in n.lower() else n
 
 arm = bpy.data.objects[ARM]
 meshes = [o for o in bpy.data.objects if o.parent == arm and o.type == "MESH"]
@@ -65,9 +71,54 @@ def cull_under_hair(meshes):
     bm.to_mesh(head.data); bm.free(); hb.free()
     print("head faces under hair removed", len(dead))
 
+def strip_prefix(arm):
+    """Suyak nomlaridan "mixamorig:" prefiksi (RNA orqali — vertex guruh va animatsiya yo'llari ham yangilanadi)."""
+    k = 0
+    for b in arm.data.bones:
+        if b.name.startswith("mixamorig:"):
+            b.name = b.name[len("mixamorig:"):]; k += 1
+    print("bones renamed", k)
+
+def add_morphs(meshes, path):
+    """Bir xil topologiyali RPM bosh/ko'z/tishga boshqa avatar morph deltalari (dunyo → lokal)."""
+    D = np.load(path)
+    for o in meshes:
+        n = o.name.lower()
+        r = ("eyeL" if "left" in n else "eyeR") if "eye" in n else "teeth" if "teeth" in n else "head" if n == "head" else None
+        if not r or o.data.shape_keys or (r + "|#count") not in D:
+            continue
+        nv = len(o.data.vertices)
+        if int(D[r + "|#count"][0]) != nv:
+            print("morph skip", o.name, "verts", nv); continue
+        Rinv = np.array(o.matrix_world.to_3x3().inverted(), np.float32)
+        basis = o.shape_key_add(name="Basis", from_mix=False)
+        base = np.empty(nv * 3, np.float32); basis.data.foreach_get("co", base); base = base.reshape(nv, 3)
+        keys = [k for k in D.files if k.startswith(r + "|") and not k.endswith("#count")]
+        for k in keys:
+            sk = o.shape_key_add(name=k.split("|", 1)[1], from_mix=False)
+            sk.data.foreach_set("co", (base + D[k] @ Rinv.T).ravel())
+        for kb in o.data.shape_keys.key_blocks:      # yangi key'lar eksportda og'irlik 1 bilan chiqmasin (bind pozada yuz buziladi)
+            kb.value = 0.0
+        o.active_shape_key_index = 0; o.show_only_shape_key = False
+        print("morphs added", o.name, len(keys))
+
+def relink_images():
+    """Blend ichidagi yo'li buzilgan (o'lchami 0) rasmlarni <blend>/../textures/ dan nom bo'yicha topadi (kengaytma farq qilishi mumkin)."""
+    import os, glob
+    tdir = os.path.join(os.path.dirname(bpy.data.filepath), "..", "textures")
+    for img in bpy.data.images:
+        if img.size[0] or not img.filepath:
+            continue
+        stem = os.path.splitext(os.path.basename(bpy.path.abspath(img.filepath)))[0]
+        cand = [c for c in glob.glob(os.path.join(tdir, stem + ".*")) if "@" not in os.path.basename(c)]
+        if cand:
+            img.filepath = cand[0]; img.reload()
+        print("relink", img.name, "->", os.path.basename(cand[0]) if cand else "TOPILMADI", img.size[0])
+
 def part_of(o):
     n = o.data.materials[0].name if o.data.materials else o.name
-    return "eyes" if "eye" in n else "teeth" if "Teeth" in n else n
+    n = {"Wolf3D_Outfit_Top": "top", "Wolf3D_Teeth": "teeth"}.get(n, n)
+    return "eyes" if "eye" in n.lower() else "teeth" if "teeth" in n.lower() else n
 
 def img_of(mat, socket):
     nt = mat.node_tree
@@ -138,6 +189,20 @@ orm = np.zeros((A, A, 4), np.float32); orm[...] = (1.0, 0.6, 0.0, 1.0)
 def bsdf_of(mat):
     return next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
 
+relink_images()
+if APPLY_XFORM:
+    # avval armatura (bolalari joyida qoladi), keyin mesh'lar — hammasi identity transformga
+    for group in ([arm], meshes):
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in group:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    print("xform applied", [tuple(round(x, 3) for x in o.matrix_world.to_scale()) for o in [arm] + meshes][:3])
+if STRIP_PREFIX:
+    strip_prefix(arm)
+if MORPHS and not LOD1:
+    add_morphs(meshes, MORPHS)
 done = set()
 PARTS = {o.name: part_of(o) for o in meshes}
 if LOD1:
@@ -158,7 +223,7 @@ for o in meshes:
                 px, TIE_MASK = restripe(px)
             put(col, px, u0, v0, s)
         else:   # tekis rang (tana: 1×1 tekstura)
-            c = (np.array(list(b.pixels[:4])) if b else np.array(list(bsdf_of(mat).inputs["Base Color"].default_value)))
+            c = (np.array(list(b.pixels[:4])) if b and len(b.pixels) >= 4 else np.array(list(bsdf_of(mat).inputs["Base Color"].default_value)))
             put(col, np.tile(c.astype(np.float32), (n, n, 1)), u0, v0, s)
         nm = img_of(mat, "Normal")
         if nm:
@@ -171,6 +236,19 @@ for o in meshes:
         if part == "eyes":
             rough = 0.25
         put(orm, np.tile(np.array([1.0, rough, metal, 1.0], np.float32), (n, n, 1)), u0, v0, s)
+    if part == "glasses":
+        # atlas materiali opaque — yarim shaffof oynalar oq dog' bo'lib ko'rinadi: UV markazidagi alfa < 0.5 yuzalar o'chiriladi (ramka qoladi)
+        import bmesh
+        gi = img_of(mat, "Base Color"); gw, gh = gi.size
+        gp = np.empty(gw * gh * 4, np.float32); gi.pixels.foreach_get(gp); gp = gp.reshape(gh, gw, 4)
+        bm = bmesh.new(); bm.from_mesh(o.data); uvk = bm.loops.layers.uv.active
+        dead = []
+        for f in bm.faces:
+            u = sum(l[uvk].uv[0] for l in f.loops) / len(f.loops); v = sum(l[uvk].uv[1] for l in f.loops) / len(f.loops)
+            if gp[min(max(int(v * gh), 0), gh - 1), min(max(int(u * gw), 0), gw - 1), 3] < 0.5:
+                dead.append(f)
+        bmesh.ops.delete(bm, geom=dead, context="FACES"); bm.to_mesh(o.data); bm.free()
+        print("glasses lens faces removed", len(dead))
     # UV → slot (shim UV'si u bo'yicha 0..2: har yuz o'z butun qismiga suriladi)
     me = o.data; uvl = me.uv_layers.active; uvname = uvl.name
     k = n / A; base_u = u0 + PAD / A; base_v = v0 + PAD / A
@@ -256,7 +334,7 @@ for g, objs in groups.items():
 
 bpy.ops.object.select_all(action="SELECT")
 extra = dict(export_morph=False, export_animations=False, export_materials="PLACEHOLDER") if LOD1 else \
-    dict(export_morph=True, export_animations=True, export_image_format="WEBP", export_image_quality=90)
+    dict(export_morph=True, export_animations=not NO_ANIM, export_image_format="WEBP", export_image_quality=90)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_yup=True, export_skins=True,
                           export_vertex_color="NONE", **extra)
 tris = {}
