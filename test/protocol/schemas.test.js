@@ -171,7 +171,7 @@ test("sxema chegaralari kod bilan bir xil: MAX_PAYLOAD, GUEST_OK, MODELS", () =>
   assert.deepStrictEqual([...GUEST_OK].sort(), [...S.GUEST_CLIENT].sort());
   assert.deepStrictEqual(S.MODELS, config.MODELS);
   // permission.js chegaralari (MAX_PROMPT/MAX_DETAIL/MAX_LABEL) eksport qilinmaydi — matndan
-  const src = fs.readFileSync(path.join(ROOT, "server", "permission.js"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "server", "runtime", "tmux-cpanel", "permission.js"), "utf8");
   for (const [name, v] of [["MAX_PROMPT", S.LIMITS.prompt], ["MAX_DETAIL", S.LIMITS.detail], ["MAX_LABEL", S.LIMITS.label]]) {
     assert.match(src, new RegExp(`const ${name} = ${v};`), name);
   }

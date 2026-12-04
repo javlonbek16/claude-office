@@ -131,7 +131,8 @@ function createWorld(tmp, closer = null) {
       if (fmt.startsWith("#{mouse_any_flag}")) return "0 500\n";
       return dims(t) + "\n";
     }
-    if (cmd === "capture-pane") return screen(t)[6];
+    // ruxsat aniqlash (adapter detectPermission: 80 qator, -E siz) — captures; qolgani (ko'zgu) — ekran
+    if (cmd === "capture-pane") return args.includes("-80") && !args.includes("-E") ? w.captures[t] || "" : screen(t)[6];
     return "";
   }
 
@@ -229,7 +230,7 @@ async function startServer({ guest = false, guestAuthed = () => true, maxGuests,
     source, interval: 5000, warn,
     guestShare: createGuestShare({ file: shareFile, warn }).read,
     guestView: (s) => guestView(s, { showBranch: false }),
-    enrich: composeEnrich([createPermissionEnricher({ runtime, capture: async (p) => world.captures[p] || "" }), serviceWatch.observe], { warn }),
+    enrich: composeEnrich([createPermissionEnricher({ runtime }), serviceWatch.observe], { warn }),
     guestOffices: guest ? ["cp-a"] : null,
   });
   const audits = [];

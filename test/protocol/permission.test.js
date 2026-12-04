@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
-const { detectWithId } = require("../../server/permission");
+const { detectWithId, createPermissionOps } = require("../../server/runtime/tmux-cpanel/permission");
 const { createPermissionEnricher } = require("../../server/permission-wire");
 const { validate, PermissionCore, Agent } = require("./schemas.cjs");
 const { fx } = require("./harness");
@@ -66,7 +66,10 @@ test("enricher: waiting agentga permission qo'shiladi, natijaviy agent Agent sxe
   const agent = (pane, state) => ({ role: "r", pane, state, when: "", what: "", tokens: { today: 0, total: 0, ctx: 0, helpers: 0, parts: [] }, helpers: [] });
   const st = { agents: [agent("%1", "waiting"), agent("%2", "busy"), agent("%3", "waiting"), { ...agent("%4", "waiting"), permission: { stale: 1 } }] };
   const caps = { "%1": fx("plan.txt"), "%2": fx("bash-curl.txt"), "%3": fx("after-answer.txt"), "%4": fx("after-deny.txt") };
-  await createPermissionEnricher({ capture: async (p) => caps[p] })(st);
+  // R2c: aniqlash adapterda — ofis tarkibi adapter snapshot'idan (observe), capture soxta
+  const ops = createPermissionOps({ pollCapture: async (p) => caps[p] });
+  ops.observe({ "cp-a": { agents: st.agents } });
+  await createPermissionEnricher({ detect: async (office, panes) => (await ops.detectPermission({ office, panes })).permissions })(st, "cp-a");
   assert.strictEqual(st.agents[0].permission.type, "plan");
   assert.ok(Number.isInteger(st.agents[0].permission.since) && st.agents[0].permission.since > 1e12, "since — epoch ms");
   assert.ok(!("permission" in st.agents[1]), "busy — capture qilinmaydi");

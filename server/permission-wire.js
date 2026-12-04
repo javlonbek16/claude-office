@@ -1,26 +1,28 @@
-// Ruxsat dialoglari (permission.js) ni poller va ws'ga ulash: aniqlash (poller enrich) va javob (answer_permission).
-// Ekran o'qish va tugma yuborish AgentRuntime orqali (captureText, sendKeys) — testlarda soxtasi bilan.
+// Ruxsat dialoglarini poller va ws'ga ulash: aniqlash (poller enrich) va javob (answer_permission).
+// R2c: dialog parseri, eskirish tekshiruvi, pane egaligi va tugmalar — AgentRuntime adapterida (detectPermission,
+// answerPermission); bu yerda faqat wire kadri (permission.since), mehmon rad etish, log va audit.
 "use strict";
 
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
 const { ERR_RUNTIME } = require("./runtime/port");
-const permission = require("./permission");
-const { isOfficePane } = require("./security");
 const log = require("./log").createLogger("permission-wire");
 const permLog = require("./log").createLogger("permission");
 
 const PANE_RE = /^%\d+$/;
-const LINES = 80; // permission.js WINDOW bilan bir xil: odatiy Edit diff'i sig'sin
+const ID_RE = /^[0-9a-f]{12}$/;
+const SAFE_WORD_RE = /^[a-z_]{1,16}$/;
+const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
 
-// Poller enrich: `waiting` agentlar pane'i capture qilinadi (parallel), dialog topilsa agents[i].permission.
-// permission.since — shu id birinchi aniqlangan vaqt (ms); ofis bo'yicha `${pane}:${id}` kaliti bilan saqlanadi,
-// tikda ko'rinmagan kalitlar o'chiriladi (yangi dialog — yangi since). Tiklar orasida barqaror: state dedupe buzilmaydi
+// Poller enrich: `waiting` agentlar pane'lari bitta detectPermission bilan so'raladi (adapter ularni parallel o'qiydi),
+// dialog topilsa agents[i].permission. permission.since — shu id birinchi aniqlangan vaqt (ms); ofis bo'yicha
+// `${pane}:${id}` kaliti bilan saqlanadi, tikda ko'rinmagan kalitlar o'chiriladi (yangi dialog — yangi since).
+// Tiklar orasida barqaror: state dedupe buzilmaydi. waiting agent bo'lmasa ham so'raladi — adapter keshi yangilanadi.
+// detect(office, panes) -> {<pane>: permission} (testlarda soxtasi); runtime.capabilities.permissions false — so'ralmaydi
 function createPermissionEnricher({
   runtime,
-  capture = async (pane) => (await runtime.call("captureText", { pane, lines: LINES })).text,
-  detect = permission.detectWithId,
+  detect = async (office, panes) => (await runtime.call("detectPermission", { office, panes })).permissions,
   now = Date.now,
 } = {}) {
   const sinceBy = new Map(); // sess -> Map<`${pane}:${id}`, ms>
@@ -29,28 +31,26 @@ function createPermissionEnricher({
     const office = typeof sess === "string" ? sess : "";
     const prev = sinceBy.get(office) || new Map();
     const cur = new Map();
-    await Promise.all(agents.map(async (a) => {
-      if (!a || typeof a !== "object") return;
+    const waiting = [];
+    for (const a of agents) {
+      if (!a || typeof a !== "object") continue;
       delete a.permission;
-      if (a.state !== "waiting" || typeof a.pane !== "string" || !PANE_RE.test(a.pane)) return;
-      let perm = null;
-      try { perm = detect(a.pane, await capture(a.pane)); } catch { perm = null; }
-      if (!perm) return;
-      const k = `${a.pane}:${perm.id}`;
-      const since = cur.get(k) || prev.get(k) || now();
-      cur.set(k, since);
-      a.permission = { ...perm, since };
-    }));
+      if (a.state === "waiting" && typeof a.pane === "string" && PANE_RE.test(a.pane)) waiting.push(a);
+    }
+    if (!runtime || runtime.capabilities.permissions) {
+      let found = null;
+      try { found = await detect(office, [...new Set(waiting.map((a) => a.pane))]); } catch { found = null; }
+      for (const a of waiting) {
+        const perm = own(found, a.pane) ? found[a.pane] : null;
+        if (!perm || typeof perm !== "object") continue;
+        const k = `${a.pane}:${perm.id}`;
+        const since = cur.get(k) || prev.get(k) || now();
+        cur.set(k, since);
+        a.permission = { ...perm, since };
+      }
+    }
     if (cur.size) sinceBy.set(office, cur);
     else sinceBy.delete(office);
-  };
-}
-
-// permission.answer uchun runtime adapteri: interaktiv yo'l poll navbatini kutmaydi (urgent), xato tashlanadi
-function answerDeps(runtime) {
-  return {
-    capture: async (pane) => (await runtime.call("captureText", { pane, lines: LINES, urgent: true })).text,
-    sendKeys: async (pane, keys, { literal } = {}) => (await runtime.call("sendKeys", { pane, keys, literal: !!literal })).sent,
   };
 }
 
@@ -75,10 +75,24 @@ function createAuditWriter(file = AUDIT_FILE, { warn = log.warn } = {}) {
 
 const str = (x, n) => (typeof x === "string" && x.length <= n ? x : null);
 
+const word = (x) => (typeof x === "string" && SAFE_WORD_RE.test(x) ? x : "-");
+
+// Adapterga faqat ofis, pane, id va javob boradi; eskirish, variant va pane egaligini adapter o'zi tekshiradi
+const runtimeAnswer = (runtime) => (msg, office) => runtime.call("answerPermission", {
+  office, pane: msg.pane, id: msg.id, choice: msg.choice, ...(msg.confirm !== undefined ? { confirm: msg.confirm } : {}),
+});
+
 // ws `answer_permission` uchun: ({pane, id, choice, confirm?}, {guest, state, kick, office, who}) -> {ok, err?}
-// isOfficePane har doim beriladi (permission.answer usiz rad etadi); har urinish `log` va `audit` ga yoziladi
-function createAnswerHandler({ runtime, answer = permission.answer, log = permLog.warn, audit = null, now = () => new Date() } = {}) {
-  const deps = answerDeps(runtime);
+// Mehmon (guest belgilanmagan ham) — adapterga bormay rad. Har urinish `log` (natija, pane, type, kind, id — pane matni,
+// prompt va label hech qachon) va `audit` ga yoziladi. answer(msg, office) -> {ok, err?, type?, kind?} (testlarda soxtasi)
+function createAnswerHandler({ runtime, answer = runtimeAnswer(runtime), log = permLog.warn, audit = null, now = () => new Date() } = {}) {
+  const logLine = (msg, r, meta) => {
+    const pane = msg && typeof msg.pane === "string" && PANE_RE.test(msg.pane) ? msg.pane : "-";
+    const id = msg && typeof msg.id === "string" && ID_RE.test(msg.id) ? msg.id : "-";
+    try {
+      log(`answer_permission ${r.ok ? "ok" : r.err} pane=${pane} type=${word(meta && meta.type)} kind=${word(meta && meta.kind)} id=${id}`);
+    } catch {}
+  };
   const record = (msg, { state, office, who, r }) => {
     if (!audit) return;
     // type/kind poller keshidan (javobdan oldingi holat)
@@ -95,11 +109,23 @@ function createAnswerHandler({ runtime, answer = permission.answer, log = permLo
     });
   };
   const handler = async (msg, { guest, state, kick, office = null, who = "local" } = {}) => {
+    const m = msg && typeof msg === "object" ? msg : {};
     let r;
-    try {
-      r = await answer(msg, { ...deps, guest, state, kick, isOfficePane, log });
-    } catch {
-      r = { ok: false, err: ERR_RUNTIME };
+    if (guest !== false) {
+      r = { ok: false, err: "guest" };
+      logLine(m, r, null);
+    } else {
+      try {
+        const res = await answer(m, office);
+        const ok = !!(res && res.ok === true);
+        r = ok ? { ok: true } : { ok: false, err: res && typeof res.err === "string" && res.err ? res.err : ERR_RUNTIME };
+        if (ok && typeof kick === "function") {
+          try { kick(); } catch {}
+        }
+        logLine(m, r, res);
+      } catch {
+        r = { ok: false, err: ERR_RUNTIME };
+      }
     }
     record(msg, { state, office, who, r });
     return r;
@@ -110,4 +136,4 @@ function createAnswerHandler({ runtime, answer = permission.answer, log = permLo
   return handler;
 }
 
-module.exports = { createPermissionEnricher, createAnswerHandler, answerDeps, createAuditWriter, AUDIT_FILE };
+module.exports = { createPermissionEnricher, createAnswerHandler, createAuditWriter, AUDIT_FILE };
