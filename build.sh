@@ -9,17 +9,24 @@ src="$(cd "$(dirname "$0")" && pwd)"
 commercial="${COMMERCIAL:-}"
 [ "${1:-}" = "--commercial" ] && { commercial=1; shift; }
 out="${1:?Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>}"
-# rm -rf dan oldin himoya (T-11): bo'sh, "/", $HOME, manba repo yoki uning ota papkasi — rad etiladi.
+# rm -rf dan oldin himoya (T-11): bo'sh, "/", $HOME (yoki uning ota papkasi), manba repo, uning ota papkasi yoki
+# ichidagi papka (.git, server, public...) — rad etiladi. Repo ichida faqat dist/ (va uning ichi) ruxsat.
 # Yo'l symlink va ".." lar ochilib solishtiriladi (hali yo'q qismi eng yaqin mavjud ota papkadan quriladi).
+# $HOME — env va os.userInfo() dan (ikkalasi ham); uy papkasi aniqlanmasa yoki node yiqilsa — rad (fail-closed).
 [ -n "$out" ] || { echo "build.sh: chiqish papkasi bo'sh" >&2; exit 2; }
 if ! bad="$(CO_OUT="$out" CO_SRC="$src" node -e '
-const fs = require("fs"), path = require("path");
+const fs = require("fs"), os = require("os"), path = require("path");
 const real = (p) => { p = path.resolve(p); const rest = [];
   for (;;) { try { return path.join(fs.realpathSync(p), ...rest); } catch { const d = path.dirname(p); if (d === p) return p; rest.unshift(path.basename(p)); p = d; } } };
-const o = real(process.env.CO_OUT), s = real(process.env.CO_SRC), h = process.env.HOME ? real(process.env.HOME) : null;
-if (o === path.parse(o).root || o === h || o === s || s.startsWith(o + path.sep)) { console.log(o); process.exit(1); }
+let uh = ""; try { uh = os.userInfo().homedir || ""; } catch {}
+const homes = [process.env.HOME || "", uh].filter(Boolean).map(real);
+const o = real(process.env.CO_OUT), s = real(process.env.CO_SRC);
+const within = (a, b) => a === b || a.startsWith(b + path.sep); // a — b ning ozi yoki ichida
+const inSrcOk = within(o, s) && o !== s && path.relative(s, o).split(path.sep)[0] === "dist";
+const bad = !homes.length || o === path.parse(o).root || within(s, o) || (within(o, s) && !inSrcOk) || homes.some((h) => within(h, o));
+if (bad) { console.log(o); process.exit(1); }
 ')"; then
-  echo "build.sh: chiqish papkasi xavfli, rad etildi: $out${bad:+ ($bad)} — ildiz, \$HOME, manba repo yoki uning ota papkasi bo'lmasin" >&2
+  echo "build.sh: chiqish papkasi xavfli, rad etildi: $out${bad:+ ($bad)} — ildiz, \$HOME, manba repo, uning ota yoki ichki papkasi bo'lmasin (repo ichida faqat dist/)" >&2
   exit 2
 fi
 rm -rf -- "$out"
