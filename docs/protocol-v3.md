@@ -66,6 +66,8 @@ Server tekshiruvi v2 dagi `authorizePane` o'rniga id → shu ofisdagi agent yoki
 - Versiya faqat ikki joyda tekshiriladi:
   - `normalize(frame)` — kelgan kadrni ichki shaklga keltiradi. v2 kadrida agent uchun `agentId := pane`, servis uchun `serviceId := pane`; `err: "pane"` → `"agent"`. v3 kadri o'zgarishsiz o'tadi.
   - `wire(msg)` — yuboriladigan xabarni tayyorlaydi: v3 da `{agentId}` yoki `{serviceId}`, v2 da `{pane: <shu id>}`.
+- `normalize` kelishilgan versiyaga emas, kadr shakliga qaraydi (`pane` bor/yo'q, `agentId`/`serviceId` bor/yo'q; prefiks emas). Sabab: server `hello {v: 3}` bilan klient javobi orasida yuborgan `notifs`/`state` hali v2 shaklida keladi (§6.4).
+- Klient `hello` ni ulanganda emas, server `hello` sidan keyin yuboradi, `office`/`watch` ni qayta yuborish shundan keyin. Server `hello` si ~2 s ichida kelmasa, klient v2 deb hisoblaydi: `hello {v: 2}`, keyin `office`/`watch` v2 shaklida.
 - Klient ichida (store, UI, sahna) kalit faqat `agentId`/`serviceId`. `pane` faqat adapter ichida qoladi. Klient `a_`/`s_` prefiksiga tayanmaydi.
 - `store.caps`:
   - v3 da — `hello.caps` dan olinadi. `err: "cap"` kelsa, klient toast ko'rsatadi va `caps` ni yangilashni kutadi;
