@@ -1,9 +1,13 @@
-// claude-office build tekshiruvi (SA, 2026-12-03): node tools/buildcheck.cjs <build-papka> (tools/deploy.sh build'dan keyin chaqiradi)
+// claude-office build tekshiruvi (SA, 2026-12-03): node tools/buildcheck.cjs <build-papka> [package-lock.json] (tools/deploy.sh build'dan keyin chaqiradi)
 // 1) server/config.js THREE_FILES dagi har fayl build'da bormi
 // 2) public/src/**/*.js dagi statik import'lar (nisbiy, "three", "three/addons/...") build'da hal bo'ladimi
 // 3) three ichidagi o'zaro import'lar (masalan EffectComposer -> Pass) ham hal bo'ladimi
+// 4) build package.json dagi har runtime paket build'ning node_modules ida bor va versiyasi package-lock.json dagidek
+//    (lock — 2-argument, standart: shu repodagi package-lock.json; tekshiruv tools/depcheck.cjs dan)
 const fs = require("fs"), path = require("path");
+const { readLock, checkInstalled } = require("./depcheck.cjs");
 const out = path.resolve(process.argv[2] || "/tmp/co-build");
+const lockFile = path.resolve(process.argv[3] || path.join(__dirname, "..", "package-lock.json"));
 const cfg = require(path.join(out, "server/config.js"));
 const T = cfg.THREE_FILES || {};
 const threeDir = path.join(out, "node_modules/three");
@@ -36,5 +40,7 @@ for (const f of walk(srcRoot)) {
     else if (sp.startsWith(".")) { const t = path.resolve(path.dirname(f), sp); if (!fs.existsSync(t)) miss(`${path.relative(out, f)} -> ${sp}`); }
   }
 }
-console.log(bad ? `XATO: ${bad} ta muammo` : "OK: whitelist va statik import'lar build'da hal bo'ladi");
+const deps = Object.keys(JSON.parse(fs.readFileSync(path.join(out, "package.json"), "utf8")).dependencies || {});
+for (const p of checkInstalled({ lock: readLock(lockFile), nmRoot: out, only: deps })) { bad++; console.log(p); }
+console.log(bad ? `XATO: ${bad} ta muammo` : `OK: whitelist va statik import'lar build'da hal bo'ladi, ${deps.length} ta runtime paket versiyasi lock'dagidek`);
 process.exit(bad ? 1 : 0);

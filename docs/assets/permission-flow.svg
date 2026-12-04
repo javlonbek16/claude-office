@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-labelledby="title desc">
+<title id="title">Permission requests</title>
+<desc id="desc">A teammate's tool asks for permission in its terminal. The office server spots the dialog and shows it in the browser. You click Yes; the server re-checks that the dialog is still open and types the answer into the terminal, and the teammate continues.</desc>
+<style>
+text{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;fill:#E6E9F0}
+.h{font-size:20px;font-weight:600;fill:#F5F7FA}
+.sub{font-size:13px;fill:#98A0B3}
+.m{font-size:12px;fill:#98A0B3}
+.r{font-size:13px;font-weight:600}
+.s{font-size:12px}
+.tk{font-size:11px;fill:#98A0B3}
+.cap{font-size:11px;font-weight:600;letter-spacing:.06em;fill:#98A0B3}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.btn{font-size:12px;font-weight:600}
+.card{fill:#1C212C;stroke:#343C4D}
+.edge{stroke:#4A5366;stroke-width:1.5;fill:none}
+.pk{opacity:0}
+.num{font-size:11px;font-weight:700;fill:#E6E9F0}
+#dlg{animation:dlg 12s infinite}
+#res{opacity:0;animation:res 12s infinite}
+#pW{animation:pW 12s infinite}
+#pB{opacity:0;animation:pB 12s infinite}
+#a1{animation:a1 12s infinite linear}#a2{animation:a2 12s infinite linear}
+#b1{animation:b1 12s infinite linear}#b2{animation:b2 12s infinite linear}
+#s1{animation:s1 12s infinite}#s2{animation:s2 12s infinite}#s3{animation:s3 12s infinite}#s4{animation:s4 12s infinite}
+#ui{animation:ui 12s infinite}
+#flash{opacity:0;animation:flash 12s infinite}
+#cur{opacity:0;animation:cur 12s infinite ease-in-out}
+#toast{opacity:0;animation:toast 12s infinite}
+#caret{animation:caret 1s infinite steps(1)}
+@keyframes dlg{0%,3%{opacity:0}6%,64%{opacity:1}67%,100%{opacity:0}}
+@keyframes res{0%,65%{opacity:0}68%,94%{opacity:1}98%,100%{opacity:0}}
+@keyframes pW{0%,4%{opacity:0}6%,65%{opacity:1}67%,100%{opacity:0}}
+@keyframes pB{0%,4%{opacity:1}6%,65%{opacity:0}67%,100%{opacity:1}}
+@keyframes a1{0%,7%{opacity:0;transform:translate(334px,200px)}8%{opacity:1;transform:translate(334px,200px)}14%{opacity:1;transform:translate(388px,200px)}15%,100%{opacity:0;transform:translate(388px,200px)}}
+@keyframes a2{0%,15%{opacity:0;transform:translate(572px,200px)}16%{opacity:1;transform:translate(572px,200px)}22%{opacity:1;transform:translate(626px,200px)}23%,100%{opacity:0;transform:translate(626px,200px)}}
+@keyframes b1{0%,45%{opacity:0;transform:translate(626px,270px)}46%{opacity:1;transform:translate(626px,270px)}52%{opacity:1;transform:translate(572px,270px)}53%,100%{opacity:0;transform:translate(572px,270px)}}
+@keyframes b2{0%,57%{opacity:0;transform:translate(388px,270px)}58%{opacity:1;transform:translate(388px,270px)}64%{opacity:1;transform:translate(334px,270px)}65%,100%{opacity:0;transform:translate(334px,270px)}}
+@keyframes s1{0%,12%{fill:#343C4D}14%,72%{fill:#C28A35}76%,100%{fill:#343C4D}}
+@keyframes s2{0%,15%{fill:#343C4D}17%,72%{fill:#C28A35}76%,100%{fill:#343C4D}}
+@keyframes s3{0%,51%{fill:#343C4D}53%,72%{fill:#2A9D66}76%,100%{fill:#343C4D}}
+@keyframes s4{0%,56%{fill:#343C4D}58%,72%{fill:#2A9D66}76%,100%{fill:#343C4D}}
+@keyframes ui{0%,21%{opacity:0;transform:translate(0,8px)}24%,66%{opacity:1;transform:translate(0,0)}70%,100%{opacity:0;transform:translate(0,0)}}
+@keyframes flash{0%,41%{opacity:0}43%{opacity:.4}47%,100%{opacity:0}}
+@keyframes cur{0%,28%{opacity:0;transform:translate(900px,330px)}30%{opacity:1;transform:translate(900px,330px)}40%{opacity:1;transform:translate(686px,258px)}42%{opacity:1;transform:translate(686px,258px) scale(.85)}44%,48%{opacity:1;transform:translate(686px,258px)}52%,100%{opacity:0;transform:translate(686px,258px)}}
+@keyframes toast{0%,66%{opacity:0}69%,90%{opacity:1}94%,100%{opacity:0}}
+@keyframes caret{0%{opacity:1}50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<marker id="ah" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#4A5366"/></marker>
+</defs>
+
+<rect x=".5" y=".5" width="959" height="419" rx="16" fill="#11141B" stroke="#343C4D"/>
+<text class="h" x="32" y="44">Permission requests</text>
+<text class="sub" x="32" y="66">When a teammate's tool needs approval, you answer from the browser. No terminal needed.</text>
+
+<text class="cap" x="32" y="100">TEAMMATE TERMINAL</text>
+<text class="cap" x="480" y="100" text-anchor="middle">OFFICE SERVER</text>
+<text class="cap" x="628" y="100">BROWSER</text>
+
+<!-- terminal -->
+<rect x="32" y="112" width="300" height="232" rx="12" fill="#0B0D12" stroke="#343C4D"/>
+<line x1="32" y1="144" x2="332" y2="144" stroke="#272E3C"/>
+<circle cx="52" cy="128" r="4" fill="#4A5366"/><circle cx="66" cy="128" r="4" fill="#4A5366"/><circle cx="80" cy="128" r="4" fill="#4A5366"/>
+<text class="mono" x="96" y="132" style="font-size:11px;fill:#98A0B3">backend-dev</text>
+<g id="pW"><rect x="248" y="119" width="72" height="18" rx="9" fill="rgba(255,184,77,.15)" stroke="rgba(255,184,77,.45)"/><text x="284" y="132" text-anchor="middle" style="font-size:11px;font-weight:600;fill:#FFB84D">waiting</text></g>
+<g id="pB"><rect x="248" y="119" width="72" height="18" rx="9" fill="rgba(63,208,138,.14)" stroke="rgba(63,208,138,.35)"/><text x="284" y="132" text-anchor="middle" style="font-size:11px;font-weight:600;fill:#3FD08A">busy</text></g>
+<text class="mono" x="48" y="170"><tspan fill="#3FD08A">●</tspan> Bash(npm test)</text>
+<g id="dlg">
+<rect x="44" y="182" width="276" height="96" rx="6" fill="none" stroke="#4A5366"/>
+<text class="mono" x="56" y="203">Do you want to proceed?</text>
+<text class="mono" x="56" y="225" fill="#F6B497">&gt; 1. Yes</text>
+<text class="mono" x="56" y="245" fill="#98A0B3">  2. Yes, don't ask again</text>
+<text class="mono" x="56" y="265" fill="#98A0B3">  3. No</text>
+</g>
+<g id="res">
+<text class="mono" x="56" y="200" fill="#98A0B3">  Running tests…</text>
+<text class="mono" x="56" y="222" fill="#3FD08A">  ✓ 42 passed</text>
+</g>
+<text class="mono" x="48" y="322" fill="#98A0B3">&gt;</text>
+<rect id="caret" x="60" y="312" width="7" height="13" fill="#98A0B3"/>
+
+<!-- lanes -->
+<line class="edge" x1="334" y1="200" x2="389" y2="200" marker-end="url(#ah)"/>
+<text class="tk" x="361" y="192" text-anchor="middle" fill="#FFB84D" style="fill:#FFB84D">ask</text>
+<line class="edge" x1="572" y1="200" x2="627" y2="200" marker-end="url(#ah)"/>
+<text class="tk" x="599" y="192" text-anchor="middle" style="fill:#FFB84D">ask</text>
+<line class="edge" x1="627" y1="270" x2="572" y2="270" marker-end="url(#ah)"/>
+<text class="tk" x="599" y="288" text-anchor="middle" style="fill:#3FD08A">answer</text>
+<line class="edge" x1="389" y1="270" x2="334" y2="270" marker-end="url(#ah)"/>
+<text class="tk" x="361" y="288" text-anchor="middle" style="fill:#3FD08A">key</text>
+
+<!-- server -->
+<rect class="card" x="390" y="160" width="180" height="140" rx="12"/>
+<circle id="s1" cx="410" cy="186" r="9" fill="#343C4D"/><text class="num" x="410" y="190" text-anchor="middle">1</text>
+<text class="s" x="426" y="190">spots the dialog</text>
+<circle id="s2" cx="410" cy="216" r="9" fill="#343C4D"/><text class="num" x="410" y="220" text-anchor="middle">2</text>
+<text class="s" x="426" y="220">shows it in the UI</text>
+<circle id="s3" cx="410" cy="246" r="9" fill="#343C4D"/><text class="num" x="410" y="250" text-anchor="middle">3</text>
+<text class="s" x="426" y="250">re-checks the pane</text>
+<circle id="s4" cx="410" cy="276" r="9" fill="#343C4D"/><text class="num" x="410" y="280" text-anchor="middle">4</text>
+<text class="s" x="426" y="280">types the answer</text>
+
+<!-- browser -->
+<rect x="628" y="112" width="300" height="232" rx="12" fill="#161A23" stroke="#343C4D"/>
+<g id="ui">
+<rect x="644" y="128" width="268" height="164" rx="10" fill="#1C212C" stroke="rgba(255,184,77,.45)"/>
+<circle cx="662" cy="150" r="5" fill="#FFB84D"/>
+<text class="r" x="674" y="155">Backend dev</text>
+<text class="tk" x="898" y="155" text-anchor="end" style="fill:#FFB84D">needs permission</text>
+<text class="s" x="660" y="182">Run a shell command?</text>
+<rect x="660" y="192" width="236" height="26" rx="6" fill="#0B0D12"/>
+<text class="mono" x="670" y="209">npm test</text>
+<rect x="660" y="236" width="60" height="36" rx="8" fill="#F0916B"/>
+<text class="btn" x="690" y="258" text-anchor="middle" style="fill:#0B0D12">Yes</text>
+<rect id="flash" x="660" y="236" width="60" height="36" rx="8" fill="#FFFFFF"/>
+<rect x="728" y="236" width="104" height="36" rx="8" fill="#272E3C" stroke="#343C4D"/>
+<text class="btn" x="780" y="258" text-anchor="middle">Yes, always</text>
+<rect x="840" y="236" width="56" height="36" rx="8" fill="#272E3C" stroke="#343C4D"/>
+<text class="btn" x="868" y="258" text-anchor="middle">No</text>
+</g>
+<g id="toast">
+<rect x="702" y="302" width="152" height="28" rx="14" fill="rgba(63,208,138,.14)" stroke="rgba(63,208,138,.35)"/>
+<text class="s" x="778" y="320" text-anchor="middle" style="fill:#3FD08A;font-weight:600">✓ Answered: Yes</text>
+</g>
+<path id="cur" d="M0 0V17L4.5 13L7.6 20L10.4 18.8L7.4 12H13Z" fill="#F5F7FA" stroke="#0B0D12" stroke-width="1.2" stroke-linejoin="round"/>
+
+<circle id="a1" class="pk" r="5" fill="#FFB84D"/><circle id="a2" class="pk" r="5" fill="#FFB84D"/>
+<circle id="b1" class="pk" r="5" fill="#3FD08A"/><circle id="b2" class="pk" r="5" fill="#3FD08A"/>
+
+<text class="m" x="32" y="390">“Yes, always” asks for a second confirmation · folder-trust prompts stay in the terminal · guests can only watch</text>
+</svg>
