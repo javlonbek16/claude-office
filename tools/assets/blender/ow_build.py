@@ -1,6 +1,6 @@
 # blender -b --disable-autoexec <office_worker.blend> --python tools/assets/blender/ow_build.py -- <out.glb> <armature> [--hair-smooth 3.5]
-# Fab Office Worker → bitta atlas material (rang/normal/ORM, 1024) + 2 mesh (bosh: morph'lar bilan; tana: morph'siz) = 2 draw call.
-# Dekimatsiya obyektma-obyekt (soch va bosh kesilmaydi). COLOR_0.r = qism id / 8 (rol rangini tint qilish uchun).
+# Fab Office Worker → bitta atlas material (rang/normal 2048 WebP, ORM 256) + 2 mesh (bosh: morph'lar bilan; tana: morph'siz) = 2 draw call.
+# Dekimatsiya obyektma-obyekt (bosh, tana/qo'l, soch kesilmaydi). TEXCOORD_1.x = qism id / 8 (rol rangini tint qilish uchun; gltfpack -kv).
 import bpy, sys, numpy as np
 
 args = sys.argv[sys.argv.index("--") + 1:]
