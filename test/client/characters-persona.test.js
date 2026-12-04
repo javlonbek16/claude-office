@@ -36,15 +36,15 @@ test("20 xodimli ofisda ayol ham, erkak ham bor", () => {
 });
 
 test("lookFor: kiyim/soch/tana maydonlari to'liq va ruxsat etilgan qiymatlarda", () => {
-  const OUT = ["sweater", "tshirt", "shirt", "blazer", "hoodie"], HAIR = ["parted", "buzz", "bald", "long", "bun"];
+  const OUT = ["sweater", "tshirt", "shirt", "blazer", "hoodie"], HAIR = ["parted", "buzz", "bald", "bun", "quiff", "curly", "afro", "bob", "long", "ponytail", "bunTop"];
   for (const r of ROLES) {
     const L = lookFor(r);
     assert.ok(OUT.includes(L.outfit), `${r} outfit ${L.outfit}`);
     assert.ok(HAIR.includes(L.hairStyle), `${r} hair ${L.hairStyle}`);
     assert.ok(L.height >= 0.92 && L.height <= 1.06, `${r} height ${L.height}`);
     assert.ok(L.build >= -0.006 && L.build <= 0.02, `${r} build ${L.build}`);
-    if (["long", "bun"].includes(L.style)) assert.ok(["long", "bun"].includes(L.hairStyle), `${r}: ayol sochi`);
+    if (["long", "bun"].includes(L.style)) assert.ok(["long", "bun", "bob", "ponytail", "bunTop", "curly"].includes(L.hairStyle), `${r}: ayol sochi`);
   }
   assert.ok(new Set(ROLES.map((r) => lookFor(r).outfit)).size >= 4, "kamida 4 kiyim turi");
-  assert.ok(new Set(ROLES.map((r) => lookFor(r).hairStyle)).size >= 4, "kamida 4 soch turmagi");
+  assert.ok(new Set(ROLES.map((r) => lookFor(r).hairStyle)).size >= 6, "kamida 6 soch turmagi");
 });

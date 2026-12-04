@@ -6,18 +6,18 @@ import { hashStr } from "../world/palette.js";
 const LOOK = {
   "team-lead": { hair: "#3b2a1a", skin: "#e0b48a", pants: "#2b2f3a", style: "short", acc: ["tie"], outfit: "blazer", tie: "#24304a", hairStyle: "parted", shoes: "#2a1d16", build: 0.004, height: 1.03 },
   "system-architect": { hair: "#8d8d8d", skin: "#d39a6a", pants: "#3a3f4b", style: "short", acc: ["glasses", "beard"], outfit: "shirt", hairStyle: "buzz", shoes: "#1b1b20", build: 0.016, height: 0.99 },
-  "project-manager": { hair: "#2c2440", skin: "#f8d6c0", pants: "#2f2a3a", style: "bun", acc: ["clipboard"], outfit: "blazer", hairStyle: "bun", shoes: "#1b1b20", build: 0, height: 0.98 },
+  "project-manager": { hair: "#2c2440", skin: "#f8d6c0", pants: "#2f2a3a", style: "bun", acc: ["clipboard"], outfit: "blazer", hairStyle: "bunTop", shoes: "#1b1b20", build: 0, height: 0.98 },
   "business-analyst": { hair: "#6e4423", skin: "#fbe0cf", pants: "#40394a", style: "long", acc: ["glasses"], outfit: "sweater", hairStyle: "long", shoes: "#5a4032", build: 0.002, height: 0.97 },
-  "backend-developer": { hair: "#1d1d1d", skin: "#c68e5f", pants: "#34465f", style: "short", acc: ["hood"], outfit: "hoodie", hairStyle: "buzz", shoes: "#e6e6e2", build: 0.01, height: 1.02 },
-  "frontend-developer": { hair: "#c99a3a", skin: "#e2ad7c", pants: "#9a8762", style: "short", acc: ["headphones"], outfit: "tshirt", hairStyle: "parted", shoes: "#e6e6e2", build: -0.004, height: 1.0 },
-  "qa-engineer": { hair: "#8e3b2f", skin: "#f5d0b5", pants: "#3a4a66", style: "long", acc: ["clipboard"], outfit: "tshirt", hairStyle: "long", shoes: "#e6e6e2", build: 0, height: 0.99 },
-  "database-engineer": { hair: "#5a3825", skin: "#eac09b", pants: "#30343c", style: "short", acc: ["cap", "beard"], outfit: "sweater", hairStyle: "parted", shoes: "#1b1b20", build: 0.02, height: 1.01 },
+  "backend-developer": { hair: "#1d1d1d", skin: "#c68e5f", pants: "#34465f", style: "short", acc: ["hood"], outfit: "hoodie", hairStyle: "curly", shoes: "#e6e6e2", build: 0.01, height: 1.02 },
+  "frontend-developer": { hair: "#c99a3a", skin: "#e2ad7c", pants: "#9a8762", style: "short", acc: ["headphones"], outfit: "tshirt", hairStyle: "quiff", shoes: "#e6e6e2", build: -0.004, height: 1.0 },
+  "qa-engineer": { hair: "#8e3b2f", skin: "#f5d0b5", pants: "#3a4a66", style: "long", acc: ["clipboard"], outfit: "tshirt", hairStyle: "ponytail", shoes: "#e6e6e2", build: 0, height: 0.99 },
+  "database-engineer": { hair: "#5a3825", skin: "#eac09b", pants: "#30343c", style: "short", acc: ["cap", "beard"], outfit: "sweater", hairStyle: "buzz", shoes: "#1b1b20", build: 0.02, height: 1.01 },
   "database-architect": { hair: "#b5b5b5", skin: "#e8c39e", pants: "#5d5a52", style: "short", acc: ["glasses"], outfit: "shirt", hairStyle: "bald", shoes: "#2a1d16", build: 0.008, height: 1.0 },
-  "security-engineer": { hair: "#111111", skin: "#a8744f", pants: "#1f2228", style: "short", acc: ["headband"], outfit: "sweater", hairStyle: "buzz", shoes: "#1b1b20", build: -0.005, height: 1.04 },
-  "devops-engineer": { hair: "#4a3b2b", skin: "#d9a27a", pants: "#34465f", style: "short", acc: ["cap", "beard"], outfit: "tshirt", hairStyle: "parted", shoes: "#3b3f46", build: 0.012, height: 1.0 },
-  "mobile-developer": { hair: "#3a2418", skin: "#fde4d6", pants: "#2c3446", style: "bun", acc: ["glasses"], outfit: "shirt", hairStyle: "bun", shoes: "#e6e6e2", build: -0.003, height: 0.97 },
+  "security-engineer": { hair: "#111111", skin: "#a8744f", pants: "#1f2228", style: "short", acc: ["headband"], outfit: "sweater", hairStyle: "afro", shoes: "#1b1b20", build: -0.005, height: 1.04 },
+  "devops-engineer": { hair: "#4a3b2b", skin: "#d9a27a", pants: "#34465f", style: "short", acc: ["cap", "beard"], outfit: "tshirt", hairStyle: "buzz", shoes: "#3b3f46", build: 0.012, height: 1.0 },
+  "mobile-developer": { hair: "#3a2418", skin: "#fde4d6", pants: "#2c3446", style: "bun", acc: ["glasses"], outfit: "shirt", hairStyle: "bob", shoes: "#e6e6e2", build: -0.003, height: 0.97 },
 };
-const HAIRS = ["#2b1d14", "#6e4423", "#c99a3a", "#1d1d1d", "#8e3b2f", "#5a3825", "#3b2a1a", "#9a9a9a"];
+const HAIRS = ["#1c1714", "#3b2417", "#5a3a22", "#c9a55a", "#8a3a22", "#2b1d14", "#6e4423", "#c99a3a", "#1d1d1d", "#8e3b2f", "#5a3825", "#3b2a1a", "#9a9a9a"];
 const SKINS = ["#f1c9a5", "#e0b48a", "#c68e5f", "#a8744f", "#eac09b", "#d39a6a"];
 const FEMALE_SKINS = ["#fbe0cf", "#f8d6c0", "#f5d0b5", "#fde4d6"];   // ayol xodimlar — faqat oq tanli
 const FEMALE_HAIRS = ["#3a2418", "#6b3e22", "#a0632e", "#d8b56a", "#1e1612", "#8a3b22"];   // to'q jigarrang, kashtan, karamel, sariq, qora, mis
@@ -26,7 +26,8 @@ const OUTFIT_POOL = ["tshirt", "shirt", "sweater", "hoodie", "blazer", "shirt"];
 const PANTS = ["#34465f", "#2b2f3a", "#9a8762", "#4a4d55", "#3a4a66", "#2a2a2e"];   // jinsi, to'q, xaki, kulrang, ko'k, qora
 const SHOES = ["#1b1b20", "#e6e6e2", "#2a1d16", "#3b3f46"];
 const BUILDS = [-0.005, 0, 0.004, 0.008, 0.014, 0.02];
-const MALE_HAIR = ["parted", "buzz", "parted", "bald"];
+const MALE_HAIR = ["parted", "buzz", "quiff", "curly", "afro", "bald", "parted", "quiff"];
+const FEMALE_HAIR = ["long", "bob", "ponytail", "bunTop", "curly", "long"];
 const ACCS = [[], ["glasses"], ["headphones"], ["cap"], ["beard"], ["glasses", "beard"]];
 
 // "backend-developer-2" → { base: "backend-developer", n: 2 }
@@ -52,15 +53,18 @@ export function lookFor(role) {
   L.height = 0.96 + ((h >>> 21) % 9) * 0.01;
   L.tie = L.outfit === "blazer" && (h >>> 24) % 2 ? "#24304a" : undefined;
   if (L.style !== "short") {
-    L.style = (h >>> 25) % 2 ? "bun" : "long";
-    L.hairStyle = L.style;
+    L.style = "long";
+    L.hairStyle = FEMALE_HAIR[(h >>> 25) % FEMALE_HAIR.length];
     L.hair = FEMALE_HAIRS[h % FEMALE_HAIRS.length];
     L.skin = FEMALE_SKINS[(h >>> 3) % FEMALE_SKINS.length];
     L.acc = (L.acc || []).filter((a) => a !== "beard");
     L.build = Math.min(L.build, 0.006);
     L.height -= 0.03;
     L.tie = undefined;
-  } else L.hairStyle = MALE_HAIR[(h >>> 26) % MALE_HAIR.length];
+  } else {
+    L.hairStyle = MALE_HAIR[(h >>> 26) % MALE_HAIR.length];
+    if (L.hairStyle === "afro" && (L.acc || []).some((a) => a === "headphones" || a === "cap")) L.hairStyle = "curly";   // aksessuar sochga kirmasin
+  }
   return L;
 }
 

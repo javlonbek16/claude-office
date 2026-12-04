@@ -89,8 +89,18 @@ async function loadGarments(base) {
         if (geo.getAttribute("color") && !geo.getAttribute("aGar")) { geo.setAttribute("aGar", geo.getAttribute("color")); geo.deleteAttribute("color"); }
         meshes[o.name] = o;
       });
-      out[sex] = { items: {}, lm: c.landmarks || {} };
+      out[sex] = { items: {}, lm: c.landmarks || {}, hair: {} };
       for (const [id, it] of Object.entries(c.items)) if (meshes[id]) out[sex].items[id] = { ...it, mesh: meshes[id], lod1: meshes[id + "_lod1"] || null };
+      if (c.hair) {
+        const hg = await loadGLB(base + c.hair.file), hm = {};
+        hg.scene.traverse((o) => {
+          if (!o.isSkinnedMesh && !o.isMesh) return;
+          const geo = o.geometry;
+          if (geo.getAttribute("color") && !geo.getAttribute("aGar")) { geo.setAttribute("aGar", geo.getAttribute("color")); geo.deleteAttribute("color"); }
+          hm[o.name] = o;
+        });
+        for (const st of c.hair.styles || []) if (hm[st]) out[sex].hair[st] = { mesh: hm[st], lod1: hm[st + "_lod1"] || null };
+      }
     } catch (err) { console.warn("[scene] kiyim yuklanmadi:", sex, err); }
   }
   return out;
@@ -162,6 +172,25 @@ function garmentMaterial(src, cols, look, female) {
         diffuseColor.rgb = (uMain * gw.r + uAccent * gw.g + uDetail * gw.b) * weave;`);
   };
   m.customProgramCacheKey = () => "office-garment-v1";
+  return m;
+}
+
+// Yangi sochlar (TA-2): rang = tint × (0.62 + 0.38 × COLOR_0.g) — tola izi; COLOR_0.b > 0.5 — rezinka (to'q)
+function hairMaterial(src, tint) {
+  const m = src.clone();
+  m.vertexColors = false; m.map = null; m.color.set("#ffffff"); m.roughness = 0.62; m.metalness = 0; m.side = THREE.DoubleSide;
+  const u = { uTint: { value: new THREE.Color(tint || "#2b1d14") } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec3 aGar;\nvarying vec3 vGar;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGar = aGar;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTint;\nvarying vec3 vGar;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        diffuseColor.rgb = mix(uTint * (0.62 + 0.38 * vGar.g), vec3(0.06), step(0.5, vGar.b));`);
+  };
+  m.customProgramCacheKey = () => "office-hair-v1";
   return m;
 }
 
@@ -354,9 +383,17 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   });
   // soch turmagi (va soqol)
   const HAIR = { parted: "Hair_SimpleParted", buzz: "Hair_Buzzed", long: "Hair_Long", bun: "Hair_Buns", bald: null };
+  // yangi turmaklar (TA-2, Head'ga bog'langan): bor bo'lsa UBC sochi o'rniga
+  const NEW_HAIR = { quiff: "hair_quiff", curly: "hair_curly_short", afro: "hair_afro", bob: "hair_bob", long: "hair_long", ponytail: "hair_ponytail", bunTop: "hair_bun_top" };
   let hs = look.hairStyle || (female ? (look.style === "bun" ? "bun" : "long") : (seed % 3 === 0 ? "buzz" : "parted"));
   if (!female && (look.acc || []).includes("cap") && hs !== "bald") hs = "buzz";   // kepka ostidan soch chiqmasin
-  const extras = HAIR[hs] ? [HAIR[hs]] : [];
+  const newHair = kit.garments && kit.garments[female ? "female" : "male"] && kit.garments[female ? "female" : "male"].hair[NEW_HAIR[hs]];
+  if (newHair) {
+    const mat = hairMaterial(newHair.mesh.material, look.hair);
+    lod0.push(bindTo(newHair.mesh, bones, mat, body.parent));
+    if (newHair.lod1) lod1.push(bindTo(newHair.lod1, bones, mat, body.parent));
+  }
+  const extras = !newHair && HAIR[hs] ? [HAIR[hs]] : !newHair && NEW_HAIR[hs] ? [female ? "Hair_Long" : "Hair_SimpleParted"] : [];
   if ((look.acc || []).includes("beard")) extras.push("Hair_Beard");
   let hm = null;
   for (const name of extras) {
