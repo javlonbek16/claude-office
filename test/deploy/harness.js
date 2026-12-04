@@ -151,6 +151,13 @@ function makeFixture() {
   // Jonli serverda (DEPLOY_STUB_LIVE=1) birinchi X-Forwarded-For so'rovida (deploy.sh jonli tekshiruvi, restartdan
   // keyin) DEPLOY_TEST_LOG_MODE bo'yicha logga yozadi — jonli log tekshiruvi uchun
   variant("dt-logs", () => prepend("server.js", LOG_HOOK));
+  // build.sh o'ziga kelgan CO_* muhitini DEPLOY_TEST_ENV_DUMP ga yozadi, haqiqiy build'ni bajaradi va 3 bilan chiqadi
+  // (build profili --ref yo'lida build.sh gacha yetadimi — smoke'siz, tez)
+  variant("dt-envdump", (r) => {
+    fs.renameSync(path.join(r, "build.sh"), path.join(r, "build-real.sh"));
+    fs.writeFileSync(path.join(r, "build.sh"), '#!/usr/bin/env bash\nenv | grep "^CO_" | sort >"${DEPLOY_TEST_ENV_DUMP:?}"\n' +
+      '"$(dirname "$0")/build-real.sh" "$@" || exit\nexit 3\n', { mode: 0o755 });
+  });
   git(repo, "branch", "-q", "-D", "dt-variant");
   const base = path.join(fixtureDir, "base");
   sh(path.join(repo, "build.sh"), [base]);
@@ -306,6 +313,8 @@ async function makeSandbox(t, { repo = null } = {}) {
     home: path.join(root, "home"),
     // Jonli serverning egasi tokeni (server o'zi yaratadi; deploy.sh standart yo'li — HOME'dan)
     tokenFile: path.join(root, "home", ".config", "cpanel", "office-owner.token"),
+    // Jonli build profili (deploy.sh standart yo'li — HOME'dan; testlar o'zi yozadi)
+    buildEnv: path.join(root, "home", ".config", "claude-office", "build.env"),
     live: path.join(root, "live", "claude-office"),
     cache: path.join(root, "cache"),
     calls: path.join(root, "calls.log"),
@@ -390,7 +399,7 @@ function deployPath(sb) { return path.join(sb.repo, "tools/deploy.sh"); }
 function assertSandboxed(sb, script = deployPath(sb), env = sb.env) {
   const out = sh(script, ["--print-config"], { env });
   const cfg = Object.fromEntries(out.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-  for (const k of ["LIVE", "CACHE", "LOG", "SERVER_LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL", "LIVE_TOKEN_FILE"]) {
+  for (const k of ["LIVE", "CACHE", "LOG", "SERVER_LOG", "PIDF", "GUEST_PIDF", "GUEST_SHAREF", "CPANEL", "LIVE_TOKEN_FILE", "BUILD_ENV"]) {
     if (!cfg[k] || !cfg[k].startsWith(sb.root + "/")) throw new Error(`SAFETY: ${k}=${cfg[k]} is outside the sandbox ${sb.root}`);
   }
   for (const k of ["LIVE_PORT", "GUEST_PORT"]) {

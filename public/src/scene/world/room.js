@@ -22,7 +22,8 @@ export function createRoomMaterials() {
     rugLead: mat(C.rugLead, 1), rugSage: mat(C.rugSage, 1), rugLav: mat(C.rugLav, 1),
     rack: mat(C.rack, 0.45, 0.35), rackFace: mat("#2B3039", 0.5, 0.3),
     kanban: mat("#ffffff", 0.5, 0, { map: kanbanTexture() }),
-    logo: new THREE.MeshStandardMaterial({ map: logoTexture(), transparent: true, roughness: 0.6 }),
+    // brend belgisi: sukut bo'sh va ko'rinmaydi; new.js config/brand.json'dan chizadi (applyBrand)
+    logo: new THREE.MeshStandardMaterial({ map: logoTexture(), transparent: true, roughness: 0.6, visible: false }),
     shadowProxy: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
   };
   M.skyDay = skyTexture(false);

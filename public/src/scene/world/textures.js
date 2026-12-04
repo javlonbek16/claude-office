@@ -106,9 +106,24 @@ export function kanbanTexture() {
   });
 }
 
-export function logoTexture() {
-  return canvasTex(512, 128, (g) => {
-    g.fillStyle = C.accent; g.beginPath(); g.arc(56, 64, 34, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#2A2E36"; g.font = "bold 54px sans-serif"; g.textBaseline = "middle"; g.fillText("ISHONCH IT", 110, 66);
+/** Devordagi brend belgisi (1.6 × 0.4 m, 512 × 128): doira (accent) yoki logo rasmi + nom (sig'masa kichrayadi).
+ *  brand = world/brand.js normalizeBrand natijasi; image — tekshirilgan ImageBitmap (ixtiyoriy). Bo'sh brend — shaffof. */
+export function logoTexture(brand = {}, image = null) {
+  return canvasTex(512, 128, (g, w, h) => {
+    const name = brand.name || "";
+    if (image) {
+      // logo: nom bo'lsa chap kvadratda (contain), bo'lmasa butun belgida
+      const bw = name ? 112 : w - 16, bh = h - 16, k = Math.min(bw / image.width, bh / image.height);
+      const dw = image.width * k, dh = image.height * k;
+      g.drawImage(image, 8 + (bw - dw) / 2, 8 + (bh - dh) / 2, dw, dh);
+    } else if (name) {
+      g.fillStyle = brand.accent || C.accent; g.beginPath(); g.arc(56, 64, 34, 0, Math.PI * 2); g.fill();
+    }
+    if (!name) return;
+    let px = 54;
+    g.font = `bold ${px}px sans-serif`;
+    const maxW = w - 110 - 12;
+    while (px > 34 && g.measureText(name).width > maxW) { px -= 2; g.font = `bold ${px}px sans-serif`; }
+    g.fillStyle = "#2A2E36"; g.textBaseline = "middle"; g.fillText(name, 110, 66, maxW);
   });
 }

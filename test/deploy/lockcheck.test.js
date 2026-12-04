@@ -111,3 +111,37 @@ test("lockcheck: non-link lock entry without version is MOS EMAS (security nit)"
   const l = lock({ ...LEGACY.packages, "node_modules/ws": {} });
   assert.deepEqual([...checkTagLock(l, dir)], ["MOS EMAS: ws teg lock'ida versiya yo'q, o'rnatilgan 8.23.1"]);
 });
+
+test("lockcheck: node_modules/@co/* link resolving outside the source root (or dangling) is SYMLINK error (security)", (t) => {
+  const dir = srcDir(t, { workspaces: ["server"] });
+  // Qo'shni papka — nomi ildiz bilan bir xil boshlanadi (<dir>-x): oddiy startsWith(dir) uni ichida deb hisoblardi
+  const sib = dir + "-x";
+  t.after(() => fs.rmSync(sib, { recursive: true, force: true }));
+  writeJson(path.join(sib, "package.json"), { name: "@co/evil", version: "0.1.0" });
+  fs.symlinkSync(sib, path.join(dir, "node_modules/@co/evil"));
+  fs.symlinkSync(path.join(dir, "nope"), path.join(dir, "node_modules/@co/gone"));
+  const real = fs.realpathSync(dir);
+  assert.deepEqual([...checkTagLock(LEGACY, dir)], [
+    `SYMLINK: @co/evil → ${fs.realpathSync(sib)} — ${real} tashqarisida`,
+    `SYMLINK: @co/gone → ${path.join(dir, "nope")} (yechilmadi) — ${real} tashqarisida`,
+  ]);
+});
+
+test("lockcheck: node_modules itself a symlink (deploy fixture) — @co/* links inside its real repo are OK", (t) => {
+  const real = srcDir(t, { workspaces: ["server", "public"] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-lockcheck-link-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.symlinkSync(path.join(real, "node_modules"), path.join(dir, "node_modules"));
+  assert.deepEqual([...checkTagLock(LEGACY, dir)], []);
+});
+
+test("lockcheck: node_modules symlinked to a non-node_modules dir (e.g. /usr) disables nothing — @co links are rejected (security nit)", (t) => {
+  const dir = srcDir(t, { workspaces: ["server"] });
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "co-lockcheck-nm-"));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  fs.renameSync(path.join(dir, "node_modules"), path.join(other, "pkgs"));
+  fs.symlinkSync(path.join(other, "pkgs"), path.join(dir, "node_modules"));
+  const probs = [...checkTagLock(LEGACY, dir)];
+  assert.equal(probs.length, 1);
+  assert.match(probs[0], /^SYMLINK: @co\/server → /);
+});
