@@ -4,8 +4,14 @@
   "private": true,
   "description": "Claude Code agentlari uchun piksel ofis interfeysi (cpanel ustida)",
   "main": "server.js",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "timeout 60 node --require ./test/setup.js --test test/server && timeout 60 node --require ./test/setup.js --test test/protocol && timeout 60 node --require ./test/setup.js --test test/client && timeout 60 node --require ./test/setup.js --test test/arch",
+    "test:arch": "node --require ./test/setup.js --test test/arch",
+    "test:deploy": "node --test test/deploy"
   },
   "dependencies": {
     "@xterm/xterm": "^6.0.0",
