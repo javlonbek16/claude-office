@@ -27,6 +27,8 @@ import { createLegacyScene } from "./legacy/adapter.js";
  * @property {(t:Target|null)=>void} focus           kamera tween; Target bo'lsa tanlangan
  * @property {(t:Target|null)=>void} setHighlight    roster hover
  * @property {(v:{top?:number,left?:number,right?:number,bottom?:number})=>void} setViewportInsets
+ * @property {(v:{top?:number,left?:number,right?:number,bottom?:number})=>void} [setOverlayInsets]  kanvas ustida
+ *           suzuvchi panellar, px: kadr markazi siljimaydi, faqat "uy" kadri ish zonasini ulardan chetga oladi
  * @property {()=>void} resize
  * @property {(q:Quality)=>void} setQuality
  * @property {(m:'day'|'night'|'auto')=>void} setTimeOfDay
@@ -60,13 +62,14 @@ function createDeferredScene(container, opts) {
   let real = null, disposed = false;
   const listeners = new Map();            // name → Set(cb) — haqiqiy sahnaga ko'chiriladi
   const offs = new Map();                 // cb → off (haqiqiy sahnada)
-  const state = { office: undefined, focus: undefined, highlight: undefined, insets: null, quality: null, tod: null, labels: new Map(), invalidate: false };
+  const state = { office: undefined, focus: undefined, highlight: undefined, insets: null, overlay: null, quality: null, tod: null, labels: new Map(), invalidate: false };
   const call = (name, ...args) => (real ? real[name](...args) : undefined);
 
   function attach(scene) {
     real = scene;
     for (const [name, set] of listeners) for (const cb of set) offs.set(cb, scene.on(name, cb));
     if (state.insets) scene.setViewportInsets(state.insets);
+    if (state.overlay && scene.setOverlayInsets) scene.setOverlayInsets(state.overlay);
     if (state.quality) scene.setQuality(state.quality);
     if (state.tod) scene.setTimeOfDay(state.tod);
     for (const [key, [el, o]] of state.labels) scene.attachLabel(key, el, o);
@@ -93,6 +96,7 @@ function createDeferredScene(container, opts) {
     focus: remember("focus"),
     setHighlight: remember("highlight"),
     setViewportInsets(v) { state.insets = { ...(state.insets || {}), ...v }; call("setViewportInsets", state.insets); },
+    setOverlayInsets(v) { state.overlay = { ...(state.overlay || {}), ...v }; if (real && real.setOverlayInsets) real.setOverlayInsets(state.overlay); },
     resize: () => call("resize"),
     setQuality(q) { state.quality = q; call("setQuality", q); },
     setTimeOfDay(m) { state.tod = m; call("setTimeOfDay", m); },

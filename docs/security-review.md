@@ -321,6 +321,7 @@ Diqqat (L2): umumiy ≤20 limit tufayli bitta kirgan mehmon 20 ta ulanish ochib 
 | B6 (K1) | `~/.local/bin/cpanel-office` | **Yopildi.** O'rovchi: `node` chiqqanda `guest status` → Funnel `/office` o'chadi. Reboot qorovuli: `~/.config/systemd/user/cpanel-office-funnel-guard.{service,timer}` (boot'dan 45 s keyin va har 5 daqiqada `guest status`), timer enabled — security-engineer tekshirdi. Qoldiq: qorovul 5 daqiqada bir ishlaydi, lekin o'rovchi crash'ni darhol yopadi, egasi rejimi esa Host-guard + token bilan himoyalangan | system-architect |
 | B7 (M6 UI) | `public/src/ui3/*` (ruxsat paneli) | `truncated:true` va plan'da tasdiq tugmasi o'rniga "terminalda ko'rish". `allow_always` inline tasdiq shartlari (2-tur) | frontend-developer-2 |
 | B8 (QA) | `docs/qa/test-plan.md` | SEC-09..15 test-plan'ga qo'shilsin, B1–B4 uchun testlar yozilsin | QA |
+| B9 (Medium, mehmon ma'lumoti) — **yopildi** (fix-guest-offices c4221c5..44f3d4d, ko'rildi; qoldiq: ro'yxatdan tashqari ofis ochilib-yopilsa qayta state keladi, ya'ni faqat vaqt signali, nom sizmaydi — qabul qilindi) | `server/auth.js` `guestView`, `server/state-poller.js` (mehmon `offices`) | Mehmon faqat `OFFICE_GUEST_OFFICES` dagi ofislarni ko'radi (bo'sh — hech narsa, fail closed). Ro'yxatdan tashqari ofis nomi hech bir mehmon xabarida bo'lmaydi, unga `office` subscribe qilib bo'lmaydi. `branch` faqat `OFFICE_GUEST_SHOW_BRANCH=1` bilan ko'rinadi. Tavsiyaga ko'ra token, rol, holat va model qoladi. `cpanel-office guest start --office <nom>` (repo'dan tashqari) | backend-developer-2 (+ dizayner bo'sh holati, team-lead cpanel-office) |
 
 ## 5-tur: build va bog'liqliklar (2026-12-03, main 61592f0)
 
@@ -341,11 +342,11 @@ Topilmalar:
 
 | Paket | Versiya | Ma'lum CVE (bilimim, 2026-06 gacha) |
 |---|---|---|
-| ws | 8.22.2 | CVE-2024-37890 (ko'p sarlavha bilan DoS) 8.17.1 da yopilgan — ta'sir yo'q |
+| ws | 8.22.2 → 8.23.1 | CVE-2024-37890 (ko'p sarlavha bilan DoS) 8.17.1 da yopilgan — ta'sir yo'q. **GHSA-37g9-w4hg-h9qr (High, pong javoblari bilan xotira tugashi — DoS) 8.22.2 ga ta'sir qiladi** — 2026-12-03 da `npm audit` bilan topildi, `fix-ws-dos` (8ab0226) da 8.23.1 ga yangilandi (docs/oss-readiness.md S1) |
 | @xterm/xterm | 6.0.0 | Ma'lum zaiflik yo'q (eski CVE-2019-0542 < 3.8.1) |
 | three | 0.171.0 | Ma'lum zaiflik yo'q (eski ReDoS < 0.125) |
 
-- `npm audit` ishga tushirilmadi: u lock faylni npm registriga yuboradi (tashqi so'rov). Foydalanuvchi o'zi tekshirishi mumkin: `npm audit --omit=dev`.
+- 2026-12-03: `npm audit --omit=dev` ishga tushirildi — 8.22.2 da 1 ta high (yuqoridagi GHSA). 8.23.1 bilan 0 vulnerabilities.
 - Root `package.json` da `devDependencies` yo'q.
 - `tools/assets` (gltf-transform, meshoptimizer, gltfpack, sharp) alohida `package.json`/lock bilan, faqat dev uchun: `build.sh` ulardan hech narsa ko'chirmaydi. Runtime'da faqat three'ning `meshopt_decoder.module.js` kerak (D1).
 
@@ -409,3 +410,72 @@ Qoldiq:
 - **O1 — yopildi (f83f294):** limiter endi faqat xatolarni sanaydi, to'g'ri token va yaroqli kod o'tadi. Avval: noto'g'ri urinishlar limiti umumiy va `/owner/code` dan oldin tekshiriladi. 10 ta noto'g'ri koddan keyin to'g'ri token bilan ham 429 qaytadi. Lokal foydalanuvchi egasining kirishini to'sib turishi mumkin. Fix: to'g'ri `X-Office-Token` limiter'dan o'tsin.
 - **O2 (Low):** cookie allaqachon bo'lsa `#c=` URL'da qoladi. Klient yuklanishda uni `replaceState` bilan o'chirsin.
 - **O3 (qabul qilingan):** `xdg-open` argv'idagi bir martalik kodni 60 s ichida `ps` dan o'g'irlash mumkin.
+
+### Holat: main 9345029 (2026-12-03 kech) — ochiq ro'yxat yangilandi
+
+Qo'shimcha ko'rildi, muammo yo'q:
+- `guestShare` (49147fe, ad10ad4): fayl ~/.cache'dan o'qiladi, normallashtiriladi, ≤64 KB. Faqat egasi klientlariga yuboriladi, mehmon xabarida maydon yo'q.
+- `cpanel-state --serve` adapteri (9d12b11): bola jarayon bilan stdin/stdout orqali ishlaydi, tarmoq yo'q, qator ≤8 MB, bo'sh turganda yopiladi.
+- G5 (519cc01): login `Location` doim `./`, ochiq redirect yo'q.
+
+| # | Band | Egasi | Holat |
+|---|---|---|---|
+| R1 | Egasi tokeni standart yoqilgan — relb1-owner-default-on f23459a (ko'rildi). Faqat aniq `off` o'chiradi (warn), noma'lum qiymat → yoqilgan (fail closed), mehmon + aniq `on` → exit 1. deploy.sh tokenni node ichida fayldan o'qiydi | backend-developer + SA | **Merge bo'lgach yopiladi.** Unga qadar main'da flag standart o'chiq (Reliz A guard'lari) |
+| R2 | `cpanel-office` `#c=<kod>` bilan ochadi, `owner-token new` bor | javlonbek-team-lead | **Yopildi** (tekshirildi): token argv'da emas, `-H @<(...)` orqali uzatiladi; yangi token `umask 077` + mktemp bilan yaratiladi |
+| R3 | `#c=` tozalash, WS 403 banneri | frontend | **Yopildi**: `public/src/main.js:27-28` `replaceState` (main), 403 banneri main'da |
+| R4 | CSP enforce (L4 qoldig'i) | backend-developer-2 | fe-1 ning lokal TLS (https/wss) bilan mehmon sahifasi tekshiruvi 0 buzilish bersa — standart `enforce` |
+| R5 | `cpanel-office guest start [<cp-ofis>…] [--show-branch]` | javlonbek-team-lead | **Yopildi** (tekshirildi): nomlar `cp-[A-Za-z0-9._-]+` bilan tekshiriladi, `cp-javlonbek` rad etiladi, standart — 0 ofis, flag saqlanmaydi, start chiqishida "branch ko'rinadi" yoziladi. guestShare fayli mktemp+mv bilan atomar yoziladi, stop/status (o'rovchi) `enabled:false` qiladi |
+| R6 | B7 ruxsat paneli | frontend-developer-2 | **Yopildi** (main `public/src/ui3/permit.js`, tekshirildi): variantsiz dialog → "Terminalda javob bering"; `truncated` bo'lsa qurollanmaydi ("terminalda ko'ring"); Edit/Write uchun "Terminalda ko'rish"; tasdiq faqat haqiqiy sichqoncha/tap bilan (`isTrusted`, `detail===0` rad), CONFIRM_GUARD kechikishi, `id` o'zgarsa tasdiq rad etiladi; mehmonda bloklangan |
+| R7 | B8: SEC-09..15, B1–B4, egasi tokeni va B9 testlari test-plan'da | QA | Ochiq |
+| R8 | B9 vaqt signali | backend-developer-2 | **Yopildi** (fix-guest-timing b2bfdca, ko'rildi): ruxsatsiz ofis ochilsa/yopilsa mehmonga state ketmaydi, faqat filtrlangan ro'yxat o'zgarsa yuboriladi |
+
+### Kiruvchi WS kadr tekshiruvi (feat-ws-validate 330c73c) — ko'rildi, tasdiqlandi
+
+`server/ws-validate.js` `router.handle` boshida (mehmonning `GUEST_OK` filtridan oldin) ishlaydi:
+- JSON → oddiy obyekt (prototipi `Object.prototype`) → chuqurlik ≤4 va kalitlar ≤64 (iterativ, qiymatlarga tegilmasdan) → `t` allowlist → maydon turi va uzunligi → noma'lum maydon rad etiladi (`__proto__`/`constructor` ham shu yerda);
+- sabab qatorlarida qiymat yo'q, warn klient boshiga 10 s da bir marta;
+- main'dagi klient yuboradigan barcha turlar RULES'da, `confirm` faqat `"always"` — regress yo'q.
+Qoida: protokolga yangi klient turi qo'shilsa, `RULES` va test birga yangilanadi.
+
+### Mehmon audit izi (feat-guest-audit 628ca67) — ko'rildi, tasdiqlandi
+
+`~/.cache/cpanel/guest-audit.jsonl` (`OFFICE_GUEST_AUDIT`), faqat mehmon serveri yozadi.
+
+**Hodisalar:** `start`, `login_ok`, `login_fail` (reason: password, locked, global_limit, busy), `token_expired`, `ws_reject` (401/403/429/503, 403 da origin host), `ws_close` (1008/1009), `office_denied` (`req` regex'ga mos bo'lsa, aks holda `-` + `len`), `dropped`.
+
+**Xavfsizlik:**
+- maydonlar allowlist bo'yicha yoziladi; parol, token, cookie va pane matni yozilmaydi;
+- sid = sha256(token) ning 8 hex belgisi;
+- ua ≤120, boshqaruv belgilarisiz;
+- fayl `O_NOFOLLOW` bilan ochiladi, symlink'ka yozilmaydi; 0600, `.1` ham 0600, papka 0700;
+- xato bo'lsa bitta warn, server to'xtamaydi.
+
+**Floodga chidamlilik:** (ev, ip, reason, code) 10 s ichida bitta qatorga `n` bilan yig'iladi; minutiga ≤600 qator, ortig'i `dropped` ga sanaladi.
+
+**Qabul qilingan farqlar:**
+- `logout` yo'q (logout oqimi yo'q);
+- yig'ishda birinchi qatorning sid'i qoladi;
+- bitta `.1` avlod saqlanadi.
+
+**Low — yopildi (e994bf9):** yig'ish jadvali ≤2000 kalit, ortig'i `dropped` ga sanaladi. Test: 5000 ta IP → pending ≤2000, dropped 3000.
+
+### Reliz C: egasi tokeni standart ON (relb1-owner-default-on 8c616d9) va close_office — ko'rildi
+
+**Egasi tokeni (8c616d9):** f23459a ga nisbatan server mantig'ida farq yo'q (faqat JSON logger). `tools/deploy.sh` da o'zgarishlar:
+- WS hello tokenni node ichida fayldan o'qiydi; xato xabarlarida fayl yo'li bor, tokenning o'zi chiqmaydi;
+- qo'lda rollback'dan keyin WS tekshiruvi;
+- server JSON logidagi `"level":"error"` tekshiriladi.
+
+**JSON logger (`server/log.js`):** `token|cookie|passw|authoriz|secret|text|screen|prompt` kalitli maydonlar `[redacted]` bo'ladi. `msg` matniga maxfiy qiymat qo'yilmaydi (tekshirildi).
+
+**Xulosa:** to'siq yo'q.
+
+**close_office (`server/office-close.js`, `server/ws.js`, `cpanel-office close`):** to'siq yo'q.
+- Faqat egasi bajara oladi. Mehmon → `err:"guest"` va audit'ga `close_denied`. `confirm:"close"` bo'lmasa kadr tashlanadi.
+- Ofis nomi regex bilan tekshiriladi, ofis jonli ro'yxatda bo'lishi shart, `cp-javlonbek` hech qachon yopilmaydi (server ham, cpanel-office ham rad etadi).
+- Bitta klient va bitta ofis uchun bir vaqtda bitta so'rov. Yopilayotgan ofis pane'lariga amallar rad etiladi.
+- Buyruq shell'siz `execFile` bilan chaqiriladi, chiqishi klientga uzatilmaydi.
+- cpanel-office: tmux nishonlari `=` (aniq nom); busy/waiting agent bo'lsa `--force` siz rad etadi. Audit `~/.cache/cpanel/office-audit.jsonl` (umask 077, sess sanitizatsiya qilingan).
+- Low: auditdagi `by` maydoni (`CPANEL_CLOSE_BY` env) sanitizatsiya qilinmaydi. Server uni doim `"ui"` qilib beradi, lekin qo'lda CLI chaqiruvida JSON buzilishi mumkin — `sess` kabi tozalansin.
+
+**R7 (QA SEC testlari):** test-plan'da SEC-09..16 bor. Reliz B uchun SEC-17..24 (B1, B3/B4, B9, egasi tokeni, mehmon audit, close_office, ws-validate) QA'ga yuborildi — ochiq.

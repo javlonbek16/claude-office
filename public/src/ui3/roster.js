@@ -15,7 +15,9 @@ export function mount(el, { store, actions, bus }) {
   // ---------- DOM (bir marta) ----------
   const title = h("div", { class: "co-rail__title" }, S.staff);
   const subT = h("div", { class: "co-rail__sub" });
-  const toggleBtn = h("button", { type: "button", class: "co-iconbtn co-iconbtn--sm", onclick: () => toggle() }, icon("panel"));
+  const toggleBtn = h("button", { type: "button", class: "co-iconbtn co-iconbtn--sm co-rail__toggle", onclick: () => toggle() }, icon("panel"));
+  // drawer (<720): yig'ish o'rnida ✕ — drawer'ni yopadi
+  const closeBtn = h("button", { type: "button", class: "co-iconbtn co-rail__close", title: S.railClose, "aria-label": S.railClose, onclick: () => closeDrawer() }, icon("x"));
   const pill = (state) => h("span", { class: "co-pill", "data-state": state }, h("span", { class: "co-dot" }), h("span", { class: "co-num" }));
   const pillWaiting = pill("waiting");
   const pillError = pill("error");
@@ -30,7 +32,7 @@ export function mount(el, { store, actions, bus }) {
   const noMatch = h("div", { class: "co-rail__nomatch", role: "status", hidden: true }, S.filterEmpty);
   const list = h("div", { class: "co-rail__list" });
   const root = h("aside", { class: "co-rail co-glass", "aria-label": S.staff },
-    h("div", { class: "co-rail__head" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn),
+    h("div", { class: "co-rail__head" }, h("div", { class: "co-rail__headtext" }, title, subT), toggleBtn, closeBtn),
     h("div", { class: "co-rail__summary", "data-hint-anchor": "rail" }, pillWaiting, pillError, pillBusy, pillIdle),
     filterBox,
     list,
@@ -81,7 +83,9 @@ export function mount(el, { store, actions, bus }) {
       type: "button", class: "co-btn co-btn--ghost co-btn--sm co-agent__answer co-owner-only", hidden: true,
       onclick: () => { if (actions.openAgent(role) !== false && bus) bus.emit("permit-focus", { role }); },
     }, S.answer);
-    const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, answer);
+    // zone — tugma atrofidagi bosilmaydigan hoshiya: qatorning asosiy maydonidan ≥ 8 masofa (tasodifan xodim ochilmasin)
+    const zone = h("span", { class: "co-agent__answerzone" }, answer);
+    const wrap = h("div", { class: "co-agent-row", "data-role": role }, btn, zone);
     return { wrap, btn, ini, num, name, what, helpers, when, model, answer, agent: null, n: 0, guest: null, iniTxt: "" };
   }
 

@@ -1,5 +1,5 @@
 {
-  "_doc": "Mebel pipeline manifesti (tools/assets/furniture.mjs). Manba: Kenney Furniture Pack 1.0 (CC0) OBJ/MTL, tools/assets/src/kenney-furniture/. scale: Kenney birligi → metr (hamma model bir xil). palette: material slot nomi → rang (design/tokens.css + docs/scene-plan.md §5); GLB ichidagi material NOMI = slot nomi, sahna shu nom bo'yicha o'z materialini qo'yadi (rang GLB'da ham bor — alohida ko'rganda to'g'ri chiqadi). defaults: Kenney material → slot; models[n]: shu modelga xos almashtirishlar. Bir modelda bir xil slotga tushgan qismlar bitta mesh'ga birlashtiriladi.",
+  "_doc": "Mebel pipeline manifesti (tools/assets/furniture.mjs). Manba: Kenney Furniture Pack 1.0 (CC0) OBJ/MTL, tools/assets/src/kenney-furniture/. scale: Kenney birligi → metr (hamma model bir xil). palette: material slot nomi → rang (design/tokens.css + docs/scene-plan.md §5); GLB ichidagi material NOMI = slot nomi, sahna shu nom bo'yicha o'z materialini qo'yadi (rang GLB'da ham bor — alohida ko'rganda to'g'ri chiqadi). defaults: Kenney material → slot; models[n]: shu modelga xos almashtirishlar; models[n]._scale — real o'lchamga tuzatish (son yoki [x, y, z], umumiy scale ustidan; Kenney qurilmalari ~25–45% katta). Bir modelda bir xil slotga tushgan qismlar bitta mesh'ga birlashtiriladi.",
   "scale": 0.196,
   "palette": {
     "deskTop":       { "color": "#D8B98F", "roughness": 0.55 },
@@ -35,10 +35,11 @@
     "_comment_proto": "prototipdagi modellar (prototype/scene.js kenneyMaterials bilan bir xil ranglar)",
     "desk": { "metal": "graphite" },
     "chairDesk": {},
-    "computerScreen": { "metalDark": "graphite", "metal": "screen" },
-    "computerKeyboard": {},
-    "computerMouse": {},
-    "laptop": {},
+    "_comment_fab": "computerScreen/Keyboard/Mouse — Fab Office Worker (Tony Flanagan, CC BY 4.0): tools/assets/blender/fab_devices.py → src/fab-devices (metrda, material = palitra sloti; _scale = 1/scale, klaviatura ×0.92 — 46 sm, sichqoncha ×0.8 — 7 sm)",
+    "computerScreen": { "_src": "fab-devices", "_scale": 5.102041 },
+    "computerKeyboard": { "_src": "fab-devices", "_scale": 4.693878 },
+    "computerMouse": { "_src": "fab-devices", "_scale": 4.081633 },
+    "laptop": { "_scale": 0.7 },
     "pottedPlant": { "wood": "pot", "woodDark": "soil", "plant": "plantDark" },
     "plantSmall1": { "wood": "white" },
     "plantSmall2": { "wood": "white" },

@@ -105,6 +105,22 @@ new ResizeObserver(() => scene.resize()).observe(wrap);
 const ctx = { store, bus, ws: ws.facade, actions, scene };
 mountTopbar($("co-topbar"), ctx);
 mountRoster($("co-rail"), ctx);
+// Rail kanvas ustida suzadi (insets bermaydi): uning dam holatdagi o'ng cheti sahnaga — uy kadrida chap pod yorliqlari
+// rail ostida qolmaydi. Peek/drawer (is-open) vaqtinchalik — kadr qimirlamasin.
+{
+  const rail = $("co-rail").querySelector(".co-rail");
+  let last = -1;
+  const report = () => {
+    if (!rail || rail.classList.contains("is-open")) return;
+    const left = rail.hidden || !rail.offsetWidth ? 0 : Math.max(0, Math.round(rail.getBoundingClientRect().right - wrap.getBoundingClientRect().left));
+    if (Math.abs(left - last) < 2) return;
+    last = left;
+    scene.setOverlayInsets({ left });
+  };
+  if (rail) { new ResizeObserver(report).observe(rail); new MutationObserver(report).observe(rail, { attributes: true, attributeFilter: ["class", "hidden"] }); }
+  addEventListener("resize", report);
+  report();
+}
 const sheet = mountSheet($("co-sheet"), ctx);
 mountTerminal(sheet.terminalSlot, ctx);
 mountGuest($("co-guestcard"), ctx);

@@ -14,6 +14,9 @@ const ease = (t) => 1 - Math.pow(1 - t, 3);
 // "Uy" kadrida odamlar o'qiladigan bo'lsin: butun xona sig'adigan kadrda px/m shundan past bo'lsa (katta xona,
 // kichik ekran), kadr pod'lar zonasiga yaqinlashadi. Xona chetlari kadrdan chiqishi mumkin — surish chegarasi xona bo'lib qoladi.
 export const HOME_MIN_PPM = 44;
+// Uy kadri butun xona/pod'lar kadridan shuncha yaqinroq (Reliz E, foydalanuvchi qarori: odamlar ~30 px edi — kiyim/soch o'qilsin).
+// Surish va uzoqlashtirish o'zgarmaydi (minZoom butun xonaga yetadi). 1 = oldingi kadr.
+export const HOME_ZOOM_K = 1.3;
 
 /**
  * Qutini (x0..x1, z0..z1, y −0.5…3) izometrik ko'rinishda bo'sh maydonga sig'diradi. Sof funksiya.
@@ -41,7 +44,72 @@ export function fitBox(box, az, W, H, insets = {}, pad = 0.4) {
  * yaqinroq emas va butun xonadan uzoqroq emas. Sof funksiya.
  * @returns {{zoom: number, target: THREE.Vector3, fullZoom: number}}
  */
-export function homeFrame({ room, podZone }, az, W, H, insets = {}) {
+export function homeFrame({ room, podZone, rack, stations }, az, W, H, insets = {}, k = HOME_ZOOM_K, overlay = {}) {
+  const base = homeFrameBase({ room, podZone }, az, W, H, insets);
+  if (k === 1) return base;
+  // yaqinroq: k marta, lekin pod'lar zonasi kadrdan chiqmasin; nishon pod'lar markaziga shunga yarasha siljiydi
+  const pods = podZone ? fitBox(podZone, az, W, H, insets, 0.8) : null;
+  const zoom = pods ? Math.max(base.zoom, Math.min(base.zoom * k, pods.zoom)) : base.zoom * k;
+  const t = pods && pods.zoom > base.zoom ? (zoom - base.zoom) / (pods.zoom - base.zoom) : 0;
+  const f = { zoom, target: pods ? base.target.clone().lerp(pods.target, t) : base.target, fullZoom: base.fullZoom };
+  return podZone ? keepInHud(f, workPoints(podZone, rack, stations), az, W, H, insets, overlay) : f;
+}
+
+// UI kanvas ustida suzadi va insets bermaydi: tepada panel + "ruxsat kutyapti" banneri (~120 px gacha), pastda
+// Boshqaruv/zoom tugmalari, chapda xodimlar paneli (rail; kengligi ilovadan overlay.left bilan keladi, yig'ilsa ~70 px).
+// Uy kadrida ish zonasi (pod'lar + yorliqlar) shu chiziqlar orasida tursin.
+// HOME_HUD_TOP — banner pastki cheti + yorliq chipi (~30 px, langardan yuqorida chiziladi).
+export const HOME_HUD_TOP = 150, HOME_HUD_BOTTOM = 40;
+// Gorizontal: pod burchagi rail/ekran chetidan HOME_HUD_GAP px ichkarida; xodim langari esa yorliq chipining yarmi
+// ("ruxsat kutyapti" ~112 px) + bo'shliq ichkarida — yorliq rail chetiga tegmaydi (QA cam13 izohi, 20 xodim).
+export const HOME_HUD_GAP = 12, HOME_LABEL_HALF = 64;
+
+/**
+ * Uy kadrida ko'rinishi shart nuqtalar [x, y, z, gorizontal chekka px]: rack yorlig'i langari (anchorWorld: h + 0.35),
+ * orqa qator boshlari (yorliq langari ~1.75 m), old qator stullari (pol, +0.4 m) va xodim o'rinlari (yorliq). Sof funksiya.
+ */
+export function workPoints(pz, rack, stations) {
+  const pts = [];
+  for (const x of [pz.x0, pz.x1]) pts.push([x, 1.75, pz.z0, HOME_HUD_GAP], [x, 0, pz.z1 + 0.4, HOME_HUD_GAP]);
+  if (rack) pts.push([rack.x, rack.h + 0.35, rack.z, HOME_HUD_GAP]);
+  for (const s of stations || []) pts.push([s.x, 1.75, s.z, HOME_LABEL_HALF]);   // team-lead xonasi ham
+  return pts;
+}
+
+/**
+ * Kadrni tuzatadi: nuqtalar ekranda tepa/pastki HUD chizig'i orasida (HOME_HUD_TOP/BOTTOM yoki overlay.top/bottom) va
+ * chap/o'ng suzuvchi panellardan (overlay.left/right) nuqta chekkasicha ichkarida tursin. Sig'masa — zoom kamayadi
+ * (butun xonadan uzoqlashmaydi; baribir sig'masa tepa va chap ustun). Sof funksiya.
+ */
+export function keepInHud(f, pts, az, W, H, insets = {}, overlay = {}) {
+  const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+  const up = new THREE.Vector3(-Math.sin(az) * Math.sin(EL), Math.cos(EL), -Math.cos(az) * Math.sin(EL)), p = new THREE.Vector3();
+  const R = pts.map(([x, y, z, m]) => [p.set(x, y, z).dot(right), m || 0]);
+  let u0 = Infinity, u1 = -Infinity;
+  for (const [x, y, z] of pts) { const u = p.set(x, y, z).dot(up); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+  const it = insets.top || 0, ib = insets.bottom || 0, il = insets.left || 0, ir = insets.right || 0;
+  const top = Math.max(it, overlay.top ?? HOME_HUD_TOP), bot = H - Math.max(ib, overlay.bottom ?? HOME_HUD_BOTTOM);
+  const lft = Math.max(il, overlay.left || 0), rgt = W - Math.max(ir, overlay.right || 0);
+  const cy = it + (H - it - ib) / 2, cx = il + (W - il - ir) / 2, ppm = H / VIEW;   // nishon ekranda (cx, cy) da (setViewOffset)
+  const tu = f.target.dot(up), tr = f.target.dot(right);
+  // zoom: vertikal oraliq va har juft nuqta uchun (r_j − r_i)·s ≤ (rgt − lft) − m_i − m_j
+  let sMax = (u1 > u0) ? (bot - top) / (u1 - u0) : Infinity;
+  for (const [ri, mi] of R) for (const [rj, mj] of R) if (rj > ri) sMax = Math.min(sMax, (rgt - lft - mi - mj) / (rj - ri));
+  let zoom = f.zoom;
+  if (zoom * ppm > sMax) zoom = Math.max(f.fullZoom, sMax / ppm);
+  const s = zoom * ppm;
+  // vertikal siljish, px (+ — kontent pastga): tepa chiziqdan chiqsa pastga, pastdan chiqsa yuqoriga (tepani buzmasdan)
+  const yT = cy - (u1 - tu) * s, yB = cy - (u0 - tu) * s;
+  const dy = yT < top ? top - yT : yB > bot ? Math.max(bot - yB, top - yT) : 0;
+  // gorizontal: ekran x = o + r·s; o ∈ [lo, hi] bo'lsin (sig'masa chap ustun — yorliq rail ostida qolmasin)
+  let lo = -Infinity, hi = Infinity;
+  for (const [r, m] of R) { lo = Math.max(lo, lft + m - r * s); hi = Math.min(hi, rgt - m - r * s); }
+  const o = cx - tr * s, dx = o < lo ? lo - o : o > hi ? Math.max(hi - o, lo - o) : 0;   // + — kontent o'ngga
+  if (!dx && !dy && zoom === f.zoom) return f;
+  return { zoom, target: f.target.clone().addScaledVector(up, dy / s).addScaledVector(right, -dx / s), fullZoom: f.fullZoom };
+}
+
+function homeFrameBase({ room, podZone }, az, W, H, insets) {
   const full = fitBox(room, az, W, H, insets);
   const ppm1 = H / VIEW;
   if (!podZone || full.zoom * ppm1 >= HOME_MIN_PPM) return { ...full, fullZoom: full.zoom };
@@ -60,8 +128,8 @@ export function createCameraRig(canvas) {
   controls.minZoom = 0.5; controls.maxZoom = 4;
 
   let W = 1, H = 1, insets = { top: 0, left: 0, right: 0, bottom: 0 };
-  let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, podZone = null, homeZoom = 1, fullZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
-  let tween = null, saved = null;
+  let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, podZone = null, rack = null, stations = null, homeZoom = 1, fullZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
+  let tween = null, saved = null, overlay = {};
 
   function place(target, az, zoom) {
     const r = DIST * Math.cos(EL);
@@ -83,7 +151,7 @@ export function createCameraRig(canvas) {
 
   /** Xona burchaklarini ko'rinishga proyeksiya qilib, bo'sh maydonga (~95%) sig'adigan zoom'ni topadi; homeTarget'ni ham qo'yadi. */
   function fitZoom(az) {
-    const h = homeFrame({ room: bounds, podZone }, az, W, H, insets);
+    const h = homeFrame({ room: bounds, podZone, rack, stations }, az, W, H, insets, HOME_ZOOM_K, overlay);
     homeTarget.copy(h.target);
     fullZoom = h.fullZoom;
     return h.zoom;
@@ -139,11 +207,20 @@ export function createCameraRig(canvas) {
       const room = layout.room || layout;
       bounds = { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1 };
       podZone = layout.podZone || null;
+      rack = layout.rack || null;
+      stations = layout.stations || null;
       homeZoom = fitZoom(Math.PI / 4);
       controls.minZoom = Math.min(0.5, fullZoom * 0.8);     // butun xona har doim sig'adigan darajada uzoqlashadi
-      if (first) place(homeTarget, Math.PI / 4, homeZoom);
+      if (!first) return;
+      saved = null;
+      // Uyga ketayotgan tween (fokus yopildi, sheet yopilib sahna kattalashyapti) — to'xtatilmaydi, nishoni yangi uy kadriga
+      // suriladi: aks holda har resize kadri tween'ni o'ldirib kamerani uy kadriga sakratadi. Boshqa tween eski kadrni bosib ketmasin.
+      if (tween && tween.home) tween.to = { target: homeTarget.clone(), az: tween.to.az, zoom: homeZoom };
+      else { tween = null; place(homeTarget, Math.PI / 4, homeZoom); }
     },
-    home(dur = 0.6) { homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); },
+    /** Kanvas ustida suzuvchi UI (px; markazni siljitmaydi, faqat uy kadri chegarasi): {left?, right?, top?, bottom?} */
+    setOverlay(o) { overlay = { ...overlay, ...o }; },
+    home(dur = 0.6) { saved = null; homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); tween.home = true; },
     /** Xodimga yaqinlashish: bo'sh maydonda ~4 m balandlik ko'rinadi (px/m 94…160 oralig'ida), kamera uzoqlashmaydi */
     focusOn(pos, zoom) {
       if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom };

@@ -9,6 +9,7 @@ import { S, STATE_LABEL } from "./strings.js";
 import { fmtTok, fmtInt, agentInitials, personVar, ctxInfo, tokensOf, agentWhat, MODEL_LIST } from "./util.js";
 import { richTip } from "./tooltip.js";
 import { mountPermit } from "./permit.js";
+import { closingTracker } from "./closing.js";
 
 const SNAPS = [40, 64, 92];
 const nearestSnap = (vh) => SNAPS.reduce((b, s) => (Math.abs(s - vh) < Math.abs(b - vh) ? s : b), SNAPS[0]);
@@ -17,6 +18,7 @@ export function mount(el, ctx) {
   const { store, actions } = ctx;
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
+  const closing = closingTracker(ctx.ws, store);
 
   // ---------- DOM (bir marta; agent almashganda faqat matn/atributlar yangilanadi) ----------
   const grip = h("div", {
@@ -218,13 +220,16 @@ export function mount(el, ctx) {
   }
 
   function renderConn() {
-    const off = store.get().conn !== "open";
+    const o = store.get().office;
+    const closed = !!o && closing.isClosing(o.sess);   // ofis yopilmoqda (close-office.md §3) — server baribir rad etadi
+    const off = store.get().conn !== "open" || closed;
     ta.disabled = off;
     const conn = store.get().conn;
-    setAttr(ta, "title", off ? S.connTitle(conn) : null);
+    const offTitle = closed ? S.closeOffice.closingTab : S.connTitle(conn);
+    setAttr(ta, "title", off ? offTitle : null);
     const c = store.get().current;
-    ta.placeholder = off ? S.connPh(conn) : c && c.kind === "agent" ? S.placeholder(c.role) : "";
-    setAttr(send, "title", off ? S.connTitle(conn) : S.send);
+    ta.placeholder = off ? (closed ? S.closeOffice.closingTab : S.connPh(conn)) : c && c.kind === "agent" ? S.placeholder(c.role) : "";
+    setAttr(send, "title", off ? offTitle : S.send);
     renderSend();
   }
 
@@ -318,6 +323,7 @@ export function mount(el, ctx) {
   sub((s) => s.ui.sheetMax, renderSnap);
   sub((s) => s.guest, renderOpen);
   sub((s) => s.conn, renderHead);
+  offs.push(closing.subscribe(renderConn));
 
   return {
     /** Terminal konteyneri (xterm shu yerga joylanadi). */

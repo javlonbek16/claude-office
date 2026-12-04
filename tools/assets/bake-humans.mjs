@@ -15,6 +15,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
 import * as THREE from "three";
+import { MeshoptSimplifier } from "meshoptimizer";
 import { prepBody, lengthenHair } from "./lib/human-prep.mjs";
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -116,9 +117,62 @@ function bakeHair(doc, node) {
 
 const tris = (doc) => doc.getRoot().listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((t, p) => t + p.getIndices().getCount() / 3, 0), 0);
 
+// ---------- dekimatsiya (meshopt, bind pozada) ----------
+// Uchburchaklar zonalarga bo'linadi (masalan bosh / qolgan tana), har zona o'z byudjetiga alohida soddalashtiriladi.
+// LockBorder: zonalar tutashgan chegara (bo'yin) qulflanadi — tirqish chiqmaydi. Atributlar (kiyim ulushi, UV) og'irlik
+// bilan hisobga olinadi: yeng uchi, kamar, yuz teksturasi chegaralari saqlanadi.
+function attrStream(prim, sems) {
+  const n = prim.getAttribute("POSITION").getCount(), parts = sems.map(([s, w]) => [prim.getAttribute(s), w]).filter(([a]) => a);
+  const stride = parts.reduce((k, [a]) => k + a.getElementSize(), 0), out = new Float32Array(n * stride), weights = [];
+  let off = 0;
+  for (const [a, w] of parts) {
+    const size = a.getElementSize(), el = [];
+    for (let i = 0; i < n; i++) { a.getElement(i, el); for (let k = 0; k < size; k++) out[i * stride + off + k] = el[k] / (a.getNormalized() || !(a.getArray() instanceof Float32Array) ? 255 : 1); }
+    for (let k = 0; k < size; k++) weights.push(w);
+    off += size;
+  }
+  return { data: out, stride, weights };
+}
+
+/** @param zones [{ test(triCentroidY) → bool, ratio, error }] — birinchi mos zona olinadi */
+export function decimatePrim(doc, prim, zones, attrs = [["COLOR_0", 2], ["TEXCOORD_0", 0.5]]) {
+  const pos = prim.getAttribute("POSITION").getArray(), src = prim.getIndices().getArray();
+  const { data, stride, weights } = attrStream(prim, attrs);
+  const buckets = zones.map(() => []);
+  for (let f = 0; f < src.length; f += 3) {
+    const cy = (pos[src[f] * 3 + 1] + pos[src[f + 1] * 3 + 1] + pos[src[f + 2] * 3 + 1]) / 3;
+    const z = zones.findIndex((zn) => zn.test(cy));
+    buckets[z < 0 ? zones.length - 1 : z].push(src[f], src[f + 1], src[f + 2]);
+  }
+  const out = [];
+  zones.forEach((zn, i) => {
+    const ix = new Uint32Array(buckets[i]);
+    if (!ix.length) return;
+    const target = Math.max(3, Math.floor((ix.length / 3) * zn.ratio) * 3);
+    const flags = zones.length > 1 ? ["LockBorder"] : [];
+    const [res] = stride
+      ? MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, data, stride, weights, null, target, zn.error ?? 0.02, flags)
+      : MeshoptSimplifier.simplify(ix, pos, 3, target, zn.error ?? 0.02, flags);
+    out.push(...res);
+  });
+  const Ctor = prim.getAttribute("POSITION").getCount() > 65535 ? Uint32Array : Uint16Array;
+  prim.setIndices(doc.createAccessor("indices").setType("SCALAR").setArray(new Ctor(out)).setBuffer(doc.getRoot().listBuffers()[0]));
+  return out.length / 3;
+}
+
+// Yangi LOD0 (prototip, reliz D): jami 3–6k uchburchak/odam. Bosh yuqoriroq zichlikda (yaqin kadrda yuz o'qilsin).
+// Qiymatlar o'lchab tanlangan — report.json'da natija.
+export const LOD0P = {
+  headY: 1.53,                                    // bind pozada bo'yin (shundan yuqorisi — bosh zonasi)
+  body: { head: 0.6, rest: 0.26, error: 0.03 },
+  eyes: 0.5, brows: 0.3, hair: 0.5,
+};
+
 // lod1: kiyim ostidagi ko'rinmas tana uchburchaklari olib tashlanadi, ko'z va qoshlar ham (umumiy kadrda ko'rinmaydi)
-export async function bakeHumans(srcDir, outDir, { cullHidden = false, lod1 = false } = {}) {
-  if (lod1) cullHidden = true;
+// lod0p: kiyim osti olib tashlanadi + meshopt dekimatsiya (LOD0P), ko'z va qosh saqlanadi (soddalashtirilgan)
+export async function bakeHumans(srcDir, outDir, { cullHidden = false, lod1 = false, lod0p = null } = {}) {
+  if (lod1 || lod0p) cullHidden = true;
+  if (lod0p) await MeshoptSimplifier.ready;
   const report = {};
   for (const [name, female] of [["male", false], ["female", true]]) {
     const doc = await io.read(`${srcDir}/${name}.glb`);
@@ -126,6 +180,19 @@ export async function bakeHumans(srcDir, outDir, { cullHidden = false, lod1 = fa
     if (bodies.length !== 1) throw new Error(`${name}: tana topilmadi`);
     const r = bakeBody(doc, bodies[0], female, cullHidden);
     if (lod1) for (const n of doc.getRoot().listNodes()) if (n.getMesh() && /^(Eyes|Eyebrows)$/.test(n.getName())) n.dispose();
+    if (lod0p) {
+      const P = lod0p;
+      const bodyPrim = bodies[0].getMesh().listPrimitives()[0];
+      r.tris = decimatePrim(doc, bodyPrim, [
+        { test: (y) => y > P.headY, ratio: P.body.head, error: P.body.error },
+        { test: () => true, ratio: P.body.rest, error: P.body.error },
+      ]);
+      for (const n of doc.getRoot().listNodes()) {
+        if (!n.getMesh() || !/^(Eyes|Eyebrows)$/.test(n.getName())) continue;
+        const ratio = n.getName() === "Eyes" ? P.eyes : P.brows;
+        r[n.getName()] = decimatePrim(doc, n.getMesh().listPrimitives()[0], [{ test: () => true, ratio, error: 0.01 }], [["TEXCOORD_0", 1]]);
+      }
+    }
     await doc.transform(prune());
     await io.write(`${outDir}/${name}.glb`, doc);
     report[name] = { ...r, totalTris: tris(doc) };
@@ -135,6 +202,9 @@ export async function bakeHumans(srcDir, outDir, { cullHidden = false, lod1 = fa
     const nodes = Object.fromEntries(doc.getRoot().listNodes().filter((n) => n.getMesh()).map((n) => [n.getName(), n]));
     if (!nodes.Hair_Long) throw new Error("Hair_Long topilmadi");
     bakeHair(doc, nodes.Hair_Long);
+    if (lod0p) for (const [name, n] of Object.entries(nodes)) {
+      if (/^Hair_/.test(name)) decimatePrim(doc, n.getMesh().listPrimitives()[0], [{ test: () => true, ratio: lod0p.hair, error: 0.02 }], [["TEXCOORD_0", 0.5]]);
+    }
     // qoshlar tana fayllarida bor; bu yerdagilari ishlatilmaydi. Armature'si bilan birga olib tashlanadi.
     for (const n of ["Eyebrows_Regular", "Eyebrows_Female"]) if (nodes[n]) {
       const root = doc.getRoot().listScenes()[0].listChildren().find((c) => { let hit = false; c.traverse((x) => { if (x === nodes[n]) hit = true; }); return hit; });

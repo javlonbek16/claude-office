@@ -80,9 +80,10 @@ Claude Office jonli nusxasini yangilash ($LIVE, port $LIVE_PORT).
                                        "cpanel-office guest start" orqali qayta ishga tushirib tekshiradi
                                        (yangi pid, faqat 127.0.0.1, GET / → 200, /health); ishlamayotgan bo'lsa — tegilmaydi
 
-Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; testlar, load < $MAX_LOAD) → staging build →
-buildcheck (tools/buildcheck.cjs, joriy repodan) → staging smoke → cpanel-office stop (eski pid chiqmasa — to'xtaydi,
-almashtirishsiz) → zaxira + almashtirish → cpanel-office start → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
+Qadamlar: preflight (--ref eksporti; --ref siz: git toza, main; depcheck — o'rnatilgan node_modules versiyalari =
+package-lock.json; testlar, load < $MAX_LOAD) → staging build → buildcheck (tools/buildcheck.cjs, joriy repodan; lock —
+build manbasidagi package-lock.json) → staging smoke → cpanel-office stop (eski pid chiqmasa — to'xtaydi,
+almashtirishsiz) → zaxira + almashtirish (ikkita rename, soniyadan kam; nusxa stop'dan oldin olingan) → cpanel-office start → $LIVE_PORT da tekshiruv → xato bo'lsa avtomatik rollback.
 --ref berilmasa ishchi daraxt (HEAD) ishlatiladi — ogohlantirish chiqadi.
 /tmp dagi eksport va staging papkalari chiqishda (har qanday rejimda) o'chiriladi.
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
@@ -381,6 +382,12 @@ preflight() {
     [ -z "$out" ] || warn "kuzatilmagan fayllar (build'ga tushmaydi): $(printf '%s' "$out" | head -5 | paste -sd' ')"
   fi
 
+  # build.sh paketlarni $BUILD_SRC/node_modules dan ko'chiradi — o'rnatilgan versiyalar lock'dagidek bo'lsin
+  # (eski node_modules, masalan xavfsizlik yangilanishidan oldingi ws, jim jonliga chiqmasin)
+  say "Bog'liqliklar: node tools/depcheck.cjs ($BUILD_SRC)"
+  node "$SRC/tools/depcheck.cjs" "$BUILD_SRC" | sed 's/^/  /' \
+    || bad "node_modules package-lock.json bilan mos emas ($BUILD_SRC) — npm ci ishga tushiring"
+
   load="$(cut -d' ' -f1 /proc/loadavg)"
   if awk -v l="$load" -v m="$MAX_LOAD" 'BEGIN { exit !(l < m) }'; then say "Load average: $load (< $MAX_LOAD)"
   else bad "load average yuqori: $load (>= $MAX_LOAD) — keyinroq urinib ko'ring"; fi
@@ -413,9 +420,10 @@ stage_build() {
   STAGE="$STAGE_PARENT/build"
   say "+ $(q "$BUILD_SRC/build.sh" "$STAGE")"
   "$BUILD_SRC/build.sh" "$STAGE"
-  # buildcheck — joriy repodan (ref'dan emas): THREE_FILES va statik import'lar build'da hal bo'ladimi
-  say "+ $(q node "$SRC/tools/buildcheck.cjs" "$STAGE")"
-  OFFICE_GUEST='' node "$SRC/tools/buildcheck.cjs" "$STAGE" | sed 's/^/  /' || die "buildcheck o'tmadi"
+  # buildcheck — joriy repodan (ref'dan emas): THREE_FILES va statik import'lar build'da hal bo'ladimi,
+  # runtime paket versiyalari build manbasidagi package-lock.json dagidek
+  say "+ $(q node "$SRC/tools/buildcheck.cjs" "$STAGE" "$BUILD_SRC/package-lock.json")"
+  OFFICE_GUEST='' node "$SRC/tools/buildcheck.cjs" "$STAGE" "$BUILD_SRC/package-lock.json" | sed 's/^/  /' || die "buildcheck o'tmadi"
   local junk
   junk="$(cd "$STAGE" && { ls -d public/ui-dev*.html public/src/ui3/dev test tools docs 2>/dev/null || true
     find . \( -name '*.map' -o -name '*.jsonl' -o -name '.playwright-mcp' -o -iname '*fixture*' \) -print; })"
@@ -604,7 +612,7 @@ deploy() {
   else
     step "1. Staging build"
     say "[dry-run] $(q "$BUILD_SRC/build.sh" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
-    say "[dry-run] $(q node "$SRC/tools/buildcheck.cjs" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
+    say "[dry-run] $(q node "$SRC/tools/buildcheck.cjs" "/tmp/co-build-$TS.XXXXXX/build" "$BUILD_SRC/package-lock.json")  # --with-smoke bilan bajariladi"
     step "2. Staging smoke"
     say "[dry-run] sandbox + OFFICE_PORT=$SMOKE_PORT node <staging>/server.js; /health, GET /, host-guard, THREE_FILES, ETag 304, WS hello (sandbox token fayli bo'lsa X-Office-Token)  # --with-smoke bilan bajariladi"
     STAGE="/tmp/co-build-$TS.XXXXXX/build"

@@ -1,15 +1,19 @@
 // Bildirishnomalar popover (design-system §7.7, screens S3). Ochiq = store.ui.notifOpen (bell topbar'da).
 // Filtr: Hammasi / Ruxsat (warn yoki kind=permission) / Tugatdi / Xato (faqat kind=error bo'lsa); kun bo'yicha guruh,
 // yangisi tepada, birinchi 50 ta + "Oldingilarini ko'rsatish". Yopish: Esc, tashqariga bosish → actions.setUi({ notifOpen: false }).
-// Yangi bildirishnoma (ws notif-add / notifs, initial emas) → toast + qisqa signal (S3).
+// Sarlavhada sukut tugmasi (notifications-spec §4): 1 soat / Bugun oxirigacha / O'chirish, "Tugatganda ham signal",
+// "Brauzer bildirishnomalari" (Notification ruxsati faqat shu tugma bosilganda so'raladi).
+// Yangi bildirishnomaga javob (toast, signal, eslatma) — notify-alerts.js, tab sarlavhasi/favicon — tabsignal.js (shu yerda ulanadi).
 import { h, icon, setText, setAttr } from "./dom.js";
-import { S } from "./strings.js";
+import { S, SN } from "./strings.js";
 import { officeName } from "./util.js";
+import { mountAlerts, isPerm, isError } from "./notify-alerts.js";
+import { mount as mountTabSignal } from "./tabsignal.js";
+import { notifyPrefs, endOfToday, devClock } from "./notify-prefs.js";
 
 const PAGE = 50;
 const FILTERS = ["all", "perm", "done", "error"];
-const isPerm = (n) => !!n.warn || n.kind === "permission";
-const isError = (n) => n.kind === "error";
+const HOUR = 60 * 60 * 1000;
 const MATCH = { all: () => true, perm: isPerm, error: isError, done: (n) => !isPerm(n) && !isError(n) };
 const stateOf = (n) => (isPerm(n) ? "waiting" : isError(n) ? "error" : "busy");
 const ICON = { waiting: "alert", error: "server", busy: "check" };
@@ -26,7 +30,8 @@ function dayLabel(d, now) {
 
 let seq = 0;
 
-export function mount(el, { store, ws, actions }) {
+export function mount(el, ctx) {
+  const { store, actions } = ctx;
   const offs = [];
   const sub = (sel, cb) => offs.push(store.subscribe(sel, cb));
   const id = `co-notif-${++seq}`;
@@ -48,8 +53,30 @@ export function mount(el, { store, ws, actions }) {
   const list = h("div", { class: "co-popover__list", id: `${id}-list`, role: "tabpanel" });
   const moreBtn = h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm", onclick: () => { limit += PAGE; renderList(); } });
   const foot = h("footer", { class: "co-popover__foot", hidden: true }, moreBtn);
+  // sukut: tugma + menyu (popover ichida ochiladigan panel) + "Sukut 15:40 gacha · O'chirish" qatori
+  const muteBtn = h("button", {
+    type: "button", class: "co-iconbtn co-iconbtn--sm co-nq__btn", "aria-expanded": "false", "aria-controls": `${id}-quiet`,
+    onclick: () => setMenu(menu.hidden),
+  }, icon("bell-off"));
+  const pick = (until) => () => { notifyPrefs.set({ quietUntil: until() }); setMenu(false); };
+  const offBtn = h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm", onclick: pick(() => 0) }, SN.off);
+  const doneBox = h("input", { type: "checkbox", onchange: () => notifyPrefs.set({ doneSound: doneBox.checked }) });
+  const osBtn = h("button", { type: "button", class: "co-btn co-btn--ghost co-btn--sm co-nq__os", onclick: onOs }, icon("bell", "co-icon--sm"), SN.os);
+  const menu = h("div", { class: "co-nq__menu", id: `${id}-quiet`, role: "group", "aria-label": SN.quietMenu, hidden: true },
+    h("div", { class: "co-nq__row" },
+      h("button", { type: "button", class: "co-btn co-btn--sm", onclick: pick(() => devClock.now() + HOUR) }, SN.hour),
+      h("button", { type: "button", class: "co-btn co-btn--sm", onclick: pick(() => endOfToday()) }, SN.today),
+      offBtn),
+    h("label", { class: "co-nq__check" }, doneBox, SN.doneSound),
+    osBtn,
+  );
+  const quietText = h("span");
+  const quietLine = h("div", { class: "co-nq__line", hidden: true }, icon("bell-off", "co-icon--sm"), quietText, " · ",
+    h("button", { type: "button", class: "co-linkbtn", onclick: () => notifyPrefs.set({ quietUntil: 0 }) }, SN.off));
+
   const root = h("section", { class: "co-popover co-solid", role: "dialog", "aria-labelledby": `${id}-title`, id, hidden: true },
-    h("header", { class: "co-popover__head" }, h("h2", { class: "co-popover__title", id: `${id}-title` }, S.notif.title), readAll),
+    h("header", { class: "co-popover__head" }, h("h2", { class: "co-popover__title", id: `${id}-title` }, S.notif.title), muteBtn, readAll),
+    quietLine, menu,
     h("div", { class: "co-popover__bar" }, seg),
     list, foot,
   );
@@ -136,14 +163,60 @@ export function mount(el, { store, ws, actions }) {
     setText(moreBtn, S.notif.more(rest));
   }
 
+  // ---------- sukut ----------
+  function renderQuiet() {
+    const p = notifyPrefs.get();
+    const quiet = notifyPrefs.quiet();
+    const label = quiet ? SN.until(hhmm(new Date(p.quietUntil))) : SN.quiet;
+    setAttr(muteBtn, "title", label);
+    setAttr(muteBtn, "aria-label", label);
+    muteBtn.classList.toggle("is-active", quiet || !menu.hidden);
+    quietLine.hidden = !quiet;
+    setText(quietText, label);
+    offBtn.hidden = !quiet;
+    doneBox.checked = p.doneSound;
+    const N = typeof Notification === "undefined" ? null : Notification;
+    osBtn.hidden = !N;
+    if (N) {
+      const denied = N.permission === "denied";
+      const on = p.os && N.permission === "granted";
+      osBtn.disabled = denied;
+      setAttr(osBtn, "aria-pressed", String(on));
+      osBtn.classList.toggle("is-active", on);
+      setAttr(osBtn, "title", denied ? SN.osDenied : on ? SN.osOn : null);
+    }
+  }
+  function setMenu(open) {
+    if (open === !menu.hidden) return;
+    const had = menu.contains(document.activeElement);
+    menu.hidden = !open;
+    setAttr(muteBtn, "aria-expanded", String(open));
+    renderQuiet();
+    if (open) (menu.querySelector("button:not([hidden])") || muteBtn).focus();
+    else if (had) muteBtn.focus();
+  }
+  // Notification.requestPermission faqat shu yerda (foydalanuvchi bosganda) chaqiriladi (N10)
+  function onOs() {
+    if (typeof Notification === "undefined") return;
+    const p = notifyPrefs.get();
+    if (Notification.permission === "granted") return notifyPrefs.set({ os: !p.os });
+    if (Notification.permission !== "default") return renderQuiet();
+    Promise.resolve(Notification.requestPermission()).then((r) => {
+      if (r === "granted") notifyPrefs.set({ os: true }); else renderQuiet();
+    }).catch(() => renderQuiet());
+  }
+
   // ---------- ochish / yopish ----------
   let opener = null;
+  let nextFilter = null;
   function renderOpen() {
     const open = isOpen();
     if (open === !root.hidden) return;
     if (open) {
       opener = document.activeElement;
-      filter = "all";
+      filter = nextFilter || "all";
+      nextFilter = null;
+      renderQuiet();
       limit = PAGE;
       root.hidden = false;
       renderTabs();
@@ -152,6 +225,7 @@ export function mount(el, { store, ws, actions }) {
       tabs[filter].focus();
     } else {
       const had = root.contains(document.activeElement);
+      setMenu(false);
       root.hidden = true;
       list.replaceChildren();
       if (had && opener && opener.isConnected) opener.focus();
@@ -170,6 +244,7 @@ export function mount(el, { store, ws, actions }) {
     if (root.hidden || e.defaultPrevented || e.key !== "Escape") return;
     if (store.get().ui.modal) return;
     e.preventDefault();
+    if (!menu.hidden) return setMenu(false);
     close();
   }
   // segment: ←/→ (tablist klaviaturasi)
@@ -185,40 +260,16 @@ export function mount(el, { store, ws, actions }) {
   document.addEventListener("pointerdown", onPointer, true);
   document.addEventListener("keydown", onKey);
 
-  // ---------- yangi bildirishnomalar: toast + signal ----------
-  const seen = new Set();
-  let audio = null;
-  function beep(freq) {
-    // foydalanuvchi sahifa bilan hali ishlamagan bo'lsa brauzer ovozga ruxsat bermaydi (konsolda ogohlantirish) — o'tkazib yuboramiz
-    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
-    try {
-      audio = audio || new AudioContext();
-      if (audio.state === "suspended") audio.resume().catch(() => {});
-      const o = audio.createOscillator();
-      const g = audio.createGain();
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(0.08, audio.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.25);
-      o.connect(g).connect(audio.destination);
-      o.start();
-      o.stop(audio.currentTime + 0.25);
-    } catch { /* ovoz yo'q */ }
+  // ---------- yangi bildirishnomalar (toast, signal, eslatma) va tab belgisi ----------
+  // guruh toast "N xodim ishini tugatdi" bosilsa — popover "Tugatdi" filtri bilan
+  function openDone() {
+    if (isOpen()) { setFilter("done"); return; }
+    nextFilter = "done";
+    actions.setUi({ notifOpen: true });
   }
-  function gotNew(items, initial) {
-    for (const n of items || []) {
-      if (!n || seen.has(n.id)) continue;
-      seen.add(n.id);
-      if (initial || store.get().guest) continue;
-      actions.toast(n.msg || "", {
-        warn: isPerm(n), state: stateOf(n), meta: `${officeName(n.sess)} · ${S.notif.now}`,
-        onClick: () => actions.openNotif(n),
-      });
-      beep(isPerm(n) ? 880 : 660);
-    }
-  }
-  for (const n of store.get().notifs) if (n) seen.add(n.id);   // sahifa ochilgandagi tarix toast bo'lmaydi
-  offs.push(ws.on("notifs", (m) => gotNew(m.items, m.initial)));
-  offs.push(ws.on("notif-add", (m) => gotNew(m.items, false)));
+  const alerts = mountAlerts(ctx, { openDone });
+  const tabSignal = mountTabSignal(ctx);
+  const offPrefs = notifyPrefs.subscribe(renderQuiet);
 
   // ---------- boshlang'ich chizish va obunalar ----------
   renderOpen();
@@ -230,6 +281,9 @@ export function mount(el, { store, ws, actions }) {
   return {
     destroy() {
       for (const off of offs) off();
+      offPrefs();
+      alerts.destroy();
+      tabSignal.destroy();
       document.removeEventListener("pointerdown", onPointer, true);
       document.removeEventListener("keydown", onKey);
       root.remove();

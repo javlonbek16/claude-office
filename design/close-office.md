@@ -77,6 +77,9 @@ UI hech qayerda "o'chirish" so'zini ishlatmaydi, faqat "yopish". Bu so'z foydala
 - **Soni jonli yangilanadi**, modal ochiq turganda ham.
   - busy 0 ga tushsa: blok va checkbox yo'qoladi, tugma "Ofisni yopish" ga qaytadi.
   - busy paydo bo'lsa: blok chiqadi, checkbox belgilanmagan holda turadi, tugma faolligini yo'qotadi. Bu foydalanuvchi bilmagan busy'ni tasodifan majburlashning oldini oladi.
+- **Joriy bo'lmagan ofis** (contextmenu orqali): klientda o'sha ofis xodimlarining holati yo'q.
+  - "Xodimlar" / "Servislar" qatorlari umuman chiqmaydi. `0` yoki `—` ko'rsatilmaydi, chunki bu "hech kim ishlamayapti" deb o'qiladi.
+  - Busy bloki faqat server `err:"busy"` va rollar ro'yxatini qaytargandan keyin chiqadi (§4). Shu paytgacha `force:false` yuboriladi, ya'ni server himoyasi saqlanadi.
 - **Shu jamoa ofisi:** `sess === "cp-claude-office"` bo'lsa (konstanta, `strings`/config) — error-soft blok, ikonka `alert`.
 - **Yopish yo'llari** (pending emas): ✕, "Bekor qilish", `Esc`, scrim'ga bosish — fokus `⋯` ga yoki tabga qaytadi.
 - Fokus modal ichida aylanadi (mavjud modal-open naqshi).
@@ -85,10 +88,11 @@ UI hech qayerda "o'chirish" so'zini ishlatmaydi, faqat "yopish". Bu so'z foydala
 ## 3. Jarayon (pending → closing)
 Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va modal **pending** holatiga o'tadi:
 - Danger tugma: spinner + "Yopilmoqda…", `aria-busy="true"`. Input, checkbox, "Bekor qilish", ✕ `disabled`. Esc va scrim ishlamaydi — so'rovni orqaga qaytarib bo'lmaydi.
-- Modal footer chap tomonida izoh: "Xodimlar va servislar to'xtatilyapti — 10 soniyagacha".
+- Modal footer chap tomonida izoh: "Xodimlar va servislar to'xtatilyapti — bu biroz vaqt oladi". Matnda soniya raqami bo'lmaydi: server va klient timeout'lari farq qiladi.
 - **Tab:** nuqta o'rnida 12px spinner, nomi muted, `aria-busy="true"`.
   - Shu ofis tabiga bosish ishlaydi (ko'rish mumkin).
-  - Composer, permit tugmalari va ruxsat banneridagi tugmalar `disabled` bo'ladi, izoh: "Ofis yopilmoqda". Server ularni baribir rad etadi.
+  - Composer, permit tugmalari va ruxsat banneridagi tugmalar `disabled` bo'ladi. Server ularni baribir rad etadi.
+  - Ko'rinadigan izoh "Ofis yopilmoqda" faqat composer'da bo'ladi (placeholder yoki izoh qatori). Bannerda alohida izoh shart emas: sabab `title` da yoziladi, ekranda esa composer izohi va tab spinneri ko'rinib turadi. `title` ning o'zi yetmaydi, chunki telefonda hover yo'q va disabled tugma fokus olmaydi.
 - Spinner: yangi `.co-spin` (14px, 2px chegara, `--co-text-muted` / `currentColor`, aylanish 0.8 s). `prefers-reduced-motion` da aylanmaydi — o'rniga "…" opacity pulsi.
 - **Ikki bosqichli holat (server `office-closing`):**
   - *pending* — klient yuborgandan to `{t:"office-closing", office, state:"closing"}` kelguncha. Faqat so'rovchi modalida.
@@ -100,13 +104,14 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
 ## 4. Natija
 | `close-result` | Nima bo'ladi |
 |---|---|
-| `ok:true` | Modal yopiladi. Toast (`role="status"`, 6 s, ikonka `check`): **"claude-office yopildi"**, meta "Qayta ochish — «Ofis ochish»". Tab poller yangilanishi kelganda yo'qoladi (fade `--co-dur-base`). Joriy ofis yopilgan bo'lsa, server qoidasiga ko'ra birinchi ofis ochiladi va toast meta'si "→ {boshqa} ofisiga o'tdingiz" bo'ladi. Ofis qolmasa — bo'sh holat (DS §7.10) |
+| `ok:true` | Modal yopiladi. Toast (`role="status"`, 6 s, ikonka `check`): **"claude-office yopildi"**, meta "Qayta ochish — «Ofis ochish»". Tab poller yangilanishi kelganda darhol yo'qoladi, fade shart emas: natijani toast tasdiqlaydi. Joriy ofis yopilgan bo'lsa, server qoidasiga ko'ra birinchi ofis ochiladi va toast meta'si "→ {boshqa} ofisiga o'tdingiz" bo'ladi. Ofis qolmasa — bo'sh holat (DS §7.10) |
 | `err:"busy"` (`busy:[rollar]`) | Modal ochiq qoladi, pending tugaydi. Busy bloki server ro'yxati bilan chiqadi, checkbox belgilanmagan, fokus checkbox'ga tushadi. Yozilgan nom saqlanadi |
-| `err:"refused"` yoki `err:"personal"` | Modal ichida xato (`.co-field__error`, `role="alert"`): "Bu ofisni UI'dan yopib bo'lmaydi." Tugma faol emas |
+| `err:"refused"` | Modal ichida xato (`.co-field__error`, `role="alert"`): "Bu ofisni UI'dan yopib bo'lmaydi." Tugma faol emas |
+| `err:"personal"` | Faqat poyga holatida keladi (menyu bandi baribir `disabled`). Modal ichida xato, xuddi `refused` kabi, lekin matni `S.closeOffice.personal`: "Shaxsiy ofis — UI'dan yopilmaydi". Tugma faol emas |
 | `err:"busy-request"` | Modal ichida: "Boshqa yopish so'rovi bajarilyapti — tugashini kuting." Tugma faol, qayta urinish mumkin |
 | `err:"failed"` | Modal ichida: "Ofisni yopib bo'lmadi. Terminalda tekshiring:" + mono `cpanel-office close cp-…` + nusxa tugmasi. Tugma matni "Qayta urinish" |
-| `err:"timeout"` yoki klient 25 s | Modal ichida: "Javob 20 soniyada kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi." Tugma "Qayta urinish". Tab spinneri yo'qoladi |
-| `err:"unknown"` | Modal yopiladi, info toast: "Ofis allaqachon yopilgan" |
+| `err:"timeout"` yoki klient 25 s | Modal ichida: "Javob o'z vaqtida kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi." Tugma "Qayta urinish". Tab spinneri yo'qoladi |
+| `err:"unknown"` | Modal yopiladi, info toast: "Ofis allaqachon yopilgan". Ikki holatda keladi: ofis server ro'yxatida yo'q yoki `cpanel-office` kod 2 qaytardi — matn ikkalasiga mos |
 | `err:"guest"` | UI'da bo'lmasligi kerak, faqat log |
 | pending paytida aloqa uzildi | Modal ichida: "Aloqa uzildi — natija noma'lum. Ulangach tablarni tekshiring." Tugma aloqa tiklanmaguncha `disabled` |
 
@@ -139,7 +144,8 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
 - `.co-btn--danger-solid` — modal tugmasi. `--co-error` fon, `--co-text-on-signal` matn. Mavjud `.co-btn--danger` soft, u menyu bandiga mos.
 - Ikonka: `i-power` (⏻) — `icons.svg` ga qo'shiladi, 24 viewBox, stroke 2.
 
-## 8. Matnlar (`strings.js` → `S.close`)
+## 8. Matnlar (`strings.js` → `S.closeOffice`)
+`S.close` modal ✕ tugmasi ("Yopish (Esc)") uchun band, shuning uchun kalit `S.closeOffice`.
 | kalit | matn |
 |---|---|
 | more | `{nom} ofisi amallari` |
@@ -159,7 +165,7 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
 | submit | `Ofisni yopish` |
 | submitForce | `Baribir yopish` |
 | pending | `Yopilmoqda…` |
-| pendingNote | `Xodimlar va servislar to'xtatilyapti — 10 soniyagacha` |
+| pendingNote | `Xodimlar va servislar to'xtatilyapti — bu biroz vaqt oladi` |
 | closingTab | `Ofis yopilmoqda` |
 | retry | `Qayta urinish` |
 | ok | `{nom} yopildi` |
@@ -168,7 +174,7 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
 | errRefused | `Bu ofisni UI'dan yopib bo'lmaydi.` |
 | errBusyReq | `Boshqa yopish so'rovi bajarilyapti — tugashini kuting.` |
 | errFailed | `Ofisni yopib bo'lmadi. Terminalda tekshiring:` |
-| errTimeout | `Javob 20 soniyada kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi.` |
+| errTimeout | `Javob o'z vaqtida kelmadi. Yopilgan bo'lsa tab o'zi yo'qoladi.` |
 | errConn | `Aloqa uzildi — natija noma'lum. Ulangach tablarni tekshiring.` |
 | gone | `{nom} ofisi yopildi` |
 | already | `Ofis allaqachon yopilgan` |
@@ -182,7 +188,7 @@ Bosilganda klient `close_office {office, confirm:"close", force}` yuboradi va mo
 6. Modal ochiq turganda xodim busy bo'lib qolsa, blok paydo bo'ladi va tugma faolligini yo'qotadi.
 7. Pending: tugmada spinner, boshqa boshqaruvlar va Esc ishlamaydi, tabda spinner bor.
 8. ok: toast chiqadi, tab yo'qoladi. Joriy ofis yopilgan bo'lsa, boshqa ofis ochiladi va toast'da qayerga o'tilgani aytiladi.
-9. `busy` / `refused` / `failed` / `timeout` / `busy-request` / aloqa uzilishi: §4 jadvalidagi matn modal ichida chiqadi, tab spinneri yo'qoladi.
+9. `busy` / `refused` / `personal` / `failed` / `timeout` / `busy-request` / aloqa uzilishi: §4 jadvalidagi matn modal ichida chiqadi, tab spinneri yo'qoladi.
 10. `cp-claude-office` uchun shu-jamoa bloki chiqadi. `cp-javlonbek` uchun menyu bandi `disabled` va izohli.
 11. 390px: modal va menyu ekranga sig'adi, gorizontal scroll yo'q, barcha bosiladigan zonalar ≥44.
 12. Hech bir yangi elementda `backdrop-filter` yo'q. Barcha matnlar `strings.js` dan olinadi.
