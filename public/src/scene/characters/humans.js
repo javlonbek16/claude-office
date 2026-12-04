@@ -89,11 +89,45 @@ async function loadGarments(base) {
         if (geo.getAttribute("color") && !geo.getAttribute("aGar")) { geo.setAttribute("aGar", geo.getAttribute("color")); geo.deleteAttribute("color"); }
         meshes[o.name] = o;
       });
-      out[sex] = {};
-      for (const [id, it] of Object.entries(c.items)) if (meshes[id]) out[sex][id] = { ...it, mesh: meshes[id], lod1: meshes[id + "_lod1"] || null };
+      out[sex] = { items: {}, lm: c.landmarks || {} };
+      for (const [id, it] of Object.entries(c.items)) if (meshes[id]) out[sex].items[id] = { ...it, mesh: meshes[id], lod1: meshes[id + "_lod1"] || null };
     } catch (err) { console.warn("[scene] kiyim yuklanmadi:", sex, err); }
   }
   return out;
+}
+
+// Kiyim ostidagi qobiq uchburchaklari indeksdan olib tashlanadi (3 uchi ham yashirin bo'lsa) — GPU ularni umuman chizmaydi.
+// Mantiq fragment shader'dagi discard bilan bir xil (qisman yashirin uchburchaklarni shader kesadi). Atributlar umumiy, faqat
+// indeks yangi; jins/LOD/niqob bo'yicha keshlanadi.
+const _cullCache = new Map();
+function cullGeometry(geo, P) {
+  const key = geo.uuid + "|" + P.key;
+  if (_cullCache.has(key)) return _cullCache.get(key);
+  const pos = geo.getAttribute("position"), cl = geo.getAttribute("aCloth"), idx = geo.index;
+  if (!cl || !idx) return geo;
+  const n = pos.count, hid = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
+    const arm = ax > 0.2 && y > P.neckY - 0.3;
+    let h = false;
+    if (cl.getX(i) >= 0.5 && P.top) {
+      const inSh = y > P.waistY && y < P.neckY - 0.028 * (z > 0.05 ? 1 : 0) && (!arm || ax < P.sleeveX);
+      const frontV = z >= 0 && y >= P.neckY - 0.5 && ax <= 0.02 + (y - P.neckY + 0.5) * 0.22;
+      const neckKeep = y >= P.neckCullY && ax <= P.neckHalfW;
+      h = inSh && !(P.keepV && frontV) && !neckKeep;
+    }
+    if (!h && cl.getY(i) >= 0.5 && P.pants) h = true;
+    if (!h && cl.getZ(i) >= 0.5 && P.shoes) h = true;
+    hid[i] = h ? 1 : 0;
+  }
+  const src = idx.array, out = [];
+  for (let f = 0; f < src.length; f += 3) if (!(hid[src[f]] && hid[src[f + 1]] && hid[src[f + 2]])) out.push(src[f], src[f + 1], src[f + 2]);
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1));
+  g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox;
+  _cullCache.set(key, g);
+  return g;
 }
 
 // outfit → kiyim geometriyasi (bo'lsa). Qolgan turlar tana qobig'ida shader bilan.
@@ -145,7 +179,8 @@ function clothMaterial(src, look, shirt, female) {
     uBreath: { value: 0 },
     uG: { value: new THREE.Vector4(...(female ? GEO.female : GEO.male)) },
     uG2: { value: new THREE.Vector4(...(female ? GEO2.female : GEO2.male)) },
-    uHide: { value: new THREE.Vector4(0, 0, 0, 0) },   // kiyim geometriyasi ostidagi qobiq: x ko'ylak, y shim, z tufli, w — old V saqlansin
+    uHide: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uNeck: { value: new THREE.Vector2(9, 0) },          // bo'yin oldidagi teri: y ≥ neckCullY va |x| ≤ neckHalfW qoladi (TA-2 landmarks)   // kiyim geometriyasi ostidagi qobiq: x ko'ylak, y shim, z tufli, w — old V saqlansin
     uSkin: { value: new THREE.Color(look.skin || "#d9a77c") },
     // teksturaning o'rtacha (chiziqli) rangi: ayollarda aniq o'lchangan — teri berilgan rangda chiqadi
     uSkinRef: { value: female ? new THREE.Vector3(0.37, 0.2, 0.1) : new THREE.Vector3(0.8, 0.6, 0.47) },
@@ -160,7 +195,7 @@ function clothMaterial(src, look, shirt, female) {
         vObj = position;
         ${BODY_VS}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG, uG2, uHide;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG, uG2, uHide;\nuniform vec2 uNeck;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
       .replace("#include <map_fragment>", `#include <map_fragment>
         // Kiyim chegaralari ANALITIK (bind poza chiziqlari, fwidth bilan silliq): yoqa, yeng uchi, kamar, pocha.
         // Qobiqning geometrik (tishli) cheti chiziqdan tashqarida qoladi va teri/shim rangiga bo'yaladi — "yirtiq" ko'rinmaydi.
@@ -180,7 +215,8 @@ function clothMaterial(src, look, shirt, female) {
         {
           float frontV = step(0.0, vObj.z) * step(uG.x - 0.5, vObj.y) * step(abs(vObj.x), 0.02 + (vObj.y - uG.x + 0.5) * 0.22);
           vec3 shellOf = step(vec3(0.5), vCloth);
-          float hideK = (shellOf.x * uHide.x * step(0.5, sh) * (1.0 - uHide.w * frontV) + shellOf.y * uHide.y + shellOf.z * uHide.z * step(0.5, shoeK + pa));
+          float neckKeep = step(uNeck.x, vObj.y) * step(ax, uNeck.y);
+          float hideK = (shellOf.x * uHide.x * step(0.5, sh) * (1.0 - uHide.w * frontV) * (1.0 - neckKeep) + shellOf.y * uHide.y + shellOf.z * uHide.z * step(0.5, shoeK + pa));
           if (hideK > 0.5) discard;
         }
         float clothAmt = clamp(sh + pa + shoeK, 0.0, 1.0);
@@ -221,7 +257,7 @@ function clothMaterial(src, look, shirt, female) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, clothK);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clothK));");
   };
-  m.customProgramCacheKey = () => "office-cloth-v8";
+  m.customProgramCacheKey = () => "office-cloth-v9";
   return m;
 }
 
@@ -334,7 +370,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   const lsrc = kit.lod && kit.lod[female ? "female" : "male"];
   if (lsrc) lod1.unshift(bindTo(lsrc, bones, body.material, body.parent));
   // kiyim geometriyasi: LOD0 va LOD1 variantlari (LOD1 bo'lmasa LOD0 ikkalasida ko'rinadi)
-  const both = [], gar = kit.garments && kit.garments[female ? "female" : "male"];
+  const both = [], garSet = kit.garments && kit.garments[female ? "female" : "male"], gar = garSet && garSet.items;
   if (gar) {
     const u = body.material.userData.u, sh = u.uShirt.value, inner = u.uInner.value, pants = u.uPants.value;
     const ids = [...(OUTFIT_GARMENTS[look.outfit] || [])];
@@ -354,6 +390,16 @@ export function makeHuman(kit, look, shirt, seed = 0) {
       if (g.slot === "top") { u.uHide.value.x = 1; if (g.keepFrontV) u.uHide.value.w = 1; }
       if (g.slot === "pants" || g.slot === "bottom") u.uHide.value.y = 1;
       if (g.slot === "shoes") u.uHide.value.z = 1;
+    }
+    const lm = garSet.lm, H4 = u.uHide.value;
+    if (lm.neckCullY) u.uNeck.value.set(lm.neckCullY, lm.neckHalfW);
+    if (H4.x || H4.y || H4.z) {
+      const G = female ? GEO.female : GEO.male, G2 = female ? GEO2.female : GEO2.male;
+      const P = { top: !!H4.x, pants: !!H4.y, shoes: !!H4.z, keepV: !!H4.w, neckY: G[0], waistY: G[1], sleeveX: look.outfit === "tshirt" ? G[2] : G2[0] - 0.022,
+        neckCullY: lm.neckCullY || 9, neckHalfW: lm.neckHalfW || 0 };
+      P.key = [P.top, P.pants, P.shoes, P.keepV, P.sleeveX].join(",");
+      body.geometry = cullGeometry(body.geometry, P);
+      if (lod1[0] && lod1[0].material === body.material) lod1[0].geometry = cullGeometry(lod1[0].geometry, P);
     }
   }
   lod1.forEach((m) => (m.visible = false));
