@@ -23,12 +23,14 @@ test("config: defaults are the pre-refactor values; legacy env vars still apply"
   assert.equal(d.CPANEL, `${home}/.local/bin/cpanel-office`);
   assert.equal(d.MAX_LOAD, "14");
   assert.equal(d.LIVE_TOKEN_FILE, `${home}/.config/cpanel/office-owner.token`);
+  assert.equal(d.BUILD_ENV, `${home}/.config/claude-office/build.env`);
   const l = parse(sh(DEPLOY, ["--print-config"], { env: {
     PATH: SAFE_PATH, HOME: home, CLAUDE_OFFICE_HOME: "/x/live", OFFICE_PORT: "7001", OFFICE_GUEST_PORT: "7002", XDG_CACHE_HOME: "/x/cache",
   } }));
   assert.deepEqual([l.LIVE, l.LIVE_PORT, l.GUEST_PORT, l.PIDF], ["/x/live", "7001", "7002", "/x/cache/claude-office-7001.pid"]);
-  assert.equal(parse(sh(DEPLOY, ["--print-config"], { env: { PATH: SAFE_PATH, HOME: home, XDG_CONFIG_HOME: "/x/cfg" } })).LIVE_TOKEN_FILE,
-    "/x/cfg/cpanel/office-owner.token");
+  const x = parse(sh(DEPLOY, ["--print-config"], { env: { PATH: SAFE_PATH, HOME: home, XDG_CONFIG_HOME: "/x/cfg" } }));
+  assert.deepEqual([x.LIVE_TOKEN_FILE, x.BUILD_ENV], ["/x/cfg/cpanel/office-owner.token", "/x/cfg/claude-office/build.env"]);
+  assert.equal(parse(sh(DEPLOY, ["--print-config"], { env: { PATH: SAFE_PATH, HOME: home, DEPLOY_BUILD_ENV: "/x/b.env" } })).BUILD_ENV, "/x/b.env");
 });
 
 test("config: DEPLOY_* overrides need DEPLOY_CPANEL_OFFICE; sandbox config is fully inside the sandbox", async (t) => {

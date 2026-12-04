@@ -9,7 +9,7 @@ const { isLocalRequest } = require("./security");
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".glb": "model/gltf-binary", ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".jpg": "image/jpeg",
-  ".webp": "image/webp", ".json": "application/json",
+  ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".json": "application/json",
 };
 
 // URL yo'li -> root ichidagi fayl; root'dan tashqariga chiqsa null

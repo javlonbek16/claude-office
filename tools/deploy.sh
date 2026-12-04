@@ -50,6 +50,10 @@ SMOKE_PORT="${DEPLOY_SMOKE_PORT:-}"
 # Jonli serverning egasi tokeni fayli (cpanel-office bilan bir xil yo'l); faqat o'qiladi, hech qachon chiqarilmaydi
 LIVE_TOKEN_FILE="${DEPLOY_LIVE_TOKEN_FILE:-${OFFICE_OWNER_TOKEN_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/cpanel/office-owner.token}}"
 MAX_LOAD="${DEPLOY_MAX_LOAD:-14}"
+# Jonli build profili (docs/ops.md): build.sh ga env orqali beriladigan oq ro'yxatdagi kalitlar; fayl source qilinmaydi
+BUILD_ENV="${DEPLOY_BUILD_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-office/build.env}"
+BUILD_KEYS=(CO_BRAND_NAME CO_BRAND_ACCENT CO_BRAND_LOGO CO_CHARACTER_PACK)
+BUILD_PROFILE=()
 TS="$(date +%Y%m%d-%H%M%S)"
 
 APPLY=0 YES=0 WITH_SMOKE=0 WITH_GUEST=0 ACTION=deploy ROLLBACK_DIR=""
@@ -90,10 +94,12 @@ almashtirishsiz) → zaxira + almashtirish (ikkita rename, soniyadan kam; nusxa 
 --with-guest siz mehmon serveri/Funnel'ga tegilmaydi: ishlayotgan bo'lsa oxirida "cpanel-office guest start" eslatiladi.
 
 Muhit: DEPLOY_SMOKE_PORT (7803..7809, standart — birinchi bo'sh), CLAUDE_OFFICE_HOME, OFFICE_PORT, OFFICE_GUEST_PORT.
+Build profili: $BUILD_ENV (bo'lsa; source qilinmaydi) — faqat ${BUILD_KEYS[*]};
+muhitda berilgan (bo'sh bo'lsa ham) kalit fayldagidan ustun. Profil preflight va dry-run'da ko'rsatiladi.
 Egasi tokeni: staging smoke WS'ga sandbox HOME'dagi, jonli tekshiruv — $LIVE_TOKEN_FILE dan X-Office-Token yuboradi
 (fayl bo'lsa; token chiqarilmaydi). Smoke serveriga OFFICE_OWNER_TOKEN va OFFICE_OWNER_TOKEN_FILE uzatilmaydi.
 Faqat testlar uchun (test/deploy): DEPLOY_LIVE_DIR, DEPLOY_LIVE_PORT, DEPLOY_GUEST_PORT, DEPLOY_CACHE_DIR,
-DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD, DEPLOY_LIVE_LOG, DEPLOY_LIVE_SERVER_LOG, DEPLOY_LIVE_TOKEN_FILE.
+DEPLOY_CPANEL_OFFICE, DEPLOY_MAX_LOAD, DEPLOY_LIVE_LOG, DEPLOY_LIVE_SERVER_LOG, DEPLOY_LIVE_TOKEN_FILE, DEPLOY_BUILD_ENV.
 tools/deploy.sh --print-config — hisoblangan yo'llar va portlar.
 EOF
 }
@@ -140,7 +146,7 @@ done
 if [ "$ACTION" = print-config ]; then
   printf '%s=%s\n' SRC "$SRC" LIVE "$LIVE" LIVE_PORT "$LIVE_PORT" GUEST_PORT "$GUEST_PORT" CACHE "$CACHE" LOG "$LOG" SERVER_LOG "$SERVER_LOG" \
     PIDF "$PIDF" GUEST_PIDF "$GUEST_PIDF" GUEST_SHAREF "$GUEST_SHAREF" CPANEL "$CPANEL" SANDBOX "$SANDBOX" MAX_LOAD "$MAX_LOAD" \
-    LIVE_TOKEN_FILE "$LIVE_TOKEN_FILE"
+    LIVE_TOKEN_FILE "$LIVE_TOKEN_FILE" BUILD_ENV "$BUILD_ENV"
   exit 0
 fi
 # DEPLOY_* yo'l/port berilib, cpanel-office berilmasa — haqiqiy cpanel-office boshqa (jonli) nusxani restart qilardi
@@ -361,6 +367,83 @@ export_ref() {
   say "runtime bog'liqliklar mos; node_modules → $nm"
 }
 
+# Jonli build profili: $BUILD_ENV qatorma-qator o'qiladi (source/eval yo'q), xato bo'lsa — har rejimda to'xtaydi (fail-closed).
+# Qator: bo'sh, # izoh (oldida bo'sh joy bo'lishi mumkin) yoki KALIT=QIYMAT (KALIT — BUILD_KEYS dan, oldida bo'sh joy/export yo'q,
+# har kalit bir marta). Qiymat aynan matn: $VAR, $(...), `...`, \ ochilmaydi, qator ichidagi # izoh emas; bir juft tashqi
+# qo'shtirnoq ("..." yoki '...') olib tashlanadi, qo'shtirnoq bilan boshlanib shunday tugamasa — xato (ichidagilari — matn).
+# Boshqaruv belgilari (CR, tab, NUL) — xato.
+# Ustunlik: muhitda o'rnatilgan kalit (${K+x}, bo'sh bo'lsa ham — bo'sh = sukut) fayldagidan ustun. Natija — BUILD_PROFILE
+# ("KALIT=qiymat<tab>manba"); fayldan olingan kalitlar export qilinadi (build.sh, --ref eksportidagisi ham, env'dan o'qiydi).
+# UTF-8 kod nuqtalari soni, locale'ga bog'liq emas (C locale'da ${#v} baytni sanardi): davom baytlari (0x80–0xBF) tashlanadi.
+# brand.js dagi Array.from(name).length bilan bir xil ta'rif.
+cp_len() { local LC_ALL=C s="$1"; s="${s//[$'\x80'-$'\xbf']/}"; printf '%s' "${#s}"; }
+# Yaroqli UTF-8 (RFC 3629: ortiqcha uzun shakl, surrogat, > U+10FFFF yo'q) — aks holda cp_len yolg'iz davom baytlarini sanamay qolardi.
+utf8_ok() {
+  local LC_ALL=C t=$'[\x80-\xbf]'
+  local re=$'^([\x01-\x7f]|[\xc2-\xdf]'"$t"$'|\xe0[\xa0-\xbf]'"$t"$'|[\xe1-\xec\xee\xef]'"$t$t"$'|\xed[\x80-\x9f]'"$t"$'|\xf0[\x90-\xbf]'"$t$t"$'|[\xf1-\xf3]'"$t$t$t"$'|\xf4[\x80-\x8f]'"$t$t"')*$'
+  [[ "$1" =~ $re ]]
+}
+
+build_value_ok() {
+  local k="$1" v="$2"
+  [ -n "$v" ] || return 0
+  case "$v" in *[[:cntrl:]]*) echo "boshqaruv belgisi bor"; return 1 ;; esac
+  case "$k" in
+    # domain/pack.js ID bilan bir xil (build.sh → tools/packs-filter.mjs --active paket borligini o'zi tekshiradi)
+    CO_CHARACTER_PACK) [[ "$v" =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || { echo "paket id [a-z0-9-] emas"; return 1; } ;;
+    CO_BRAND_ACCENT) [[ "$v" =~ ^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$ ]] || { echo "rang #rgb yoki #rrggbb emas"; return 1; } ;;
+    # public/src/scene/world/brand.js NAME_MAX bilan bir xil, kod nuqtalarida (test/deploy/build-profile.test.js tekshiradi)
+    CO_BRAND_NAME) utf8_ok "$v" || { echo "yaroqli UTF-8 emas"; return 1; }
+      [ "$(cp_len "$v")" -le 32 ] || { echo "32 belgidan uzun"; return 1; } ;;
+    CO_BRAND_LOGO) [ "${#v}" -le 1024 ] || { echo "1024 belgidan uzun"; return 1; } ;;
+  esac
+}
+
+load_build_profile() {
+  local f="$BUILD_ENV" line k v n=0 why from_env=0 tab=$'\t'
+  local -A fval=() fline=()
+  BUILD_PROFILE=()
+  if [ -e "$f" ]; then
+    [ -f "$f" ] && [ -r "$f" ] || die "build profili o'qilmadi: $f"
+    [ "$(tr -d '\000' <"$f" | wc -c)" = "$(wc -c <"$f")" ] || die "$f: NUL bayt bor"
+    while IFS= read -r line || [ -n "$line" ]; do
+      n=$((n + 1))
+      [[ "$line" != *$'\r'* ]] || die "$f:$n: CR belgisi (Windows qator oxiri) — fayl LF bilan bo'lsin"
+      [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+      [[ "$line" =~ ^[A-Z][A-Z0-9_]*= ]] || die "$f:$n: noto'g'ri qator — KALIT=QIYMAT kutilgan (oldida bo'sh joy/export yo'q)"
+      k="${line%%=*}" v="${line#*=}"
+      [[ " ${BUILD_KEYS[*]} " == *" $k "* ]] || die "$f:$n: noma'lum kalit $k — ruxsat: ${BUILD_KEYS[*]}"
+      [ -z "${fline[$k]+x}" ] || die "$f:$n: $k takror (birinchisi $f:${fline[$k]})"
+      if [[ "$v" =~ ^\"(.*)\"$ || "$v" =~ ^\'(.*)\'$ ]]; then v="${BASH_REMATCH[1]}"
+      elif [[ "$v" == [\"\']* ]]; then die "$f:$n: $k qiymatida juftsiz qo'shtirnoq"; fi
+      why="$(build_value_ok "$k" "$v")" || die "$f:$n: $k yaroqsiz — $why"
+      fval[$k]="$v" fline[$k]="$n"
+    done <"$f"
+  fi
+  for k in "${BUILD_KEYS[@]}"; do
+    if [ -n "${!k+x}" ]; then
+      why="$(build_value_ok "$k" "${!k}")" || die "muhitdagi $k yaroqsiz — $why"
+      why="env"; [ -z "${fline[$k]+x}" ] || why="env; $(basename "$f"):${fline[$k]} e'tiborsiz"
+      BUILD_PROFILE+=("$k=${!k}$tab$why") from_env=1
+    elif [ -n "${fline[$k]+x}" ]; then
+      export "$k=${fval[$k]}"
+      BUILD_PROFILE+=("$k=${fval[$k]}$tab$(basename "$f"):${fline[$k]}")
+    else
+      BUILD_PROFILE+=("$k=${tab}sukut")
+    fi
+  done
+  if [ ! -e "$f" ] && [ "$from_env" = 0 ]; then say "Build profili: $f yo'q — sukut"; return 0; fi
+  say "Build profili ($f$([ -e "$f" ] || echo ", yo'q")):"
+  for line in "${BUILD_PROFILE[@]}"; do say "  ${line%%"$tab"*} (${line#*"$tab"})"; done
+}
+
+# build.sh buyrug'i (ko'rsatish uchun): profildagi bo'sh bo'lmagan qiymatlar env prefiksi sifatida
+build_cmd() {
+  local e=() line
+  for line in ${BUILD_PROFILE[@]+"${BUILD_PROFILE[@]}"}; do line="${line%%$'\t'*}"; [ -z "${line#*=}" ] || e+=("$line"); done
+  if [ ${#e[@]} -gt 0 ]; then q env "${e[@]}" "$BUILD_SRC/build.sh" "$1"; else q "$BUILD_SRC/build.sh" "$1"; fi
+}
+
 # --- preflight -----------------------------------------------------------------
 
 preflight() {
@@ -370,6 +453,7 @@ preflight() {
   for c in git node curl ss tar; do command -v "$c" >/dev/null || die "$c topilmadi"; done
   [ -x "$CPANEL" ] || die "cpanel-office topilmadi: $CPANEL"
   [ -f "$LIVE/server.js" ] || die "jonli nusxa topilmadi: $LIVE"
+  load_build_profile
 
   if [ -n "$REF" ]; then
     export_ref
@@ -424,7 +508,7 @@ stage_build() {
   step "1. Staging build"
   STAGE_PARENT="$(mktemp -d "/tmp/co-build-$TS.XXXXXX")"
   STAGE="$STAGE_PARENT/build"
-  say "+ $(q "$BUILD_SRC/build.sh" "$STAGE")"
+  say "+ $(build_cmd "$STAGE")"
   "$BUILD_SRC/build.sh" "$STAGE"
   # buildcheck — joriy repodan (ref'dan emas): THREE_FILES va statik import'lar build'da hal bo'ladimi,
   # runtime paket versiyalari build manbasidagi package-lock.json dagidek
@@ -617,7 +701,7 @@ deploy() {
     stage_smoke
   else
     step "1. Staging build"
-    say "[dry-run] $(q "$BUILD_SRC/build.sh" "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
+    say "[dry-run] $(build_cmd "/tmp/co-build-$TS.XXXXXX/build")  # --with-smoke bilan bajariladi"
     say "[dry-run] $(q node "$SRC/tools/buildcheck.cjs" "/tmp/co-build-$TS.XXXXXX/build" "$BUILD_SRC/package-lock.json")  # --with-smoke bilan bajariladi"
     step "2. Staging smoke"
     say "[dry-run] sandbox + OFFICE_PORT=$SMOKE_PORT node <staging>/server.js; /health, GET /, host-guard, THREE_FILES, ETag 304, WS hello (sandbox token fayli bo'lsa X-Office-Token)  # --with-smoke bilan bajariladi"
