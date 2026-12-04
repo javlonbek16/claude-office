@@ -7,6 +7,7 @@
 // el ga data-empty="none|office|agents" qo'yiladi (sahna xiralashtirish/attract uchun main.js shunga qaraydi).
 import { h, icon, setText, setAttr } from "./dom.js";
 import { S } from "./strings.js";
+import { can } from "../core/store.js";
 
 export function mount(el, { store, actions }) {
   const offs = [];
@@ -70,7 +71,7 @@ export function mount(el, { store, actions }) {
     const noShare = k === "office" && guest && !(store.get().offices || []).length;
     setText(title, noShare ? S.empty.guestNoOfficeTitle : k === "office" ? S.empty.title : S.empty.noAgentsTitle);
     setText(text, noShare ? S.empty.guestNoOfficeText : k === "agents" ? S.empty.noAgentsText : guest ? S.empty.guestText : S.empty.text);
-    cta.hidden = k !== "office" || guest;
+    cta.hidden = k !== "office" || !can(store.get(), "open");   // "Ofis ochish" — "open" cap; cmd — egasiga matn
     cmd.hidden = k !== "office" || guest;
   }
 
@@ -104,6 +105,7 @@ export function mount(el, { store, actions }) {
   sub(kind, render);
   sub((s) => s.guest, renderDenied);
   sub((s) => s.offices, render);
+  sub((s) => s.caps, render);
   sub((s) => s.authMode, renderDenied);
   sub((s) => s.conn, renderConn);
 

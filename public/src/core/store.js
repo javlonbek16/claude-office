@@ -44,6 +44,7 @@ export function initialState(prefs) {
     authMode: null,   // conn === "denied" bo'lsa: "owner" | "guest" (banner matni uchun)
     proto: 1,
     guest: false,
+    caps: [],         // protocol-v3 §4: server hello'sidan (v2 da guest bo'yicha); hello'gacha bo'sh — faqat o'qish
     offices: [],
     office: null,
     current: null,
@@ -100,6 +101,25 @@ export function normalizeOffice(prev, next) {
 
 export function reuseStrings(prev, next) {
   return shallowEq(prev, next) ? prev : next;
+}
+
+// ---------- caps va nishon (protocol-v3 §4, §5) ----------
+
+/** Amal ruxsati: faqat store.caps ga qaraladi (himoya serverda, bu UI uchun ishora). */
+export const can = (s, cap) => !!s && Array.isArray(s.caps) && s.caps.includes(cap);
+
+/** current → simga ketadigan nishon {agentId} | {serviceId}; bo'sh id (v2 mehmon) yuborilmaydi → null. */
+export function targetOf(cur) {
+  if (!cur) return null;
+  if (cur.kind === "agent") return cur.agentId ? { agentId: cur.agentId } : null;
+  return cur.serviceId ? { serviceId: cur.serviceId } : null;
+}
+
+/** Kadr (screen) joriy nishonga tegishlimi: tur va bo'sh bo'lmagan id bo'yicha. */
+export function isTarget(cur, m) {
+  const t = targetOf(cur);
+  if (!t || !m) return false;
+  return t.agentId ? m.agentId === t.agentId : m.serviceId === t.serviceId;
 }
 
 // ---------- selektorlar ----------

@@ -2,6 +2,7 @@
 // `screen` xabarlari store'siz, to'g'ridan-to'g'ri ws.on('screen') orqali keladi.
 // Sheet (ui3/sheet.js) bergan terminalSlot ichiga joylanadi; sheet ochilishi/snap o'zgarishiga o'zi moslashadi.
 import { el } from "../core/format.js";
+import { can, isTarget } from "../core/store.js";
 
 const FIT_FONT = 13;
 const cssVar = (name, def) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || def;
@@ -29,7 +30,7 @@ export function mount(slot, { store, ws, actions }) {
   term.onData((data) => actions.termInput(data));
   let lastScreen = null;
   let lastStart = 0;   // ko'rsatilayotgan birinchi qator (ekran qirqilganda)
-  const isGuest = () => store.get().guest;
+  const canType = () => can(store.get(), "input");   // terminalga yozish — "input" cap
   const current = () => store.get().current;
 
   // Nusxalash Claude terminalidagidek: tanlansa — qo'yib yuborilganda o'zi nusxalanadi.
@@ -147,7 +148,7 @@ export function mount(slot, { store, ws, actions }) {
 
   ws.on("screen", (m) => {
     const cur = current();
-    if (!cur || m.pane !== cur.pane) return;
+    if (!isTarget(cur, m)) return;
     lastScreen = m;
     fitTerm();
     pill.hidden = !(m.back > 0);
@@ -169,13 +170,13 @@ export function mount(slot, { store, ws, actions }) {
     pill.hidden = true;
     term.reset();
     if (!cur) return;
-    setTimeout(() => { if (!isGuest() && current()) term.focus(); }, 0);
+    setTimeout(() => { if (canType() && current()) term.focus(); }, 0);
     refit(320);
   });
 
   return {
     reset() { lastScreen = null; term.reset(); },
-    focus() { if (!isGuest()) term.focus(); },
+    focus() { if (canType()) term.focus(); },
     fit: fitTerm,
     requestFit,
   };

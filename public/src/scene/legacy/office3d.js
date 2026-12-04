@@ -806,9 +806,9 @@ export function createOffice3D(container, opts = {}) {
     g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
     g.rotation.y = -ang;
     scene.add(g);
-    const pane = mesh(B(len, 2.5, 0.04), M.glass, g, 0, 1.3, 0, false);
-    pane.receiveShadow = false;
-    pane.renderOrder = 2;
+    const glass = mesh(B(len, 2.5, 0.04), M.glass, g, 0, 1.3, 0, false);
+    glass.receiveShadow = false;
+    glass.renderOrder = 2;
     mesh(B(len, 0.06, 0.08), M.alu, g, 0, 2.58, 0);
     mesh(B(len, 0.08, 0.08), M.alu, g, 0, 0.04, 0);
     const posts = Math.max(1, Math.round(len / 1.8));

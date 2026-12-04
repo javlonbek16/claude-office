@@ -2,7 +2,8 @@
 // Grip: sudrash → 40/64/92vh ga snap (actions.setUi({sheetSnap})), ↑/↓ klaviatura; ⤢ → ui.sheetMax.
 // Terminal joyi: `.co-sheet__body[data-slot="terminal"]` — xterm'ni boshqa modul (ui/terminal.js) joylaydi.
 // el ga data-sheet="open|closed" va data-snap qo'yiladi (rail/HUD/kamera shunga qarab moslashadi).
-// Mehmonda sheet ochilmaydi — o'rniga guestcard.js (S5).
+// Mehmonda sheet ochilmaydi — o'rniga guestcard.js (S5). Ichidagi amallar cap bo'yicha (protocol-v3 §4):
+// terminal — "watch", model — "model", composer — "task", ruxsat paneli — "permit".
 // Ruxsat paneli (permit.js, variant 'sheet'): terminal va composer orasida, joriy xodim uchun; xodim almashsa qayta, yopilsa destroy.
 import { h, icon, setIcon, setText, setAttr, isEditable, plainKey } from "./dom.js";
 import { S, STATE_LABEL } from "./strings.js";
@@ -10,6 +11,7 @@ import { fmtTok, fmtInt, agentInitials, personVar, ctxInfo, tokensOf, agentWhat,
 import { richTip } from "./tooltip.js";
 import { mountPermit } from "./permit.js";
 import { closingTracker } from "./closing.js";
+import { can } from "../core/store.js";
 
 const SNAPS = [40, 64, 92];
 const nearestSnap = (vh) => SNAPS.reduce((b, s) => (Math.abs(s - vh) < Math.abs(b - vh) ? s : b), SNAPS[0]);
@@ -124,7 +126,7 @@ export function mount(el, ctx) {
   let permitRole = null;
   function renderPermit(open) {
     const c = store.get().current;
-    const role = open && c.kind === "agent" && !store.get().guest ? c.role : null;
+    const role = open && c.kind === "agent" && can(store.get(), "permit") ? c.role : null;
     if (role === permitRole) return;
     if (permit) { permit.destroy(); permit = null; }
     permitRole = role;
@@ -167,9 +169,11 @@ export function mount(el, ctx) {
 
     // agentga xos qismlar
     meter.hidden = tokWrap.hidden = !isAgent;
-    modelSel.hidden = !isAgent || !!store.get().guest;
+    const s = store.get();
+    modelSel.hidden = !isAgent || !can(s, "model");
     sep.hidden = modelSel.hidden;   // servisda ⤢ oldidagi ajratgich ham yo'q (DS §7.6)
-    composer.hidden = !isAgent || !!store.get().guest;
+    composer.hidden = !isAgent || !can(s, "task");
+    body.hidden = !can(s, "watch");
     if (isAgent) {
       const t = tokensOf(d);
       const ci = ctxInfo(t, d.model);
@@ -322,6 +326,7 @@ export function mount(el, ctx) {
   sub((s) => s.ui.sheetSnap, renderSnap);
   sub((s) => s.ui.sheetMax, renderSnap);
   sub((s) => s.guest, renderOpen);
+  sub((s) => s.caps, renderOpen);
   sub((s) => s.conn, renderHead);
   offs.push(closing.subscribe(renderConn));
 
