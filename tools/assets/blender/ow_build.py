@@ -1,0 +1,179 @@
+# blender -b --disable-autoexec <office_worker.blend> --python tools/assets/blender/ow_build.py -- <out.glb> <armature> [--hair-smooth 3.5]
+# Fab Office Worker → bitta atlas material (rang/normal/ORM, 1024) + 2 mesh (bosh: morph'lar bilan; tana: morph'siz) = 2 draw call.
+# Dekimatsiya obyektma-obyekt (soch va bosh kesilmaydi). COLOR_0.r = qism id / 8 (rol rangini tint qilish uchun).
+import bpy, sys, numpy as np
+
+args = sys.argv[sys.argv.index("--") + 1:]
+OUT, ARM = args[0], args[1]
+HAIR_SMOOTH = float(args[args.index("--hair-smooth") + 1]) if "--hair-smooth" in args else 0
+A = 2048                    # atlas tomoni (px). Har qism manba rezolyutsiyasida (foydalanuvchi: sifat siqish uchun pasaytirilmaydi)
+PAD = 8                     # slot ichki chegarasi (px) — mip'larda qo'shni slot oqib kirmasin
+# qism → (atlas slot u0, v0, o'lcham [UV, chap-past burchak], dekimatsiya ulushi, guruh, id)
+# px: ko'ylak/shim 1024, bosh/poyabzal/tish/tana 512 (tana normali 2048 → 512: faqat qo'l/bo'yin ko'rinadi), soch 256, ko'z 128
+SLOTS = {
+    "top":    (0.0,   0.5,   0.5,    0.45, "body", 1),
+    "bottom": (0.5,   0.5,   0.5,    0.5,  "body", 2),
+    "head":   (0.0,   0.25,  0.25,   1.0,  "head", 5),
+    "shoes":  (0.25,  0.25,  0.25,   0.45, "body", 3),
+    "teeth":  (0.5,   0.25,  0.25,   1.0,  "head", 7),
+    "body":   (0.75,  0.25,  0.25,   1.0,  "body", 5),
+    "hair":   (0.0,   0.0,   0.125,  1.0,  "body", 4),
+    "eyes":   (0.125, 0.0,   0.0625, 1.0,  "head", 6),
+}
+
+arm = bpy.data.objects[ARM]
+meshes = [o for o in bpy.data.objects if o.parent == arm and o.type == "MESH"]
+for o in list(bpy.data.objects):
+    if o != arm and o not in meshes:
+        bpy.data.objects.remove(o, do_unlink=True)
+
+def part_of(o):
+    n = o.data.materials[0].name if o.data.materials else o.name
+    return "eyes" if "eye" in n else "teeth" if "Teeth" in n else n
+
+def img_of(mat, socket):
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    def walk(node, depth=0):
+        if node.type == "TEX_IMAGE":
+            return node.image
+        if depth > 3:
+            return None
+        for inp in node.inputs:
+            for l in inp.links:
+                r = walk(l.from_node, depth + 1)
+                if r:
+                    return r
+        return None
+    for l in bsdf.inputs[socket].links:
+        return walk(l.from_node)
+    return None
+
+def pixels(img, size):
+    im = img.copy()
+    if tuple(im.size) != (size, size):
+        im.scale(size, size)
+    px = np.empty(size * size * 4, np.float32)
+    im.pixels.foreach_get(px)
+    bpy.data.images.remove(im)
+    return px.reshape(size, size, 4)
+
+def put(atlas, px, u0, v0, s):
+    S = int(round(s * A)); x0 = int(round(u0 * A)); y0 = int(round(v0 * A)); n = S - 2 * PAD
+    block = np.pad(px, ((PAD, PAD), (PAD, PAD), (0, 0)), mode="edge")   # chet piksellari padding'ga cho'ziladi
+    atlas[y0:y0 + S, x0:x0 + S] = block[:S, :S]
+    return n
+
+col = np.zeros((A, A, 4), np.float32); col[..., 3] = 1
+nrm = np.zeros((A, A, 4), np.float32); nrm[...] = (0.5, 0.5, 1.0, 1.0)
+orm = np.zeros((A, A, 4), np.float32); orm[...] = (1.0, 0.6, 0.0, 1.0)
+
+def bsdf_of(mat):
+    return next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+
+done = set()
+PARTS = {o.name: part_of(o) for o in meshes}
+for o in meshes:
+    part = part_of(o); u0, v0, s, ratio, grp, pid = SLOTS[part]
+    mat = o.data.materials[0]
+    n = int(round(s * A)) - 2 * PAD
+    if part not in done:
+        done.add(part)
+        b = img_of(mat, "Base Color")
+        if b and b.size[0] > 1:
+            put(col, pixels(b, n), u0, v0, s)
+        else:   # tekis rang (tana: 1×1 tekstura)
+            c = (np.array(list(b.pixels[:4])) if b else np.array(list(bsdf_of(mat).inputs["Base Color"].default_value)))
+            put(col, np.tile(c.astype(np.float32), (n, n, 1)), u0, v0, s)
+        nm = img_of(mat, "Normal")
+        if nm:
+            put(nrm, pixels(nm, n), u0, v0, s)
+        bs = bsdf_of(mat)
+        rough = bs.inputs["Roughness"].default_value if not bs.inputs["Roughness"].links else 0.6
+        metal = bs.inputs["Metallic"].default_value if not bs.inputs["Metallic"].links else 0.0
+        if part == "shoes":
+            rough, metal = 0.35, 0.0      # charm poyabzal — yaltiroq
+        if part == "eyes":
+            rough = 0.25
+        put(orm, np.tile(np.array([1.0, rough, metal, 1.0], np.float32), (n, n, 1)), u0, v0, s)
+    # UV → slot (shim UV'si u bo'yicha 0..2: har yuz o'z butun qismiga suriladi)
+    me = o.data; uvl = me.uv_layers.active; uvname = uvl.name
+    k = n / A; base_u = u0 + PAD / A; base_v = v0 + PAD / A
+    for poly in me.polygons:
+        us = [uvl.data[li].uv[0] for li in poly.loop_indices]
+        off = np.floor(min(us) + 1e-6)
+        if max(us) - off > 1.0001:
+            off = 0.0
+        for li in poly.loop_indices:
+            u, v = uvl.data[li].uv
+            uvl.data[li].uv = (base_u + min(max(u - off, 0), 1) * k, base_v + min(max(v, 0), 1) * k)
+    # qism id → vertex rang
+    pl = me.uv_layers.new(name="part")                    # glTF: TEXCOORD_1.u = qism id (gltfpack maxsus atributlarni tashlaydi)
+    for d in pl.data:
+        d.uv = (pid / 8, 0.0)
+    me.uv_layers.active = me.uv_layers[uvname]; me.uv_layers[uvname].active_render = True
+    # dekimatsiya (morph'siz mesh'lar)
+    if ratio < 1 and not me.shape_keys:
+        bpy.context.view_layer.objects.active = o
+        mod = o.modifiers.new("dec", "DECIMATE"); mod.ratio = ratio
+        while o.modifiers[0] != mod:
+            bpy.ops.object.modifier_move_up(modifier=mod.name)
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    if part == "hair" and HAIR_SMOOTH:
+        # peshona tishlari (arra): Subdivision 1 daraja — uchlar va qirralar yumaloqlanadi, keyin Decimate bilan tri ~×2 ga qaytariladi
+        bpy.context.view_layer.objects.active = o
+        # Displace: subdivision qobiqni ichkariga tortadi (bosh terisi ko'rinadi) — normal bo'ylab 3 mm tashqariga
+        for typ, kw in (("WELD", {"merge_threshold": 0.0005}), ("SUBSURF", {"levels": 1, "render_levels": 1, "uv_smooth": "NONE"}), ("DISPLACE", {"strength": 0.003, "mid_level": 0.0}),
+                        ("DECIMATE", {"ratio": HAIR_SMOOTH / 10})):
+            mod = o.modifiers.new(typ.lower(), typ)
+            for k, v in kw.items():
+                setattr(mod, k, v)
+            while o.modifiers[0] != mod:
+                bpy.ops.object.modifier_move_up(modifier=mod.name)
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        me.calc_loop_triangles(); print("hair tris", len(me.loop_triangles))
+
+def img_from(arr, name, cs):
+    im = bpy.data.images.new(name, A, A, alpha=False)
+    im.colorspace_settings.name = cs
+    im.pixels.foreach_set(arr.ravel())
+    im.pack()
+    return im
+
+i_col, i_nrm, i_orm = img_from(col, "ow_col", "sRGB"), img_from(nrm, "ow_nrm", "Non-Color"), img_from(orm, "ow_orm", "Non-Color")
+i_orm.scale(256, 256)
+M = bpy.data.materials.new("ow_atlas"); M.use_nodes = True
+nt = M.node_tree; b = nt.nodes["Principled BSDF"]
+t1 = nt.nodes.new("ShaderNodeTexImage"); t1.image = i_col; nt.links.new(t1.outputs["Color"], b.inputs["Base Color"])
+t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = i_nrm
+nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(t2.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+t3 = nt.nodes.new("ShaderNodeTexImage"); t3.image = i_orm
+sep = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(t3.outputs["Color"], sep.inputs["Color"])
+nt.links.new(sep.outputs["Green"], b.inputs["Roughness"]); nt.links.new(sep.outputs["Blue"], b.inputs["Metallic"])
+
+# guruhlab birlashtirish
+groups = {}
+for o in meshes:
+    groups.setdefault(SLOTS[PARTS[o.name]][4], []).append(o)
+    o.data.materials.clear(); o.data.materials.append(M)
+names = {"head": "ow_head", "body": "ow_body"}
+for g, objs in groups.items():
+    bpy.ops.object.select_all(action="DESELECT")
+    main = next((o for o in objs if o.data.shape_keys), objs[0])
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = main
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    main.name = names[g]
+    # Bo'sh shape key'larni olib tashlash shart emas: glTF eksporti nomlarni saqlaydi
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_yup=True, export_skins=True,
+                          export_morph=True, export_animations=True, export_vertex_color="NONE",
+                          export_image_format="WEBP", export_image_quality=90)
+tris = {}
+for o in bpy.data.objects:
+    if o.type == "MESH":
+        o.data.calc_loop_triangles(); tris[o.name] = len(o.data.loop_triangles)
+print("OK", OUT, tris, "total", sum(tris.values()))
