@@ -273,7 +273,11 @@ export function mount(el, { store, actions, fetch: fetchOpt }) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
   document.addEventListener("keydown", onKey, true);
-  root.addEventListener("pointerdown", (e) => { if (e.target === root) close(); });
+  // fonga bosish "click"da yopadi: pointerdown'da yopilsa mousedown amali opener'ga qaytgan
+  // fokusni body'ga oladi. Bosish fonda boshlanib fonda tugashi kerak (ichdan sudrash yopmaydi).
+  let downOnScrim = false;
+  root.addEventListener("pointerdown", (e) => { downOnScrim = e.target === root; });
+  root.addEventListener("click", (e) => { if (downOnScrim && e.target === root) close(); downOnScrim = false; });
 
   renderOpen();
   offs.push(store.subscribe((s) => s.ui.modal, renderOpen));
