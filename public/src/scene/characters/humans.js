@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
+import { addAccessories } from "./accessories.js";
 
 // O'tirish animatsiyasida chanoq ildizdan 0.33 m orqada va stul o'rindig'i ~7 sm balandroq
 export const SIT_BACK = 0.331, SIT_LIFT = 0.07;
@@ -311,7 +312,8 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   });
   // soch turmagi (va soqol)
   const HAIR = { parted: "Hair_SimpleParted", buzz: "Hair_Buzzed", long: "Hair_Long", bun: "Hair_Buns", bald: null };
-  const hs = look.hairStyle || (female ? (look.style === "bun" ? "bun" : "long") : (seed % 3 === 0 ? "buzz" : "parted"));
+  let hs = look.hairStyle || (female ? (look.style === "bun" ? "bun" : "long") : (seed % 3 === 0 ? "buzz" : "parted"));
+  if (!female && (look.acc || []).includes("cap") && hs !== "bald") hs = "buzz";   // kepka ostidan soch chiqmasin
   const extras = HAIR[hs] ? [HAIR[hs]] : [];
   if ((look.acc || []).includes("beard")) extras.push("Hair_Beard");
   let hm = null;
@@ -349,6 +351,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
   model.updateMatrixWorld(true);
   const H = { root, model, bones, body, female, shirt: body.material.userData.u.uShirt.value, mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0 };
   for (const [n, c] of Object.entries(kit.clips)) H.actions[n] = H.mixer.clipAction(c);
+  both.push(...addAccessories(H, look, body.material.userData.u.uShirt.value).meshes);
   H.rest = new Map(Object.values(bones).map((b) => [b, b.quaternion.clone()]));   // bog'lanish pozasi (barmoqlar tekis)
   H.setLod = (l) => {
     l = l && lod1.length ? 1 : 0;
@@ -363,7 +366,7 @@ export function makeHuman(kit, look, shirt, seed = 0) {
     if (face.brow) { face.brow.uBrow.value = brow; face.brow.uBrowIn.value = browIn; }
   };
   H.setShirt = (c) => { const u = body.material.userData.u, t = clothTones(c, look.skin, look.pants); u.uShirt.value.copy(t.shirt); u.uPants.value.copy(t.pants); };
-  H.setBreath = (v) => { body.material.userData.u.uBreath.value = v; both.forEach((m) => (m.material.userData.u.uBreath.value = v)); };
+  H.setBreath = (v) => { body.material.userData.u.uBreath.value = v; both.forEach((m) => { const u = m.material.userData.u; if (u && u.uBreath) u.uBreath.value = v; }); };
   H.setShadow = (on) => [...lod0, ...lod1, ...both].forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set([...lod0, ...lod1, ...both].map((m) => m.material))];
   return H;

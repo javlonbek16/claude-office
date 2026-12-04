@@ -81,7 +81,7 @@ function disposeHuman(H) {
   const sk = new Set();
   H.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) sk.add(o.skeleton); });
   sk.forEach((s) => s.dispose());
-  H.materials().forEach((m) => m.dispose());
+  H.materials().forEach((m) => { if (!m.userData.shared) m.dispose(); });   // aksessuar materiallari umumiy (kesh)
 }
 
 export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
