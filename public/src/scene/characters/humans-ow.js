@@ -27,7 +27,7 @@ export async function loadOWKit(url) {
     }
     return k;
   });
-  return { scene, clips, report };
+  return { scene, clips, report, partStep: partStep(scene) };
 }
 
 /**
@@ -40,14 +40,19 @@ export function makeHumanOW(ow, look, shirt) {
   root.add(model);
   const bones = {};
   model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-  const meshes = [], morphs = [];
+  const meshes = [], morphs = [], mats = new Map();
   let head = null;
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
     meshes.push(o);
-    if (o.material && o.material.name === "head") head = o;
+    // v2 (atlas): bosh = morph'li mesh; v1: "head" materiali
+    if (o.morphTargetDictionary && (!head || o.material.name === "head")) head = o;
     if (o.morphTargetDictionary) morphs.push(o);
+    if (o.geometry.attributes.uv1) {          // atlas + qism id (TEXCOORD_1.x = id/8): rol rangi ko'ylakka
+      if (!mats.has(o.material)) mats.set(o.material, tintMaterial(o.material, shirt, ow.partStep));
+      o.material = mats.get(o.material);
+    }
   });
   model.scale.setScalar(OW_SCALE * (look.height || 1));
   model.updateMatrixWorld(true);
@@ -68,11 +73,50 @@ export function makeHumanOW(ow, look, shirt) {
     set("browInnerUp", Math.max(0, up, inn));
     set("browDownLeft", Math.max(0, -up, -inn)); set("browDownRight", Math.max(0, -up, -inn));
   };
-  H.setShirt = (c) => { H.shirt.set(c); };     // OW kiyimi teksturali — rol rangi halqa/yorliqda
+  H.setShirt = (c) => { H.shirt.set(c); for (const m of mats.values()) m.userData.uRole.value.set(c); };
   H.setBreath = () => {};
   H.setShadow = (on) => meshes.forEach((m) => { m.castShadow = on; m.receiveShadow = true; });
   H.materials = () => [...new Set(meshes.map((m) => m.material))];
   return H;
+}
+
+// Qism id qadami: TA-2 id/8 yozadi, lekin gltfpack TEXCOORD_1'ni qayta kvantlashi mumkin (amalda id/128 keladi).
+// Qadam = uv1.x'ning turli qiymatlari orasidagi eng kichik farq (id'lar ketma-ket butun sonlar).
+function partStep(scene) {
+  const vals = new Set();
+  scene.traverse((o) => { const a = o.isMesh && o.geometry.attributes.uv1; if (a) for (let i = 0; i < a.count; i++) vals.add(Math.round(a.getX(i) * 1e5)); });
+  const v = [...vals].sort((a, b) => a - b);
+  let d = Infinity;
+  for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 10) d = Math.min(d, v[i] - v[i - 1]);
+  return Number.isFinite(d) ? d / 1e5 : 1 / 8;
+}
+
+// Rol rangi: qism id 1 (ko'ylak/galstuk) — faqat oq/kulrang (to'yinmagan) piksellar bo'yaladi, galstuk va naqsh o'z rangida
+// qoladi; yorqinlik saqlanadi. Bir xil shader (customProgramCacheKey) — har odamda faqat uniform farq qiladi.
+export const OW_PART = { shirt: 1, pants: 2, shoes: 3, hair: 4, skin: 5, eyes: 6, teeth: 7 };
+const TINT = 0.8;
+function tintMaterial(src, color, step) {
+  const m = src.clone();
+  const uRole = { value: new THREE.Color(color) };
+  m.userData.uRole = uRole;
+  m.userData.shared = false;          // odamga xos klon — disposeHuman o'chiradi (teksturalar umumiy qoladi)
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRole = uRole;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\n#ifndef USE_UV1\nattribute vec2 uv1;\n#endif\nvarying float vPart;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvPart = floor(uv1.x * ${(1 / step).toFixed(3)} + 0.5);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uRole;\nvarying float vPart;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+      if (abs(vPart - 1.0) < 0.5) {
+        vec3 c = diffuseColor.rgb;
+        float lum = dot(c, vec3(0.299, 0.587, 0.114)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+        float k = (1.0 - smoothstep(0.12, 0.3, sat)) * ${TINT.toFixed(2)};
+        diffuseColor.rgb = mix(c, uRole * lum * 1.15, k);
+      }`);
+  };
+  m.customProgramCacheKey = () => "ow-tint-" + step.toFixed(5);
+  return m;
 }
 
 // Klipning 0-kadrida chanoq model ildiziga nisbatan qayerda — agents.js model.position'ni shunga qarab qo'yadi:
