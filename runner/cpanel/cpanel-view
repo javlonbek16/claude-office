@@ -1,0 +1,40 @@
+#!/bin/bash
+# cpanel ko'rinishini almashtiradi (menyudan: F1 → 0):
+#   menyu   — har bir agent alohida oynada, yuqorida nomlari
+#   hammasi — barcha agentlar 1-oynada to'rtburchak bo'lib
+# Foydalanish: cpanel-view <tmux-sessiya>
+set -eu
+s="$1"
+read -r -a roles <<<"$(tmux show -v -t "$s" @roles)"
+
+if [ "$(tmux show -v -t "$s" @grid)" != 1 ]; then
+  for role in "${roles[@]:1}"; do
+    w=$(tmux list-windows -t "$s" -F '#{window_index}|#{window_name}' | awk -F'|' -v r="$role" '$2==r {print $1; exit}')
+    [ -z "$w" ] && continue
+    last=$(tmux list-panes -t "$s:1" -F '#{pane_id}' | tail -1)
+    tmux join-pane -d -s "$s:$w.0" -t "$last"
+    tmux select-layout -t "$s:1" tiled
+  done
+  tmux rename-window -t "$s:1" hammasi
+  cpanel-style "$s:1" top
+  tmux set -t "$s" @grid 1
+  tmux select-window -t "$s:1"
+  tmux display "Hammasi ko'rinishi — bittalab ko'rishga qaytish: F1 → 0"
+else
+  i=2
+  for role in "${roles[@]:1}"; do
+    pane=$(tmux list-panes -t "$s:1" -F '#{pane_id}|#{@role}' | awk -F'|' -v r="$role" '$2==r {print $1; exit}')
+    if [ -n "$pane" ]; then
+      color=$(tmux show -pv -t "$pane" @color)
+      tmux break-pane -d -s "$pane" -t "$s:$i" -n "$role"
+      tmux set -w -t "$s:$i" @color "$color"
+      cpanel-style "$s:$i"
+    fi
+    i=$((i + 1))
+  done
+  tmux rename-window -t "$s:1" "${roles[0]}"
+  cpanel-style "$s:1"
+  tmux set -w -t "$s:1" synchronize-panes off
+  tmux set -t "$s" @grid 0
+  tmux display "Menyu ko'rinishi — hammasini ko'rish: F1 → 0"
+fi

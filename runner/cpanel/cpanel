@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Claude panel (ofis): har bir xodim — alohida Claude sessiyasi (team-lead, project-manager, business-analyst,
+# backend/frontend-developer, database-engineer/architect, security-engineer); ularning ichki yordamchilari —
+# coder, tester, runner, gitlab-mr, jira, tg-browser, reviewer subagentlari. Ko'rinish: Claude Office yoki tmux menyusi.
+#
+# Ekranda faqat tanlangan agent turadi. Ctrl+b m (yoki F1) bosilganda tmux popup menyusi chiqadi:
+#   ┌──────── Agentlar — warehouse-backend (master) ────────┐
+#   │ ✓ team-lead     opus    tayyor (2m oldin)          1 │
+#   │ ● coder         sonnet  ishlayapti 3m · Bash: …    2 │
+#   │ ⚠ tester        sonnet  sizni kutyapti             3 │
+#   │ ...  Servislar, topshiriq yuborish, preview, yordam   │
+#   └───────────────────────────────────────────────────────┘
+# Agent ishini tugatsa yoki ruxsat so'rasa — tmux xabari va ish stoli bildirishnomasi (cpanel-hook).
+# Raqamni bosing yoki sichqoncha bilan tanlang — o'sha agent ochiladi.
+# team-lead xodimlarga SendMessage orqali topshiriq yuboradi, ular javobni unga qaytaradi.
+#
+# Foydalanish:
+#   cpanel                       joriy papkada (avval qaysi suhbatdan boshlashni so'raydi)
+#   cpanel ~/Desktop/logistics-bot
+#   cpanel . -r <session-id>     team-lead uchun mavjud sessiyani davom ettirish
+#
+# Boshqa tugmalar: Ctrl+b z — to'rtburchakni kattalashtirish/qaytarish;
+#   Ctrl+b d — chiqish (sessiyalar fonda qoladi).
+set -eu
+. "$(dirname "$(readlink -f "$0")")/cpanel-lib"
+
+dir="${1:-.}"
+[ $# -gt 0 ] && shift
+dir="$(cd "$dir" && pwd)"
+repo="$(basename "$dir" | tr -c 'A-Za-z0-9_-' '-' | sed 's/-*$//')"
+name="cp-$repo"
+# Bir xil nomli boshqa papka (masalan ~/Desktop/x va ~/Desktop/ishonchsale/x) — ota-papka nomi qo'shiladi
+if tmux has-session -t "=$name" 2>/dev/null && [ "$(tmux show -v -t "$name" @dir 2>/dev/null)" != "$dir" ]; then
+  repo="$(basename "$(dirname "$dir")" | tr -c 'A-Za-z0-9_-' '-' | sed 's/-*$//')-$repo"
+  name="cp-$repo"
+fi
+
+if tmux has-session -t "=$name" 2>/dev/null; then
+  # Terminalsiz chaqirilsa (Claude Office, skriptlar) — ofis allaqachon ochiq, ulanish shart emas
+  [ -t 1 ] || { echo "OFFICE=$name"; echo "Ofis allaqachon ochiq: $name"; exit 0; }
+  [ -n "${TMUX:-}" ] && exec tmux switch-client -t "=$name"
+  exec tmux attach -t "=$name"
+fi
+
+# Argument berilmagan bo'lsa — team-lead qaysi suhbatdan boshlashini so'raymiz
+if [ $# -eq 0 ] && [ -t 0 ]; then
+  list="$(cpanel-sessions "$dir" 15 2>/dev/null || true)"
+  if [ -n "$list" ]; then
+    echo "team-lead qaysi suhbatdan boshlasin? ($dir)"
+    echo "   0) Yangi suhbat"
+    ids=()
+    n=1
+    while IFS="$(printf '\t')" read -r sid when title; do
+      printf '  %2d) %s  %s\n' "$n" "$when" "$title"
+      ids+=("$sid")
+      n=$((n + 1))
+    done <<<"$list"
+    printf 'Raqamni kiriting [0]: '
+    read -r choice </dev/tty || choice=0
+    case "$choice" in
+      ''|*[!0-9]*) ;;
+      *) if [ "$choice" -ge 1 ] && [ "$choice" -le ${#ids[@]} ]; then
+           set -- -r "${ids[$((choice - 1))]}"
+         fi ;;
+    esac
+  fi
+fi
+
+# Loyiha turi: kompaniya (ISHONCH IT — Jira/KPI qoidalari) yoki shaxsiy. Har ochilishda so'raladi;
+# terminalsiz chaqirilsa CPANEL_KIND (kompaniya|shaxsiy), bo'lmasa oldingi javob, u ham bo'lmasa "nomalum"
+# (team-lead ishni boshlashdan oldin foydalanuvchidan so'raydi va `cpanel-kind` bilan yozadi).
+kind_prev="$(cat "$cpanel_kinds_dir/$repo" 2>/dev/null || true)"
+kind="${CPANEL_KIND:-}"
+if [ -z "$kind" ] && [ -t 0 ]; then
+  case "$kind_prev" in kompaniya) def=1 ;; shaxsiy) def=2 ;; *) def="" ;; esac
+  echo "Bu qanday loyiha? ($dir)"
+  echo "   1) Kompaniya loyihasi (ISHONCH IT — Jira, KPI, PM ro'yxati)"
+  echo "   2) Shaxsiy / kompaniyaga tegishli emas"
+  while :; do
+    printf 'Tanlang%s: ' "${def:+ [$def]}"
+    read -r k </dev/tty || k=""
+    [ -z "$k" ] && k="$def"
+    case "$k" in 1) kind=kompaniya; break ;; 2) kind=shaxsiy; break ;; esac
+    echo "1 yoki 2 ni kiriting."
+  done
+fi
+[ -n "$kind" ] || kind="${kind_prev:-nomalum}"
+case "$kind" in kompaniya|shaxsiy|nomalum) ;; *) echo "CPANEL_KIND noto'g'ri: $kind (kompaniya|shaxsiy)"; exit 1 ;; esac
+[ "$kind" = nomalum ] || { mkdir -p "$cpanel_kinds_dir"; echo "$kind" >"$cpanel_kinds_dir/$repo"; }
+
+# Ofis xodimlari (CPANEL_STAFF, cpanel-lib) — shu loyihada nafaqaga chiqqanlardan tashqari (cpanel-fire)
+staff=()
+for r in "${CPANEL_STAFF[@]}"; do
+  cpanel_is_retired "$repo" "${r%%|*}" || staff+=("$r")
+done
+# team-lead yollagan qo'shimcha xodimlar (cpanel-hire) — panel qayta ochilganda ham saqlanadi
+hires=()
+if [ -f "$cpanel_hires_dir/$repo" ]; then
+  while IFS='|' read -r hr ha hm hc; do
+    [ -n "$hr" ] && [ -f "$HOME/.claude/agents/$ha.md" ] && hires+=("$hr|$ha|$hm|$hc")
+  done <"$cpanel_hires_dir/$repo"
+fi
+
+tmux new-session -d -s "$name" -n team-lead -c "$dir" \
+  -x "$(tput cols 2>/dev/null || echo 200)" -y "$(tput lines 2>/dev/null || echo 50)"
+tmux set -t "$name" base-index 1
+tmux set -t "$name" renumber-windows off
+tmux move-window -r -t "$name"
+
+# Menyu faqat chaqirilganda ko'rinadi — doimiy status qatori yo'q
+tmux set -t "$name" mouse on
+tmux set -t "$name" focus-events on
+tmux set -t "$name" status off
+tmux set -t "$name" @roles "$(for r in "${staff[@]}" ${hires[@]+"${hires[@]}"}; do printf '%s ' "${r%%|*}"; done)"
+tmux set -t "$name" @dir "$dir"
+tmux set -t "$name" @kind "$kind"
+tmux set -t "$name" @grid 0
+tmux set-hook -t "$name" client-resized "if -F '#{==:#{@grid},1}' \"select-layout -t '$name:1' tiled\""
+
+# Tugmalar (tmux server bo'yicha umumiy, joriy sessiyaga ta'sir qiladi)
+# Ctrl+b m / F1 — popup menyu (tmux server bo'yicha umumiy; cpanel bo'lmagan sessiyada xabar chiqaradi)
+tmux bind -n F1 run-shell "cpanel-menu '#{session_name}' '#{client_name}'"
+tmux bind m run-shell "cpanel-menu '#{session_name}' '#{client_name}'"
+
+i=1
+for r in "${staff[@]}"; do
+  IFS='|' read -r role default color <<<"$r"
+  model="$(cpanel_model_for "$role" "$default")"
+  if [ "$role" = team-lead ]; then
+    case " $* " in
+      *" -r "*|*" -c "*|*" --resume "*|*" --continue "*) resumed=1 ;;
+    esac
+    cpanel_start_staff "$name" "$i" "$role" "$role" "$model" "$color" "$dir" "$@"
+  else
+    # Qolganlar uxlab turadi va kerak bo'lganda uyg'onadi (RAM tejash); CPANEL_LAZY=0 — hammasi darhol
+    CPANEL_SLEEP="$([ "${CPANEL_LAZY:-1}" = 0 ] && echo 0 || echo 1)" cpanel_start_staff "$name" "$i" "$role" "$role" "$model" "$color" "$dir"
+  fi
+  i=$((i + 1))
+done
+for r in ${hires[@]+"${hires[@]}"}; do
+  IFS='|' read -r role agent default color <<<"$r"
+  CPANEL_SLEEP="$([ "${CPANEL_LAZY:-1}" = 0 ] && echo 0 || echo 1)" cpanel_start_staff "$name" "$i" "$role" "$agent" "$(cpanel_model_for "$role" "$default")" "$color" "$dir"
+  i=$((i + 1))
+done
+
+# Subagentlar faoliyati va barcha sessiyalar ro'yxati — agentlardan keyingi oynalarda
+# (xodimlar 1–20, yollanganlar ham shu oraliqda; runner servislari srv:<nom> oynalarida, 30-dan boshlab — cpanel-srv)
+fw=21; sw=22
+tmux new-window -d -t "$name:$fw" -n faoliyat -c "$dir" "claude-faoliyat '$dir'"
+tmux new-window -d -t "$name:$sw" -n sessiyalar -c "$dir"
+# "claude agents" to'liq Claude (MCP'lari bilan ~1.4 GB) — faqat kerak bo'lganda: Enter bosilsa ochiladi
+tmux send-keys -t "$name:$sw" "claude agents --strict-mcp-config"
+for w in $fw $sw; do cpanel-style "$name:$w"; done
+
+# Davom ettirilgan sessiya eski tizim ko'rsatmasini saqlaydi (--append-system-prompt qo'llanmaydi),
+# shuning uchun team-lead rolini Claude tayyor bo'lgach birinchi xabar qilib yuboramiz.
+if [ "${resumed:-0}" = 1 ]; then
+  brief="[cpanel] Bu sessiya endi ofisning team-lead'i. $(cpanel_team_prompt "$name" "$dir" team-lead team-lead) As team-lead: split the user's requests into tasks for the colleagues above (system-architect: system knowledge, cross-service and architecture decisions — ask it first when a task touches several services; business-analyst: requirements/TZ; project-manager: plan, Jira, deadlines; backend-/frontend-developer: code; qa-engineer: testing finished work against acceptance criteria, bug reports; database-engineer: queries/migrations; database-architect: data model; security-engineer: security review), send them with SendMessage, keep your own context small, and summarize results for the user in Uzbek. Shuni qisqa tasdiqla, boshqa hech narsa qilma."
+  (
+    for _ in $(seq 1 60); do
+      tmux capture-pane -p -t "$name:1" 2>/dev/null | grep -q '^❯' && break
+      sleep 1
+    done
+    tmux send-keys -t "$name:1" -l "$brief"
+    sleep 0.5
+    tmux send-keys -t "$name:1" Enter
+  ) >/dev/null 2>&1 &
+  disown
+fi
+
+tmux select-window -t "$name:1"
+[ -t 1 ] || { echo "OFFICE=$name"; echo "tmux sessiya tayyor: $name (tmux attach -t $name)"; exit 0; }
+[ -n "${TMUX:-}" ] && exec tmux switch-client -t "=$name"
+exec tmux attach -t "=$name"

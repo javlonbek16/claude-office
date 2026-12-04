@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Uzoq bo'sh turgan ofis xodimlarini uxlatadi (Claude yopiladi, stol va oyna qoladi) — RAM bo'shaydi.
+# Xabar yoki topshiriq kelganda o'zi uyg'onadi (cpanel-wake). team-lead kechroq uxlaydi va uyg'onganda
+# o'z suhbatini davom ettiradi. @nonap belgisi qo'yilgan sessiyalar (tmux set -t <s> @nonap 1) va CPANEL_NAP_SKIP dagilar uxlamaydi.
+#   cpanel-nap [daqiqa]      standart CPANEL_NAP_MIN yoki 10 daqiqa (team-lead: CPANEL_NAP_LEAD_MIN yoki 30)
+#   cpanel-nap --install     har 2 daqiqada avtomatik (systemd user timer)
+#   cpanel-nap --uninstall
+set -eu
+case "${1:-}" in
+  --install)
+    d="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; mkdir -p "$d"
+    printf '[Unit]\nDescription=cpanel: bo%ssh xodimlarni uxlatish\n\n[Service]\nType=oneshot\nEnvironment=PATH=%s\nExecStart=%s\n' "'" "$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" "$(readlink -f "$0")" >"$d/cpanel-nap.service"
+    printf '[Unit]\nDescription=cpanel-nap har 2 daqiqada\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=2min\n\n[Install]\nWantedBy=timers.target\n' >"$d/cpanel-nap.timer"
+    systemctl --user daemon-reload && systemctl --user enable --now cpanel-nap.timer && echo "✓ cpanel-nap har 2 daqiqada ishlaydi"
+    exit 0 ;;
+  --uninstall) systemctl --user disable --now cpanel-nap.timer 2>/dev/null || true; echo "o'chirildi"; exit 0 ;;
+esac
+min="${1:-${CPANEL_NAP_MIN:-10}}"
+lead_min="${CPANEL_NAP_LEAD_MIN:-30}"
+skip=" ${CPANEL_NAP_SKIP:-} "
+now=$(date +%s)
+for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^cp-'); do
+  case "$skip" in *" $s "*) continue ;; esac
+  [ "$(tmux show -v -t "$s" @nonap 2>/dev/null)" = 1 ] && continue
+  cpanel-state "$s" 2>/dev/null | while IFS='|' read -r role pane st _rest; do
+    m="$min"; [ "$role" = team-lead ] && m="$lead_min"
+    [ "$st" = idle ] || continue
+    [ "$(tmux display -p -t "$pane" '#{pane_current_command}')" = claude ] || continue
+    last="$(tmux show -pv -t "$pane" @done_at 2>/dev/null || true)"
+    [ -n "$last" ] || last="$(tmux show -pv -t "$pane" @woke_at 2>/dev/null || true)"
+    [ -n "$last" ] || { tmux set -p -t "$pane" @woke_at "$now"; continue; }   # birinchi ko'rish — hisob shu yerdan
+    [ $((now - last)) -ge $((m * 60)) ] || continue
+    if [ "$role" = team-lead ]; then   # uyg'onganda shu suhbat davom etadi
+      sid="$(python3 - "${s#cp-}-$role" <<'PY'
+import glob, json, os, sys
+for f in glob.glob(os.path.expanduser("~/.claude/sessions/*.json")):
+    try:
+        d = json.load(open(f)); os.kill(d["pid"], 0)
+        if d.get("name") == sys.argv[1]:
+            print(d["sessionId"])
+    except Exception:
+        pass
+PY
+)"
+      [ -n "$sid" ] && tmux set -p -t "$pane" @sid "$sid"
+    fi
+    tmux send-keys -t "$pane" Escape
+    tmux send-keys -t "$pane" -l "/exit"
+    sleep 0.4
+    tmux send-keys -t "$pane" Enter
+    for _ in $(seq 1 20); do [ "$(tmux display -p -t "$pane" '#{pane_current_command}')" = claude ] || break; sleep 0.5; done
+    # Claude yopilmagan bo'lsa buyruqni yubormaymiz — aks holda u prompt bo'lib ketadi (2026-11-16: 147 ta "cpanel-zzz" background sessiya)
+    if [ "$(tmux display -p -t "$pane" '#{pane_current_command}')" = claude ]; then
+      tmux send-keys -t "$pane" C-u
+      tmux set -p -t "$pane" @woke_at "$now"; tmux set -p -u -t "$pane" @done_at
+      echo "⚠ ${s#cp-}-$role yopilmadi — uxlatish o'tkazib yuborildi"
+      continue
+    fi
+    tmux send-keys -t "$pane" "clear; cpanel-zzz" Enter
+    tmux set -p -t "$pane" @slept "$now"
+    tmux set -p -u -t "$pane" @woke_at
+    echo "💤 ${s#cp-}-$role uxladi ($(( (now - last) / 60 )) daqiqa bo'sh)"
+  done
+done

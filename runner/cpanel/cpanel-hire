@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Ofisga yangi xodim yollash — team-lead o'zi chaqiradi (yoki siz terminaldan).
+#
+#   cpanel-hire <agent> [--model sonnet|opus|haiku|fable]
+#       Jamoada yo'q rol (masalan devops-engineer, mobile-developer) — yangi xodim.
+#       Jamoada bor rol (masalan backend-developer) — ikkinchi nusxa "backend-developer-2" (ish ko'payib ketganda).
+#       Shu loyihada nafaqaga chiqqan asosiy xodim (cpanel-fire) — ishga qaytadi.
+#   cpanel-hire --template <agent>     yangi rol uchun agent fayli namunasi (~/.claude/agents/<agent>.md ga yoziladi)
+#   cpanel-hire --list                 tayyor agent ta'riflari
+#
+# Cheklovlar: bitta rolda ko'pi bilan 2 kishi, ofisda jami 20 kishi, kamida ~1.2 GB bo'sh RAM.
+# Yollanganlar ~/.config/cpanel/hires/<repo> ga yoziladi va panel qayta ochilganda ham qaytadi. Bo'shatish: cpanel-fire.
+set -eu
+. "$(dirname "$(readlink -f "$0")")/cpanel-lib"
+
+die() { echo "✗ $*" >&2; exit 1; }
+agents_dir="$HOME/.claude/agents"
+
+case "${1:-}" in
+  ""|-h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --list)
+    for f in "$agents_dir"/*.md; do
+      n="$(basename "$f" .md)"
+      case "$n" in coder|tester|runner|reviewer|gitlab-mr|jira|tg-browser|*-lead) continue ;; esac
+      d="$(sed -n 's/^description: *//p' "$f" | head -1 | cut -c1-110)"
+      printf '%-20s %s\n' "$n" "$d"
+    done
+    exit 0 ;;
+  --template)
+    a="${2:?agent nomi kerak, masalan: cpanel-hire --template devops-engineer}"
+    case "$a" in *[!a-z0-9-]*) die "nom faqat kichik lotin harflari, raqam va '-' dan iborat bo'lsin" ;; esac
+    f="$agents_dir/$a.md"
+    [ -e "$f" ] && die "$f allaqachon bor — o'shani tahrirlang yoki to'g'ridan-to'g'ri yollang: cpanel-hire $a"
+    cat >"$f" <<EOF
+---
+name: $a
+description: <Bir jumlada: bu xodim kim va qachon unga ish beriladi (inglizcha)>. Used as the main agent of the $a desk.
+---
+
+You are the $a of the Claude office team. <Rolning maqsadi bir jumlada.>
+
+Responsibilities:
+- <asosiy vazifa 1>
+- <asosiy vazifa 2>
+- Coordinate with colleagues via SendMessage (full session names are in your system prompt; \`cpanel-team\` shows the current roster).
+
+Subagents: <kerakli yordamchilar: coder, tester, runner, reviewer, gitlab-mr, jira, tg-browser, Explore>.
+
+Rules: never touch production or staging data; push, MR, Jira or Telegram changes only with the user's approval; nobody merges; no Claude/AI attribution in commits or MRs. Reply in Uzbek, briefly.
+EOF
+    echo "✓ Namuna yozildi: $f — <...> joylarini to'ldiring, so'ng: cpanel-hire $a"
+    exit 0 ;;
+esac
+
+agent="$1"; shift
+model=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model) model="${2:?}"; shift 2 ;;
+    *) die "noma'lum argument: $1" ;;
+  esac
+done
+case "$model" in ""|opus|sonnet|haiku|fable) ;; *) die "model: opus, sonnet, haiku yoki fable" ;; esac
+agent="${agent%-[0-9]}"   # "backend-developer-2" deb yozilsa ham asosiy rolga tushadi
+[ -f "$agents_dir/$agent.md" ] || die "~/.claude/agents/$agent.md topilmadi. Avval ta'rif yarating: cpanel-hire --template $agent (yoki tayyorlarini ko'ring: cpanel-hire --list)"
+case "$agent" in coder|tester|runner|reviewer|gitlab-mr|jira|tg-browser)
+  die "$agent — xodim emas, yordamchi (subagent). Xodimlar uni Agent tool orqali o'zlari chaqiradi." ;;
+esac
+[ "$agent" = team-lead ] && die "ofisda faqat bitta team-lead bo'ladi"
+case "$agent" in *-lead) die "$agent — shaxsiy bosh agent, ofisga yollanmaydi" ;; esac
+
+# CPANEL_SESSION=cp-<repo> — boshqa ofis uchun (masalan shaxsiy bosh agentdan); aks holda o'z ofisi
+if [ -n "${CPANEL_SESSION:-}" ]; then sess="$CPANEL_SESSION"
+elif [ -n "${TMUX_PANE:-}" ]; then sess="$(tmux display -p -t "$TMUX_PANE" '#{session_name}')"
+else sess=""; fi
+case "$sess" in cp-*) ;; *) die "cpanel paneli ichida ishga tushiring (yoki CPANEL_SESSION=cp-<repo> bering)" ;; esac
+repo="${sess#cp-}"
+dir="$(tmux show -v -t "$sess" @dir)"
+read -r -a roles <<<"$(tmux show -v -t "$sess" @roles)"
+
+same=0
+for r in "${roles[@]}"; do
+  case "$r" in "$agent"|"$agent"-[0-9]) same=$((same + 1)) ;; esac
+done
+[ "$same" -ge "$CPANEL_MAX_PER_ROLE" ] && die "$agent rolida allaqachon $same ta xodim bor (ko'pi bilan $CPANEL_MAX_PER_ROLE). Ishni ular orasida bo'ling."
+[ "${#roles[@]}" -ge "$CPANEL_MAX_STAFF" ] && die "Ofis to'la: ${#roles[@]} xodim (ko'pi bilan $CPANEL_MAX_STAFF). Keraksizini bo'shating: cpanel-fire <rol>"
+if [ -r /proc/meminfo ]; then
+  free_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+  [ "${free_mb:-0}" -lt "$CPANEL_MIN_FREE_MB" ] && die "Kompyuterda bo'sh xotira kam (${free_mb} MB, kerak ≥ $CPANEL_MIN_FREE_MB MB). Avval keraksiz xodim yoki servisni to'xtating."
+fi
+
+# Asosiy jamoa a'zosi ofisda yo'q bo'lsa (shu loyihada nafaqaga chiqqan) — o'z rangi va modeli bilan qaytadi
+if [ "$same" -eq 0 ] && base="$(cpanel_base_entry "$agent")"; then
+  IFS='|' read -r _ bmodel bcolor <<<"$base"
+  model="$(cpanel_model_for "$agent" "${model:-$bmodel}")"
+  win="$(cpanel_free_window "$sess")" || die "bo'sh oyna raqami qolmadi"
+  roles+=("$agent")
+  tmux set -t "$sess" @roles "${roles[*]} "
+  cpanel_start_staff "$sess" "$win" "$agent" "$agent" "$model" "$bcolor" "$dir"
+  if [ -f "$cpanel_retired_dir/$repo" ]; then
+    grep -v "^$agent|" "$cpanel_retired_dir/$repo" >"$cpanel_retired_dir/$repo.tmp" || true
+    mv "$cpanel_retired_dir/$repo.tmp" "$cpanel_retired_dir/$repo"
+  fi
+  tmux display-message -t "$sess" -d 6000 "↩ $agent nafaqadan qaytdi" 2>/dev/null || true
+  echo "✓ $agent nafaqadan ishga qaytdi: sessiya $repo-$agent, model $model, oyna $win. Avvalgi suhbati yo'q — SendMessage bilan vazifani tushuntiring."
+  exit 0
+fi
+
+role="$agent"
+[ "$same" -ge 1 ] && role="$agent-2"
+for r in "${roles[@]}"; do [ "$r" = "$role" ] && die "$role allaqachon ofisda"; done
+
+if [ "$same" -ge 1 ]; then
+  # Ikkinchi nusxa — birinchisining modeli va rangi bilan
+  orig="$(tmux list-panes -s -t "$sess" -F '#{pane_id}|#{@role}' | awk -F'|' -v r="$agent" '$2==r {print $1; exit}')"
+  [ -z "$orig" ] && orig="$(tmux list-panes -s -t "$sess" -F '#{pane_id}|#{@role}' | awk -F'|' -v r="$agent" 'index($2, r)==1 {print $1; exit}')"
+  color="$(tmux show -pv -t "$orig" @color 2>/dev/null || echo white)"
+  model="${model:-$(tmux show -pv -t "$orig" @model 2>/dev/null || echo sonnet)}"
+else
+  used=" $(tmux list-panes -s -t "$sess" -F '#{@color}' | tr '\n' ' ') "
+  color=white
+  for c in colour45 colour214 colour118 colour203 colour99 colour37 colour220 colour170; do
+    case "$used" in *" $c "*) ;; *) color="$c"; break ;; esac
+  done
+  model="${model:-sonnet}"
+fi
+model="$(cpanel_model_for "$role" "$model")"
+
+win="$(cpanel_free_window "$sess")" || die "bo'sh oyna raqami qolmadi"
+roles+=("$role")
+tmux set -t "$sess" @roles "${roles[*]} "
+cpanel_start_staff "$sess" "$win" "$role" "$agent" "$model" "$color" "$dir"
+mkdir -p "$cpanel_hires_dir"
+echo "$role|$agent|$model|$color" >>"$cpanel_hires_dir/$repo"
+command -v tmux >/dev/null && tmux display-message -t "$sess" -d 6000 "＋ Ofisga yangi xodim: $role ($model)" 2>/dev/null || true
+
+echo "✓ $role ishga olindi: sessiya $repo-$role, model $model, oyna $win (ofisda ${#roles[@]} kishi)."
+echo "  U bo'sh kontekst bilan boshlaydi: ~10 soniyadan keyin SendMessage bilan vazifani to'liq tushuntiring (repo, maqsad, qabul mezonlari)."
+echo "  Yangi papkada birinchi marta 'Do you trust this folder?' so'ralishi mumkin — foydalanuvchidan ofisda Yes ni tanlashini so'rang."
+echo "  Kerak bo'lmay qolganda: cpanel-fire $role"
