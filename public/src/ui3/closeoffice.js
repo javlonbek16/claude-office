@@ -182,8 +182,7 @@ export function mount(el, { store, ws, actions }) {
   let error = null;           // refused | personal | busy-request | failed | timeout | conn
   let retry = false;          // tugma matni "Qayta urinish" (failed, timeout)
   let forceOk = false;
-  let serverBusy = null;      // err:'busy' ro'yxati (boshqa ofis uchun yagona manba)
-  let serverFresh = false;    // joriy ofis: server ro'yxati keyingi state'gacha
+  let serverBusy = null;      // err:'busy' ro'yxati — modal yopilguncha yoki keyingi busy javobigacha saqlanadi
   let prevBusy = new Set();
   let requested = null;       // close_office yuborilgan ofis (timeout'dan keyingi kech javob ham qabul qilinadi)
   let timer = null;
@@ -196,9 +195,9 @@ export function mount(el, { store, ws, actions }) {
     const o = st().office;
     if (o && o.sess === sess) {
       const agents = o.agents || [];
-      const busy = agents.filter((a) => a.state === "busy").map((a) => a.role);
       const waiting = agents.filter((a) => a.state === "waiting").map((a) => a.role);
-      if (!busy.length && !waiting.length && serverFresh && serverBusy) return { busy: serverBusy, waiting: [], live: true, agents, services: o.services || [] };
+      // server ro'yxati + store'dagi band xodimlar: klient/server poygasida rozilik bloki yo'qolmasin (force:false qayta yuborilmasin)
+      const busy = [...new Set([...(serverBusy || []), ...agents.filter((a) => a.state === "busy").map((a) => a.role)])].filter((r) => !waiting.includes(r));
       return { busy, waiting, live: true, agents, services: o.services || [] };
     }
     return { busy: serverBusy || [], waiting: [], live: false, agents: [], services: [] };
@@ -262,7 +261,7 @@ export function mount(el, { store, ws, actions }) {
     sess = target;
     opener = from || null;
     pending = false; error = null; retry = false; forceOk = false;
-    serverBusy = null; serverFresh = false; prevBusy = new Set();
+    serverBusy = null; prevBusy = new Set();
     input.value = "";
     setText(titleT, T.title(officeName(target)));
     setAttr(titleT, "title", target);
@@ -366,7 +365,6 @@ export function mount(el, { store, ws, actions }) {
     if (!here) return;   // modal yopilgan (timeout'dan keyin) — xato ko'rsatilmaydi
     if (m.err === "busy") {
       serverBusy = Array.isArray(m.busy) ? m.busy.map(String) : [];
-      serverFresh = true;
       error = null;
       retry = false;
       render();
@@ -412,10 +410,7 @@ export function mount(el, { store, ws, actions }) {
   root.addEventListener("pointerdown", (e) => { if (e.target === root) cancel(); });
 
   // ---------- obunalar ----------
-  sub((s) => (s.office ? s.office.agents : null), () => {
-    const o = st().office;
-    if (isOpen() && o && o.sess === sess) { serverFresh = false; render(); }
-  });
+  sub((s) => (s.office ? s.office.agents : null), render);
   sub((s) => (s.office ? s.office.services : null), render);
   sub((s) => (s.office ? s.office.sess : null), render);
   sub((s) => s.offices, (next, prev) => {
