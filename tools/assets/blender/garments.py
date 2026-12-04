@@ -379,29 +379,34 @@ def hoodie():
 
 # ================= KO'YLAK YOQASI
 def collar():
-    """Ko'ylak yoqasi, 2 bo'lak: tik band (bo'yindan ~6 mm) + tashqariga qayrilgan yoqa, old uchlari pastga. Silliq to'r."""
+    """Ko'ylak yoqasi (oldi ochiq): orqada bo'yinga yopishgan past band (1.0–1.2 sm) + qayrilma; old uchlari orasida ~4 sm
+    bo'shliq, uchlar pastga va yonga ~3 sm tushadi. Silliq to'r, bo'yinni oldidan o'ramaydi."""
     N = 22
-    hb = 0.016 if F else 0.019                      # band balandligi (ayolda iyakka yetmasin)
-    z0, z1 = Z_NB - 0.012, Z_NB - 0.012 + hb
-    gap = lambda z: 0.011                           # old tomonda tirqish
-    band = torso_rings([z0, z1], 0.0065, gap, N, force_neck=True)
+    hb = 0.010 if F else 0.012
+    z0, z1 = Z_NB - 0.010, Z_NB - 0.010 + hb
+    gap = lambda z: 0.020                          # old tomonda yarim kenglik (uchlar orasi ~4 sm)
+    band = torso_rings([z0, z1], 0.0045, gap, N, force_neck=True)
+    endw_of = lambda j: max(0.0, 1 - min(j / N, 1 - j / N) / 0.25) ** 1.5      # 1 — old uchlarida
+    band = [[p - Vector((0, 0, 0.016 * endw_of(j))) for j, p in enumerate(r)] for r in band]   # oldi ko'krakka pasayadi
     o_c = sum(band[1], Vector()) / len(band[1])
     fall = []
-    rows = 5
+    rows = 4
     for k in range(rows):
         v = (k + 1) / rows; row = []
         for j, p in enumerate(band[1]):
-            u = j / N; endw = max(0.0, 1 - min(u, 1 - u) / 0.22) ** 1.5      # 1 — old uchlarida
+            endw = endw_of(j)
             out = Vector((p.x - o_c.x, p.y - o_c.y, 0)).normalized()
-            L = 0.020 + 0.034 * endw                                          # orqada qisqa, uchlarda uzun (o'tkir)
-            q = p + out * (0.006 + (0.009 + 0.011 * endw) * math.sin(v * math.pi / 2) + 0.008 * endw * v) + Vector((0, 0, -L * v))   # orqada bo'yinga yopishib tushadi
-            if endw > 0: q += Vector((0, -0.010 * endw * v, 0))               # uchlar ko'krak ustiga yotadi
+            L = 0.014 + 0.018 * endw                                          # orqada qisqa, uchlarda ~3 sm
+            q = p + out * (0.005 + (0.006 + 0.008 * endw) * math.sin(v * math.pi / 2)) + Vector((0, 0, -L * v))
+            if endw > 0:
+                sx = 1.0 if p.x >= 0 else -1.0
+                q += Vector((sx * 0.012 * endw * v, -0.006 * endw * v, 0))    # uchlar yonga va ko'krak ustiga
             row.append(q)
         fall.append(row)
     b = Builder()
     b.add_grid(band, colf=lambda i, j: (1, 0, 0), coll=lambda i: 0.0)
     b.add_grid([band[1]] + fall, colf=lambda i, j: (1, 0, 0))
-    o = b.obj("collar_shirt", rim=0.0035, gap=0.004)   # qayrilgan qismi ustki kiyim yoqasi ustida yotadi (aniq offset, to'qnashuvsiz uzilmaydi)
+    o = b.obj("collar_shirt", rim=0.003, gap=0.004)
     skin(o, override=lambda p: {"spine_03": 0.6, "neck_01": 0.4} if p.z > z1 - 0.004 else {"spine_03": 1.0})
     material(o, "garment"); made.append(o)
 
