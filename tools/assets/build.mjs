@@ -57,7 +57,8 @@ function GARMENTS(m) {
     top_tee: it("top", ["torso", "upperarm"], { hemY: m.hemY.top_tee, sleeveEndX: m.teeSleeveX }),
     hood_hoodie: it("top_extra", []),
     collar_shirt: it("top_extra", []),
-    pants: it("bottom", ["thigh", "shin"], { topY: m.beltY, bottomY: m.ankleY }),
+    pants: it("bottom", ["thigh", "shin"], { topY: m.beltY, bottomY: m.ankleY, with: ["belt"] }),
+    belt: it("bottom_extra", [], { hideUnder: ["top_hoodie", "top_long", "top_tee"], note: "faqat blazer bilan (yoki tuck) ko'rinadi" }),
     shoes_sneaker: it("shoes", ["foot"]),
   };
 }

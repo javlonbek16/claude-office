@@ -445,14 +445,16 @@
  "garments": {
   "files": {
    "garments/male.glb": {
-    "bytes": 122556,
+    "bytes": 123160,
     "tris": {
+     "belt": 208,
+     "belt_lod1": 93,
      "collar_shirt": 194,
      "collar_shirt_lod1": 87,
      "hood_hoodie": 410,
      "hood_hoodie_lod1": 184,
-     "pants": 1381,
-     "pants_lod1": 620,
+     "pants": 1173,
+     "pants_lod1": 526,
      "shoes_sneaker": 624,
      "shoes_sneaker_lod1": 280,
      "top_blazer": 1712,
@@ -467,20 +469,22 @@
     "clips": []
    },
    "garments/female.glb": {
-    "bytes": 122816,
+    "bytes": 123500,
     "tris": {
+     "belt": 208,
+     "belt_lod1": 93,
      "collar_shirt": 194,
      "collar_shirt_lod1": 87,
      "hood_hoodie": 410,
      "hood_hoodie_lod1": 184,
-     "pants": 1384,
-     "pants_lod1": 621,
+     "pants": 1176,
+     "pants_lod1": 529,
      "shoes_sneaker": 636,
      "shoes_sneaker_lod1": 286,
      "top_blazer": 1768,
      "top_blazer_lod1": 794,
      "top_hoodie": 1352,
-     "top_hoodie_lod1": 608,
+     "top_hoodie_lod1": 607,
      "top_long": 1352,
      "top_long_lod1": 608,
      "top_tee": 1352,
@@ -489,7 +493,7 @@
     "clips": []
    },
    "hair/male.glb": {
-    "bytes": 81832,
+    "bytes": 81840,
     "tris": {
      "hair_afro": 1100,
      "hair_afro_lod1": 494,
