@@ -206,7 +206,7 @@ Men, Owner sifatida, workspace va ma'lumotlarimni butunlay o'chirmoqchiman.
 
 ## 10. Kengaytirilgan vizyon — dasturchilardan tashqari (2026-12-05)
 
-> Manba: foydalanuvchi yo'nalishi (team-lead orqali, 2026-12-05): "mahsulot kichik bo'lmaydi, ancha keng bo'ladi — faqat dasturchilar uchun emas, hamma uchun foydali". ROADMAP §3 (Business office) shu yo'nalishning birinchi qadami. Holat: qoralama, SA bilan kelishilmoqda.
+> Manba: foydalanuvchi yo'nalishi (team-lead orqali, 2026-12-05): "mahsulot kichik bo'lmaydi, ancha keng bo'ladi — faqat dasturchilar uchun emas, hamma uchun foydali". ROADMAP §3 (Business office) shu yo'nalishning birinchi qadami. Holat: qoralama, SA bilan kelishilgan (2026-12-05).
 
 **G'oya:** "AI jamoangiz uchun ofis" — kod yozish shart emas. Har qanday onlayn ish (matn, jadval, hujjat, tadqiqot) rolli agentlar jamoasiga bo'linadi; foydalanuvchi maqsad beradi, natijani ko'radi va tashqi harakatni (yuborish, e'lon qilish) o'zi tasdiqlaydi.
 
@@ -241,11 +241,11 @@ Hamma segment uchun umumiy: bitta ekranda "kim nima qilyapti / kim tasdiq kutyap
 | V8 | **Xarajat pulda** | Token hisobi bor (§7); ko'rinishda "vazifa ≈ N so'm/$" — keyin, lekin metadata hozirdan vazifaga bog'lanadi | ma'lumot modeli |
 | V9 | **Maxfiylik — sotuv argumenti** | "Matn bulutda saqlanmaydi" qoidasi (§0) o'zgarmaydi: CV, shartnoma, mijoz bazasi kabi shaxsiy ma'lumotlar uchun bu asosiy afzallik | security.md |
 
-V1–V3 va V6 Faza 0 / MVP ishlariga kichik qo'shimcha (manifest sxemasi, protokol maydonlari) — bahosi SA'da. V4, V5 (yangi turlar), V7, V8 — beta/1.0.
+**SA bahosi (2026-12-05, ADR-0029):** V1, V2, V3, V5, V6 Faza 0 kartalariga qo'shimcha, jami ≈ 2.5 kishi-kun: V2 — ADR-0024/R3 da bor (0); V3 — Task/Artifact turlari F-1 (domain urug'i) ichida (+0.5); V6 — capabilities'da terminal ixtiyoriy, F-2 (AgentRuntime) ichida (+0.5); V5 — ruxsat dialogida "tasdiq turi" maydoni F-5 (protokol v3) ichida (+0.5); V1 — paket manifesti sxemasi va validatori F-6 bilan, yuklovchi UI'siz (+1). V4, V7, V8 va V5 ning yangi turlari — beta/1.0. Paket tarkibi va ish oqimlari — docs/saas/packages.md.
 
 ### 10.3 Ochiq savollar (1.0 dan oldin)
 
-1. **Dasturchi bo'lmagan foydalanuvchi qanday o'rnatadi:** desktop ilova (macOS/Windows, ichida connector) yoki bulut runner (biz agentni serverda ishga tushiramiz — §0 farazini o'zgartiradi: mijoz ma'lumoti va Claude hisobi bizda)? Arxitektura qarori — foydalanuvchi.
+1. **Dasturchi bo'lmagan foydalanuvchi qanday o'rnatadi:** desktop ilova (macOS/Windows, ichida connector) yoki bulut runner (biz agentni serverda ishga tushiramiz — §0 farazini o'zgartiradi: mijoz ma'lumoti va Claude hisobi bizda)? Arxitektura qarori — foydalanuvchi. **SA va BA tavsiyasi:** desktop ilova (connector va Claude Code'ni o'rab oladi), beta/1.0 da — ADR-0028 maxfiylik modeli saqlanadi, connector qayta ishlatiladi, bizda hisoblash xarajati yo'q. Bulut runner MVP/beta'da yo'q; keyin pullik qo'shimcha bo'lishi mumkin (shu AgentRuntime portiga ulanadi), alohida qaror bilan: kalitlar, xarajat, huquqiy tomon.
 2. Mijozning Claude obunasi bo'lmasa: o'z API kaliti, yoki biz token sotamizmi (§0 ga zid)?
 3. Birinchi integratsiyalar (Google Docs/Sheets, Telegram, email, ijtimoiy tarmoqlar) — MCP orqali; kalitlar faqat mijoz mashinasida.
 4. Yuridik/ta'lim kabi segmentlarda javobgarlik ogohlantirishi va shaxsiy ma'lumot (CV, lidlar) qoidalari.
