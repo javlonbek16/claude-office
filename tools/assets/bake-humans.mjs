@@ -135,7 +135,7 @@ function attrStream(prim, sems) {
 }
 
 /** @param zones [{ test(triCentroidY) → bool, ratio, error }] — birinchi mos zona olinadi */
-export function decimatePrim(doc, prim, zones, attrs = [["COLOR_0", 1], ["TEXCOORD_0", 0.5]]) {
+export function decimatePrim(doc, prim, zones, attrs = [["COLOR_0", 2], ["TEXCOORD_0", 0.5]]) {
   const pos = prim.getAttribute("POSITION").getArray(), src = prim.getIndices().getArray();
   const { data, stride, weights } = attrStream(prim, attrs);
   const buckets = zones.map(() => []);
@@ -164,7 +164,7 @@ export function decimatePrim(doc, prim, zones, attrs = [["COLOR_0", 1], ["TEXCOO
 // Qiymatlar o'lchab tanlangan — report.json'da natija.
 export const LOD0P = {
   headY: 1.53,                                    // bind pozada bo'yin (shundan yuqorisi — bosh zonasi)
-  body: { head: 0.42, rest: 0.2, error: 0.03 },
+  body: { head: 0.42, rest: 0.26, error: 0.03 },
   eyes: 0.5, brows: 0.3, hair: 0.5,
 };
 

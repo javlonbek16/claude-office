@@ -4,19 +4,19 @@
    "lod0": {
     "male": {
      "verts": 9988,
-     "tris": 3332,
+     "tris": 3958,
      "culled": 3976,
      "Eyebrows": 294,
      "Eyes": 384,
-     "totalTris": 4010
+     "totalTris": 4636
     },
     "female": {
      "verts": 10375,
-     "tris": 3362,
+     "tris": 4012,
      "culled": 4358,
      "Eyebrows": 444,
      "Eyes": 384,
-     "totalTris": 4190
+     "totalTris": 4840
     },
     "hair": {
      "totalTris": 4675
@@ -48,7 +48,7 @@
    "headY": 1.53,
    "body": {
     "head": 0.42,
-    "rest": 0.2,
+    "rest": 0.26,
     "error": 0.03
    },
    "eyes": 0.5,
@@ -77,11 +77,11 @@
     ]
    },
    "female.glb": {
-    "bytes": 342908,
+    "bytes": 348908,
     "tris": {
      "Eyebrows": 444,
      "Eyes": 384,
-     "Superhero_Female": 3362
+     "Superhero_Female": 4012
     },
     "clips": []
    },
@@ -115,11 +115,11 @@
     "clips": []
    },
    "male.glb": {
-    "bytes": 309224,
+    "bytes": 314972,
     "tris": {
      "Eyebrows": 294,
      "Eyes": 384,
-     "SuperHero_Male": 3332
+     "SuperHero_Male": 3958
     },
     "clips": []
    },

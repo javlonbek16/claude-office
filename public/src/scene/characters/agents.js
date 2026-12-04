@@ -17,31 +17,33 @@ const ANCHOR_STUB = {
   kbL: { x: 0.1, y: 0.804, z: 0.57 }, kbR: { x: -0.1, y: 0.804, z: 0.57 },
   screen: { x: 0, y: 1.085, z: 0.964 },
 };
-const PALM_LIFT = 0.012;     // kaft klaviatura tepasidan shuncha yuqorida (0–1.5 sm)
+const PALM_LIFT = 0.015;     // kaft klaviatura tepasidan shuncha yuqorida (0–1.5 sm)
+// Chanoq o'rindiq markazidan shuncha oldinda (yozayotgan odam stulning old yarmida, stolga yaqin) — tirsak ~90° bo'lsin.
+// Klip chanoqni ildizdan SIT_BACK orqada qo'yadi; seat anchor bo'lmasa o'rindiq markazi = ildiz.
+const SEAT_FWD = 0.1;
 const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
 const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3();
 
-// Kaftni nuqtaga qo'yish: bilak IK (2 iteratsiya — kaft markazi bilakdan oldinda), keyin barmoqlar bukiladi va
-// o'rta barmoq uchi tugma tepasiga tegguncha bukilish tuzatiladi (qo'l havoda ham, ichida ham emas).
-function placeHand(H, sd, palm, keyTop, fwd, down, pole, tap, w = 1) {
+// Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
+// PALM_LIFT balandda, barmoqlar uch tugmaga tekkuncha bukiladi (qo'l havoda ham, klaviatura ichida ham emas).
+// Bilak nishoni 4 iteratsiyada tuzatiladi: gorizontal — barmoq uchi xatosi, vertikal — kaft balandligi xatosi.
+function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   const hand = H.bones["hand_" + sd], knuckle = H.bones["middle_01_" + sd], tip = H.bones["middle_04_leaf_" + sd] || H.bones["middle_03_" + sd];
-  _w.copy(palm);
-  for (let i = 0; i < 2; i++) {
+  _w.copy(fwd).setY(0).normalize().multiplyScalar(-0.15).add(key).setY(keyTop + PALM_LIFT);   // boshlang'ich taxmin
+  let c = 0.6;
+  for (let i = 0; i < 4; i++) {
     armIK(H, sd, _w, pole, w);
     orientHand(H, sd, fwd, down, w);
+    resetFingers(H, sd);
+    curlFingers(H, sd, () => c, 0.35);
+    tip.getWorldPosition(_p);
+    c = Math.min(1.5, Math.max(0.1, c + (_p.y - keyTop - TIP_GAP) / 0.05));
+    _w.x += key.x - _p.x; _w.z += key.z - _p.z;
     hand.getWorldPosition(_p).add(knuckle.getWorldPosition(_t)).multiplyScalar(0.5);   // kaft markazi
-    _w.add(_t.copy(palm).sub(_p));
+    _w.y += keyTop + PALM_LIFT - _p.y;
   }
   armIK(H, sd, _w, pole, w);
   orientHand(H, sd, fwd, down, w);
-  let c = 0.6;
-  for (let i = 0; i < 3; i++) {
-    resetFingers(H, sd);
-    curlFingers(H, sd, () => c, 0.35);
-    const err = tip.getWorldPosition(_p).y - (keyTop + TIP_GAP);
-    if (Math.abs(err) < 0.002) break;
-    c = Math.min(1.5, Math.max(0.15, c + err / 0.05));
-  }
   // yozish: barmoqlar navbatma-navbat ko'tarilib tushadi (bukilish kamayadi — uch tugmadan uziladi, yana tegadi)
   resetFingers(H, sd);
   curlFingers(H, sd, (i) => c - tap(i), 0.35);
@@ -98,7 +100,10 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
 
   function place(e) {
     const st = e.st;
-    if (e.H) { e.H.root.position.set(st.x, 0, st.z); e.H.root.rotation.y = st.ry; e.H.root.updateMatrixWorld(true); }
+    if (e.H) {
+      e.H.model.position.z = SIT_BACK + (st.anchors && st.anchors.seat ? st.anchors.seat.z : 0) + SEAT_FWD;
+      e.H.root.position.set(st.x, 0, st.z); e.H.root.rotation.y = st.ry; e.H.root.updateMatrixWorld(true);
+    }
     if (e.ph) e.ph.position.set(st.x, 0.82, st.z);
     fx.rings.set(e.role, { x: st.x, z: st.z, state: e.state, phase: e.phase });
     e.settle = SETTLE;
@@ -245,21 +250,23 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const fc = FACE[s] || FACE.idle;
           H.setFace(s === "off" ? 1 : Math.max(fc[0], motion ? blink(t, e.phase) : 0), fc[1], fc[2]);
           if (s === "busy") {
-            leanForward(H, 0.14);
+            leanForward(H, 0.28);
             // sichqoncha (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan sichqonchaga o'tadi (silliq)
             const mw = A.mouse ? THREE.MathUtils.smoothstep(Math.sin(t * 0.32 + e.phase * 2), 0.35, 0.75) : 0;
             for (const sd of ["l", "r"]) {
               const k = sd === "l" ? A.kbL : A.kbR, sg = sd === "l" ? 1 : -1;
               const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
-              let palm = L(k.x, k.y + PALM_LIFT, k.z), top = k.y, tp = tap;
+              let key = L(k.x, k.y, k.z), top = k.y, tp = tap;   // o'rta barmoq uchi nishoni
               if (sd === "r" && mw > 0) {
-                const m = L(A.mouse.x, A.mouse.y + 0.008, A.mouse.z - 0.03);
-                palm = palm.lerp(m, mw); top = THREE.MathUtils.lerp(k.y, A.mouse.y - 0.01, mw); tp = (i) => tap(i) * (1 - mw);
+                // barmoq uchlari sichqoncha tugmalarida (old qismi), kaft uning orqa tepasida
+                const m = L(A.mouse.x, A.mouse.y, A.mouse.z + 0.035);
+                key = key.lerp(m, mw); top = THREE.MathUtils.lerp(k.y, A.mouse.y - 0.004, mw); tp = (i) => tap(i) * (1 - mw);
               }
-              placeHand(H, sd, palm, top, dirW(-0.18 * sg, -0.18, 1), dirW(0.12 * sg, -1, 0), dirW(0.55 * sg, -1, -0.35), tp);
+              placeHand(H, sd, key, top, dirW(-0.18 * sg, 0.22, 1), dirW(0.12 * sg, -1, 0.2), dirW(0.55 * sg, -1, -0.35), tp);
             }
             lookAt(H, L(A.screen.x, A.screen.y, A.screen.z), 0.55);
           } else if (s === "waiting") {
+            placeHand(H, "l", L(A.kbL.x, A.kbL.y, A.kbL.z), A.kbL.y, dirW(-0.18, 0.22, 1), dirW(0.12, -1, 0.2), dirW(0.55, -1, -0.35), () => 0);   // chap qo'l klaviaturada kutadi
             const sh = H.bones.upperarm_r.getWorldPosition(new THREE.Vector3());
             armIK(H, "r", sh.add(dirW(-0.18 + Math.sin(t * 7) * 0.12 * motion, 0.5, 0.12)), dirW(-1, -0.3, -0.3));
             orientHand(H, "r", new THREE.Vector3(0, 1, 0), dirW(0, 0, 1));
