@@ -36,14 +36,15 @@ const GUEST_OFFICES = parseGuestOffices(process.env.OFFICE_GUEST_OFFICES);
 const GUEST_SHOW_BRANCH = process.env.OFFICE_GUEST_SHOW_BRANCH === "1";
 // X-Forwarded-For faqat shu manzillardan kelgan so'rovda hisobga olinadi (masalan "127.0.0.1,::1")
 const TRUSTED_PROXIES = String(process.env.OFFICE_TRUSTED_PROXY || "").split(",").map((s) => s.trim()).filter(Boolean);
-// Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): report (standart) — Report-Only sarlavha, enforce — majburiy, off — yo'q
+// Asosiy ilova HTML'i uchun CSP (OFFICE_CSP): enforce (standart) — majburiy, report — Report-Only sarlavha, off — yo'q.
+// Noma'lum qiymat — xavfsiz tomonga (enforce) + ogohlantirish
 const CSP_MODES = ["report", "enforce", "off"];
 function parseCspMode(v, warn = log.warn) {
   const m = String(v || "").trim().toLowerCase();
-  if (!m) return "report";
+  if (!m) return "enforce";
   if (CSP_MODES.includes(m)) return m;
-  warn(`OFFICE_CSP="${v}" noma'lum (report|enforce|off) — report ishlatiladi`);
-  return "report";
+  warn(`OFFICE_CSP="${v}" noma'lum (report|enforce|off) — enforce ishlatiladi`);
+  return "enforce";
 }
 const CSP_MODE = parseCspMode(process.env.OFFICE_CSP);
 

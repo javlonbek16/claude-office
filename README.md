@@ -104,7 +104,7 @@ Useful settings (environment variables; full list in [docs/ops.md](docs/ops.md#2
 | `OFFICE_PORT` | `7788` | HTTP/WebSocket port |
 | `OFFICE_OWNER_TOKEN` | off | `on` — browser must log in with a one-time code from `cpanel-office` |
 | `OFFICE_GUEST` | — | `1` — read-only guest server (needs `OFFICE_PASSWORD`, ≥ 10 chars) |
-| `OFFICE_CSP` | `report` | Content-Security-Policy: `report`, `enforce` or `off` |
+| `OFFICE_CSP` | `enforce` | Content-Security-Policy: `enforce`, `report` (report-only) or `off` |
 | `OFFICE_LOG_LEVEL` / `OFFICE_LOG_FORMAT` | `info` / `json` | Logging |
 
 Health check: `curl -s http://127.0.0.1:7788/health` → `ok` (`degraded` / `fail` when the state source stops answering).
@@ -156,7 +156,7 @@ The office can type into terminals that run an AI agent with access to your mach
 - **Guest mode** is a separate, read-only server: password login with rate limits, only the offices you share, no terminals, no paths, no commands, no permission dialogs; every login and rejection is audited.
 - **Permission answers** are re-checked on the server before any key is sent; trust dialogs are terminal-only.
 - **Logs** never contain tokens, cookies, passwords, terminal text, task text or permission prompts.
-- CSP headers (report mode by default), strict input validation on every WebSocket frame.
+- CSP headers (enforced by default; `OFFICE_CSP=report` switches back to report-only), strict input validation on every WebSocket frame.
 
 Security review: [docs/security-review.md](docs/security-review.md). Please report vulnerabilities privately; a `SECURITY.md` with the contact will be added before the public release.
 

@@ -104,7 +104,7 @@ Foydali sozlamalar (muhit o'zgaruvchilari; to'liq ro'yxat — [docs/ops.md](docs
 | `OFFICE_PORT` | `7788` | HTTP/WebSocket porti |
 | `OFFICE_OWNER_TOKEN` | o'chiq | `on` — brauzer `cpanel-office` bergan bir martalik kod bilan kirishi shart |
 | `OFFICE_GUEST` | — | `1` — faqat ko'rish uchun mehmon serveri (`OFFICE_PASSWORD` kerak, ≥ 10 belgi) |
-| `OFFICE_CSP` | `report` | Content-Security-Policy: `report`, `enforce` yoki `off` |
+| `OFFICE_CSP` | `enforce` | Content-Security-Policy: `enforce`, `report` (faqat kuzatish) yoki `off` |
 | `OFFICE_LOG_LEVEL` / `OFFICE_LOG_FORMAT` | `info` / `json` | Loglar |
 
 Tiriklikni tekshirish: `curl -s http://127.0.0.1:7788/health` → `ok` (holat manbasi javob bermay qolsa `degraded` / `fail`).
@@ -156,7 +156,7 @@ Ofis kompyuteringizga kirish huquqi bor AI agent ishlayotgan terminallarga yoza 
 - **Mehmon rejimi** — alohida, faqat ko'rish uchun server: limitli parol bilan kirish, faqat siz ulashgan ofislar, terminal, yo'llar, buyruqlar va ruxsat dialoglari yo'q; har kirish va rad etish audit qilinadi.
 - **Ruxsat javoblari** biror tugma yuborilishidan oldin serverda qayta tekshiriladi; ishonch dialoglari faqat terminal orqali.
 - **Loglarga** token, cookie, parol, terminal matni, topshiriq matni va ruxsat prompt'i yozilmaydi.
-- CSP sarlavhalari (standart — kuzatish rejimi), har WebSocket kadrining qat'iy tekshiruvi.
+- CSP sarlavhalari (standart — majburiy; `OFFICE_CSP=report` — kuzatish rejimi), har WebSocket kadrining qat'iy tekshiruvi.
 
 Xavfsizlik tahlili: [docs/security-review.md](docs/security-review.md). Zaifliklar haqida yopiq xabar bering; aloqa ko'rsatilgan `SECURITY.md` ommaviy relizdan oldin qo'shiladi.
 

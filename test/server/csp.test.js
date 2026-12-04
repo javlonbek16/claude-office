@@ -72,9 +72,11 @@ test("rejimlar: report -> Report-Only, enforce -> majburiy, off -> yo'q", async 
       }
     });
   }
-  // standart (csp berilmagan) — report
+  // standart (csp berilmagan) — enforce, Report-Only sarlavha yo'q
   await serve(createHttpHandler({ publicDir: t.pub, xtermDir: t.root, threeDir: t.root, threeFiles: {}, owner: false }), async (req) => {
-    assert.strictEqual((await req("/")).headers[RO], want);
+    const r = await req("/");
+    assert.strictEqual(r.headers[EN], want);
+    assert.strictEqual(r.headers[RO], undefined);
   });
   fs.rmSync(t.root, { recursive: true, force: true });
 });
@@ -145,16 +147,31 @@ test("mehmon rejimi: login sahifasi o'z CSP'sini saqlaydi; kirgandan keyin ilova
   fs.rmSync(t.root, { recursive: true, force: true });
 });
 
-test("parseCspMode: standart report, noto'g'ri qiymat — report va bitta ogohlantirish", () => {
+test("parseCspMode: standart enforce, report/off env bilan; noto'g'ri qiymat — enforce va bitta ogohlantirish", () => {
   const warns = [];
   const warn = (m) => warns.push(m);
-  assert.strictEqual(parseCspMode(undefined, warn), "report");
-  assert.strictEqual(parseCspMode("", warn), "report");
+  assert.strictEqual(parseCspMode(undefined, warn), "enforce");
+  assert.strictEqual(parseCspMode("", warn), "enforce");
+  assert.strictEqual(parseCspMode("  ", warn), "enforce");
+  assert.strictEqual(parseCspMode("Report", warn), "report");
   assert.strictEqual(parseCspMode("enforce", warn), "enforce");
   assert.strictEqual(parseCspMode(" OFF ", warn), "off");
   assert.strictEqual(parseCspMode("report", warn), "report");
   assert.strictEqual(warns.length, 0);
-  assert.strictEqual(parseCspMode("strict", warn), "report");
+  assert.strictEqual(parseCspMode("strict", warn), "enforce");
   assert.strictEqual(warns.length, 1);
   assert.match(warns[0], /OFFICE_CSP="strict"/);
+});
+
+test("config.CSP_MODE env'dan: berilmasa enforce, OFFICE_CSP=report — eski Report-Only rejimi", () => {
+  const { execFileSync } = require("child_process");
+  const mode = (extra) => {
+    const env = { ...process.env, ...extra };
+    if (!("OFFICE_CSP" in extra)) delete env.OFFICE_CSP;
+    return execFileSync(process.execPath, ["-e", "process.stdout.write(require('./server/config').CSP_MODE)"],
+      { cwd: path.join(__dirname, "..", ".."), env, encoding: "utf8" });
+  };
+  assert.strictEqual(mode({}), "enforce");
+  assert.strictEqual(mode({ OFFICE_CSP: "report" }), "report");
+  assert.strictEqual(mode({ OFFICE_CSP: "off" }), "off");
 });

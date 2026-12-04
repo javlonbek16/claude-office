@@ -71,7 +71,7 @@ Ma'nosi, operator uchun tavsiyalar va `cpanel-office` o'zgaruvchilari — `docs/
 | `OFFICE_GUEST_MAX_PER_IP` | `3` | `config` → `ws` | Mehmon WS: bitta IP'dan ulanishlar (umumiy chegara `MAX_GUESTS` = 20) |
 | `OFFICE_LOGIN_GLOBAL_PER_MIN` | `30` | `config` → `auth` | Barcha IP'lar uchun daqiqasiga `/login` |
 | `OFFICE_LOGIN_GLOBAL_DELAY_MS` | `3000` | `config` → `auth` | Global limit tugaganda qo'shimcha kechikish |
-| `OFFICE_CSP` | `report` | `config` → `http` | `report` \| `enforce` \| `off`; noma'lum — `report` + ogohlantirish |
+| `OFFICE_CSP` | `enforce` | `config` → `http` | `enforce` \| `report` \| `off`; noma'lum — `enforce` + ogohlantirish |
 | `OFFICE_NOTIF_FILE` | `~/.cache/cpanel/notifications.jsonl` | `config` → `notifs` | Bildirishnomalar tarixi (cpanel-hook yozadi) |
 | `OFFICE_STATE_CMD` | `cpanel-state` | `config` → `state-source` | Ofis holatini beradigan buyruq |
 | `OFFICE_CLOSE_CMD` | `cpanel-office` | `config` → `office-close` → `ws` | Ofisni yopish: `<buyruq> close <ofis> [--force]` (faqat egasi serveri) |
