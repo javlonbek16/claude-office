@@ -68,14 +68,14 @@ test("--with-guest dry-run: broken share file / guest pid file → skipped with 
     ["{not json", /o'qilmadi: /],
     [JSON.stringify({ ...j, enabled: false }), /enabled true emas/],
     [JSON.stringify({ ...j, port: 1 }), new RegExp(`port 1, kutilgan ${sb.gport}`)],
-    [JSON.stringify({ ...j, offices: ["cp-javlonbek"] }), /noto'g'ri ofis: cp-javlonbek/],
+    [JSON.stringify({ ...j, offices: ["cp-shaxsiy"] }), /noto'g'ri ofis: cp-shaxsiy/], // OFFICE_PROTECTED
     [JSON.stringify({ ...j, offices: ["../x"] }), /noto'g'ri ofis: \.\.\/x/],
     [JSON.stringify({ ...j, showBranch: "yes" }), /showBranch boolean emas/],
   ];
   h.resetCalls(sb);
   for (const [body, re] of cases) {
     fs.writeFileSync(h.shareFile(sb), body);
-    const r = await h.runDeploy(sb, ["--with-guest"]);
+    const r = await h.runDeploy(sb, ["--with-guest"], { env: { OFFICE_PROTECTED: " cp-boshqa, cp-shaxsiy" } });
     assert.equal(r.code, 0, r.all);
     assert.match(r.stdout, re, body);
     assert.match(r.stderr, /--with-guest: mehmon qayta ishga tushirilmaydi — ulashish fayli/);

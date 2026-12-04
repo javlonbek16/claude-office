@@ -14,6 +14,7 @@ Jonli nusxa — `~/.local/share/claude-office`, port 7788 (`cpanel-office`). Meh
 - [ ] **Majburiy (egasi tokeni standart yoqilgan reliz):** deploydan oldin jonli `cpanel-office` egasi tokenini qo'llab-quvvatlaydigan versiyada bo'lishi shart: `cpanel-office owner-token` buyrug'i mavjud va brauzerni `/owner/code` → `/#c=<kod>` orqali ochadi. Aks holda yangi server cookie'siz brauzerga faqat egasi sahifasini ("Ofisni cpanel-office orqali oching") beradi va ofisga kirib bo'lmaydi — deploy qilinmasin.
 - [ ] Deploydan keyin ochiq turgan brauzer oynalari "Sessiya eskirgan" bannerini oladi (WS 403) — ularni yopib, `cpanel-office` orqali qayta oching. Foydalanuvchi oldindan ogohlantirilsin.
 - [ ] Jonli muhitda `OFFICE_OWNER_TOKEN=off` berilmagan bo'lsin (`off` — faqat dev/QA).
+- [ ] Jonli va mehmon serverlari `OFFICE_PROTECTED=<shaxsiy ofis nomi>` bilan ishga tushadi (`cpanel-office` start env'i, repodan tashqarida) — aks holda shaxsiy ofis server tomonidagi `personal` himoyasini yo'qotadi (`docs/ops.md` §2, §7).
 
 ## 1. Staging build
 

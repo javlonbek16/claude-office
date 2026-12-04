@@ -5,10 +5,8 @@
 
 const exec = require("./exec");
 const config = require("./config");
+const { OFFICE_NAME_RE: OFFICE_RE, PROTECTED, isProtected } = require("./office-name");
 
-const OFFICE_RE = /^cp-[A-Za-z0-9._-]{1,64}$/;
-// Shaxsiy ofis — hech qachon yopilmaydi (cpanel-office ham rad etadi; server buyruqni umuman chaqirmaydi)
-const PERSONAL_OFFICE = "cp-javlonbek";
 const TIMEOUT_MS = 20000;
 const MAX_ROLES = 32;
 const ROLE_MAX = 64;
@@ -32,10 +30,13 @@ function parseRefusal(stdout) {
 }
 
 // runFull — exec.runFull (testda soxta buyruq yoki o'rinbosar), cmd — config.CLOSE_CMD (OFFICE_CLOSE_CMD).
-// Bolaga env o'zgarmaydi, faqat CPANEL_CLOSE_BY=ui qo'shiladi (cpanel-office audit'idagi `by`)
-function createOfficeCloser({ runFull = exec.runFull, cmd = config.CLOSE_CMD, timeout = TIMEOUT_MS, env = process.env } = {}) {
+// Bolaga env o'zgarmaydi, faqat CPANEL_CLOSE_BY=ui qo'shiladi (cpanel-office audit'idagi `by`).
+// protectedOffices — OFFICE_PROTECTED (shaxsiy ofis): hech qachon yopilmaydi, buyruq umuman chaqirilmaydi (cpanel-office ham rad etadi)
+function createOfficeCloser({
+  runFull = exec.runFull, cmd = config.CLOSE_CMD, timeout = TIMEOUT_MS, env = process.env, protectedOffices = PROTECTED,
+} = {}) {
   return async function closeOffice(office, force = false) {
-    if (office === PERSONAL_OFFICE) return { ok: false, err: "personal" };
+    if (isProtected(office, protectedOffices)) return { ok: false, err: "personal" };
     if (typeof office !== "string" || !OFFICE_RE.test(office)) return { ok: false, err: "refused" };
     const args = ["close", office, ...(force === true ? ["--force"] : [])];
     const r = await runFull(cmd, args, {
@@ -49,4 +50,4 @@ function createOfficeCloser({ runFull = exec.runFull, cmd = config.CLOSE_CMD, ti
   };
 }
 
-module.exports = { createOfficeCloser, parseRefusal, OFFICE_RE, PERSONAL_OFFICE, TIMEOUT_MS };
+module.exports = { createOfficeCloser, parseRefusal, OFFICE_RE, TIMEOUT_MS };

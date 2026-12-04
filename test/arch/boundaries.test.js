@@ -1,6 +1,6 @@
 "use strict";
 // Chegara testi (R0, docs/architecture-review.md §7.2, §7.4 1-band): server `require` grafi va klient `import` grafi
-// bo'yicha bog'liqlik qoidalari. domain/, catalog/, runtime/ hali yo'q — qoidalar ular paydo bo'lishi bilan ishlay boshlaydi
+// bo'yicha bog'liqlik qoidalari. domain/ — R1 urug'i; catalog/, runtime/ hali yo'q — qoidalar ular paydo bo'lishi bilan ishlay boshlaydi
 // (sintetik graf testlari pastda). Hozirgi buzilishlar EXCEPTIONS ro'yxatida.
 const test = require("node:test");
 const assert = require("node:assert");
@@ -140,6 +140,7 @@ test("graf: server require va klient import grafi o'qiladi (bo'sh emas, ma'lum q
   const has = (from, to) => graph.edges.some((e) => e.from === from && e.to === to);
   assert.ok(graph.files.filter(isServer).length > 10, "server fayllari topildi");
   assert.ok(graph.files.filter(isWeb).length > 10, "public/src fayllari topildi");
+  assert.ok(graph.files.includes("domain/task.js"), "domain fayllari grafda (domain-pure qoidasi ishlaydi)");
   assert.ok(has("server.js", "server/index.js"), "server.js -> server/index.js");
   assert.ok(has("server/index.js", "server/config.js"), "server/index.js -> server/config.js");
   assert.ok(has("server/config.js", "path"), "built-in: server/config.js -> path");
