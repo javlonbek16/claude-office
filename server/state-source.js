@@ -64,9 +64,9 @@ function createSource({ runtime, sessions }) {
     return (await runtime.call("listOffices", {})).offices;
   }
 
-  // Runtime holatiga yordamchilar, repo va branch qo'shiladi
-  async function assemble(sess, snap) {
-    const live = await sessions.liveSessions();
+  // Runtime holatiga yordamchilar, repo va branch qo'shiladi. liveP — tikning liveSessions va'dasi (snapshot bilan parallel)
+  async function assemble(sess, snap, liveP) {
+    const live = await liveP;
     const { agents: rows, dir, services } = snap;
     const repo = officeRepo(sess);
     const agents = await Promise.all(rows.map(async (r) => ({
@@ -83,12 +83,16 @@ function createSource({ runtime, sessions }) {
   // Bitta ofisni yig'ishdagi xato faqat shu ofisni null qiladi, qolganlariga ta'sir qilmaydi
   async function fetchStates(sessList) {
     if (!sessList.length) return new Map();
+    // liveSessions runtime snapshot'i bilan parallel (R2b'gacha holat snapshot'i bilan parallel edi); xatosi faqat
+    // assemble'da (shu ofis null) — ishlov berilmagan rad etish qolmasin
+    const liveP = Promise.resolve().then(() => sessions.liveSessions());
+    liveP.catch(() => {});
     const { offices } = await runtime.call("snapshot", { offices: sessList });
     const out = new Map();
     await Promise.all(sessList.map(async (s) => {
       const r = offices[s];
       let st = null;
-      if (r) try { st = await assemble(s, r); } catch {}
+      if (r) try { st = await assemble(s, r, liveP); } catch {}
       out.set(s, st);
     }));
     return out;

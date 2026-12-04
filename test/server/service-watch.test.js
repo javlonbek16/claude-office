@@ -64,7 +64,8 @@ test("service watcher: ofislar alohida; bir tikda bir nechta servis — bitta on
 
 test("composeEnrich: watcher throw qilsa ham permission o'rnatiladi; xato warn'ga", async () => {
   const PERM = { id: "abc123abc123", type: "tool", prompt: "p", detail: "", options: [] };
-  const perm = createPermissionEnricher({ capture: async () => "D", detect: () => PERM, now: () => 7 });
+  // R2c: aniqlash adapterda — enricher detect(office, panes) bilan (soxta)
+  const perm = createPermissionEnricher({ detect: async (office, panes) => Object.fromEntries(panes.map((p) => [p, PERM])), now: () => 7 });
   const warns = [];
   const bad = () => { throw new Error("watcher yiqildi"); };
   for (const order of [[bad, perm], [perm, bad]]) {

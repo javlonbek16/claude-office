@@ -1,6 +1,8 @@
 // tmux + cpanel-* runtime adapteri (AgentRuntime porti, ../port.js): agentlar — tmux pane'laridagi Claude Code
 // sessiyalari, holat `cpanel-state` dan, ofis hayot sikli `cpanel`, `cpanel-wake`, `cpanel-office`, suhbatlar
-// `cpanel-sessions`, oyna ko'rinishi `cpanel-view`. Tashqi buyruqlar faqat shu papkada chaqiriladi.
+// `cpanel-sessions`, oyna ko'rinishi `cpanel-view`, ruxsat dialoglari — Claude Code TUI parseri (permission.js).
+// Tashqi buyruqlar faqat shu papkada chaqiriladi. Op argumentlari shu yerda ham tekshiriladi (pane, ofis, javob) —
+// chaqiruvchiga (server, keyin masofadagi control plane) ishonilmaydi: noto'g'ri bo'lsa RuntimeError bad_args.
 // config (server/index.js config.js'dan yig'adi): { commands, officePrefix, stateServe, stateServeFirstMs }.
 // deps (hammasi ixtiyoriy, testlar uchun): runFull, run, tmux, tmuxNow (exec.js), spawn, sleep, env, serve
 // (state-serve o'rniga {request()} yoki null), answerExec (ruxsat javobi uchun exec soxtasi), log (createLogger), warn.
@@ -9,16 +11,24 @@
 
 const childProcess = require("child_process");
 const exec = require("./exec");
-const { createRuntime } = require("../port");
+const { createRuntime, RuntimeError } = require("../port");
 const { createStateReader } = require("./state");
 const { createStateServe } = require("./state-serve");
 const { createPaneOps } = require("./pane-ops");
 const { createAgentOps } = require("./agent-ops");
 const { createCloseOp } = require("./office-close");
 const { createAnswerIo } = require("./answer-io");
+const { createPermissionOps, WINDOW: PERMISSION_LINES } = require("./permission");
 
 const SILENT = { debug() {}, info() {}, warn() {}, error() {} };
 const CLOSE_TIMEOUT_MS = 20000;
+const PANE_RE = /^%\d+$/;
+const NAME_CHARS = "[A-Za-z0-9._-]"; // server/office-name.js bilan bir xil (ofis = `<prefiks><repo>`)
+const MAX_OFFICE = 128; // ws `office.sess` chegarasi
+const MAX_PANES = 256;
+const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const bad = (op, what) => { throw new RuntimeError("bad_args", `${op}: ${what} noto'g'ri`); };
+const isStr = (x, max) => typeof x === "string" && x.length >= 1 && x.length <= max;
 
 // NaN/Infinity -> null (JSON bilan bir xil; ko'zgu Number.isInteger bilan tekshiradi — xulq o'zgarmaydi)
 const finite = (o) => {
@@ -53,41 +63,73 @@ function createTmuxCpanelRuntime(config, deps = {}) {
   const agent = createAgentOps({ runFull, run, tmux, spawn: deps.spawn || childProcess.spawn, cmd, sleep });
   const close = createCloseOp({ runFull, cmd: cmd.close, env });
   const answer = createAnswerIo(deps.answerExec || { runFull }, { tmuxCmd: cmd.tmux, sendKeys: exec.sendKeys });
+  // Ruxsat: detect — poll navbatidagi capture (xatoda ""), answer — navbatsiz capture va tugmalar (answer-io)
+  const perm = createPermissionOps({
+    pollCapture: (p) => tmux("capture-pane", "-p", "-e", "-t", p, "-S", `-${PERMISSION_LINES}`),
+    urgentCapture: (p) => answer.capture(p, PERMISSION_LINES),
+    sendKeys: (p, keys, { literal } = {}) => answer.sendKeys(p, keys, { literal }),
+  });
+
+  const officeRe = new RegExp(`^${reEscape(String(config.officePrefix || ""))}${NAME_CHARS}+$`);
+  const needPane = (op, p) => { if (typeof p !== "string" || !PANE_RE.test(p)) bad(op, "pane"); };
+  const needOffice = (op, o) => { if (!isStr(o, MAX_OFFICE) || !officeRe.test(o)) bad(op, "office"); };
+  // pane oladigan op: pane tekshiriladi, keyin asl funksiya
+  const paneOp = (op, fn) => (args) => {
+    needPane(op, args.pane);
+    return fn(args);
+  };
 
   const ops = {
-    listOffices: async () => ({ offices: await state.listOffices() }),
-    snapshot: async ({ offices }) => ({ offices: await state.snapshot(Array.isArray(offices) ? offices : []) }),
-    capture: async ({ pane: p, back = 0, knownRows = 0, urgent = false }) => finite(await pane.capture(p, back, knownRows, urgent)),
-    // urgent: ruxsat javobi — navbatsiz, xato yoki bo'sh ekran reject; aks holda poll navbati, xatoda ""
-    captureText: async ({ pane: p, lines, urgent = false }) => {
-      if (urgent) return { text: await answer.capture(p, lines) };
-      return { text: await tmux("capture-pane", "-p", "-e", "-t", p, "-S", `-${Math.max(0, Number(lines) || 0)}`) };
+    listOffices: async () => {
+      const offices = await state.listOffices();
+      perm.forgetMissing(offices);
+      return { offices };
     },
-    sendInput: async ({ pane: p, data }) => {
+    // ofis tarkibi ruxsat op'lari uchun ham eslab qolinadi (pane egaligi tekshiruvi adapterning o'z ma'lumotidan)
+    snapshot: async ({ offices }) => {
+      const out = await state.snapshot(Array.isArray(offices) ? offices : []);
+      perm.observe(out);
+      return { offices: out };
+    },
+    capture: paneOp("capture", async ({ pane: p, back = 0, knownRows = 0, urgent = false }) => finite(await pane.capture(p, back, knownRows, urgent))),
+    sendInput: paneOp("sendInput", async ({ pane: p, data }) => {
       await pane.sendHex(p, String(data));
       return {};
-    },
-    sendKeys: async ({ pane: p, keys, literal = false }) => ({ sent: (await answer.sendKeys(p, keys, { literal })) === true }),
-    scroll: async ({ pane: p, up, n, x, y, back }) => ({ back: await pane.scroll(p, up, n, x, y, back) }),
-    fit: async ({ pane: p, cols, rows, prev = null }) => ({ fitted: (await pane.fitWindow(p, cols, rows, prev)) || null }),
+    }),
+    scroll: paneOp("scroll", async ({ pane: p, up, n, x, y, back }) => ({ back: await pane.scroll(p, up, n, x, y, back) })),
+    fit: paneOp("fit", async ({ pane: p, cols, rows, prev = null }) => ({ fitted: (await pane.fitWindow(p, cols, rows, prev)) || null })),
     restore: async ({ fitted }) => {
       await pane.restoreWindow(fitted);
       return {};
     },
-    agentStatus: ({ pane: p }) => agent.agentStatus(p),
-    agentInfo: ({ pane: p }) => agent.agentInfo(p),
-    wake: async ({ pane: p }) => {
+    agentStatus: paneOp("agentStatus", ({ pane: p }) => agent.agentStatus(p)),
+    agentInfo: paneOp("agentInfo", ({ pane: p }) => agent.agentInfo(p)),
+    wake: paneOp("wake", async ({ pane: p }) => {
       await agent.wake(p);
       return {};
-    },
-    sendTask: async ({ pane: p, text }) => {
+    }),
+    sendTask: paneOp("sendTask", async ({ pane: p, text }) => {
       await agent.sendTask(p, String(text));
       return {};
-    },
-    setModel: ({ pane: p, model, sessionId }) => agent.setModel(p, model, sessionId),
+    }),
+    setModel: paneOp("setModel", ({ pane: p, model, sessionId }) => agent.setModel(p, model, sessionId)),
     openOffice: ({ dir, resume = null }) => agent.openOffice(dir, resume),
     closeOffice: ({ office, force = false, timeoutMs = CLOSE_TIMEOUT_MS }) => close(office, force === true, timeoutMs),
     listConversations: ({ dir }) => agent.listConversations(dir),
+    detectPermission: ({ office, panes }) => {
+      needOffice("detectPermission", office);
+      if (!Array.isArray(panes) || panes.length > MAX_PANES || !panes.every((p) => typeof p === "string" && PANE_RE.test(p))) bad("detectPermission", "panes");
+      return perm.detectPermission({ office, panes });
+    },
+    // id/choice — ws bilan bir xil chegaralar (1–64, 1–8); mazmuni (eskirgan id, variant) — javob xatosi, bad_args emas
+    answerPermission: ({ office, pane: p, id, choice, confirm }) => {
+      needOffice("answerPermission", office);
+      needPane("answerPermission", p);
+      if (!isStr(id, 64)) bad("answerPermission", "id");
+      if (!isStr(choice, 8)) bad("answerPermission", "choice");
+      if (confirm != null && confirm !== "always") bad("answerPermission", "confirm");
+      return perm.answerPermission({ office, pane: p, id, choice, confirm: confirm === "always" ? "always" : undefined });
+    },
   };
 
   const { runtime } = createRuntime({
