@@ -1,6 +1,6 @@
 // Kengaytirish paketi manifesti (ADR-0029, docs/saas/packages.md §1) — sxema va validator.
 // Manifestlar: public/packs/<id>/pack.json (sahna va credits oynasi runtime'da o'qiydi), ro'yxat: public/packs/index.json.
-// Validator kutubxonasiz (node va brauzerda ishlaydi): validatePack(obj) → xatolar massivi (bo'sh = to'g'ri).
+// Sof, importsiz (test/arch domain-pure). Validator kutubxonasiz (node va brauzerda ishlaydi): validatePack(obj) → xatolar massivi (bo'sh = to'g'ri).
 // Ishlatadi: test/client/packs.test.js, build.sh (--commercial: license.commercial=false paketlar artefaktga kirmaydi).
 
 export const KINDS = ["character", "props"];

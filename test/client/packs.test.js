@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { validatePack, validateIndex } from "../../catalog/pack-schema.mjs";
+import { validatePack, validateIndex } from "../../domain/pack.js";
 
 const PUB = new URL("../../public/", import.meta.url).pathname;
 const read = (rel) => JSON.parse(fs.readFileSync(path.join(PUB, rel), "utf8"));
