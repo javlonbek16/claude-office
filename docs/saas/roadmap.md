@@ -1,0 +1,121 @@
+# claude-office SaaS roadmap
+
+Holat: **v1.0 taklif** (2026-12-05, PM). Foydalanuvchi qarorlarini kutadi (pastda, Q1–Q10).
+Manbalar: [architecture.md](architecture.md) (SA, 2c93240) · [product.md](product.md) (BA, 8e75d5d) ·
+[security.md](security.md) (security, ce950bf) · docs/architecture-review.md §7.6.
+Baholar SA §8.1 dan (kishi-kun, ko'rib chiqish va test bilan, ±40%). Security bahosi farq qilsa qavsda.
+
+## Mahsulot modeli (qisqa)
+
+- **Bulut hub (yopiq):** akkaunt, workspace (tenant), WS relay, billing, hosted 3D UI. MVP: 1 region, 1 hub jarayoni, Postgres.
+- **Mijoz mashinasi:** rasmiy Claude Code (mijozning o'z obunasi) + **connector** (bugungi `server/` runtime qismi + cpanel), bulutga faqat chiquvchi WSS.
+- Bulutda faqat holat va metadata saqlanadi. Terminal matni va promptlar saqlanmaydi.
+- Bugungi lokal mahsulot va jonli ofis (7788) o'zgarmaydi. Hub o'chirilsa, connector lokal rejimda ishlayveradi.
+
+## Bosqichlar
+
+Kalendar taxminiy: start 2026-12-07 deb olindi. Hozirgi jamoa (5–6 dasturchi) + devops yollanadi deb hisoblangan.
+
+| Bosqich | Maqsad | Chiqish mezoni | Hajm | Taxminiy muddat |
+|---|---|---|---|---|
+| **Faza 0** | Kod SaaS'ga tayyor: runtime porti, panel CLI repoda, protokol v3, tijoriy asset'lar | Lokal mahsulot regressiyasiz ishlaydi; connector toza mashinaga o'rnatila oladi; OW tijoriy build'da yo'q | ≈ 21.5 kishi-kun | ~2 hafta: 07.12 – 18.12.2026 |
+| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 70 kishi-kun | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan) |
+| **Beta** | Ochiq beta | E2E terminal ko'zgusi, push, 2FA hammaga, macOS, 2 hub instansiyasi, tashqi pentest o'tgan | ≈ 26 kishi-kun + pentest | ~6 hafta: ~mart 2027 o'rtasigacha |
+| **1.0** | Jamoa va kompaniyalarga sotish | SSO/SAML, Windows connector, data residency, SOC 2 tayyorgarligi | ≈ 18+ kishi-kun | 2027 Q2 |
+
+Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi + security ko'rigi.
+
+## Vazifalar
+
+### Faza 0 — tayyorgarlik
+
+| ID | Vazifa | Egasi | Baho | Bog'liqlik | Xavf |
+|---|---|---|---|---|---|
+| F-1 | R0 chegara testi + R1 domain urug'i | backend | 2 | — | past |
+| F-2 | R2 `AgentRuntime` porti (ko'chirish, kontrakt testi) | backend | 5 | F-1 | o'rta: jonli ofisda regress |
+| F-3 | npm workspaces (`packages/*`), build/deploy moslash | backend-2 | 3 | F-2 | o'rta: build.sh, deploy.sh, importmap |
+| F-4 | Panel CLI (cpanel) repoga, connector ichiga | backend-2 | 5 | — | yuqori: testsiz bash/python skriptlar |
+| F-5 | Protokol v3: `agentId`, capabilities (v2 bilan parallel) | backend + frontend | 4 | F-2 | o'rta: buzadigan o'zgarish |
+| F-6 | Almashtiriladigan personaj paketi, UBC sukut, Fab qurilmalari → Kenney, credits, `THIRD_PARTY_NOTICES` | technical-artist + frontend | 2.5 | Q9 | past |
+
+### MVP
+
+| ID | Vazifa | Egasi | Baho | Bog'liqlik | Xavf |
+|---|---|---|---|---|---|
+| M-1 | DB sxemasi: tenant, RLS, migratsiyalar | database-architect → database-engineer | 5 (sec: 4) | — | o'rta: RLS xatosi = tenant oqishi |
+| M-2 | Hub: WS gateway, routing, fan-out, oxirgi snapshot, limitlar, Origin/sxema tekshiruvi | backend | 6 | F-5, M-1 | o'rta |
+| M-3 | Connector: chiquvchi WSS, device-code juftlash, qayta ulanish, yozish flag'i, buyruq allowlist'i | backend | 6 | F-2, F-4 | yuqori: xavfsizlik markazi |
+| M-4 | Auth: magic-link, GitHub OAuth, sessiya, CSRF, rate-limit, TOTP (yozishni yoqqan workspace'larning Owner/Admin'i uchun) | backend + frontend | 8 | M-1 | o'rta |
+| M-5 | Workspace, a'zolar, 3 rol, takliflar, oxirgi Owner himoyasi | backend + frontend | 7 | M-4 | past |
+| M-6 | Hosted web: login, mashinalar, juftlash, offline holat, tarif sahifalari, jonli 3D ofis | frontend + frontend-2 | 6 | M-4, M-2 | past |
+| M-7 | Masofadan ruxsat javobi / task (sukut o'chiq, 2FA, matn faqat tranzitda) | backend + frontend | M-2/M-3 ichida | M-3, M-4, **Q3** | yuqori: hujum yuzasi |
+| M-8 | Mehmon havolasi (hub'da, faqat holat, muddatli, bekor qilinadi) | backend + frontend | 3 | M-2 | past |
+| M-9 | Billing: MoR webhook (idempotent), entitlements, limitlar, grace 7 kun, muzlatish | backend | 6 | **Q6** | o'rta: provayder va yuridik shaxs |
+| M-10 | Minimal audit + akkauntni o'chirish (30 kun) | backend | 1.5 + [baholanmagan] | M-1, Q5 (maxfiylik siyosati) | past |
+| M-11 | Hosting, CI/CD, secret manager, gitleaks, `npm audit`, imzolangan connector relizlari, auto-update | devops (**yollash kerak**) | 7 | **Q7, Q8** | yuqori: devops yo'q |
+| M-12 | Monitoring, alert, status sahifa | devops | 3 | M-11 | past |
+| M-13 | Yuk testi (1 000 soxta connector, p95 ≤ 3 s) | backend + QA | 2 | M-2 | o'rta |
+| M-14 | QA: ikki tenant kesishma, E2E oqimlar, regress | QA | 6 | hammasi | — |
+| M-15 | Security ko'rigi (connector, hub, auth), CSP/HSTS/XSS | security (+ frontend) | 4 | hammasi | — |
+
+Eslatma: akkauntni o'chirish (BA US-7) SA jadvalida alohida baholanmagan — BA va backend bilan aniqlashtiriladi.
+
+### Beta
+
+| ID | Vazifa | Egasi | Baho | Bog'liqlik | Xavf |
+|---|---|---|---|---|---|
+| B-1 | E2E terminal ko'zgusi | backend + frontend | 5 | M-3 | yuqori: kalit almashish |
+| B-2 | Imzolangan yozish buyruqlari (WebCrypto) | backend + frontend | 3 | M-4 | o'rta |
+| B-3 | Push/PWA, Telegram bildirishnoma (≤ 10 s) | frontend + backend | 4 | M-2 | past |
+| B-4 | Kvotalar, sir pattern'larini yashirish | backend | 5 | M-2, M-3 | past |
+| B-5 | macOS connector | backend-2 | 5 | F-4 | o'rta |
+| B-6 | Redis + 2 hub instansiyasi, sticky LB | backend + devops | 4 | M-2 | o'rta |
+| B-7 | 2FA hammaga, audit log UI, token/xarajat hisoboti | backend + frontend | [baholanmagan] | M-4, M-10 | past |
+| B-8 | security.txt, IR runbook, shifrlangan backup | devops + security | 1.5 | M-11 | past |
+| B-9 | Tashqi pentest | security (tashkil qiladi) | tashqi, 5–10 kun | MVP, Q7 byudjet | — |
+
+### 1.0
+
+| ID | Vazifa | Egasi | Baho | Bog'liqlik | Xavf |
+|---|---|---|---|---|---|
+| R-1 | SSO/SAML, audit eksport | backend + frontend | 8 | M-4 | o'rta |
+| R-2 | Windows connector (PTY yoki Claude Code SDK) | backend | 10 | F-2 | yuqori |
+| R-3 | Data residency (2-region), Postgres replika, SOC 2 tayyorgarligi | devops + security | [baholanmagan] | B-6 | o'rta |
+| R-4 | Ofis rejimlari, biznes ofisi (BA §3 Could) | BA + backend | [baholanmagan] | F-5 | past |
+
+## Xavflar
+
+| # | Xavf | Ehtimol / ta'sir | Kamaytirish | Egasi |
+|---|---|---|---|---|
+| X-1 | Anthropic shartlari 3-tomon UI orqali Claude Code'ni boshqarishga zid bo'lishi | Noma'lum / juda yuqori | Huquqshunos (Q5) MVP sotuvidan oldin; zaxira — API-key rejimi | foydalanuvchi + SA |
+| X-2 | OW personajlari Ready Player Me asosida — tijoriy foydalanishga ruxsat yo'q | Aniq / yuqori (bloker) | F-6: UBC sukut; yangi personaj — Q9 | technical-artist |
+| X-3 | devops-engineer yo'q — CI/CD, imzolangan relizlar, hosting MVP kritik yo'lida | Aniq / yuqori | Faza 0 davomida yollash (Q8) | team-lead |
+| X-4 | Tenant ma'lumotlari aralashishi (RLS xatosi) | O'rta / juda yuqori | M-1 RLS, M-14 kesishma testi, B-9 pentest | database-architect + QA |
+| X-5 | Bulutdan yozish — bulut buzilsa mijoz mashinasida buyruq | O'rta / juda yuqori | Sukut o'chiq, lokal flag + allowlist, TOTP; beta'da imzolangan buyruqlar | security |
+| X-6 | "Claude" savdo belgisi mahsulot nomida | Yuqori / o'rta | Nomni almashtirish (Q5) | foydalanuvchi |
+| X-7 | Panel CLI testsiz bash/python — repoga ko'chirishda regress | Yuqori / o'rta | F-4 sandbox testlari bilan, symlink faqat foydalanuvchi "ha"si bilan | backend-2 + QA |
+| X-8 | Bitta noutbuk, og'ir ish 1 ta — baho ±40% dan oshishi | Yuqori / o'rta | Kichik relizlar, targetli testlar; PM har hafta kritik yo'lni kuzatadi | PM + team-lead |
+| X-9 | Raqobat (Claude Code Agent View, AgentOps, LangSmith) | Yuqori / o'rta | Segment tanlash (Q4), 3D ofis + jamoa farqi | BA |
+
+## Foydalanuvchi qarorlari (Javlonbek)
+
+SA §9 (8), BA §9 (5), security §5 (6) birlashtirildi — takrorlar bitta qatorga.
+"Kerak bo'ladigan sana" — vazifa kritik yo'lda to'xtab qolmasligi uchun.
+
+| # | Qaror | Variantlar | Tavsiya | Bloklaydi | Kerak bo'ladigan sana |
+|---|---|---|---|---|---|
+| Q1 | Arxitektura varianti | (a) connector + bulut hub / (b) to'liq bulut | (a) — SA, BA, security bir xil | Hammasi | Faza 0 boshi (07.12) |
+| Q2 | Biznes / litsenziya modeli | yopiq / open-core (connector va lokal versiya ochiq) / hammasi ochiq + hosted | SA: open-core mos (ADR-0027); qaror egasida | F-3 repo tuzilmasi, Q10 | Faza 0 oxiri (18.12) |
+| Q3 | MVP'da masofadan yozish (ruxsat javobi, task) va terminal matni | yozish bor, sukut o'chiq, 2FA, terminal ko'zgusi beta'da E2E / faqat kuzatish | SA + security: yozish bor, sukut o'chiq; terminal faqat beta'da E2E | M-7, B-1 | MVP boshi (21.12) |
+| Q4 | Birinchi segment va mahsulot chegarasi | yakka dasturchi (Pro) / jamoa (Team); o'z rollar freymvorkimiz / istalgan Claude Code paneli | BA tavsiya bermagan — qaror egasida | Ustuvorlik, marketing | MVP boshi |
+| Q5 | Mahsulot nomi va Anthropic shartlari — huquqshunos | — | Sotuvdan oldin majburiy | MVP sotuvi, maxfiylik siyosati | MVP oxiridan oldin |
+| Q6 | Narx, to'lov provayderi, yuridik shaxs | Free / Pro $12 / Team $20·o'rin; Paddle / Lemon Squeezy (MoR) / Payme–Click | BA: shu narxlar + MoR | M-9 | MVP 3-haftasi (~11.01.2027) |
+| Q7 | Hosting provayderi, region, oylik byudjet; pentest byudjeti | MVP ≈ $40–100/oy; EU region, VM/PaaS + managed Postgres | SA: EU, oddiy PaaS yoki VM | M-11, B-9 | MVP boshi |
+| Q8 | devops-engineer yollash | ha / yo'q (backend qiladi, muddat cho'ziladi) | SA + PM: ha | M-11, M-12 | Faza 0 davomida |
+| Q9 | Personajlar | UBC sukut / buyurtma personaj (byudjet) / muallif bilan muzokara | Security + SA: UBC sukut | F-6 | Faza 0 (18.12) |
+| Q10 | Repo ommaga ochilsa git tarixi | `filter-repo` (qaytarib bo'lmaydi) / yangi toza repo | Security: yangi toza repo | Faqat Q2 = open-core bo'lsa | Ommaga ochishdan oldin |
+
+## Kuzatuv
+
+- PM har juma kritik yo'l (F-2 → F-5 → M-2/M-3 → M-13/M-15) va qarorlar holatini team-lead'ga ≤ 8 qator bilan beradi.
+- Bosqich chiqish mezoni bajarilmaguncha keyingi bosqichga o'tilmaydi. Baho ±40% dan oshsa — darhol team-lead'ga sabab bilan.
