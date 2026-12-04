@@ -124,6 +124,13 @@ test("build profile: CO_BRAND_NAME counted in code points regardless of locale (
       assert.match(bad.stderr, /CO_BRAND_NAME yaroqsiz — 32 belgidan uzun/);
     }
   }
+  // Yaroqsiz UTF-8 (yolg'iz davom baytlari cp_len'da 0 sanalardi) — rad etiladi
+  for (const bytes of [Buffer.alloc(200, 0x80), Buffer.from([0x61, 0xc0, 0xaf]), Buffer.from([0xed, 0xa0, 0x80])]) {
+    writeEnv(sb, Buffer.concat([Buffer.from("CO_BRAND_NAME="), bytes, Buffer.from("\n")]));
+    const r = await h.runDeploy(sb, [], { env: { LC_ALL: "C" } });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.stderr, /CO_BRAND_NAME yaroqsiz — yaroqli UTF-8 emas/);
+  }
 });
 
 test("build profile: no build.env — one line, build.sh command unchanged", async (t) => {
