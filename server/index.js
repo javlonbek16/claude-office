@@ -66,7 +66,7 @@ try {
 }
 const sessions = createSessions();
 // Uzoq yashovchi cpanel-state bolasi: server to'xtaganda stdin yopiladi va o'ldiriladi
-const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.STATE_CMD, firstTimeout: config.STATE_SERVE_FIRST_MS }) : null;
+const stateServe = config.STATE_SERVE ? createStateServe({ cmd: config.runtime.commands.state, firstTimeout: config.STATE_SERVE_FIRST_MS }) : null;
 if (stateServe) {
   process.on("exit", () => stateServe.killAll());
   // SIGTERM'ni e'tiborsiz qoldirgan bola uchun ko'pi bilan exitGraceMs (5 s) kutiladi, keyin SIGKILL

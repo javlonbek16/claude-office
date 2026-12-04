@@ -7,12 +7,12 @@
 "use strict";
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const log = require("./log").createLogger("guest-share");
 const { OFFICE_NAME_ANY_RE } = require("./office-name");
+const config = require("./config");
 
-const GUEST_SHARE_FILE = process.env.OFFICE_GUEST_SHARE_FILE || path.join(os.homedir(), ".cache", "claude-office-guest.json");
+const GUEST_SHARE_FILE = config.GUEST_SHARE_FILE;
 const SESS_RE = OFFICE_NAME_ANY_RE;
 const MAX_BYTES = 64 * 1024;
 const MAX_OFFICES = 64;

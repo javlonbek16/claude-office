@@ -86,15 +86,19 @@ const THREE_FILES = {
 };
 
 const MODELS = ["opus", "sonnet", "haiku", "fable"];
-const MODELS_FILE = process.env.OFFICE_MODELS_FILE
-  || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "cpanel", "models.json");
+// Yo'llar faqat shu yerda hosil qilinadi (modullar homedir() chaqirmaydi). Har fayl env'i (OFFICE_*_FILE va h.k.) ustun,
+// keyin papka env'i (OFFICE_CONFIG_DIR / OFFICE_DATA_DIR), keyin standart — avvalgi yo'llar bilan bayt-ma-bayt bir xil.
+// CONFIG_DIR: sozlama holati (models.json, egasi tokeni). DATA_DIR: loglar/izlar (bildirishnomalar, auditlar)
+const CONFIG_DIR = process.env.OFFICE_CONFIG_DIR
+  || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "cpanel");
+const DATA_DIR = process.env.OFFICE_DATA_DIR || path.join(HOME, ".cache", "cpanel");
+const MODELS_FILE = process.env.OFFICE_MODELS_FILE || path.join(CONFIG_DIR, "models.json");
 // Claude Code ma'lumotlari: sessions/ (tirik sessiyalar) va projects/ (subagentlar)
 const CLAUDE_DIR = process.env.OFFICE_CLAUDE_DIR || path.join(HOME, ".claude");
 // Egasi tokeni (mehmon emas rejim): fayl yo'li HOME/XDG_CONFIG_HOME'dan ishga tushganda olinadi (QA sandbox o'z faylini oladi).
 // OFFICE_OWNER_TOKEN: standart — yoqilgan; faqat aniq "off" o'chiradi (dev/test). "on" — aniq yoqish (mehmon bilan exit 1),
 // noma'lum qiymat — ogohlantirish va standart (yoqilgan). Natija: "default" | "on" | "off" (server/owner.js setupOwner)
-const OWNER_TOKEN_FILE = process.env.OFFICE_OWNER_TOKEN_FILE
-  || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "cpanel", "office-owner.token");
+const OWNER_TOKEN_FILE = process.env.OFFICE_OWNER_TOKEN_FILE || path.join(CONFIG_DIR, "office-owner.token");
 function parseOwnerToken(v, warn = log.warn) {
   if (v === undefined || v === "") return "default";
   if (v === "on" || v === "off") return v;
@@ -103,17 +107,47 @@ function parseOwnerToken(v, warn = log.warn) {
 }
 const OWNER_TOKEN = parseOwnerToken(process.env.OFFICE_OWNER_TOKEN);
 // Bildirishnomalar tarixi (cpanel-hook yozadi)
-const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(HOME, ".cache", "cpanel", "notifications.jsonl");
-const STATE_CMD = process.env.OFFICE_STATE_CMD || "cpanel-state";
-// Ofisni yopish (UI'dan close_office): `<CLOSE_CMD> close <sess> [--force]` — tmux'ga faqat shu buyruq tegadi
-// (docs/tasks/close-office.md §1–2; QA sandbox o'z nusxasini beradi)
-const CLOSE_CMD = process.env.OFFICE_CLOSE_CMD || "cpanel-office";
+const NOTIF_FILE = process.env.OFFICE_NOTIF_FILE || path.join(DATA_DIR, "notifications.jsonl");
+// Ruxsat javoblari audit logi (server/permission-wire.js)
+const PERMISSION_AUDIT_FILE = process.env.OFFICE_PERMISSION_AUDIT || path.join(DATA_DIR, "permission-audit.jsonl");
+// Mehmon audit izi (server/guest-audit.js; faqat mehmon serveri yozadi)
+const GUEST_AUDIT_FILE = process.env.OFFICE_GUEST_AUDIT || path.join(DATA_DIR, "guest-audit.jsonl");
+// Mehmonga ulashish holati (server/guest-share.js): cpanel-office guest start/stop yozadi — tashqi CLI bilan kelishilgan
+// yo'l, DATA_DIR ichida emas (~/.cache/), shuning uchun OFFICE_DATA_DIR unga ta'sir qilmaydi
+const GUEST_SHARE_FILE = process.env.OFFICE_GUEST_SHARE_FILE || path.join(HOME, ".cache", "claude-office-guest.json");
+
+// Runtime (tmux + cpanel-*) tashqi buyruq nomlari. OFFICE_CMD_* ustun; OFFICE_STATE_CMD / OFFICE_CLOSE_CMD — eski nomlar,
+// ishlashda davom etadi. Standart — hozirgi nomlar (PATH'dan, yuqorida ~/.local/bin qo'shilgan)
+const envCmd = (names, def) => names.map((n) => process.env[n]).find((v) => v) || def;
+const runtime = {
+  commands: {
+    // Ofis holati: `<state> --all --json [--serve]` yoki `<state> <sess>` (server/state-source.js, state-serve.js)
+    state: envCmd(["OFFICE_CMD_STATE", "OFFICE_STATE_CMD"], "cpanel-state"),
+    // Uxlayotgan xodimni uyg'otish: `<wake> --pane %N --wait 45` (server/actions.js task)
+    wake: envCmd(["OFFICE_CMD_WAKE"], "cpanel-wake"),
+    // Suhbatlar ro'yxati: `<sessions> <dir> 15` (server/actions.js convos)
+    sessions: envCmd(["OFFICE_CMD_SESSIONS"], "cpanel-sessions"),
+    // "Hammasi" ko'rinishidan agentni o'z oynasiga: `<view> <sess>` (server/pane-mirror.js fitWindow)
+    view: envCmd(["OFFICE_CMD_VIEW"], "cpanel-view"),
+    // Ofis ochish: `<open> <dir> [-r <uuid>]` (server/actions.js open)
+    open: envCmd(["OFFICE_CMD_OPEN"], "cpanel"),
+    // Ofisni yopish (UI'dan close_office): `<close> close <sess> [--force]` — tmux'ga faqat shu buyruq tegadi
+    // (docs/tasks/close-office.md §1–2; QA sandbox o'z nusxasini beradi)
+    close: envCmd(["OFFICE_CMD_CLOSE", "OFFICE_CLOSE_CMD"], "cpanel-office"),
+    // tmux: capture-pane, send-keys, display, list-sessions (exec.js, actions.js, state-source.js, permission-wire.js)
+    tmux: envCmd(["OFFICE_CMD_TMUX"], "tmux"),
+  },
+};
+// Eski eksport nomlari (index.js, testlar)
+const STATE_CMD = runtime.commands.state;
+const CLOSE_CMD = runtime.commands.close;
 
 module.exports = {
   HOME, ROOT, PORT, GUEST, HOST, GUEST_PASSWORD, TRUSTED_PROXIES, CSP_MODE, parseCspMode, warnCspOff,
   GUEST_OFFICES, GUEST_SHOW_BRANCH, parseGuestOffices,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, CLOSE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN, parseOwnerToken,
+  CONFIG_DIR, DATA_DIR, PERMISSION_AUDIT_FILE, GUEST_AUDIT_FILE, GUEST_SHARE_FILE, runtime,
 };
 
 // Mehmon rejimi limitlari (Reliz B). Musbat butun son env'dan, aks holda standart qiymat

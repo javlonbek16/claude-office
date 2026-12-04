@@ -29,11 +29,11 @@ function parseRefusal(stdout) {
   return { ok: false, err: "refused" };
 }
 
-// runFull — exec.runFull (testda soxta buyruq yoki o'rinbosar), cmd — config.CLOSE_CMD (OFFICE_CLOSE_CMD).
+// runFull — exec.runFull (testda soxta buyruq yoki o'rinbosar), cmd — config.runtime.commands.close (OFFICE_CMD_CLOSE / OFFICE_CLOSE_CMD).
 // Bolaga env o'zgarmaydi, faqat CPANEL_CLOSE_BY=ui qo'shiladi (cpanel-office audit'idagi `by`).
 // protectedOffices — OFFICE_PROTECTED (shaxsiy ofis): hech qachon yopilmaydi, buyruq umuman chaqirilmaydi (cpanel-office ham rad etadi)
 function createOfficeCloser({
-  runFull = exec.runFull, cmd = config.CLOSE_CMD, timeout = TIMEOUT_MS, env = process.env, protectedOffices = PROTECTED,
+  runFull = exec.runFull, cmd = config.runtime.commands.close, timeout = TIMEOUT_MS, env = process.env, protectedOffices = PROTECTED,
 } = {}) {
   return async function closeOffice(office, force = false) {
     if (isProtected(office, protectedOffices)) return { ok: false, err: "personal" };
