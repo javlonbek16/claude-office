@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Papkadagi oxirgi Claude suhbatlarini chiqaradi (cpanel tanlash ro'yxati uchun).
+
+Foydalanish: cpanel-sessions <papka> [soni]
+Chiqish: har qatorda  session_id<TAB>vaqt<TAB>nom  (eng yangisi birinchi).
+Ofis xodimlari (<repo>-backend-developer, ...) ro'yxatga kirmaydi — faqat team-lead va oddiy suhbatlar.
+"""
+import glob
+import json
+import os
+import re
+import sys
+import time
+
+# Ofis xodimlari: ~/.claude/agents dagi har qanday agent nomi (yollanganlar va "-2" nusxalari ham), team-lead'dan tashqari
+AGENTS = [os.path.basename(p)[:-3] for p in glob.glob(os.path.expanduser("~/.claude/agents/*.md"))]
+WORKER_RE = re.compile(r"-(%s)(-\d+)?$" % "|".join(re.escape(a) for a in AGENTS if a != "team-lead")) if AGENTS else None
+
+cwd = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
+limit = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+proj = os.path.expanduser("~/.claude/projects/" + re.sub(r"[^A-Za-z0-9]", "-", cwd))
+
+# Ochiq sessiyalar: ~/.claude/sessions/<pid>.json, jarayoni hali tirik bo'lganlari
+live = set()
+for reg in glob.glob(os.path.expanduser("~/.claude/sessions/*.json")):
+    try:
+        with open(reg) as f:
+            info = json.load(f)
+        os.kill(int(info["pid"]), 0)
+        live.add(info.get("sessionId"))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
+def first_prompt(rec):
+    content = (rec.get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    if not isinstance(content, str):
+        return ""
+    content = " ".join(content.split())
+    skip = ("<", "[cpanel]", "This session is being continued", "⚠ Allow rule")
+    return "" if content.startswith(skip) else content
+
+
+def describe(path):
+    title, prompt = "", ""
+    with open(path, "rb") as f:
+        for raw in f:
+            if b'"custom-title"' in raw or (not prompt and b'"type":"user"' in raw):
+                try:
+                    rec = json.loads(raw)
+                except ValueError:
+                    continue
+                if rec.get("type") == "custom-title":
+                    title = rec.get("customTitle") or title
+                elif rec.get("type") == "user" and not rec.get("isSidechain"):
+                    prompt = first_prompt(rec)
+    return title, prompt
+
+
+files = sorted(glob.glob(os.path.join(proj, "*.jsonl")), key=os.path.getmtime, reverse=True)
+shown = 0
+for path in files:
+    sid = os.path.basename(path)[:-6]
+    title, prompt = describe(path)
+    if (WORKER_RE and WORKER_RE.search(title)) or not (title or prompt):
+        continue
+    name = title or prompt
+    if title and prompt:
+        name = f"{title} — {prompt}"
+    if sid in live:
+        name = "[ochiq] " + name
+    when = time.strftime("%d.%m %H:%M", time.localtime(os.path.getmtime(path)))
+    print(f"{sid}\t{when}\t{name[:90]}")
+    shown += 1
+    if shown >= limit:
+        break
