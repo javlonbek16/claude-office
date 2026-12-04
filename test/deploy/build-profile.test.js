@@ -78,6 +78,7 @@ test("build profile: unknown key / malformed / duplicate / bad value — rejecte
     [`CO_CHARACTER_PACK=$(touch ${marker})\n`, /build\.env:1: CO_CHARACTER_PACK yaroqsiz/],
     [`CO_CHARACTER_PACK=\`touch ${marker}\`\n`, /build\.env:1: CO_CHARACTER_PACK yaroqsiz/],
     ["CO_BRAND_ACCENT=red\n", /build\.env:1: CO_BRAND_ACCENT yaroqsiz/],
+    [`CO_BRAND_NAME=${"a".repeat(33)}\n`, /build\.env:1: CO_BRAND_NAME yaroqsiz.*32 belgidan uzun/],
     ["CO_BRAND_NAME=\"abc\n", /build\.env:1: CO_BRAND_NAME qiymatida juftsiz qo'shtirnoq/],
     ["CO_CHARACTER_PACK=ow\r\n", /build\.env:1: CR belgisi/],
   ]) {
@@ -101,6 +102,13 @@ test("build profile: unknown key / malformed / duplicate / bad value — rejecte
   const r = await h.runDeploy(sb, [], { env: { CO_CHARACTER_PACK: "../x" } });
   assert.equal(r.code, 1, r.all);
   assert.match(r.stderr, /muhitdagi CO_CHARACTER_PACK yaroqsiz/);
+});
+
+test("build profile: CO_BRAND_NAME limit equals brand.js NAME_MAX (deploy rejects what the scene would truncate)", () => {
+  const root = path.join(__dirname, "..", "..");
+  const nameMax = Number(/export const NAME_MAX = (\d+);/.exec(fs.readFileSync(path.join(root, "public/src/scene/world/brand.js"), "utf8"))[1]);
+  const limit = Number(/CO_BRAND_NAME\) \[ "\$\{#v\}" -le (\d+) \]/.exec(fs.readFileSync(path.join(root, "tools/deploy.sh"), "utf8"))[1]);
+  assert.equal(limit, nameMax);
 });
 
 test("build profile: no build.env — one line, build.sh command unchanged", async (t) => {

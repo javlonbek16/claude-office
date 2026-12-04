@@ -382,7 +382,8 @@ build_value_ok() {
     # domain/pack.js ID bilan bir xil (build.sh → tools/packs-filter.mjs --active paket borligini o'zi tekshiradi)
     CO_CHARACTER_PACK) [[ "$v" =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || { echo "paket id [a-z0-9-] emas"; return 1; } ;;
     CO_BRAND_ACCENT) [[ "$v" =~ ^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$ ]] || { echo "rang #rgb yoki #rrggbb emas"; return 1; } ;;
-    CO_BRAND_NAME) [ "${#v}" -le 80 ] || { echo "80 belgidan uzun"; return 1; } ;;
+    # public/src/scene/world/brand.js NAME_MAX bilan bir xil (test/deploy/build-profile.test.js tekshiradi)
+    CO_BRAND_NAME) [ "${#v}" -le 32 ] || { echo "32 belgidan uzun"; return 1; } ;;
     CO_BRAND_LOGO) [ "${#v}" -le 1024 ] || { echo "1024 belgidan uzun"; return 1; } ;;
   esac
 }
