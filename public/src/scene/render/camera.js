@@ -211,11 +211,16 @@ export function createCameraRig(canvas) {
       stations = layout.stations || null;
       homeZoom = fitZoom(Math.PI / 4);
       controls.minZoom = Math.min(0.5, fullZoom * 0.8);     // butun xona har doim sig'adigan darajada uzoqlashadi
-      if (first) { tween = null; saved = null; place(homeTarget, Math.PI / 4, homeZoom); }   // eski kadrga ketayotgan tween yangi kadrni bosib ketmasin
+      if (!first) return;
+      saved = null;
+      // Uyga ketayotgan tween (fokus yopildi, sheet yopilib sahna kattalashyapti) — to'xtatilmaydi, nishoni yangi uy kadriga
+      // suriladi: aks holda har resize kadri tween'ni o'ldirib kamerani uy kadriga sakratadi. Boshqa tween eski kadrni bosib ketmasin.
+      if (tween && tween.home) tween.to = { target: homeTarget.clone(), az: tween.to.az, zoom: homeZoom };
+      else { tween = null; place(homeTarget, Math.PI / 4, homeZoom); }
     },
     /** Kanvas ustida suzuvchi UI (px; markazni siljitmaydi, faqat uy kadri chegarasi): {left?, right?, top?, bottom?} */
     setOverlay(o) { overlay = { ...overlay, ...o }; },
-    home(dur = 0.6) { saved = null; homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); },
+    home(dur = 0.6) { saved = null; homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); tween.home = true; },
     /** Xodimga yaqinlashish: bo'sh maydonda ~4 m balandlik ko'rinadi (px/m 94…160 oralig'ida), kamera uzoqlashmaydi */
     focusOn(pos, zoom) {
       if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom };
