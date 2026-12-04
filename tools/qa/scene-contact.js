@@ -130,7 +130,8 @@ const flag = (msg) => { flags++; console.log("FLAG " + msg); };
       for (const c of roles) {
         const m = await p.evaluate((role) => window.__c8.pen(role), c.role);
         const bad = m.maxMM > LIM.PEN_MM || m.n >= 3;
-        console.log(`  I poza ${pose} ${c.key.padEnd(24)} ${c.role.padEnd(12)} qo'l↔bosh/bo'yin max ${m.maxMM} mm (${m.where}), >${LIM.PEN_MM / 2} mm: ${m.n} verteks${bad ? "  FLAG" : ""}`);
+        console.log(`  I poza ${pose} ${c.key.padEnd(24)} ${c.role.padEnd(12)} qo'l↔bosh/bo'yin max ${m.maxMM} mm (${m.where}), >${LIM.PEN_MM / 2} mm: ${m.n} verteks${m.hair ? ` · soch max ${m.hair.maxMM} mm (${m.hair.n})` : ""} [${m.rig} ${m.counts.join("/")}]${bad ? "  FLAG" : ""}`);
+        if (!m.counts[0] || !m.counts[2]) flag(`I ${c.key} (${c.role}): o'lchov ko'r — bosh/bo'yin ${m.counts[0]}, qo'l ${m.counts[2]} verteks`);
         if (bad) flag(`I poza ${pose} ${c.key} (${c.role}): qo'l bosh/bo'yin ichida ${m.maxMM} mm (${m.where})`);
         if (sheet) tiles.I.push({ label: `p${pose} ${c.key} · ${m.maxMM}mm${bad ? " ✗" : ""}`, png: await closeUp(p, c.role, "head") });
         if (sheet && zoomK > 10) tiles.I.push({ label: `p${pose} ${c.key} · profil`, png: await closeUp(p, c.role, "profile") });
@@ -381,32 +382,52 @@ const HELPERS = async () => {
       return out;
     },
     pen(role) {
-      const e = D().agents.ents.get(role), H = e.H, m = H.body; H.root.updateMatrixWorld(true); m.skeleton.update();
-      const g = m.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-      if (!g.userData.c8) {   // verteks → asosiy suyak
-        const names = m.skeleton.bones.map((b) => b.name), HN = [], HAND = [];
+      // UBC: bitta tana mesh'i (H.body). OW (Fab Office Worker): LOD0 dagi barcha SkinnedMesh — H.body faqat bosh/yuz, qo'l va
+      // yoqa/soch ow_body'da. OW qism id = round(uv1.x / qadam): 5 bosh/yuz terisi, 1 ko'ylak/yoqa, 4 soch; 6/7 ko'z/tish va
+      // 9 ko'zoynak chiqariladi. Bosh/bo'yin = id 5 + 1 (dominant Head/neck_01), soch (id 4) alohida o'lchanadi (FLAG emas).
+      const e = D().agents.ents.get(role), H = e.H; H.root.updateMatrixWorld(true);
+      const ow = H.kind === "ow";
+      if (ow && H.setLod) H.setLod(0);
+      const ms = [];
+      if (ow) H.model.traverse((o) => { if (o.isSkinnedMesh && o.visible) ms.push(o); }); else ms.push(H.body);
+      let step = 1 / 8;
+      if (ow) { const vals = new Set(); for (const m of ms) { const a = m.geometry.attributes.uv1; if (a) for (let i = 0; i < a.count; i++) vals.add(Math.round(a.getX(i) * 1e5)); }
+        const v = [...vals].sort((x, y) => x - y); let d = Infinity; for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 10) d = Math.min(d, v[i] - v[i - 1]); if (Number.isFinite(d)) step = d / 1e5; }
+      const HN = [], HAIR = [], HAND = [];   // {m, i}
+      for (const m of ms) {
+        m.skeleton.update();
+        const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, uv1 = g.attributes.uv1;
+        const names = m.skeleton.bones.map((b) => b.name);
         for (let i = 0; i < pos.count; i++) {
           let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
-          const n = names[bi] || "";
-          if (n === "Head" || n === "neck_01") HN.push(i);
-          else if (/^(hand|lowerarm|index|middle|ring|pinky|thumb)_/.test(n)) HAND.push(i);
+          const n = names[bi] || "", id = ow && uv1 ? Math.round(uv1.getX(i) / step) : -1;
+          if (/^(hand|lowerarm|index|middle|ring|pinky|thumb)_/.test(n)) HAND.push({ m, i });
+          else if (n === "Head" || n === "neck_01") {
+            if (!ow || id === 5 || id === 1) HN.push({ m, i });
+            else if (id === 4) HAIR.push({ m, i });
+          }
         }
-        g.userData.c8 = { HN, HAND };
       }
-      const { HN, HAND } = g.userData.c8, v = new T.Vector3(), w = new T.Vector3();
-      const sk = (i, off) => { v.fromBufferAttribute(pos, i); if (off) v.addScaledVector(w.fromBufferAttribute(nor, i), off); m.applyBoneTransform(i, v); return v.applyMatrix4(m.matrixWorld).clone(); };
-      const hp = HN.map((i) => sk(i)), hn = HN.map((i, k) => sk(i, 0.01).sub(hp[k]).normalize());
-      const bonesOf = m.skeleton.bones.map((b) => b.name);
-      let max = 0, n = 0, where = "-";
-      for (const i of HAND) {
-        const h = sk(i); let best = Infinity, bk = -1;
-        for (let k = 0; k < hp.length; k++) { const d = h.distanceToSquared(hp[k]); if (d < best) { best = d; bk = k; } }
-        if (best > 0.03 * 0.03) continue;
-        const depth = -h.clone().sub(hp[bk]).dot(hn[bk]);
-        if (depth > max) { max = depth; let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const ww = sw.getComponent(i, k); if (ww > bw) { bw = ww; bi = si.getComponent(i, k); } } where = bonesOf[bi] + "→" + (HN[bk] != null ? "bosh/bo'yin" : ""); }
-        if (depth > 0.004) n++;
-      }
-      return { maxMM: mm(max), n, where };
+      const v = new T.Vector3(), w = new T.Vector3();
+      const sk = ({ m, i }, off) => { const g = m.geometry; v.fromBufferAttribute(g.attributes.position, i);
+        if (off) v.addScaledVector(w.fromBufferAttribute(g.attributes.normal, i), off); m.applyBoneTransform(i, v); return v.applyMatrix4(m.matrixWorld).clone(); };
+      const boneOf = ({ m, i }) => { const g = m.geometry; let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const ww = g.attributes.skinWeight.getComponent(i, k); if (ww > bw) { bw = ww; bi = g.attributes.skinIndex.getComponent(i, k); } } return m.skeleton.bones[bi].name; };
+      const hand = HAND.map((x) => sk(x));
+      const measure = (SET, tag) => {
+        const hp = SET.map((x) => sk(x)), hn = SET.map((x, k) => sk(x, 0.01).sub(hp[k]).normalize());
+        let max = 0, n = 0, where = "-";
+        for (let j = 0; j < hand.length; j++) {
+          const h = hand[j]; let best = Infinity, bk = -1;
+          for (let k = 0; k < hp.length; k++) { const d = h.distanceToSquared(hp[k]); if (d < best) { best = d; bk = k; } }
+          if (best > 0.03 * 0.03) continue;
+          const depth = -h.clone().sub(hp[bk]).dot(hn[bk]);
+          if (depth > max) { max = depth; where = boneOf(HAND[j]) + "→" + tag; }
+          if (depth > 0.004) n++;
+        }
+        return { maxMM: mm(max), n, where };
+      };
+      const r = measure(HN, "bosh/bo'yin");
+      return { ...r, rig: ow ? "ow" : "ubc", counts: [HN.length, HAIR.length, HAND.length], hair: ow ? measure(HAIR, "soch") : null };
     },
     // yaqin kadr: kamera xodimning old-o'ng tomonida (3/4 — yuz, iyak, tomoq va qo'llar ko'rinadi), izometrik balandlik
     frame(role, what, ZK = 6.5) {
