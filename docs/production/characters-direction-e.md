@@ -28,3 +28,11 @@ LOD0 faqat yaqinlashtirilganda yoqiladi (kadrda 1–3 kishi). Sukut kamerada LOD
 
 ## Eslatma
 Team-lead sukut kamerada shisha xona ichida, monitor ortida o'tiradi va undan deyarli faqat sochi ko'rinadi. Namunada team-lead bilan birga ochiq zaldagi 1 ayolni ham ko'rsatamiz (masalan, qa-engineer yoki project-manager).
+
+## Holat (12:25) — L2 namunasi, `reliz-e-looks` 06cdecc
+- Kiyim geometriyasi (TA-2, Blender protsedurali, UBC skeleti, LOD1): blazer + yoqa + galstuk, xudi + kapyushon, uzun yeng, futbolka, shim + kamar, krossovka. Ostidagi tana qobig'i indeksdan olib tashlanadi.
+- Soch (TA-2): quiff, jingalak, afro, bob, uzun, dumcha, tepa tugun + UBC (parted, buzz, kal).
+- Aksessuar: quloqchin, kepka. Idle pozalari: son ustida / qo'llar ensada / iyak kaftda. Nafas, ko'z qisish.
+- Ranglar: rol toni saqlangan, to'yinganroq (30 px'da pol/stoldan ajraladi); teriga yaqin ko'ylak chuqurroq ton oladi.
+- Narx (harness, SwiftShader): 12 xodim tri 59k → 57k, draw call 90 → 130; 20 xodim tri 99k → ~100k, draw call 107 → ~175 (≤ 300). Idle 0 fps saqlangan.
+- Rasmlar: `sample-home-ba.png` (sukut kamera), `sample-default-crops-ba.png` (sukut kamera piksellari), `sample-closeups-ba.png`, `sample-zoom13-ba.png` (kamera 1.3× — alohida variant, foydalanuvchi qarori).
