@@ -181,3 +181,88 @@ Hub darajasi (QA, M-14):
 
 11. (SA/devops, Q5/Q7) Tanlangan managed provayderda rol darajasida `log_statement` (SUSET) yoki `pgaudit` bormi — break-glass jurnali shunga bog'liq.
 12. (BA/huquqshunos) Operator kirishi haqida mijozni xabardor qilish: ToS va maxfiylik siyosatida qanday yoziladi, hodisadan keyin Owner'ga alohida xabar yuboriladimi.
+
+## 9. `ops` sxemasi — operator boshqaruvi (M-16a, migratsiya 0002)
+
+> 2026-12-05 · Asos: `operator.md` §3, §5, §8 (main bda2733), ADR-0030 qoralamasi. M-1b (0001) ni bloklamaydi, faqat §9.6 dagi 1-band 0001 ga kiradi.
+
+### 9.1 Rollar
+
+| Rol | Kim | Huquqlar |
+|---|---|---|
+| `co_ops` | ops-server jarayoni (LOGIN, NOSUPERUSER, NOBYPASSRLS) | Hech narsaning egasi emas. `ops`, `app`, `auth` jadvallarida **hech qanday** to'g'ridan-to'g'ri huquq yo'q (SELECT ham) — faqat `ops` sxemasiga USAGE va `ops.*` funksiyalariga EXECUTE. Shuning uchun UPDATE/DELETE/TRUNCATE ham yo'q |
+| `co_opsdef` | hech kim login qilmaydi (NOLOGIN, NOSUPERUSER, NOBYPASSRLS) | `ops.*` SECURITY DEFINER funksiyalari egasi. `ops` jadvallarida buyruq bo'yicha tor siyosatlar (§9.4); `app` da faqat metadata ustunlariga ustun darajasidagi SELECT, `app.workspaces` holat ustunlariga UPDATE va `app.audit_log` ga INSERT (faqat `actor_type = 'operator'`). `auth` ga huquq yo'q — kerak joyda `co_auth` ning tor funksiyalarini chaqiradi (§9.3) |
+| `co_migrator` | migratsiya | `ops` sxemasi va jadvallari egasi (boshqa sxemalar kabi). `co_opsdef` ga `WITH INHERIT FALSE, SET TRUE` a'zo — funksiyalarni shu rol nomidan yaratadi. ops-server bu rol bilan ishlamaydi |
+
+Rollar `bootstrap.sql` da yaratiladi (boshqalari kabi), `co_ops` paroli secret manager'da. `co_opsdef` ga `co_ops` ham, `co_app` ham a'zo emas.
+
+### 9.2 Jadvallar (hammasida RLS + FORCE)
+
+| Jadval | Asosiy ustunlar | Kalit va cheklovlar | Izoh |
+|---|---|---|---|
+| `operators` | id, email (≤ 254), display_name (≤ 80), role (`ops-viewer`/`ops-admin`/`ops-owner`), totp_secret_enc (bytea NOT NULL), totp_last_step (bigint), failed_attempts, locked_until, created_by, created_at, disabled_at | PK id; unikal `lower(email)`; FK created_by → operators | Mijoz akkauntlaridan alohida (`auth.users` bilan bog'lanish yo'q). TOTP siri ilova darajasida AES-GCM, kalit `auth.users` kalitidan **alohida**. Kod qayta ishlatilmaydi: `UPDATE … SET totp_last_step = $step WHERE totp_last_step < $step`. 5 xato → 15 daq blok. Kamida 1 faol `ops-owner` (funksiya lock ostida tekshiradi) |
+| `operator_recovery_codes` | operator_id, code_hash, used_at | PK (operator_id, code_hash) | Faqat xesh, kodlar oflayn saqlanadi |
+| `login_codes` | id, device_code_hash, user_code_hash, status (`pending`/`approved`/`consumed`/`denied`/`expired`), requested_ip, requested_device (≤ 80), created_at, expires_at, approved_by, approved_ip | PK id; unikal device_code_hash; unikal user_code_hash WHERE pending; CHECK expires_at ≤ created_at + 5 daq | Device-code login (§5.2). Tasdiq ekrani requested_ip/requested_device ni ko'rsatadi; tailnet tekshiruvi ops-server'da. `approved → consumed` atomik, token bir marta |
+| `sessions` | id, operator_id, token_hash, created_at, expires_at, last_seen_at, stepup_at, ip, user_agent (≤ 200), revoked_at | PK id; unikal token_hash; FK operator_id; CHECK expires_at ≤ created_at + 8 soat | Yozuvchi amal: `stepup_at ≥ now() − 15 daq` funksiya ichida tekshiriladi |
+| `agent_tokens` | id, agent_key (`^[a-z0-9-]{1,40}$`), token_hash, scopes (text[]), node_identity (≤ 128, NOT NULL), issued_by, created_at, expires_at, last_used_at, rotated_from, revoked_at, revoked_by | PK id; unikal token_hash; CHECK scopes ⊆ {`ops:read`, `ops:propose`} va bo'sh emas; CHECK expires_at ≤ created_at + 24 soat; indeks (agent_key) WHERE revoked_at IS NULL | Har agentga alohida. Bekor qilish ro'yxati = `revoked_at`. Rotatsiya: yangi qator + eskisi 10 daqiqadan keyin bekor (bir agent_key'da ≤ 2 faol, funksiya tekshiradi). Node identity'ni ops-server peer'dan oladi, funksiya solishtiradi. Scope CHECK'i tufayli agentga kill-switch/operator/email huquqini berib bo'lmaydi |
+| `pending_actions` | id, created_at, expires_at, proposed_by_token, proposed_by_operator, action, target_tenant_id, payload (jsonb ≤ 2 KB), payload_hash (bytea), reason_untrusted (≤ 500), ticket (≤ 64), status (`pending`/`executed`/`rejected`/`expired`), decided_by, decided_at, decided_session | PK id; CHECK aynan bittasi: proposed_by_token yoki proposed_by_operator; CHECK action ∈ ro'yxat (`workspace.set_status`, `tenant.revoke_tokens`, `connector.min_version`, `banner.set`) — kill-switch va operator boshqaruvi yo'q; CHECK expires_at ≤ created_at + 24 soat; FK target_tenant_id → app.workspaces ON DELETE CASCADE; indeks (status, created_at) WHERE pending | P0-c: `payload_hash = sha256(action ‖ target ‖ payload)` klient emas, insert funksiyasi hisoblaydi; payload/hash/target ustunlariga UPDATE grant yo'q. Tasdiq va bajarish **bitta tranzaksiyada** (`approved` oraliq holati yo'q). `reason_untrusted` — nomi bilan ishonchsiz, UI/CLI uni escape qilib, alohida ko'rsatadi |
+| `audit` | id (bigint identity), at, actor_kind (`operator`/`agent`/`db`/`system`), actor_id, session_id, action (CHECK ro'yxati), target_tenant_id, target_ref (≤ 64), reason_code, ticket (≤ 64), result (`ok`/`denied`/`error`), ip, meta (jsonb ≤ 1 KB, kalitlar allowlist), prev_hash, row_hash | PK id; indekslar (at), (target_tenant_id, at), (actor_id, at). target_tenant_id'da FK **yo'q** (audit tenantdan uzoq yashaydi) | Append-only: faqat `ops.audit_append` (§9.3). Hash-zanjir: funksiya `pg_advisory_xact_lock` oladi, oxirgi `row_hash` ni o'qiydi, `row_hash = sha256(prev_hash ‖ kanonik qator)`. Lock commit'gacha turadi, shuning uchun id tartibi = zanjir tartibi. Birinchi qator prev_hash = 32 nol bayt |
+| `audit_checkpoints` | id, upto_id, head_hash, created_at, exported_at | PK id | Kunlik bosh xesh off-box nusxaga eksport qilinadi (joyi devops, Q7). Kelajakdagi tozalash shu nuqtadan boshlanadi (§9.5) |
+| `settings` (bitta qator) | id (bool PK, CHECK id), remote_write_off, remote_write_reason (≤ 200), signup_off, version (bigint), updated_at, updated_by | PK id | O-4 (a), (b). Har o'zgarishda version +1 va `pg_notify('ops_settings', version)` |
+| `connector_policy` | channel (`stable`/`beta`), min_version, warn_below (`^\d+\.\d+\.\d+$`), enforce_at, security_urgent (bool), updated_at, updated_by | PK channel; CHECK security_urgent OR enforce_at ≥ updated_at + 14 kun | O-2. Muddat o'tgach connector faqat ko'rish rejimida; security_urgent'da darhol faqat yozish bloklanadi (hub qiladi) |
+| `banners` | id, level (`info`/`warn`/`critical`), message (≤ 280), starts_at, ends_at, created_by, created_at, cleared_at | PK id; indeks (starts_at) WHERE cleared_at IS NULL | O-11. Operator yozgan matn; tenant matni emas |
+| `rate_limits` (UNLOGGED) | key, window_start, count | PK (key, window_start) | Agent: o'qish N/daq, taklif ≤ 10/soat; TOTP urinishlari. `auth.rate_limits` bilan bir xil atomik usul |
+
+`app.workspaces` ga qo'shiladi: `status` (`active`/`paused`/`suspended`, NOT NULL DEFAULT `active`), `status_reason` (`abuse`/`security`/`legal`/`customer_request`), `status_changed_at`, `status_changed_by_kind` (`operator`/`owner`), `status_changed_by`. CHECK: `active` ↔ sabab NULL; `paused` ↔ `customer_request`; `suspended` ↔ `abuse`/`security`/`legal`. **`billing` sababi yo'q** — to'lov o'tmasa M-9 grace → Free va `devices.frozen_at` (QM-6.3/6.4), holat o'zgarmaydi. Qisman indeks (status) WHERE status <> 'active'.
+`app.audit_log.actor_type` ga `operator` qo'shiladi (actor_id = operator id, Owner'ga "Claude Office support" deb ko'rsatiladi).
+
+### 9.3 Funksiyalar (egasi `co_opsdef`, EXECUTE faqat `co_ops`)
+
+Umumiy (P0-a): `SECURITY DEFINER`, `SET search_path = pg_catalog, ops, pg_temp` — **pg_temp oxirida aniq yoziladi** (yozilmasa Postgres uni birinchi qidiradi va temp jadval bilan soxtalashtirish mumkin), jadvallar sxema bilan to'liq yoziladi. Har funksiyada `REVOKE EXECUTE … FROM PUBLIC` va `GRANT EXECUTE … TO co_ops`. Migratsiya oxirida `ALTER DEFAULT PRIVILEGES FOR ROLE co_opsdef REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`.
+Aktor: har funksiyaning birinchi parametri — operator sessiyasi yoki agent tokeni xeshi (+ agent uchun peer node_identity). Funksiya o'zi tekshiradi: muddat, bekor qilish, rol/scope, yozuvchi amal uchun step-up. ops-server'ga "kim chaqirdi" ishonib berilmaydi. Ruxsat rad etilsa funksiya RAISE qilmaydi — audit yozib, `denied` qaytaradi (aks holda rollback audit qatorini ham o'chiradi).
+
+- Kirish: `login_start`, `login_approve` (email + TOTP, tailnet ichidan), `login_poll` (sessiya tokeni bir marta), `totp_material(session)` (faqat shifrlangan sir — kalit ops-server'da), `totp_consume(session, step)` (qayta ishlatish taqiqi + step-up), `totp_fail`, `logout`.
+- O'qish (har chaqiruv audit'ga): `tenant_list(filtr, limit, cursor)`, `tenant_get(id)` → id, nom, tarif va obuna holati, holat+sabab, a'zolar/mashinalar/ofislar soni, connector versiyalari, last_seen, vaqtlar. Ofis/agent nomlari, email, IP qaytmaydi. `version_distribution()`, `audit_query(...)`, `pending_list()`.
+- `tenant_find_by_email(session, email)` — faqat `ops-admin`/`ops-owner`, natija = workspace id'lar. Ichida `auth.ops_workspaces_by_email(email)` (egasi `co_auth`, EXECUTE faqat `co_opsdef`) chaqiriladi.
+- Taklif: `propose_action(token, action, target, payload, reason, ticket)` — agent (`ops:propose`) yoki operator.
+- Tasdiq: `approve_action(session, id, shown_hash, totp_step)` — **har tasdiq yangi TOTP kodi bilan**; bitta tranzaksiyada: step iste'mol qilinadi, `shown_hash = payload_hash`, `status = 'pending'` va muddati o'tmagan (`UPDATE … WHERE status = 'pending' RETURNING`), keyin amal bajariladi. `reject_action(session, id)`.
+- Amallar (ops-admin + step-up; to'g'ridan-to'g'ri yoki approve ichida): `set_workspace_status(…, status, reason_code, ticket)` — `app.workspaces` UPDATE, tenant `app.audit_log` INSERT, `suspended` da `auth.revoke_tenant_tokens(tenant)` (egasi `co_auth`, EXECUTE faqat `co_opsdef`: qurilma va sessiya tokenlari) va `pg_notify('ops_tenant_status', tenant_id)` — hub ochiq WS'larni darhol uzadi (P0-b). `set_connector_policy`, `set_banner`/`clear_banner`.
+- Faqat `ops-owner` + step-up: `set_kill_switch`, operatorlarni qo'shish/rol/o'chirish, `agent_token_issue`/`agent_token_revoke`. Agent o'zi: `agent_token_rotate`.
+- Runbook: `emergency_kill_switch(reason)` — sessiyasiz, `co_ops` bilan psql'dan; **faqat yoqadi**, o'chirmaydi (eng yomon holat — DoS, ma'lumot sizmaydi). Audit'ga actor_kind `db`, `session_user` va `inet_client_addr()`.
+- Hub uchun yagona istisno: `ops.hub_settings()` — EXECUTE faqat `co_app`; settings + connector_policy + faol bannerlarni qaytaradi. Hub `LISTEN ops_settings` / `ops_tenant_status`, 30 s polling zaxira. `co_app` ning `ops` jadvallariga huquqi yo'q.
+- `auth.resolve_session`/`resolve_device`/`resolve_guest_link` workspace holatini ham qaytaradi: `suspended` → qurilma va mehmon bo'sh, foydalanuvchi faqat holat sahifasini ko'radi; `paused` → hammasi faqat o'qish.
+- `app.set_paused(bool)` (egasi `co_auth`, EXECUTE `co_app`): Owner o'zi pauza qiladi/ochadi; joriy holat `suspended` bo'lsa rad.
+
+### 9.4 Siyosatlar va grant'lar
+
+- `ops` jadvallari: `co_opsdef` uchun buyruq bo'yicha siyosatlar. `audit` va `audit_checkpoints` — faqat SELECT/INSERT (UPDATE/DELETE siyosati va grant'i yo'q); `pending_actions` UPDATE faqat status/decided_* ustunlariga; `sessions`, `agent_tokens` UPDATE faqat last_seen/last_used/stepup/revoked_* ga. TRUNCATE hech kimga (egadan boshqa) berilmaydi.
+- `app`: `FOR SELECT TO co_opsdef USING (true)` + ustun grant'lari: `workspaces` (id, name, status*, created_at, deleted_at), `subscriptions` (tenant_id, plan, status, trial_ends_at, grace_until, current_period_end, seats), `devices` (tenant_id, os, connector_version, last_seen_at, revoked_at, frozen_at — name va last_ip **yo'q**), `memberships` (tenant_id, role), `offices`/`agents` (tenant_id, status — faqat sanash). `workspaces` da `FOR UPDATE TO co_opsdef` + faqat status ustunlariga UPDATE. `audit_log`: `FOR INSERT TO co_opsdef WITH CHECK (actor_type = 'operator')`, SELECT yo'q.
+- Ruxsat ro'yxati (rol, jadval, ustun) testda qat'iy: yangi ustun grant'siz qoladi.
+
+### 9.5 Saqlash muddati
+
+`ops.audit` — 2 yil (taklif, BA/huquqshunos). Tozalash M-16a da yaratilmaydi; kerak bo'lganda alohida NOLOGIN `co_opsmaint` funksiyasi faqat boshidan, `at < now() − 2 yil` qatorlarni o'chiradi va oldin checkpoint yozadi (zanjir shu nuqtadan tekshiriladi). Sessiyalar va login_codes — muddati o'tgach 30 kun / 24 soat; pending_actions — qaror yoki muddatdan 90 kun keyin (yozuv audit'da qoladi); agent_tokens — muddatdan 90 kun keyin.
+
+### 9.6 Migratsiya va rollback
+
+1. **0001 ga (M-1b, hozir arzon):** `co_app` ga `app.workspaces` da UPDATE faqat ustun darajasida (`name`, `deleted_at`, `purge_after`). Jadval darajasidagi UPDATE keyin qo'shiladigan `status` ustunlarini ham qamrab oladi — mijoz o'zini `suspended` dan chiqara oladi.
+2. `bootstrap.sql`: `co_ops`, `co_opsdef` rollari, `GRANT co_opsdef TO co_migrator WITH INHERIT FALSE, SET TRUE`.
+3. 0002: `ops` sxemasi, jadvallar, siyosatlar, funksiyalar; `app.workspaces` ga ustunlar (`ADD COLUMN … DEFAULT 'active' NOT NULL` — PG16'da qayta yozishsiz), CHECK'lar `NOT VALID` + `VALIDATE` (uzoq lock yo'q); `audit_log.actor_type` CHECK'ini shu usulda almashtirish; `auth.resolve_*` yangi versiyalari; `settings` va ikki kanal uchun boshlang'ich qatorlar. Backfill kerak emas (hamma `active`).
+4. Rollback: ops-server'ni o'chirish mijozlarga ta'sir qilmaydi (hub sozlamalarni DB'dan o'qiydi). Prod ma'lumotdan oldin — oldinga tuzatish yoki `DROP SCHEMA ops`; prod'dan keyin `ops.audit` hech qachon o'chirilmaydi, faqat oldinga tuzatish. `workspaces.status` ustunlari zararsiz qoladi.
+
+### 9.7 Testlar (§6 ga qo'shimcha)
+
+17. Katalog: `ops` dagi har funksiya SECURITY DEFINER, egasi `co_opsdef`, `search_path` aynan `pg_catalog, ops, pg_temp`, PUBLIC va `co_app` da EXECUTE yo'q (`hub_settings` dan tashqari); `co_opsdef` — rolsuper/rolbypassrls/rolcanlogin = false, hech bir jadval egasi emas.
+18. `co_ops`: `has_table_privilege` har `ops`/`app`/`auth` jadvalida barcha buyruqlar uchun false; `auth.*` funksiyalarida EXECUTE yo'q.
+19. Audit: `co_opsdef` nomidan UPDATE/DELETE/TRUNCATE → rad; 2 parallel sessiyada 100 ta append → `audit_verify` butun; bitta qatorni egasi o'zgartirsa verify aynan shu id'ni ko'rsatadi; rad etilgan chaqiruv ham audit'da qoladi.
+20. Pending: noto'g'ri shown_hash, qayta ishlatilgan TOTP step, muddati o'tgan, ikki parallel approve → bittasi; agent tokeni bilan `set_workspace_status`/`set_kill_switch` → `denied`.
+21. Agent tokeni: muddati o'tgan, bekor qilingan, boshqa node_identity → rad; `ops:read` bilan propose → rad.
+22. Holat: `co_app` `workspaces.status` ni UPDATE qila olmaydi; Owner `set_paused(false)` `suspended` da rad; `suspended` → `resolve_device` va `resolve_guest_link` bo'sh, tenant `audit_log` da `operator` yozuvi; `co_opsdef` `audit_log` ga `actor_type = 'user'` yoza olmaydi.
+23. `emergency_kill_switch` faqat yoqadi; `ops-viewer` `tenant_find_by_email` → rad; oxirgi `ops-owner` ni o'chirish/pasaytirish → rad.
+
+### 9.8 Ochiq savollar
+
+1. (security/SA) `search_path` ga `pg_temp` oxirida qo'shildi — security P0 matnida yo'q edi; tasdiq.
+2. (SA) Operator o'zi taklif qilgan amalni o'zi tasdiqlay oladimi? MVP'da 1–2 kishi — taklif: ha, lekin audit'da belgilanadi; 3+ operatorda ikki kishilik qoida.
+3. (devops, Q7) Audit checkpoint off-box joyi (object-lock bucket yoki alohida VM).
+4. (BA) `ops.audit` saqlash muddati (taklif 2 yil) — `operator.md` §10.3 bilan bir savol.
