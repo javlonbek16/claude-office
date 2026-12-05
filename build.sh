@@ -9,6 +9,12 @@ src="$(cd "$(dirname "$0")" && pwd)"
 commercial="${COMMERCIAL:-}"
 [ "${1:-}" = "--commercial" ] && { commercial=1; shift; }
 out="${1:?Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>}"
+# Build profili qiymatlari (CO_BRAND_NAME ≤ 32 kod nuqtasi, rang, paket id...) — tools/deploy.sh bilan bir xil tekshiruv,
+# bitta manbadan (tools/build-values.sh). Yaroqsiz qiymat — hech narsa o'chirilmay/yozilmay rad etiladi.
+. "$src/tools/build-values.sh"
+for k in "${BUILD_KEYS[@]}"; do
+  why="$(build_value_ok "$k" "${!k:-}")" || { echo "build.sh: $k yaroqsiz — $why" >&2; exit 2; }
+done
 # rm -rf dan oldin himoya (T-11): bo'sh, "/", $HOME (yoki uning ota papkasi), manba repo, uning ota papkasi yoki
 # ichidagi papka (.git, server, public...) — rad etiladi. Repo ichida faqat dist/ (va uning ichi) ruxsat.
 # Yo'l symlink va ".." lar ochilib solishtiriladi (hali yo'q qismi eng yaqin mavjud ota papkadan quriladi).

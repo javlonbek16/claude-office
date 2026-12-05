@@ -20,7 +20,7 @@ export function normalizeBrand(raw) {
   }
   if (raw.name != null) {
     const n = typeof raw.name === "string" ? raw.name.replace(/\s+/g, " ").trim() : "";
-    const cps = Array.from(n);   // kod nuqtalari: emoji/astral belgi surrogat juftga bo'linmaydi (deploy.sh cp_len bilan bir xil ta'rif)
+    const cps = Array.from(n);   // kod nuqtalari: emoji/astral belgi surrogat juftga bo'linmaydi (tools/build-values.sh cp_len bilan bir xil ta'rif)
     if (typeof raw.name !== "string") out.warnings.push("name matn emas");
     else if (cps.length > NAME_MAX) { out.name = cps.slice(0, NAME_MAX).join("").trim(); out.warnings.push(`name ${NAME_MAX} belgidan uzun — qisqartirildi`); }
     else out.name = n;
