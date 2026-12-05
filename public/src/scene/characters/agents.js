@@ -3,7 +3,7 @@
 // off — stolga engashgan. Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
 import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, reachAssist, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
-import { lookFor, personaOf } from "./looks.js";
+import { lookFor, personaOf, chairScaleOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
 
@@ -180,8 +180,18 @@ function chinOnFist(H, dirW, sd = "r") {
 
 // O'tirish: UBC klipi chanoqni ildizdan SIT_BACK orqada, SIT_LIFT pastda qo'yadi. Boshqa rig (Office Worker) o'z
 // kalibrlashini beradi (H.sit: klipdagi chanoq joyi) — chanoq o'rindiq tepasida, markazidan biroz oldinda bo'ladi.
+// k — stul masshtabi (pivot — pol, o'rindiq tepasi seat.y·k): OW chanoqni o'rindiqqa qo'yadi, UBC klipi sukut stulga
+// (o'rindiq 0.458) kalibrlangan — o'rindiq qancha pastlasa shuncha tushadi.
 const sitBack = (H) => (H.sit ? -H.sit.pelvisZ + H.sit.fwd : SIT_BACK);
-const sitLift = (H, seat) => (H.sit ? (seat ? seat.y : 0.458) + H.sit.above - H.sit.pelvisY : SIT_LIFT);
+const sitLift = (H, seat, k = 1) => {
+  const y = seat ? seat.y : 0.458;
+  return H.sit ? y * k + H.sit.above - H.sit.pelvisY : SIT_LIFT - y * (1 - k);
+};
+
+// Stul o'tirgan odamga moslashadi (looks.js chairScaleOf). UBC klipi chanoqni o'rindiqqa nisbatan qotirgan: o'rindiq pastlasa
+// yelka klaviaturaga yaqinlashib tirsak bukiladi (VIS-05 60–120°) — odam o'rindiqda shuncha orqaroq o'tiradi (UBC_BACK × pasayish).
+const UBC_BACK = 1.2;
+const chairK = (e) => (e.H ? chairScaleOf(e.H.female, e.look.height, !!e.H.sit) : 1);   // placeholder — sukut stul
 
 // Yuz ifodasi: holat → qovoq/qosh; ko'z qisish faqat sahna baribir chizilayotganda (idle 0 fps qoidasi saqlanadi)
 const FACE = { busy: [0.22, -0.0006, -0.0022], waiting: [0.0, 0.0028, 0.0012], idle: [0.12, 0, 0], off: [1, -0.001, 0] };
@@ -236,8 +246,10 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
   function place(e) {
     const st = e.st;
     if (e.H) {
-      e.H.model.position.z = sitBack(e.H) + (st.anchors && st.anchors.seat ? st.anchors.seat.z : 0) + SEAT_FWD;
-      e.H.model.position.y = sitLift(e.H, st.anchors && st.anchors.seat);
+      const seat = st.anchors && st.anchors.seat, k = chairK(e);
+      const back = e.H.sit ? 0 : UBC_BACK * (seat ? seat.y : 0.458) * (1 - k);
+      e.H.model.position.z = sitBack(e.H) + (seat ? seat.z * k : 0) + SEAT_FWD - back;
+      e.H.model.position.y = sitLift(e.H, seat, k);
       e.H.root.position.set(st.x, 0, st.z); e.H.root.rotation.y = st.ry; e.H.root.updateMatrixWorld(true);
     }
     if (e.ph) e.ph.position.set(st.x, 0.82, st.z);
@@ -290,6 +302,12 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       H.setShadow(shadows);
       H.root.traverse((o) => { if (o.isMesh) o.visible = true; });
       return { object: H.root, dispose: () => disposeHuman(H) };
+    },
+    /** O'rin indeksi → stul masshtabi (faqat sukutdan farqlilari; new.js mebelni shunga qarab qayta bake qiladi). */
+    chairScales() {
+      const out = [];
+      for (const e of ents.values()) { const k = chairK(e); if (k < 1) out.push([e.seat, +k.toFixed(3)]); }
+      return out.sort((a, b) => a[0] - b[0]);
     },
     setShadows(on) { shadows = on; for (const e of ents.values()) if (e.H) e.H.setShadow(on); },
     setStations(list) {

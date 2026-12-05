@@ -105,7 +105,7 @@ export function computeLayout(nPods) {
   const px0 = x0 + LEFT_W + GAP;                     // pod'lar zonasi chap cheti
   const pz0 = z0 + BACK + (D - BACK - FRONT - cd) / 2;
   const P = [];                                      // [model, x, z, ry, y, scale]
-  const put = (name, x, z, ry = 0, y = 0, s = 1) => P.push([name, x, z, ry, y, s]);
+  const put = (name, x, z, ry = 0, y = 0, s = 1) => P.push([name, x, z, ry, y, s]) - 1;   // → placements indeksi
   const toWorld = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
 
   // ---- ish joylari
@@ -114,7 +114,7 @@ export function computeLayout(nPods) {
     const L = (lx, lz) => toWorld(x, z, ry, lx, lz);
     const D = DEVICES;
     put("desk", ...L(...D.desk.at), ry);
-    put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);
+    const chair = put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);   // indeks: stul o'tirgan odam bo'yiga moslashadi (new.js)
     if (lead) put("laptop", ...L(...LEAD_LAPTOP.at), ry + LEAD_LAPTOP.ry, DESK_H);
     else for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) put(n, ...L(...D[n].at), ry, DESK_H);
     if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, DESK_H);
@@ -122,7 +122,7 @@ export function computeLayout(nPods) {
     const A = lead ? LEAD_ANCHORS : ANCHORS, P = lead ? LEAD_LAPTOP.panel : SCREEN_PANEL, a = A.screen, n = A.screenN;
     const [sx, sz] = L(a.x + n.x * SCREEN_GAP, a.z + n.z * SCREEN_GAP);
     const screen = { x: sx, y: a.y + n.y * SCREEN_GAP, z: sz, ry: ry + Math.PI, rx: -P.tilt, w: P.w * 0.96, h: P.h * 0.93 };
-    const st = { x, z, ry, lead, anchors: lead ? LEAD_ANCHORS : ANCHORS, screen };
+    const st = { x, z, ry, lead, anchors: lead ? LEAD_ANCHORS : ANCHORS, screen, chair };
     stations.push(st);
     return st;
   }
