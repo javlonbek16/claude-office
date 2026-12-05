@@ -9,7 +9,7 @@ import { loadGLB } from "../assets.js";
 import { DEVICE_MODELS, DEVICE_SETS } from "../world/layout.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
+export const MODELS = ["desk", "chairOffice", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
   "bookcaseOpen", "bookcaseClosedWide", "loungeSofa", "loungeChair", "tableCoffee", "kitchenCoffeeMachine", "kitchenFridge", "lampRoundFloor", "trashcan",
   "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable",
   // props/decor.js (zonalarni bezash, stol bezaklari)

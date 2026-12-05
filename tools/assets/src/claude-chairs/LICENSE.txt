@@ -1,0 +1,7 @@
+Ofis stuli (chairOffice) — claude-office loyihasining o'zi yasagan asset (barcha xodimlar stuli, team-lead ham).
+Manba: tools/assets/blender/office_chair.py (Blender protsedural geometriya; tekstura, skan yoki uchinchi tomon modeli yo'q).
+Uslub ilhomi: baland 3 bo'lakli yumshoq suyanchiqli rahbar stuli (Sketchfab "SHC Quick Office Office Chair" sahifasidagi rasm
+faqat ko'z bilan ko'rilgan; u model yuklab olinmagan va undan hech qanday mesh/tekstura olinmagan).
+Qayta yasash: blender -b --factory-startup --disable-autoexec --python tools/assets/blender/office_chair.py -- tools/assets/src/claude-chairs
+Litsenziya: CC0 1.0 Universal (public domain) — https://creativecommons.org/publicdomain/zero/1.0/
+Tijoriy build va SaaS'da cheklovsiz ishlatiladi.

@@ -58,7 +58,10 @@ export function convert(srcDir, name, manifest) {
   }
   // _scale: modelga xos real o'lcham tuzatishi (son yoki [x, y, z]) umumiy Kenney → metr scale ustidan
   const k = over._scale ?? 1, [kx, ky, kz] = Array.isArray(k) ? k : [k, k, k];
-  const S = new THREE.Vector3(kx, ky, kz).multiplyScalar(manifest.scale), c = box.getCenter(new THREE.Vector3());
+  // _unit: manba birligi → metr (sukut — Kenney scale); _pivot "origin": x/z markazlashtirilmaydi (o'z modellarimizda pivot
+  // ataylab qo'yilgan — ofis stulida Kenney chairDesk pivotiga mos, o'tirish kalibrlashi o'zgarmaydi), y baribir pol (min y = 0)
+  const S = new THREE.Vector3(kx, ky, kz).multiplyScalar(over._unit ?? manifest.scale), c = box.getCenter(new THREE.Vector3());
+  if (over._pivot === "origin") c.x = c.z = 0;
   const root = new THREE.Group();
   root.name = name;
   for (const [slot, g] of parts) {
@@ -106,7 +109,8 @@ export async function buildFurniture({ root, here, out, pack, stats }) {
   const warn = console.warn;
   console.warn = (m, ...a) => { if (!/usemap|already non-indexed/.test(String(m))) warn(m, ...a); };
   for (const name of names) {
-    const r = convert(src, name, manifest);
+    const own = manifest.models[name]._src;          // boshqa manba papkasi (src/<_src>), sukut — Kenney
+    const r = convert(own ? path.join(here, "src", own) : src, name, manifest);
     const glb = await new GLTFExporter().parseAsync(r.root, { binary: true });
     fs.writeFileSync(path.join(tmp, name + ".glb"), Buffer.from(glb));
     // -cc: meshopt + kvantlash (statik model; sahna instance matritsasiga mesh.matrixWorld'ni ko'paytiradi)
@@ -122,6 +126,9 @@ sha256 68afa4e6dc8a53942379fb47f1e84ec735d46b77bb1c1ceb968e245693dde067). Asl Li
 Litsenziya: CC0 1.0 Universal (public domain) — http://creativecommons.org/publicdomain/zero/1.0/ (atributsiya majburiy emas).
 Qayta ishlash: tools/assets/furniture.mjs — OBJ/MTL → GLB, metrga (×${manifest.scale}), pivot pastki markazda, material = palitra sloti,
 gltfpack -cc (EXT_meshopt_compression). Modellar (${names.length}): ${names.join(", ")}.
+
+Ofis stuli (chairOffice): Kenney emas — claude-office loyihasining o'zi yasagan (tools/assets/blender/office_chair.py, Blender
+protsedural geometriya, uchinchi tomon asseti yo'q). Litsenziya: CC0 1.0 (tools/assets/src/claude-chairs/LICENSE.txt).
 
 `);
   const total = Object.values(files).reduce((s, f) => s + f.bytes, 0);

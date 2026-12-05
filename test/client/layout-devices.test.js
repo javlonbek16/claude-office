@@ -38,7 +38,7 @@ test("stol ustidagi qurilmalar bir-biriga kirmaydi va stol ustida turadi", () =>
     near(b.y0, desk.y1, `${n} stol yuzasida emas`);
   }
   for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) assert.ok(!overlap(on[i][1], on[j][1]), `${on[i][0]} ↔ ${on[j][0]}`);
-  assert.ok(box("chairDesk").z1 <= desk.z0, "stul stol ichiga kirib ketgan");
+  assert.ok(box("chairOffice").z1 <= desk.z0, "stul stol ichiga kirib ketgan");
 });
 
 test("kontakt nuqtalari: qo'llar klaviaturada, sichqoncha o'ng tomonda, ko'z monitorga", () => {

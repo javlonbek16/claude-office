@@ -20,6 +20,13 @@
         "url": "https://www.kenney.nl",
         "license": "CC0-1.0",
         "changes": "OBJ → GLB, metrga, pivot pastki markazda, materiallar palitra slotlariga, meshopt bilan siqilgan"
+      },
+      {
+        "title": "Ofis stuli (chairOffice)",
+        "author": "claude-office",
+        "url": "",
+        "license": "CC0-1.0",
+        "changes": "o'zimiz yasagan (tools/assets/blender/office_chair.py, Blender protsedural geometriya)"
       }
     ]
   },
@@ -34,7 +41,7 @@
     "models/furniture/cardboardBoxClosed.glb",
     "models/furniture/catalog.json",
     "models/furniture/chairCushion.glb",
-    "models/furniture/chairDesk.glb",
+    "models/furniture/chairOffice.glb",
     "models/furniture/coatRackStanding.glb",
     "models/furniture/computerKeyboard.glb",
     "models/furniture/computerMouse.glb",

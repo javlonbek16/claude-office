@@ -114,17 +114,18 @@
    ],
    "tris": 198
   },
-  "chairDesk": {
+  "chairOffice": {
    "size": [
-    0.657,
-    1.191,
-    0.616
+    0.621,
+    1.218,
+    0.699
    ],
    "slots": [
+    "aluminium",
     "fabric",
     "graphite"
    ],
-   "tris": 588
+   "tris": 1456
   },
   "computerScreen": {
    "size": [

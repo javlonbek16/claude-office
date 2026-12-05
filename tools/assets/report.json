@@ -134,7 +134,7 @@
  },
  "furniture": {
   "count": 38,
-  "bytes": 164860,
+  "bytes": 151140,
   "files": {
    "desk.glb": {
     "bytes": 4268,
@@ -144,34 +144,35 @@
     },
     "clips": []
    },
-   "chairDesk.glb": {
-    "bytes": 6688,
+   "chairOffice.glb": {
+    "bytes": 13216,
     "tris": {
-     "chairDesk_fabric": 92,
-     "chairDesk_graphite": 496
+     "chairOffice_aluminium": 424,
+     "chairOffice_fabric": 800,
+     "chairOffice_graphite": 232
     },
     "clips": []
    },
    "computerScreen.glb": {
-    "bytes": 3272,
+    "bytes": 3352,
     "tris": {
-     "computerScreen_graphite": 58,
+     "computerScreen_graphite": 70,
      "computerScreen_screen": 2
     },
     "clips": []
    },
    "computerKeyboard.glb": {
-    "bytes": 21416,
+    "bytes": 2900,
     "tris": {
-     "computerKeyboard_graphite": 337,
-     "computerKeyboard_metalDark": 1963
+     "computerKeyboard_graphite": 4,
+     "computerKeyboard_metalDark": 28
     },
     "clips": []
    },
    "computerMouse.glb": {
-    "bytes": 4288,
+    "bytes": 2476,
     "tris": {
-     "computerMouse_graphite": 176
+     "computerMouse_metalDark": 71
     },
     "clips": []
    },

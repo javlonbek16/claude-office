@@ -43,7 +43,10 @@ export const DEVICE_MODELS = ["computerScreen", "computerKeyboard", "computerMou
 // Sukut to'plam (kenney) bilan to'liq ish joyi — eski import'lar va testlar uchun
 export const DEVICES = {
   desk:             { size: [1.44, 0.753, 0.769], at: [0, 0.83] },
-  chairDesk:        { size: [0.657, 1.191, 0.616], at: [0, -0.02] },
+  // stul (barcha xodimlar, team-lead ham): o'zimiz yasagan ofis stuli (CC0, tools/assets/blender/office_chair.py). Pivot va
+  // o'rindiq tepasi (SEAT_TOP) avvalgi Kenney chairDesk bilan bir xil — o'tirish kalibrlashi o'zgarmaydi. Pivot bbox markazida
+  // emas (suyanchiq orqaga chiqadi): old cheti (stol tomoni) pivotdan 0.32 m.
+  chairOffice:      { size: [0.621, 1.218, 0.699], at: [0, -0.02] },
   computerScreen:   DEVICE_SETS.kenney.computerScreen,
   computerKeyboard: DEVICE_SETS.kenney.computerKeyboard,
   computerMouse:    DEVICE_SETS.kenney.computerMouse,
@@ -76,7 +79,7 @@ export function stationAnchors(set = DEVICE_SETS.kenney) {
     mouse: { x: ms.at[0], y: DESK_H + ms.size[1], z: ms.at[1] },
     screen: { x: sc.at[0], y: DESK_H + P.y, z: sc.at[1] + P.z },
     screenN: { x: 0, y: Math.sin(P.tilt), z: -Math.cos(P.tilt) },
-    seat: { x: D.chairDesk.at[0], y: SEAT_TOP, z: D.chairDesk.at[1] },
+    seat: { x: D.chairOffice.at[0], y: SEAT_TOP, z: D.chairOffice.at[1] },
   };
 }
 const ANCHORS = new Map(Object.values(DEVICE_SETS).map((set) => [set, Object.freeze(stationAnchors(set))]));
@@ -94,7 +97,7 @@ export function laptopAnchors() {
     touchpad: { x: L.at[0] + L.pad.x, y: top, z: L.at[1] + L.pad.z },
     screen: { x: L.at[0], y: DESK_H + P.y, z: L.at[1] + P.z },
     screenN: { x: 0, y: Math.sin(P.tilt), z: -Math.cos(P.tilt) },
-    seat: { x: DEVICES.chairDesk.at[0], y: SEAT_TOP, z: DEVICES.chairDesk.at[1] },
+    seat: { x: DEVICES.chairOffice.at[0], y: SEAT_TOP, z: DEVICES.chairOffice.at[1] },
   };
 }
 const LEAD_ANCHORS = Object.freeze(laptopAnchors());
@@ -134,7 +137,7 @@ export function computeLayout(nPods, devices = DEVICE_SETS.kenney) {
     const L = (lx, lz) => toWorld(x, z, ry, lx, lz);
     const D = DEVICES;
     put("desk", ...L(...D.desk.at), ry);
-    const chair = put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);   // indeks: stul o'tirgan odam bo'yiga moslashadi (new.js)
+    const chair = put("chairOffice", ...L(...D.chairOffice.at), ry + Math.PI);   // indeks: stul o'tirgan odam bo'yiga moslashadi (new.js)
     if (lead) put("laptop", ...L(...LEAD_LAPTOP.at), ry + LEAD_LAPTOP.ry, DESK_H);
     else for (const n of DEVICE_MODELS) put(n, ...L(...devices[n].at), ry, DESK_H);
     if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, DESK_H);
