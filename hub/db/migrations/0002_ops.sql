@@ -516,8 +516,8 @@ BEGIN
   RETURN 'ok';
 END $$;
 
--- RLS yordamchisi: joriy tenant faol (active) bo'lsa true. Definer (co_auth) — workspaces siyosatlari ichida o'zini
--- qayta chaqirib rekursiyaga tushmasligi uchun; tenant yo'q yoki topilmasa — false (fail-closed)
+-- RLS yordamchilari (definer co_auth — workspaces siyosatlari ichida o'zini qayta chaqirib rekursiyaga tushmasligi uchun);
+-- tenant yo'q yoki topilmasa — false (fail-closed). tenant_writable: active; tenant_not_suspended: active yoki paused
 CREATE FUNCTION app.tenant_writable()
   RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -525,27 +525,38 @@ AS $$
   SELECT coalesce((SELECT w.status = 'active' FROM app.workspaces w WHERE w.id = app.current_tenant()), false)
 $$;
 
+CREATE FUNCTION app.tenant_not_suspended()
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT coalesce((SELECT w.status <> 'suspended' FROM app.workspaces w WHERE w.id = app.current_tenant()), false)
+$$;
+
 REVOKE ALL ON FUNCTION auth.resolve_session(bytea), auth.resolve_device(bytea), auth.resolve_guest_link(bytea),
   auth.user_workspaces(), auth.ops_workspaces_by_email(text), auth.revoke_tenant_tokens(uuid), app.set_paused(boolean),
-  app.tenant_writable() FROM PUBLIC;
+  app.tenant_writable(), app.tenant_not_suspended() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth.resolve_session(bytea), auth.resolve_device(bytea), auth.resolve_guest_link(bytea),
-  auth.user_workspaces(), app.set_paused(boolean), app.tenant_writable() TO co_app;
+  auth.user_workspaces(), app.set_paused(boolean), app.tenant_writable(), app.tenant_not_suspended() TO co_app;
 GRANT EXECUTE ON FUNCTION auth.ops_workspaces_by_email(text), auth.revoke_tenant_tokens(uuid) TO co_opsdef;
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA auth, app FROM co_auth;
 
--- paused/suspended tenantda co_app faqat o'qiydi (security M-16a O'rta-2): har tenant jadvalida RESTRICTIVE INSERT/UPDATE/DELETE.
--- Hub tekshiruviga qo'shimcha himoya qatlami. Definer funksiyalar (delete/restore, set_paused, ops) boshqa rol nomidan — ta'sir yo'q
+-- Holat bo'yicha DB himoya qatlami (security M-16a O'rta-2, architect delta): co_app uchun RESTRICTIVE INSERT/UPDATE/DELETE.
+-- suspended → yozish yo'q (o'qish bor). paused → connector ulanib turadi, hub oxirgi holatni (agents/offices/notifications,
+-- devices.last_seen_at) yozaveradi; foydalanuvchi yozishini paused'da hub bloklaydi. Yangi kirish yo'llari (mehmon havolasi,
+-- taklif) esa faqat active'da — INSERT tenant_writable() bilan (juftlash/qabul definer'larda allaqachon active talab qilinadi).
+-- audit_log ro'yxatda YO'Q: audit hech qachon bloklanmaydi. Definer funksiyalar boshqa rol nomidan — ta'sir yo'q
 DO $$
-DECLARE t text;
+DECLARE t text; ins text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['workspaces', 'memberships', 'invitations', 'devices', 'offices', 'agents', 'notifications',
-                           'guest_links', 'guest_link_offices', 'subscriptions', 'entitlements', 'audit_log'] LOOP
-    EXECUTE format('CREATE POLICY status_no_insert ON app.%I AS RESTRICTIVE FOR INSERT TO co_app WITH CHECK (app.tenant_writable())', t);
+                           'guest_links', 'guest_link_offices', 'subscriptions', 'entitlements'] LOOP
+    ins := CASE WHEN t IN ('invitations', 'guest_links', 'guest_link_offices') THEN 'app.tenant_writable()' ELSE 'app.tenant_not_suspended()' END;
+    EXECUTE format('CREATE POLICY status_no_insert ON app.%I AS RESTRICTIVE FOR INSERT TO co_app WITH CHECK (%s)', t, ins);
     EXECUTE format('CREATE POLICY status_no_update ON app.%I AS RESTRICTIVE FOR UPDATE TO co_app
-                      USING (app.tenant_writable()) WITH CHECK (app.tenant_writable())', t);
-    EXECUTE format('CREATE POLICY status_no_delete ON app.%I AS RESTRICTIVE FOR DELETE TO co_app USING (app.tenant_writable())', t);
+                      USING (app.tenant_not_suspended()) WITH CHECK (app.tenant_not_suspended())', t);
+    EXECUTE format('CREATE POLICY status_no_delete ON app.%I AS RESTRICTIVE FOR DELETE TO co_app USING (app.tenant_not_suspended())', t);
   END LOOP;
 END $$;
 

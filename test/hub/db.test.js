@@ -247,8 +247,9 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
          AND (c.relname = 'workspaces' OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id'))`);
     assert.ok(gp.length >= APP_TABLES.length);
     for (const r of gp) {
-      assert.deepEqual(r.pols, ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read",
-        "status_no_delete", "status_no_insert", "status_no_update"], r.t);
+      const guest = ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read"];
+      // audit_log holat bo'yicha hech qachon bloklanmaydi (0002, architect delta)
+      assert.deepEqual(r.pols, r.t === "audit_log" ? guest : [...guest, "status_no_delete", "status_no_insert", "status_no_update"], r.t);
     }
     // Ko'rinishlar (view) RLS'ni chetlab o'tadi — bizning sxemalarda bo'lmasin
     const { rows: views } = await mig.query("SELECT c.oid::regclass::text AS v FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') AND n.nspname IN ('app', 'auth', 'billing', 'meta')");

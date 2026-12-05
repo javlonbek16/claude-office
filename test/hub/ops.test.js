@@ -46,7 +46,11 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     await db.withUser(null, (tx) => tx.query("SELECT auth.pairing_start($1, $2, NULL)", [sha(`dev-${key}`), sha(`uc-${key}`)]));
     const device = await db.withUser(user, async (tx) => (await tx.query("SELECT auth.pairing_approve($1, $2) AS d", [sha(`uc-${key}`), tenant])).rows[0].d);
     await db.withUser(null, (tx) => tx.query("SELECT * FROM auth.pairing_poll($1, $2)", [sha(`dev-${key}`), sha(`tok-${key}`)]));
-    await db.withTenant(tenant, user, (tx) => tx.query("INSERT INTO app.guest_links (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day')", [tenant, sha(`guest-${key}`)]));
+    await db.withTenant(tenant, user, async (tx) => {
+      await tx.query("INSERT INTO app.guest_links (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day')", [tenant, sha(`guest-${key}`)]);
+      const office = (await tx.query("INSERT INTO app.offices (tenant_id, device_id, local_key) VALUES ($1, $2, 'main') RETURNING id", [tenant, device])).rows[0].id;
+      await tx.query("INSERT INTO app.agents (tenant_id, office_id, agent_id, role_key, status) VALUES ($1, $2, 'a1', 'coder', 'idle')", [tenant, office]);
+    });
     await db.withUser(null, (tx) => tx.query("SELECT auth.create_guest_session($1, $2, NULL, NULL)", [sha(`guest-${key}`), sha(`gs-${key}`)]));
     T[key] = { email, user, tenant, device };
   }
@@ -345,6 +349,13 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     const wa = await writes(T.a.tenant, T.a.user);
     assert.match(wa.ins, /row-level security policy "status_no_insert"/);
     assert.deepEqual({ ...wa, ins: null }, { read: 1, upd: 0, del: 0, ins: null });
+    // suspended: hub snapshot'i (agents/devices) ham rad; audit esa hech qachon bloklanmaydi
+    const hubWrites = (tenant) => db.withTenant(tenant, null, async (tx) => ({
+      agents: (await tx.query("UPDATE app.agents SET status = 'busy', updated_at = now()")).rowCount,
+      devices: (await tx.query("UPDATE app.devices SET last_seen_at = now(), connector_version = '1.2.3'")).rowCount,
+      audit: (await tx.query("INSERT INTO app.audit_log (tenant_id, actor_type, action) VALUES ($1, 'system', 'session.open')", [tenant])).rowCount,
+    }));
+    assert.deepEqual(await hubWrites(T.a.tenant), { agents: 0, devices: 0, audit: 1 });
     // co_app holat ustunlariga yoza olmaydi
     await assert.rejects(db.withTenant(T.a.tenant, T.a.user, (tx) => tx.query("UPDATE app.workspaces SET status = 'active', status_reason = NULL WHERE id = $1", [T.a.tenant])), /permission denied/);
     // Owner suspended'dan o'zi chiqa olmaydi
@@ -357,7 +368,9 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await paused(T.b.tenant, T.b.user, true), "ok");
     assert.equal(await migOne("SELECT status || '/' || status_reason || '/' || status_changed_by_kind AS s FROM app.workspaces WHERE id = $1", [T.b.tenant]), "paused/customer_request/owner");
     assert.equal((await anon("SELECT * FROM auth.resolve_device($1)", [sha("tok-b")]))[0].workspace_status, "paused");
+    // paused: mehmon havolasi (yangi kirish) — rad; connector snapshot'i va audit — o'tadi
     assert.match((await writes(T.b.tenant, T.b.user)).ins, /row-level security/);
+    assert.deepEqual(await hubWrites(T.b.tenant), { agents: 1, devices: 1, audit: 1 });
     assert.equal(await paused(T.b.tenant, T.b.user, false), "ok");
     assert.equal(await migOne("SELECT status || coalesce(status_reason, '-') AS s FROM app.workspaces WHERE id = $1", [T.b.tenant]), "active-");
     assert.equal((await writes(T.b.tenant, T.b.user)).ins, "ok");
