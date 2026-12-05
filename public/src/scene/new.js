@@ -13,7 +13,7 @@ import { createCameraRig, PX_PER_M_REF } from "./render/camera.js";
 import { isClick, isTouchpadPan, wheelZoomFactor, PAD_STREAM_MS } from "./render/controls-map.js";
 import { labelPrio, pinned } from "./render/label-prio.js";
 import { readTokens, STATE } from "./world/palette.js";
-import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
+import { computeLayout, podsFor, POD_SEATS, DEVICE_SETS } from "./world/layout.js";
 import { createRoomMaterials, buildRoom, updateWallVisibility } from "./world/room.js";
 import { logoTexture } from "./world/textures.js";
 import { normalizeBrand, brandVisible, checkLogoBlob, LOGO_MAX_PX } from "./world/brand.js";
@@ -95,6 +95,7 @@ export function createScene(container, opts = {}) {
   agents.setShadows(pipe.Q.humanShadow);
 
   // ---------------------------------------------------------------- holat
+  let devices = DEVICE_SETS.kenney;                     // ish joyi qurilmalari to'plami (faol paketda "devices" bo'lsa — o'shaniki)
   let layout = null, room = null, furn = null, lib = null, nPods = 0, sess, lastKey = "", services = [], lastSnap = null;
   const seats = new Map();                              // role → {lead:true} | {n}
   let invalid = true, disposed = false, holdRender = 0, firstLayout = true, atHome = true;
@@ -105,7 +106,7 @@ export function createScene(container, opts = {}) {
 
   function rebuild(pods) {
     nPods = pods;
-    layout = computeLayout(nPods);
+    layout = computeLayout(nPods, devices);
     if (room) room.dispose();
     room = timed("room", () => buildRoom(layout, M));
     world.add(room.group);
@@ -216,13 +217,18 @@ export function createScene(container, opts = {}) {
     emit("progress", { loaded: l, total: t, ratio: Math.min(0.99, l / t), stage });
   }
   rebuild(1);
+  // personaj paketi — bitta so'rov: mebel (ish joyi qurilmalari) va odamlar yuklovchisi shu natijani ishlatadi
+  const packP = resolveCharacterPack();
   (async () => {
     try {
       if (opts.debug) console.log("[scene] furniture…");
-      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err), (loaded, total) => progress("furniture", loaded, total));
+      // personaj paketi manifestida "devices" bo'lsa (OW) — ish joyi qurilmalari o'sha paketdan (layout to'plami ham)
+      const devBase = packP.then((m) => (m && typeof m.devices === "string" ? packRoot + m.devices : null));
+      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err), (loaded, total) => progress("furniture", loaded, total), devBase);
       if (disposed) return;
       if (lib.__catalog) kmat.setPalette(lib.__catalog.palette);
-      rebuildFurniture();
+      if (DEVICE_SETS[lib.__devices] !== devices) { devices = DEVICE_SETS[lib.__devices]; rebuild(nPods); }
+      else rebuildFurniture();
       pipe.renderer.shadowMap.needsUpdate = true;
       holdRender++;
       timed("compileWorldSync", () => 0);
@@ -262,7 +268,7 @@ export function createScene(container, opts = {}) {
   // paket topilmasa yoki yuklanmasa — UBC. Faol paket manifesti: "pack" hodisasi va stats().pack (credits oynasi uchun).
   // dev: opts.owUrl / opts.owFemaleUrl — "url,url" (OW paketida sukut ro'yxat o'rniga); opts.ow === false — doim UBC (eski ?ow=0)
   async function loadPeople() {
-    const m = await resolveCharacterPack();
+    const m = await packP;
     if (m && m.loader === "ow") {
       const base = opts.owBase ?? packRoot + m.base;
       const list = (v, names) => (v ? String(v).split(",").filter(Boolean) : names.map((n) => `${base}${n}.glb`));

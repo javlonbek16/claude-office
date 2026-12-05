@@ -6,6 +6,7 @@ import { C } from "../world/palette.js";
 import { canvasTex } from "../world/textures.js";
 import { mat } from "../world/room.js";
 import { loadGLB } from "../assets.js";
+import { DEVICE_MODELS, DEVICE_SETS } from "../world/layout.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
@@ -51,27 +52,53 @@ export function createFurnitureMaterials(glassMat) {
   return get;
 }
 
-/** Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi). */
-export async function loadFurniture(base, onError, onProgress) {
+/** GLB → mesh bo'laklari [{geo, mat (palitra sloti), local}] (bitta model). */
+async function loadParts(url) {
+  const g = await loadGLB(url);
+  g.scene.updateMatrixWorld(true);
+  const parts = [];
+  // quantization dekvantlash matritsasi node transformida — instance matritsasiga ko'paytiriladi
+  g.scene.traverse((o) => { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material.name, local: o.matrixWorld.clone() }); });
+  return parts;
+}
+
+/**
+ * Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi).
+ * devicesBase — personaj paketining ish joyi qurilmalari papkasi (pack.json "devices"; string, null yoki Promise — paket hali
+ * aniqlanayotgan bo'lsa qolgan mebel parallel yuklanadi): monitor/klaviatura/sichqoncha shu yerdan, hammasi yoki hech biri —
+ * catalog.json "set" (layout.js DEVICE_SETS kaliti) noma'lum yoki biror GLB yuklanmasa, sukut (Kenney) qurilmalari olinadi
+ * (aralash to'plam qo'l/ekran kontaktini buzadi). Natija: lib.__devices — ishlatilgan to'plam kaliti.
+ */
+export async function loadFurniture(base, onError, onProgress, devicesBase = null) {
   let done = 0;
-  const lib = {};
-  let catalog = null;
-  try { const r = await fetch(`${base}catalog.json`); if (r.ok) catalog = await r.json(); } catch (err) { onError && onError("catalog.json", err); }
-  lib.__catalog = catalog;
-  onProgress && onProgress(0, MODELS.length);
-  await Promise.all(MODELS.map(async (n) => {
-    try {
-      const g = await loadGLB(`${base}${n}.glb`);
-      g.scene.updateMatrixWorld(true);
-      const parts = [];
-      // quantization dekvantlash matritsasi node transformida — instance matritsasiga ko'paytiriladi
-      g.scene.traverse((o) => { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material.name, local: o.matrixWorld.clone() }); });
-      lib[n] = parts;
-    } catch (err) { onError && onError(n, err); }
-    onProgress && onProgress(++done, MODELS.length);
+  const lib = { __devices: "kenney" };
+  const tick = (k = 1) => { done += k; onProgress && onProgress(done, MODELS.length); };
+  const load = (names) => Promise.all(names.map(async (n) => {
+    try { lib[n] = await loadParts(`${base}${n}.glb`); } catch (err) { onError && onError(n, err); }
+    tick();
   }));
+  const devices = Promise.resolve(devicesBase).catch(() => null)
+    .then((b) => (b ? loadDeviceSet(b, onError) : null))
+    .then((set) => { if (!set) return load(DEVICE_MODELS); Object.assign(lib, set.parts); lib.__devices = set.id; tick(DEVICE_MODELS.length); });
+  try { const r = await fetch(`${base}catalog.json`); if (r.ok) lib.__catalog = await r.json(); } catch (err) { onError && onError("catalog.json", err); }
+  lib.__catalog ??= null;
+  onProgress && onProgress(done, MODELS.length);
+  await Promise.all([load(MODELS.filter((n) => !DEVICE_MODELS.includes(n))), devices]);
   lib.wallSconce = wallSconceParts();
   return lib;
+}
+
+/** Paket qurilmalari: {id, parts: {computerScreen, …}} yoki null (to'plam noma'lum / fayl yetishmaydi). */
+async function loadDeviceSet(base, onError) {
+  try {
+    const r = await fetch(`${base}catalog.json`, { credentials: "same-origin" });
+    const cat = r.ok ? await r.json() : null;
+    const id = cat && cat.set;
+    if (!id || !Object.hasOwn(DEVICE_SETS, id)) throw new Error(`qurilmalar to'plami noma'lum: ${id}`);
+    const parts = {};
+    await Promise.all(DEVICE_MODELS.map(async (n) => { parts[n] = await loadParts(`${base}${n}.glb`); }));
+    return { id, parts };
+  } catch (err) { onError && onError(`qurilmalar (${base})`, err); return null; }
 }
 
 /** Devor chirog'i: grafit taglik + abajur ("lamp" sloti). Kod geometriyasi (Kenney'da devor chirog'i yo'q).
