@@ -589,7 +589,14 @@ export function createScene(container, opts = {}) {
     // draw() animating'ni yangilagan bo'lishi mumkin (idle → busy): rejim chizilgandan keyin qayta baholanadi
     const live = now < interactiveUntil || animating || Math.abs(eveningTarget - evening) > 1e-3 || fx.envelopes.active;
     if (live || invalid || holdRender) wake();
-    else mode = "idle";                                // loop to'xtadi — stats() darhol idle/0 ko'rsatsin
+    else { mode = "idle"; armIdleWake(); }            // loop to'xtadi — stats() darhol idle/0 ko'rsatsin
+  }
+  // idle 0 fps: keyingi idle poza almashinuvida (agents.nextWake) bitta kadr — u o'tish (~1 s) davomida loop'ni o'zi ushlaydi
+  let idleWakeT = 0;
+  function armIdleWake() {
+    clearTimeout(idleWakeT);
+    const at = agents.nextWake();
+    if (at < Infinity) idleWakeT = setTimeout(() => { idleWakeT = 0; invalid = true; wake(); }, Math.max(0, at * 1000 - performance.now()) + 20);
   }
   function draw(now) {
     const dt = lastDraw ? Math.min(0.1, (now - lastDraw) / 1000) : 0.016;
@@ -722,6 +729,7 @@ export function createScene(container, opts = {}) {
       disposed = true;
       cancelAnimationFrame(raf);
       clearInterval(todTimer);
+      clearTimeout(idleWakeT);
       ro && ro.disconnect();
       document.removeEventListener("visibilitychange", onVis);
       canvas.removeEventListener("pointerdown", onDown);

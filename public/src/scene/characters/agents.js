@@ -10,6 +10,56 @@ import { diamondScale, zzzScale } from "../fx/scale.js";
 const HELPER_SLOTS = [[-0.72, 0.55], [0.72, 0.55], [-0.72, 1.25], [0.72, 1.25]];   // ish joyi lokal (x, z)
 const SETTLE = 0.7;                                     // holat almashgandan keyin animatsiya o'tishi (s)
 
+// Idle pozalari almashinuvi (K1): idle xodim pozasi vaqt o'tishi bilan almashadi — "maket" tuyg'usi yo'qolsin. Hodisaga
+// asoslangan: poza 40–90 s turadi (cho'zilish — qisqa, 6–40 s), almashish IDLE_BLEND s suyak blend; faqat shu oynada kadr
+// chiziladi, qolgan vaqt 0 fps — new.js nextWake() bo'yicha bitta kadr uyg'otadi. Almashishlar umumiy IDLE_SLOT s'lik
+// slotlarga tekislanadi (+ ≤ IDLE_STAGGER s seed bo'yicha siljish — hamma bir vaqtda qimirlamasin): 12 xodimda ham kadr
+// oynasi ≤ 1 marta / 30 s, ya'ni hamma idle'da o'rtacha ≤ 1 fps. Reduced motion — blendsiz. Jadval seed + almashish raqami
+// bo'yicha deterministik (test qilinadi).
+export const IDLE = { LAP: 0, NAPE: 1, CHIN: 2, STRETCH: 3, READ: 4 };
+export const IDLE_BLEND = 0.7, IDLE_SLOT = 30, IDLE_STAGGER = 0.2;
+// "Iyak kaftda" aylanishda yo'q: OW'da ham ko'rsatkich barmoq uchi iyakka 5–6 mm kiradi (pose-probe, 12 dan 1) — tuzatilgach yoqiladi
+const CHIN_IN_CYCLE = false;
+const mix32 = (x) => { x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return (x ^ (x >>> 16)) >>> 0; };
+const frac = (seed, n, salt) => mix32((seed ^ Math.imul(n + 1, 0x9e3779b1) ^ salt) >>> 0) / 4294967296;
+/**
+ * n-poza qachon almashadi (s, `now` bilan bir xil soat): kamida xom turish vaqti (cho'zilish 6–10, qolganlar 40–60), keyin
+ * eng yaqin umumiy slot chegarasi + seed siljishi → amalda 40–90 s (cho'zilish 6–40 s).
+ */
+export function idleDue(now, seed, n, pose) {
+  const f = frac(seed, n, 0x51ed), hold = pose === IDLE.STRETCH ? 6 + 4 * f : 40 + 20 * f;
+  return Math.ceil((now + hold) / IDLE_SLOT) * IDLE_SLOT + IDLE_STAGGER * frac(seed, 0, 0x2b9d);
+}
+/**
+ * Keyingi idle poza (hozirgisidan farqli). chin — "iyak kaftda" ruxsatmi (faqat Office Worker: UBC'da bosh barmoq tomoqqa
+ * kiradi, VIS-08). Cho'zilish kamroq (~15 %) va ketma-ket ikki marta bo'lmaydi.
+ */
+export function nextIdlePose(seed, n, cur, chin) {
+  const opts = [[IDLE.LAP, 3], [IDLE.NAPE, 2], [IDLE.READ, 3], [IDLE.STRETCH, 1.5]];
+  if (chin) opts.push([IDLE.CHIN, 2]);
+  const ok = opts.filter(([p]) => p !== cur), sum = ok.reduce((s, [, w]) => s + w, 0);
+  let r = frac(seed, n, 0x7a3c) * sum;
+  for (const [p, w] of ok) if ((r -= w) < 0) return p;
+  return ok[ok.length - 1][0];
+}
+
+// Suyaklar lokal holati (blend uchun): har suyak [quaternion, position]
+const _qb = new THREE.Quaternion();
+function snapBones(H, out) {
+  let i = 0;
+  for (const b of Object.values(H.bones)) { const s = (out[i++] ||= [new THREE.Quaternion(), new THREE.Vector3()]); s[0].copy(b.quaternion); s[1].copy(b.position); }
+  return out;
+}
+function restoreBones(H, snap) {
+  let i = 0;
+  for (const b of Object.values(H.bones)) { const s = snap[i++]; b.quaternion.copy(s[0]); b.position.copy(s[1]); }
+  H.root.updateMatrixWorld(true);
+}
+function blendBones(H, from, k) {   // suyak = from → hozirgi (k 0..1)
+  let i = 0;
+  for (const b of Object.values(H.bones)) { const s = from[i++]; b.quaternion.copy(_qb.copy(s[0]).slerp(b.quaternion, k)); b.position.lerpVectors(s[1], b.position, k); }
+}
+
 // Ish joyi kontakt nuqtalari (TA-2 kontrakti, layout.js → st.anchors): ish joyi LOKAL tizimi, metr; origin = st.x,0,st.z,
 // +z — monitor tomoni, +x — xodimning CHAP tomoni. kbL/kbR — klaviatura tepasidagi kaft nuqtalari, mouse — sichqoncha
 // tepasi (ixtiyoriy), screen — displey old markazi. layout anchor bermasa — hozirgi qurilmalar joyidan stub.
@@ -206,6 +256,60 @@ function chinOnFist(H, dirW, sd = "r") {
   return true;
 }
 
+/**
+ * Idle pozasi (IDLE.*): son ustida / qo'llar ensada (orqaga suyangan) / iyak kaftda / cho'zilish / ekrandan o'qish (o'ng qo'l
+ * sichqonchada) — sukut kamerada siluet farqi. L, dirW — ish joyi lokal → dunyo (step ichidagi yordamchilar).
+ */
+function idlePose(H, e, pose, t, A, L, dirW) {
+  if (pose === IDLE.NAPE) {
+    leanForward(H, -0.16);
+    const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
+    const sh = headShapeOf(H), pad = HAIR_PAD[e.look.hairStyle] ?? 0.015, collar = COLLAR_PAD[e.look.outfit] || 0;
+    for (const sd of ["l", "r"]) {
+      const sg = sd === "l" ? 1 : -1;
+      const w = hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1), fwd = dirW(-sg, 0.3, 0), palm = dirW(0, 0, 1);
+      for (let i = 0; ; i++) {
+        armIK(H, sd, w, pole);
+        orientHand(H, sd, fwd, palm);
+        resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
+        if (i === 4 || !sh || headPush(H, sd, sh, pad, collar, _d2) < 0.002) break;
+        w.add(_d2.multiplyScalar(1.1));
+      }
+    }
+    lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
+  } else if (pose === IDLE.CHIN) {
+    leanForward(H, 0.3);
+    restOnLap(H, dirW, "l");
+    if (!chinOnFist(H, dirW, "r")) restOnLap(H, dirW, "r");
+    lookAt(H, L(A.screen.x + Math.sin(t * 0.25 + e.phase) * 0.4, A.screen.y, A.screen.z), 0.5);
+  } else if (pose === IDLE.STRETCH) {
+    // cho'zilish: orqaga egilib, qo'llar bosh tepasida (bilaklar bosh tepasidan biroz yuqorida, kaftlar tepaga), tirsaklar yonga
+    leanForward(H, -0.22);
+    const hd = H.bones.Head.getWorldPosition(new THREE.Vector3()), k = H.model.scale.y;
+    for (const sd of ["l", "r"]) {
+      const sg = sd === "l" ? 1 : -1;
+      armIK(H, sd, hd.clone().add(dirW(0.075 * sg, 0.3 * k, -0.04)), dirW(sg, 0.1, -0.35));
+      orientHand(H, sd, dirW(-sg, 0.35, 0), dirW(0, 1, 0));
+      resetFingers(H, sd); curlFingers(H, sd, () => 0.3, 0.1);
+    }
+    lookAt(H, L(0, 1.55, 2), 0.35);
+  } else if (pose === IDLE.READ) {
+    // ekrandan o'qish: biroz engashgan, o'ng qo'l sichqonchada (scroll), chap qo'l son ustida, nigoh ekran bo'ylab sekin
+    leanForward(H, 0.14);
+    restOnLap(H, dirW, "l");
+    const lap = !!A.touchpad, M = A.mouse || A.touchpad;
+    if (M) {
+      const key = L(M.x, M.y, M.z + (lap ? 0 : 0.035)), top = M.y - (lap ? 0 : 0.004), fwd = dirW(0.18, 0.22, 1);
+      reachAssist(H, "r", wristGuess(key, top, fwd));
+      placeHand(H, "r", key, top, fwd, dirW(-0.12, -1, 0.2), dirW(-0.55, -1, -0.35), () => 0);
+    } else restOnLap(H, dirW, "r");
+    lookAt(H, L(A.screen.x + Math.sin(t * 0.2 + e.phase) * 0.15, A.screen.y + 0.03, A.screen.z), lap ? LAPTOP_GAZE : 0.55);
+  } else {
+    restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
+    lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
+  }
+}
+
 // O'tirish: UBC klipi chanoqni ildizdan SIT_BACK orqada, SIT_LIFT pastda qo'yadi. Boshqa rig (Office Worker) o'z
 // kalibrlashini beradi (H.sit: klipdagi chanoq joyi) — chanoq o'rindiq tepasida, markazidan biroz oldinda bo'ladi.
 // k — stul masshtabi (pivot — pol, o'rindiq tepasi seat.y·k): OW chanoqni o'rindiqqa qo'yadi, UBC klipi sukut stulga
@@ -301,6 +405,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       playState(e.H, e.state, 0.35);
     }
     e.settle = SETTLE;
+    // idle'ga kirdi: joriy poza yana bir muddat turadi (holat almashinuvi klip fade bilan — poza blend kerak emas)
+    if (e.state === "idle" && prev !== "idle") { e.idle.k = 1; e.idle.next = idleDue(performance.now() / 1000, e.seed, e.idle.n, e.idle.pose); }
     if (prev !== e.state) emitActivity(e);
   }
 
@@ -356,6 +462,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       if (!e) {
         e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(alias[a.role] || a.role), seed: hashStr(a.role), persona: personaOf(hashStr(a.role)), phase: (hashStr(a.role) % 1000) / 160,
           helpers: [], lastMsg: "", anchorOff: a.state === "waiting" ? 1.3 : 0.45, talkUntil: 0 };
+        e.idle = { pose: e.persona.idle, from: e.persona.idle, k: 1, n: 0, next: Infinity };   // idle poza almashinuvi (K1)
         ents.set(a.role, e);
         buildBody(e);
         applyState(e, null);
@@ -397,6 +504,12 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       syncBlobs();
     },
     head: headOf,
+    /** Keyingi idle poza almashinuvi vaqti (performance.now()/1000 s) yoki Infinity — 0 fps'da new.js shu paytga bitta kadr uyg'otadi */
+    nextWake() {
+      let at = Infinity;
+      for (const e of ents.values()) if (e.state === "idle" && e.H) at = Math.min(at, e.idle.next);
+      return at;
+    },
     /** Yorliq anchor'i: bosh + offset (waiting'da romb ustida) yoki stol */
     anchor(role, kind = "head", offsetY = 0, out = new THREE.Vector3()) {
       const e = ents.get(role);
@@ -427,6 +540,14 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
         e.anchorOff += (target - e.anchorOff) * Math.min(1, dt * 6);
         if (Math.abs(target - e.anchorOff) > 0.01) animating = true;
         const H = e.H;
+        if (s === "idle" && H) {
+          const c = e.idle;
+          if (now >= c.next) {   // poza almashadi; reduced motion — blendsiz (shu kadrning o'zi chiziladi)
+            c.from = c.pose; c.pose = nextIdlePose(e.seed, c.n, c.pose, CHIN_IN_CYCLE && !!H.sit); c.n++;
+            c.k = motion ? 0 : 1; c.next = idleDue(now, e.seed, c.n, c.pose);
+          }
+          if (c.k < 1) { c.k = Math.min(1, c.k + dt / IDLE_BLEND); animating = true; }
+        }
         if (H) {
           H.setLod(lod);
           updateAnim(H, dt);
@@ -473,32 +594,15 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           } else if (s === "off") {
             sleepSeated(H, e, t, motion, dirW);
           } else {
-            // idle pozasi (seed bo'yicha): son ustida / qo'llar ensada (orqaga suyangan) / iyak kaftda — sukut kamerada siluet farqi
-            if (P.idle === 1) {
-              leanForward(H, -0.16);
-              const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
-              const sh = headShapeOf(H), pad = HAIR_PAD[e.look.hairStyle] ?? 0.015, collar = COLLAR_PAD[e.look.outfit] || 0;
-              for (const sd of ["l", "r"]) {
-                const sg = sd === "l" ? 1 : -1;
-                const w = hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1), fwd = dirW(-sg, 0.3, 0), palm = dirW(0, 0, 1);
-                for (let i = 0; ; i++) {
-                  armIK(H, sd, w, pole);
-                  orientHand(H, sd, fwd, palm);
-                  resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
-                  if (i === 4 || !sh || headPush(H, sd, sh, pad, collar, _d2) < 0.002) break;
-                  w.add(_d2.multiplyScalar(1.1));
-                }
-              }
-              lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
-            } else if (P.idle === 2) {
-              leanForward(H, 0.3);
-              restOnLap(H, dirW, "l");
-              if (!chinOnFist(H, dirW, "r")) restOnLap(H, dirW, "r");
-              lookAt(H, L(A.screen.x + Math.sin(t * 0.25 + e.phase) * 0.4, A.screen.y, A.screen.z), 0.5);
-            } else {
-              restOnLap(H, dirW);   // klipda qo'llar son ichiga kirib ketardi (ayollarda ayniqsa) — kaft son ustida yotadi
-              lookAt(H, L(Math.sin(t * 0.4 + e.phase) * 1.5, 1.1, 2), 0.5);   // idle: sekin atrofga qaraydi
-            }
+            const c = e.idle;
+            if (c.k < 1) {   // poza almashinuvi: eski poza → yangi poza, suyaklar bo'yicha blend (ikkalasi ham IK bilan hisoblanadi)
+              const base = snapBones(H, e.snapBase ||= []);
+              idlePose(H, e, c.from, t, A, L, dirW);
+              const from = snapBones(H, e.snapFrom ||= []);
+              restoreBones(H, base);
+              idlePose(H, e, c.pose, t, A, L, dirW);
+              blendBones(H, from, THREE.MathUtils.smootherstep(c.k, 0, 1));
+            } else idlePose(H, e, c.pose, t, A, L, dirW);
           }
           H.root.updateMatrixWorld(true);
         }
