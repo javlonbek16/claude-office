@@ -200,7 +200,7 @@ Men, Owner sifatida, workspace va ma'lumotlarimni butunlay o'chirmoqchiman.
 
 1. **Biznes modeli:** yopiq SaaS yoki open-core (lokal versiya ochiq va bepul, bulut/jamoa pullik)? README va ROADMAP §4 hozir "open source" deydi.
 2. **Mahsulot chegarasi:** biz o'z rollar/jamoa freymvorkimizni (cpanel + rollar) sotamizmi yoki **istalgan** Claude Code sessiyasini kuzatadigan panelni? Ikkinchisi bozorni kengaytiradi, lekin Agent View bilan to'g'ridan-to'g'ri raqobat.
-3. **Narx va to'lov:** Free / Pro $12 / Team $20·o'rin ma'qulmi? Provayder: Paddle/Lemon Squeezy (global, soliqni o'zi hal qiladi) yoki Payme/Click (UZ)? Qaysi yuridik shaxs nomidan sotiladi?
+3. **Narx va to'lov:** Free / Pro $12 / Team $20·o'rin ma'qulmi? Provayder: Paddle/Lemon Squeezy (global, soliqni o'zi hal qiladi) yoki Payme/Click (UZ)? Qaysi yuridik shaxs nomidan sotiladi? (Q6 hal qilindi; yuridik shaxs va Lemon Squeezy yopilishi — §11.)
 4. **Masofadan boshqarish MVP'dami:** BA+security tavsiyasi — MVP'da ruxsat javobi/task bor, lekin connector'da sukut bo'yicha o'chiq (mijoz lokal yoqadi), terminal ko'zgusi yo'q, E2E ko'zgu beta'da. Muqobil: MVP butunlay faqat-ko'rish (xavfsizroq, qiymati past) yoki ko'zgu MVP'dayoq E2E'siz (tezroq, xavfliroq). Kengaytirilgan vizyon bilan tavsiya o'zgarmaydi — §10.4.
 5. **Birinchi segment:** yakka dasturchi (Pro) yoki jamoa/kompaniya (Team)? Ustuvorlik va marketing shunga qarab.
 
@@ -257,6 +257,31 @@ Hamma segment uchun umumiy: bitta ekranda "kim nima qilyapti / kim tasdiq kutyap
 - Dasturchi bo'lmagan foydalanuvchining asosiy ishi aynan **task berish + tasdiqlash + natijani ko'rish**; faqat-ko'rish MVP keng vizyon uchun qiymatsiz bo'ladi.
 - E2E'siz ko'zgu — yo'q: shartnoma, CV, moliya ma'lumoti bulutda ochiq o'tishi keng segment uchun qabul qilib bo'lmaydi.
 - Ikki aniqlik: (a) "lokal yoqish" CLI bayrog'i emas, connector o'rnatuvchisida bitta tushunarli belgi (galochka) va izoh bo'lsin; (b) beta'dagi E2E ishning ustuvorligi "terminal ko'zgusi" emas, **natija (artefakt) ko'rinishi** bo'lsin — u dasturchiga ham, boshqalarga ham kerak, terminal esa faqat dasturchiga.
+
+## 11. To'lov oluvchi va yuridik shaxs (Q11, BA, 2026-12-05)
+
+> Holat: veb-manbalar bo'yicha dastlabki tahlil, **yuridik maslahat emas**. Soliq stavkalari va valyuta tartibi buxgalter/huquqshunos (Q5) tomonidan tasdiqlanishi kerak. Payme/Click API maydonlari kodda tekshirilmagan.
+
+**Asosiy xulosa:** Lemon Squeezy endi variant emas — 16.11.2026 dan yangi do'kon ro'yxatdan o'tkazilmaydi, 31.03.2027 da to'lov qabul qilish to'xtaydi; vorisi Stripe Managed Payments O'zbekistonni qo'llamaydi. Q6 dagi "hamma provayder" amalda **Paddle (chet el mijozlari, USD) + Payme/Click (O'zbekiston mijozlari, so'm)** bo'ladi.
+
+| Savol | Javob | Ishonch |
+|---|---|---|
+| Payme merchant uchun kim bo'lishi mumkin | Yuridik shaxs (MChJ va h.k.) yoki **YaTT**. Hujjatlar: guvohnoma, pasport nusxasi, bank rekvizitlari, sayt/ilovalar ro'yxati; tushum faqat hisob-raqamga. O'zini o'zi band qilgan shaxs shartlarda tilga olinmagan | yuqori (Payme umumiy shartlari) |
+| Click merchant | Yuridik shaxs, YaTT, **o'zini o'zi band qilgan shaxs** ham (shartnomasiz). Hisob-raqam + MFO, IKPU, QQS holati kerak | o'rta (Click Business sayti) |
+| YaTT yetadimi | **Ha** — ikkala provayder uchun MChJ shart emas. MChJ faqat keyin kerak: hammuassis/investor, IT Park imtiyozlari (YaTT rezident bo'la oladimi — manbalar bir-biriga zid) | o'rta |
+| Soliq rejimi | YaTT: aylanmadan olinadigan soliq (2026 yil manbalarida yillik 1 mlrd so'mgacha 1% deyiladi — **buxgalter tasdiqlasin**). IT Park rezidenti: 2028 gacha soliqlardan ozod, ajratma 1–3% (eksport ulushiga bog'liq). Xizmat eksporti: aylanma soliqdan ozod/0% QQS, bir tomonlama eksport ESF | past–o'rta |
+| Fiskal chek | **Majburiy** — Payme/Click orqali har bir to'lovga chek (OFD orqali Soliq qo'mitasiga). API orqali beriladi: Payme — to'lov tafsiloti (`detail`: IKPU kodi, qadoq kodi, QQS foizi) CheckPerformTransaction yoki receipts.create'da, chekni Payme virtual kassasi chiqaradi (kassa/ePOS ulanishi kerak); Click — OFD ma'lumotini to'lovdan keyin yuborish (ofd_data, kodda tekshirilmagan). Chet el kompaniyasi IKPU noto'g'ri bo'lsa Payme shartnomani bekor qilishi mumkin | yuqori (chek majburiyati), o'rta (Click API) |
+| Chet el mijozidan USD | **Payme/Click — yo'q**: hisob-kitob faqat so'mda, asosan UZCARD/HUMO; chet el kartasi bilan to'lash amalda ishlamaydi. Chet el mijozlari → Paddle (USD). Payme/Click uchun narx so'mda belgilanadi | yuqori |
+| Paddle to'lov oluvchisi | **Jismoniy shaxs (Individual / sole trader) ham mumkin** — biznes tekshiruvisiz; shaxs (pasport, manzil) va domen tekshiruvi; saytda sotuvchi nomi bilan shartlar, maxfiylik, qaytarish sahifalari. O'zbekiston sotuvchi mamlakatlari ro'yxatida bor. To'lov USD bank o'tkazmasi | o'rta–yuqori (Paddle Help Center) |
+| Paddle tushumini O'zbekistonda olish | YaTT sifatida — xizmat eksporti (shartnoma tashqi savdo tizimida ro'yxatdan o'tishi, 180 kun ichida valyuta tushumi talab qilinishi mumkin). Jismoniy shaxs sifatida — xorijiy daromad, deklaratsiya. **Huquqshunos (Q5) hal qilsin** | past |
+
+**Tavsiya (BA):**
+1. **Bitta YaTT** (Javlonbek nomidan) ochish — Payme va Click uchun yetadi, Paddle'ga ham "Individual" sifatida shu nom bilan ulanish (nom saytdagi bilan bir xil bo'lsin). MChJ — investor yoki IT Park kerak bo'lganda.
+2. MVP: Paddle (M-9b — faqat Paddle, Lemon Squeezy adapteri chiqariladi; ~1 kun tejaladi). M-9c (Payme/Click) — YaTT + merchant shartnomasi + IKPU kodi tayyor bo'lgach.
+3. M-9c bahosiga fiskal chek qo'shilsin: Payme tafsiloti va Click OFD yuborish (+≈1 kishi-kun, PM/SA baholasin). Kerakli ma'lumot: "dasturiy ta'minot/SaaS obunasi" uchun IKPU va qadoq kodi (tasnif.soliq.uz), QQS foizi.
+4. Huquqshunos/buxgalterga 3 savol: YaTT soliq stavkasi va eksport tartibi; Paddle tushumi YaTT yoki jismoniy shaxsga; YaTT IT Park rezidenti bo'la oladimi.
+
+Manbalar: Payme umumiy shartlari https://cdn.payme.uz/terms/ru/general_conditions_new.html · Payme Business https://business.payme.uz/ru · Payme API (detail, IKPU) https://developer.help.paycom.uz/metody-merchant-api/checktransaction/ , https://developer.help.paycom.uz/metody-subscribe-api/receipts.create/ · Click Business https://business.click.uz/ru · Lemon Squeezy yopilishi https://www.lemonsqueezy.com/blog/saying-goodbye-to-lemon-squeezy · Paddle tekshiruv https://www.paddle.com/help/start/account-verification/what-is-account-verification , mamlakatlar https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle · O'zini o'zi band qilganlar (UP-50) https://www.gazeta.uz/ru/2025/03/27/self-employed/ · IT Park 2026 https://azma.uz/tpost/lgoty-it-kompaniyam-uzbekistan-it-park-2026 · YaTT soliqlari 2026 https://habr.com/ru/articles/816019/ · Fiskallashtirish https://www.gazeta.uz/ru/2022/11/01/fiscalization-of-payments/ · Eksport ESF https://leaderaudit.uz/vat-exported-services
 
 ## Manbalar (raqobatchilar, 2026)
 
