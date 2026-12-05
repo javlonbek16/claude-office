@@ -109,6 +109,7 @@ Men, Owner/Admin sifatida, o'z mashinamni workspace'ga ulab, undagi ofislarni pa
 - QM-2.6: Tarif limitidan ortiq mashina ulashga urinishda panel kodni tasdiqlamaydi (limit tasdiqlash paytida tekshiriladi) va "Tarifni oshiring" xabari chiqadi; connector'dagi kod muddati tugaguncha kutadi.
 - QM-2.7: Mashinada tashqaridan kiruvchi port ochilmaydi (faqat chiquvchi ulanish) — security tekshiradi.
 - QM-2.8: Yangi o'rnatilgan connector'da masofadan yozish o'chiq: paneldan ruxsat javobi/task yuborilsa connector rad etadi va panel "yozish bu mashinada o'chiq" deb ko'rsatadi. Yoqish faqat mashinaning o'zida (lokal buyruq) mumkin; paneldan yoqib bo'lmaydi.
+- QM-2.9: Juftlash kodi tasdiq oynasida workspace nomi, mashina nomi (hostname), OS va taxminiy joy/IP ko'rinadi, mashina faqat "Ulash" tugmasi bosilgach ulanadi. Kodni faqat shu workspace'ning Owner/Admin'i o'z akkauntidan kiritadi, sotuv operatori kiritmaydi. Bu RFC 8628 phishing himoyasi (M-3 backend, M-6 frontend; BA + be-2, 05.12).
 
 ### US-3 Jonli ofisni ko'rish va boshqarish
 Men, workspace a'zosi sifatida, istalgan brauzerdan ofisdagi xodimlar holatini real vaqtda ko'rmoqchiman.

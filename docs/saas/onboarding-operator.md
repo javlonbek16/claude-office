@@ -52,10 +52,10 @@ Bu qo'llanma kimlar uchun emas: Linux'da terminal bilan ishlay oladigan dasturch
 | 3 | **Tizimga qarab tayyorlov** (§6): Windows — WSL2 Ubuntu terminali; macOS — Terminal; Linux — terminal | mijoz | terminal ochiq |
 | 3a | Claude Code yo'q bo'lsa: rasmiy yo'riqnoma (docs.anthropic.com, Claude Code → o'rnatish) bo'yicha o'rnatiladi, keyin mijoz `claude` ni ishga tushirib brauzerda **o'zi** login qiladi. Operator login oynasiga qaramaydi | mijoz | `claude` ishlaydi |
 | 4 | Panelda "Mashina qo'shish" → o'rnatish buyrug'ini nusxalash (`curl -fsSL https://‹hub-domen›/install.sh \| bash`) va terminalga joylashtirish | mijoz | skript ishga tushdi |
-| 5 | Skript tekshiradi: Node 22+, `claude` bor va login qilingan, OS (Linux / macOS / WSL2). Keyin connector paketini o'rnatadi. Tekshiruvdan o'tmasa 2-kod bilan to'xtaydi va nima qilishni aytadi (§7) | skript | barcha tekshiruvlar "OK" |
-| 6 | Skript juftlash kodi (XXXX-XXXX) va havolani chiqaradi. Mijoz **o'z** panelida "Mashinalar → Ulash" bo'limiga kodni kiritadi. Skript tasdiqni kutadi | mijoz | 30 s ichida panelda **online** (QM-2.2) |
-| 7 | Connector servis sifatida yoqiladi: Linux/WSL2 — `claude-office-connector.service` (systemd user), macOS — LaunchAgent `com.claude-office.connector`. Tekshirish: `co-connector status` | skript | qayta yuklashdan keyin ham ishlaydi |
-| 8 | Birinchi ofisni ochish (paket bo'yicha) va panelda 3D'da ko'rsatish | mijoz + operator | ofis 5 s ichida ro'yxatda (QM-2.3) |
+| 5 | Skript tekshiradi: Node 22+, `claude` bor va login qilingan, OS (Linux / macOS / WSL2), tmux. tmux yo'q bo'lsa o'zi o'rnatadi: Linux/WSL2'da apt orqali (sudo parolini mijoz o'zi kiritadi), macOS'da brew orqali. Keyin connector paketini o'rnatadi. Tekshiruvdan o'tmasa (masalan Node yoki Claude login yo'q, macOS'da brew yo'q) 2-kod bilan to'xtaydi va nima qilishni aytadi (§7) | skript | barcha tekshiruvlar "OK" |
+| 6 | Skript juftlash kodi (XXXX-XXXX) va havolani chiqaradi. Mijoz **o'z** panelida "Mashinalar → Ulash" bo'limiga kodni kiritadi. Tasdiq oynasida workspace nomi, mashina nomi, OS va taxminiy joy/IP'ni tekshirib, "Ulash"ni bosadi (QM-2.9). Skript tasdiqni kutadi | mijoz | 30 s ichida panelda **online** (QM-2.2) |
+| 7 | Connector servis sifatida yoqiladi: Linux/WSL2 — `claude-office-connector.service` (systemd user) va `loginctl enable-linger`, macOS — LaunchAgent `com.claude-office.connector`. WSL2'da qo'shimcha ravishda Windows Task Scheduler'da "logon'da" vazifa yaratiladi (*tekshirilmoqda*, §6). Tekshirish: `co-connector status` | skript | qayta yuklashdan keyin ham ishlaydi |
+| 8 | Skript "Birinchi ofisni ochaymi? (H/y)" deb so'raydi va papkani taklif qiladi (sukut `~/ClaudeOffice/Ofis-1`). Ofis sukut paketi bilan **lokal** ochiladi, keyin operator uni panelda 3D'da ko'rsatadi. Paneldan ofis yaratilmaydi, chunki bu masofadan yozish bo'ladi (QM-2.8) | mijoz + operator | ofis 5 s ichida ro'yxatda (QM-2.3) |
 | 9 | Qisqa ko'rsatma: holatlar, bildirishnoma, offline nimani anglatadi, masofadan yozish (o'chiq) | operator | savollar yo'q |
 | 10 | O'chirish yo'lini ko'rsatish (§9) va yordam kanali | operator | mijoz biladi |
 | 11 | CRM'ga yozish (§11) | operator | yozuv bor |
@@ -71,14 +71,15 @@ Bu qo'llanma kimlar uchun emas: Linux'da terminal bilan ishlay oladigan dasturch
   1. Ubuntu terminalida `/etc/wsl.conf` fayliga `[boot]` bo'limi va `systemd=true` qatori yoziladi. Buning uchun sudo kerak, Ubuntu parolini mijoz o'zi kiritadi.
   2. Windows PowerShell'da `wsl --shutdown` bajariladi va Ubuntu qayta ochiladi.
   3. O'rnatish buyrug'i qayta ishga tushiriladi.
-- **Muhim cheklov:** WSL2 Windows'ning ichida ishlaydi. Windows uxlasa yoki WSL to'xtatilsa, ofis panelda offline bo'ladi. Buni mijozga oldindan aytish kerak.
+- **Avtomatik ishga tushish (tekshirilmoqda):** skript WSL2'ni aniqlasa, Windows Task Scheduler'da foydalanuvchi darajasidagi "logon'da" vazifa yaratadi (admin kerak emas). U WSL'ni ko'taradi, keyin systemd connector'ni ishga tushiradi. M-17 smoke'da ishlamasa, MVP zaxirasi: mijozga "kompyuter qayta yoqilgach Ubuntu oynasini bir marta oching" deb aytiladi.
+- **Muhim cheklov:** WSL2 Windows'ning ichida ishlaydi. Windows uxlasa, ofis panelda offline bo'ladi. Buni mijozga oldindan aytish kerak.
 
 **macOS.**
-- Terminal ilovasi ochiladi. Xizmat foydalanuvchi LaunchAgent'i bo'lib ishlaydi, sudo kerak emas. Node yoki Homebrew yo'q bo'lsa, skript ko'rsatmasiga amal qilinadi.
+- Terminal ilovasi ochiladi. Xizmat foydalanuvchi LaunchAgent'i bo'lib ishlaydi va login bo'lganda o'zi ishga tushadi, sudo kerak emas. Node yoki Homebrew yo'q bo'lsa, skript ko'rsatma chiqarib to'xtaydi (2-kod). Ko'rsatmaga amal qilinadi va skript qayta ishga tushiriladi.
 - Tizim xavfsizlik oynalari chiqsa (fon jarayoni, tarmoq ruxsati), mijoz o'zi tasdiqlaydi.
 - Mijozga aytiladi: macOS uchun bu dastlabki qo'llab-quvvatlash, muammo bo'lsa yordam kanaliga yozsin.
 
-**Linux.** Terminal ochiladi, alohida tayyorlov kerak emas. Xizmat `systemd --user` bilan ishlaydi. Login qilmasdan ham ishlashi uchun `loginctl enable-linger` kerak (skript yoqadi, §10 savol 3).
+**Linux.** Terminal ochiladi, alohida tayyorlov kerak emas. Xizmat `systemd --user` bilan ishlaydi. Login qilmasdan ham ishlashi uchun skript `loginctl enable-linger` ni o'zi yoqadi (odatda sudo'siz). Yoqilmasa ham skript to'xtamaydi: "connector faqat siz tizimga kirganingizda ishlaydi" degan ogohlantirish chiqaradi va `co-connector status` ham shuni ko'rsatadi. `--no-linger` bayrog'i bilan bu qadam o'tkazib yuboriladi.
 
 ## 7. Tez-tez uchraydigan muammolar
 
@@ -90,7 +91,7 @@ Bu qo'llanma kimlar uchun emas: Linux'da terminal bilan ishlay oladigan dasturch
 | Skript "systemd yo'q" deydi (3-kod) | WSL2'da systemd o'chiq | §6, Windows bo'limidagi alohida qadam |
 | Panel kodni qabul qilmaydi, "Tarifni oshiring" deydi | Tarif mashina limiti (Free — 1, Pro — 3) | Eski mashinani o'chirish yoki tarifni oshirish (QM-2.6) |
 | Kod kiritildi, lekin 30 s da online bo'lmadi | Proxy/firewall chiquvchi WSS'ni bloklaydi | Boshqa tarmoqdan sinab ko'riladi; korporativ bo'lsa IT bo'limiga hub domeni yoziladi |
-| Qayta yuklashdan keyin offline | Servis yoqilmagan (WSL'da systemd o'chiq, Linux'da linger yo'q, macOS'da agent yuklanmagan) yoki WSL ishga tushmagan | `co-connector status`, kerak bo'lsa `co-connector restart`. WSL'da Ubuntu oynasini bir marta ochish kerak bo'lishi mumkin (§10 savol 4) |
+| Qayta yuklashdan keyin offline | Servis yoqilmagan (WSL'da systemd o'chiq, Linux'da linger yoqilmagan, macOS'da agent yuklanmagan) yoki WSL ishga tushmagan | `co-connector status` ogohlantirishini o'qing, kerak bo'lsa `co-connector restart`. WSL'da Task Scheduler vazifasi ishlamasa, Ubuntu oynasini bir marta oching (§6) |
 | Ofis ro'yxatda yo'q | Ofis (tmux sessiyasi) ochilmagan | Birinchi ofis ochiladi (5-jadval, 8-qadam) |
 | Panel "yozish bu mashinada o'chiq" deydi | Bu xato emas, sukut sozlama (QM-2.8) | Mijoz xohlasa, mashinaning o'zida lokal yoqadi |
 
@@ -106,15 +107,16 @@ Muammo hal bo'lmasa, mijoz `co-connector logs --lines 200` natijasini yoki log f
 
 ## 10. Ochiq savollar va ziddiyatlar
 
-Hal bo'ldi (backend-2, 05.12): ishga tushirish usuli, buyruqlar (`install`, `pair`, `status`, `logs`, `restart`, `uninstall`), chiqish kodlari (0 / 2 / 3 / 4), log joyi, servis nomlari. M-17 boshlanganda interfeys shu bo'yicha qotiriladi.
+Hal bo'ldi (05.12):
+- backend-2: ishga tushirish usuli, buyruqlar (`install`, `pair`, `status`, `logs`, `restart`, `uninstall`), chiqish kodlari (0 / 2 / 3 / 4), log joyi, servis nomlari, linger (skript yoqadi, `--no-linger`), tmux (skript o'rnatadi), birinchi ofis (`--office <papka>`, `--no-office`). M-17 boshlanganda interfeys shu bo'yicha qotiriladi.
+- SA: juftlash device-code oqimi bilan ishlaydi. QM-2.1/2.6 yangilangan.
+- PM + BA: kodni faqat mijoz kiritadi, tasdiq oynasi talablari QM-2.9 da. Birinchi ofis skriptda lokal ochiladi (decisions.md).
 
 Ochiq:
-1. **Ziddiyat — juftlash yo'nalishi:** `product.md` QM-2.1/2.6 da "panel kod beradi, connector kiritadi" deyilgan. Rejadagi device-code oqimida (RFC 8628, security T5) esa kodni skript chiqaradi, uni panelda kiritiladi. Qo'llanma device-code bo'yicha yozilgan. QM-2.1/2.6 ni yangilash kerak: limitda panel kodni qabul qilmaydi. **SA/PM tasdiqlasin.**
-2. **Operator mijoz panelida kod kiritmasin:** backend-2 xabarida "mijoz yoki operator web'da login qiladi" deyilgan. BA tavsiyasi — faqat mijoz kiritadi (§4). Panel kod tasdiqlash oynasida workspace nomini ko'rsatsin, shunda noto'g'ri workspace'ga ulanib qolmaydi (UI talabi, frontend).
-3. Linux'da `loginctl enable-linger`ni skript o'zi yoqadimi yoki ko'rsatma beradimi?
-4. WSL2: Windows qayta yuklangandan keyin WSL avtomatik ishga tushmaydi. Mijoz Ubuntu'ni qo'lda ochishi kerakmi yoki skript Windows tomonida avtomatik ishga tushirishni sozlaydimi? Bu "doim online" va'dasiga ta'sir qiladi.
-5. Skript tmux va birinchi ofisni (paket) o'zi o'rnatadimi yoki bu alohida qadammi?
-6. `curl | bash` usuli — M-15 security ko'rigida: skript imzosi yoki checksum'i, HTTPS majburiy.
+1. WSL2 avtomatik ishga tushishi (Task Scheduler) — backend-2 M-17 smoke'da tekshiradi. Ishlamasa §6 dagi zaxira qo'llaniladi.
+2. Keyingi ofislarni paneldan qo'shish (backend-2 rejasida M-6) QM-2.8 ga zid, chunki bu masofadan yozish. Istisno qilish kerakmi — roadmap Q3 da security bilan ko'riladi. Hal bo'lguncha keyingi ofislar ham lokal ochiladi.
+3. `curl | bash` usuli — M-15 security ko'rigida: skript imzosi yoki checksum'i, HTTPS majburiy.
+4. Yordam kanali — sotuv bo'limi belgilaydi.
 
 ## 11. Uchrashuvdan keyin — CRM yozuvi
 
@@ -125,7 +127,8 @@ Har uchrashuvdan keyin quyidagilar yoziladi: sana; operator; OS va versiya; WSL2
 - QM-17.1: Toza Ubuntu 22.04 mashinada qo'llanmaning §5 qadamlari bo'yicha mashina 30 daqiqadan kam vaqtda panelda online bo'ladi va birinchi ofis 3D'da ko'rinadi.
 - QM-17.2: Toza Windows 11 + WSL2 (Ubuntu) da xuddi shunday. WSL2 o'rnatish vaqti 30 daqiqaga kirmaydi, agar u uchrashuvdan oldin bajarilgan bo'lsa.
 - QM-17.3: macOS'da (smoke) o'rnatish, juftlash va launchd servisi ishlaydi. Qayta yuklashdan keyin mashina 60 s ichida online bo'ladi.
-- QM-17.4: Linux va WSL2'da qayta yuklashdan keyin mashina operatorsiz online bo'ladi.
+- QM-17.4: Linux va WSL2'da qayta yuklashdan keyin mashina operatorsiz online bo'ladi. WSL2'da Task Scheduler ishlamasa, natija QA hisobotida yoziladi va §6 dagi zaxira qo'llaniladi.
+- QM-17.10: Skript oxirida birinchi ofisni so'raydi. "H" javobida `~/ClaudeOffice/Ofis-1` papkasida ofis ochiladi va 5 s ichida panelda chiqadi. `--no-office` berilsa ofis ochilmaydi.
 - QM-17.5: §7 jadvalidagi har bir belgi uchun skript tushunarli xabar va hujjatdagi chiqish kodini beradi: Node yo'q yoki Claude login yo'q — 2; WSL2'da systemd o'chiq — 3; juftlash muddati o'tdi — 4. Tarif limitida panel aniq xabar ko'rsatadi. Xabarlar qo'llanmadagi ko'rsatmaga mos keladi.
 - QM-17.6: `uninstall --purge`dan keyin mashinada connector jarayoni, servisi, tokeni va konfiguratsiyasi qolmaydi, ofis fayllari esa saqlanadi. Paneldan o'chirilgan mashina qayta ulana olmaydi.
 - QM-17.7: Uchrashuv davomida operator ekranida parol, login ma'lumoti, API kaliti yoki juftlash kodi chatda yozma ko'rinishda paydo bo'lmaydi (qo'llanmani o'qib tekshiriladi; rol o'yinida sinaladi).
