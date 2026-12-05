@@ -1,6 +1,6 @@
 # Claude Office SaaS — operator boshqaruvi (operator konsoli va operator ofisi)
 
-> Muallif: system-architect · 2026-12-05 · Asos: `main` febb3db · Holat: **qoralama**. Qabul qilinsa `docs/adr.md` ga ADR-0030 bo'lib yoziladi (qoralama §9 da).
+> Muallif: system-architect · 2026-12-05 · Asos: `main` febb3db · Holat: **tasdiqlangan** (foydalanuvchi, 2026-12-05) — `docs/adr.md` ADR-0030.
 > Bog'liq: `architecture.md` §3, §4, §5, §7 (ADR-0028); `security.md`; `db-schema.md` §1 (`co_breakglass`), `devices.connector_version`/`frozen_at`, `subscriptions`; `roadmap.md` M-9, M-10, M-11, M-12, B-7.
 > BA va security inputi (05.12): §8, hujjatga kiritilgan.
 
@@ -130,10 +130,10 @@ Roadmap'dagi joyi: M-16 — MVP oxirida, M-9 (billing, muzlatish manbasi) va M-1
 - **BA (05.12):** to'lov o'tmasa muzlatish yo'q (product QM-6.3/6.4 — mening qoralamamdagi `billing` sababi bilan ziddiyat edi, BA varianti qabul qilindi). Holatlar: suiiste'mol → `suspended`, mijoz so'rovi → `paused`. Majburiy yangilanish ≥ 14 kun, teshikda darhol (faqat yozish bloklanadi). Owner audit'da muzlatish, ochish, pauza, break-glass va majburiy versiyani ko'radi; global kill-switch — banner va status sahifada. MVP'ga qo'shildi: tenant qidiruvi, holat sahifasi, tizim banneri, ToS suiiste'mol bandi. Hammasi O-1…O-11 ga kiritildi.
 - **Security (05.12):** P0-a EXECUTE PUBLIC'dan olinadi + definer egasi alohida rol + tenant audit'ga faqat funksiya orqali (§5.1); P0-b `suspended` da ochiq WS darhol uziladi + test (O-3, M-16e); P0-c pending action payload xeshi TOTP'ga bog'lanadi, audit'da TRUNCATE yo'q, hash-zanjir yoki off-box (§5.3, §5.4); device-code fishingi (§5.2). Agent tokeni: har agentga alohida, `ops:read`/`ops:propose`, ≤ 24 soat, node identity. MVP'da TOTP yetarli, WebAuthn beta. Operator VM talablari (§6). Break-glass UI beta, MVP'da sukut bo'yicha o'chiq.
 
-## 9. ADR-0030 qoralamasi
+## 9. ADR-0030 (tasdiqlangan, `docs/adr.md` dagi nusxa asosiy)
 
 **ADR-0030 — SaaS operator boshqaruvi: yopiq admin API + operator ofisi (dogfooding)**
-- Sana: 2026-12-05 · Holat: Qoralama (system-architect; team-lead/foydalanuvchi tasdig'i kutilmoqda)
+- Sana: 2026-12-05 · Holat: Qabul qilingan (foydalanuvchi, 2026-12-05)
 - Kontekst: sotilgan ofislarni (tenantlarni) boshqarish kerak: ro'yxat, muzlatish, connector versiyasi, kill-switch, support, audit. Roadmap'da faqat DB break-glass bor edi. Foydalanuvchi g'oyasi: buni o'zimizning Claude office orqali boshqarish.
 - Qaror: hub'da alohida `ops-server` (xususiy tarmoq, alohida `co_ops` roli, faqat SECURITY DEFINER metadata funksiyalari), alohida operator akkauntlari (TOTP majburiy, step-up), `co-ops` CLI. Operator ofisi — bizning VM'dagi Claude office, agentlari faqat `ops:read`; yozuvchi amal = agent taklifi + odam tasdig'i. Har amal `ops.audit` da, tenantga ta'sir qilgani tenant `audit_log` ida ham. Hub ops-server'ga bog'liq emas (sozlamalar DB'da). MVP: tenant qidiruvi va ro'yxati, `suspended`/`paused` holatlari (to'lov — M-9 grace → Free, operator muzlatmaydi), kill-switch + tizim banneri, min connector versiyasi (≥ 14 kun muhlat), audit. Veb-konsol, support UI va break-glass UI — beta (MVP'da break-glass sukut bo'yicha o'chiq).
 - Rad etilgan: hub web'ida admin bayrog'i (mijoz bilan umumiy hujum yuzasi); tayyor admin vosita to'g'ridan-to'g'ri DB'ga (RLS va audit chetlab o'tiladi).
