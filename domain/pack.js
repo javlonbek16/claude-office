@@ -15,7 +15,8 @@ const REL = /^(?!\/)(?!.*\.\.)[A-Za-z0-9_./-]+$/;      // public/ ga nisbatan yo
  * Majburiy: id, kind, version (semver), name {uz, en}, author, source (biz|hamjamiyat|mijoz), minPlatform (semver),
  * license {spdx, commercial: boolean, file, attribution: [{title, author, url, license, changes?}] (≥1)}, files (≥1).
  * kind=character qo'shimcha: loader (ubc|ow), base, looks (yo'l yoki "builtin:<nom>").
- * Ixtiyoriy: license.notes, signature (keyinroq), base (props uchun).
+ * Ixtiyoriy: license.notes, signature (keyinroq), base (props uchun), devices (personaj: ish joyi qurilmalari papkasi —
+ * catalog.json + computerScreen/Keyboard/Mouse.glb; sahna Kenney qurilmalari o'rniga shularni yuklaydi, fayllari files[] da).
  */
 export function validatePack(p) {
   const e = [];
@@ -46,6 +47,7 @@ export function validatePack(p) {
     if (!LOADERS.includes(p.loader)) e.push(`loader: ${LOADERS.join("|")}`);
     if (!str(p.base)) e.push("base majburiy (personaj)");
     if (!str(p.looks) || !(p.looks.startsWith("builtin:") || REL.test(p.looks))) e.push("looks: rol → ko'rinish xaritasi (yo'l yoki builtin:<nom>)");
+    if (p.devices != null && (!str(p.devices) || !REL.test(p.devices) || !p.devices.endsWith("/"))) e.push("devices: '/' bilan tugaydigan nisbiy yo'l");
   }
   return e;
 }

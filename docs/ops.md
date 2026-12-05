@@ -294,7 +294,7 @@ kill %1; tools/qa/sandbox.sh down
 
 `CO_CHARACTER_PACK` va `CO_BRAND_*` build vaqtida artefaktga yoziladi: `cpanel-office restart` ularni yo'qotmaydi, lekin keyingi deploy env'siz bo'lsa sukutga qaytadi. Shuning uchun doimiy qiymatlar repodan tashqarida, `guest.env` yonida turadi — `tools/deploy.sh` har deploy'da (oddiy va `--ref` yo'li, staging build va smoke) o'qiydi.
 
-- Bir martalik yaratish (shaxsiy jonli — OW personajlari va brend nomi):
+- Bir martalik yaratish (shaxsiy jonli — OW personajlari, ular bilan birga Fab monitor/klaviatura/sichqoncha (paket `devices`), va brend nomi):
   `umask 077; mkdir -p ~/.config/claude-office; printf 'CO_CHARACTER_PACK=ow\nCO_BRAND_NAME="ISHONCH IT"\n' > ~/.config/claude-office/build.env`
 - Yo'l: `${XDG_CONFIG_HOME:-~/.config}/claude-office/build.env` (testlar — `DEPLOY_BUILD_ENV`). Fayl yo'q — avvalgidek (preflight'da bitta qator "yo'q — sukut").
 - Oq ro'yxat: `CO_BRAND_NAME` (≤ 32 Unicode kod nuqtasi, `brand.js` `NAME_MAX`; locale'ga bog'liq emas), `CO_BRAND_ACCENT` (`#rgb`/`#rrggbb`), `CO_BRAND_LOGO` (≤ 1024 belgi), `CO_CHARACTER_PACK` (`domain/pack.js` id: `[a-z0-9][a-z0-9-]{1,40}`; paket borligini `build.sh` tekshiradi). Bo'sh qiymat = sukut.

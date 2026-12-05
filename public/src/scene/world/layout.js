@@ -18,15 +18,35 @@ const AISLE_X = 1.8, AISLE_Z = 2.0;
 const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 1.3, BACK = 1.8, FRONT = 1.8;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
-// Ish joyi qurilmalari. size = public/models/furniture/catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
-// at = model markazining ish joyidagi lokal [x, z]. Monitor/klaviatura/sichqoncha — Kenney Furniture Pack (CC0, tijoriy build uchun toza):
-// monitor 62 sm (27"), klaviatura 44×14 sm, sichqoncha 7×11 sm (furniture.json _scale).
+// Ish joyi qurilmalari. size = mebel catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
+// at = model markazining ish joyidagi lokal [x, z]. Monitor/klaviatura/sichqoncha to'plami personaj paketiga bog'liq (DEVICE_SETS):
+//   kenney — sukut, Kenney Furniture Pack (CC0, tijoriy build uchun toza): monitor 62 sm (27"), klaviatura 44×14 sm, sichqoncha 7×11 sm;
+//   fab — OW paketi (pack.json "devices", public/models/ow/devices/catalog.json "set"): Fab Office Worker 2 (CC BY, notijoriy):
+//         monitor 58 sm (24"), klaviatura 46×16 sm, sichqoncha 7×9 sm.
+// panel — catalog.json computerScreen.display (furniture.mjs GLB'ning "screen" yuzasidan hisoblaydi; test tenglikni tekshiradi):
+//   markaz balandligi y va z (model lokal, old tomon −Z), eni, qiya balandligi, qiyaligi (tepa orqaga, rad).
+export const DEVICE_SETS = Object.freeze({
+  kenney: {
+    computerScreen:   { size: [0.616, 0.461, 0.163], at: [0, 1.0] },
+    computerKeyboard: { size: [0.442, 0.032, 0.139], at: [0, 0.6] },
+    computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
+    panel: { y: 0.2686, z: 0.0001, w: 0.5945, h: 0.3664, tilt: 0.1396 },
+  },
+  fab: {
+    computerScreen:   { size: [0.583, 0.374, 0.1], at: [0, 1.0] },
+    computerKeyboard: { size: [0.459, 0.013, 0.157], at: [0, 0.6] },
+    computerMouse:    { size: [0.071, 0.025, 0.093], at: [-0.29, 0.6] },
+    panel: { y: 0.2214, z: 0.0143, w: 0.5471, h: 0.2872, tilt: 0.1513 },
+  },
+});
+export const DEVICE_MODELS = ["computerScreen", "computerKeyboard", "computerMouse"];
+// Sukut to'plam (kenney) bilan to'liq ish joyi — eski import'lar va testlar uchun
 export const DEVICES = {
   desk:             { size: [1.44, 0.753, 0.769], at: [0, 0.83] },
   chairDesk:        { size: [0.657, 1.191, 0.616], at: [0, -0.02] },
-  computerScreen:   { size: [0.616, 0.461, 0.163], at: [0, 1.0] },
-  computerKeyboard: { size: [0.442, 0.032, 0.139], at: [0, 0.6] },
-  computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
+  computerScreen:   DEVICE_SETS.kenney.computerScreen,
+  computerKeyboard: DEVICE_SETS.kenney.computerKeyboard,
+  computerMouse:    DEVICE_SETS.kenney.computerMouse,
 };
 export const DESK_H = DEVICES.desk.size[1];
 // Team-lead ish joyi: monitor/klaviatura/sichqoncha o'rniga laptop — xodim qarshisida, klaviatura qo'l ostida
@@ -39,29 +59,27 @@ export const LEAD_LAPTOP = {
   deck: 0.0181, keys: { x: 0.042, z: -0.027 }, pad: { x: 0.038, z: -0.1205 },
   panel: { y: 0.1201, z: 0.1025, w: 0.3136, h: 0.1747, tilt: Math.atan2(0.0713, 0.1595) },
 };
-// Monitor displeyi = catalog.json computerScreen.display (furniture.mjs GLB'ning "screen" yuzasidan hisoblaydi; test tenglikni
-// tekshiradi): markaz balandligi y va z (model lokal, old tomon −Z), eni, qiya balandligi, qiyaligi (tepa orqaga, rad).
 // SEAT_TOP — o'rindiq yostig'i tepasi. SCREEN_GAP — fx kod ekrani displeydan shuncha oldinda (normal bo'ylab, QA VIS-08: ≤ 2 mm).
-const SCREEN_PANEL = { y: 0.2686, z: 0.0001, w: 0.5945, h: 0.3664, tilt: 0.1396 }, SEAT_TOP = 0.458, SCREEN_GAP = 0.0015;
+const SEAT_TOP = 0.458, SCREEN_GAP = 0.0015;
 
 /**
  * Kontakt nuqtalari (ish joyi lokal tizimida, metr): kbL/kbR — klaviatura tepa yuzasidagi kaft nuqtalari,
  * mouse — sichqoncha tepasi markazi, screen — displey old markazi, seat — o'rindiq tepasi markazi.
  * IK: H.root (st.x, 0, st.z, ry = st.ry) → H.root.localToWorld(a).
  */
-export function stationAnchors() {
-  const D = DEVICES, kb = D.computerKeyboard, ms = D.computerMouse, sc = D.computerScreen;
+export function stationAnchors(set = DEVICE_SETS.kenney) {
+  const D = DEVICES, kb = set.computerKeyboard, ms = set.computerMouse, sc = set.computerScreen, P = set.panel;
   const kbTop = DESK_H + kb.size[1];
   return {
     kbL: { x: kb.at[0] + 0.09, y: kbTop, z: kb.at[1] },
     kbR: { x: kb.at[0] - 0.09, y: kbTop, z: kb.at[1] },
     mouse: { x: ms.at[0], y: DESK_H + ms.size[1], z: ms.at[1] },
-    screen: { x: sc.at[0], y: DESK_H + SCREEN_PANEL.y, z: sc.at[1] + SCREEN_PANEL.z },
-    screenN: { x: 0, y: Math.sin(SCREEN_PANEL.tilt), z: -Math.cos(SCREEN_PANEL.tilt) },
+    screen: { x: sc.at[0], y: DESK_H + P.y, z: sc.at[1] + P.z },
+    screenN: { x: 0, y: Math.sin(P.tilt), z: -Math.cos(P.tilt) },
     seat: { x: D.chairDesk.at[0], y: SEAT_TOP, z: D.chairDesk.at[1] },
   };
 }
-const ANCHORS = Object.freeze(stationAnchors());
+const ANCHORS = new Map(Object.values(DEVICE_SETS).map((set) => [set, Object.freeze(stationAnchors(set))]));
 
 /**
  * Team-lead ish joyi (laptop) kontakt nuqtalari — stationAnchors() bilan bir xil kontrakt. kbL/kbR — laptop klaviaturasi
@@ -94,9 +112,11 @@ export function podsFor(seats) { return Math.max(1, Math.ceil(seats / POD_SEATS)
 
 /**
  * @param {number} nPods
+ * @param {object} [devices] ish joyi qurilmalari to'plami (DEVICE_SETS.*; sukut kenney)
  * @returns {Layout} xona, ish joylari (o'rin indeksi → pozitsiya), mebel, gilam, deraza, shisha, yorug'lik.
  */
-export function computeLayout(nPods) {
+export function computeLayout(nPods, devices = DEVICE_SETS.kenney) {
+  const anchors = ANCHORS.get(devices) || Object.freeze(stationAnchors(devices));
   const { cols, rows } = podGrid(nPods);
   const cw = cols * POD_W + (cols - 1) * AISLE_X, cd = rows * POD_D + (rows - 1) * AISLE_Z;
   const W = LEFT_W + GAP + cw + GAP + RIGHT_W, D = Math.max(8.1, BACK + cd + FRONT);
@@ -116,13 +136,13 @@ export function computeLayout(nPods) {
     put("desk", ...L(...D.desk.at), ry);
     const chair = put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);   // indeks: stul o'tirgan odam bo'yiga moslashadi (new.js)
     if (lead) put("laptop", ...L(...LEAD_LAPTOP.at), ry + LEAD_LAPTOP.ry, DESK_H);
-    else for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) put(n, ...L(...D[n].at), ry, DESK_H);
+    else for (const n of DEVICE_MODELS) put(n, ...L(...devices[n].at), ry, DESK_H);
     if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, DESK_H);
     // fx kod ekrani displey tekisligida, undan SCREEN_GAP oldinda (normal bo'ylab), displey qiyaligi bilan (rx).
-    const A = lead ? LEAD_ANCHORS : ANCHORS, P = lead ? LEAD_LAPTOP.panel : SCREEN_PANEL, a = A.screen, n = A.screenN;
+    const A = lead ? LEAD_ANCHORS : anchors, P = lead ? LEAD_LAPTOP.panel : devices.panel, a = A.screen, n = A.screenN;
     const [sx, sz] = L(a.x + n.x * SCREEN_GAP, a.z + n.z * SCREEN_GAP);
     const screen = { x: sx, y: a.y + n.y * SCREEN_GAP, z: sz, ry: ry + Math.PI, rx: -P.tilt, w: P.w * 0.96, h: P.h * 0.93 };
-    const st = { x, z, ry, lead, anchors: lead ? LEAD_ANCHORS : ANCHORS, screen, chair };
+    const st = { x, z, ry, lead, anchors: A, screen, chair };
     stations.push(st);
     return st;
   }

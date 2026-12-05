@@ -37,8 +37,9 @@ if (commercial) {
   for (const p of Object.values(packs).filter((p) => !p.license.commercial)) {
     for (const f of p.files) if (!keep.has(f)) fs.rmSync(path.join(pub, f), { force: true });
     fs.rmSync(path.join(pub, "packs", p.id), { recursive: true, force: true });
-    // paket papkasi bo'shab qolsa (masalan models/ow/) — o'chiriladi
-    for (const d of new Set(p.files.map((f) => path.dirname(path.join(pub, f))))) {
+    // paket papkalari bo'shab qolsa (masalan models/ow/) — o'chiriladi;
+    // chuqurdan sayozga (models/ow/devices → models/ow), aks holda ota papka bo'sh qolib ketadi
+    for (const d of [...new Set(p.files.map((f) => path.dirname(path.join(pub, f))))].sort((x, y) => y.length - x.length)) {
       try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch {}
     }
     removed.push(p.id);

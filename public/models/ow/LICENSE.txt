@@ -17,3 +17,12 @@ O'zgartirishlar (CC BY talabi — o'zgartirilgani ko'rsatiladi):
   - kiyim dekimatsiyasi, LOD1 (-lod1.glb), soch silliqlandi; OW1/OW6 ko'zoynak oynasi olib tashlandi;
   - OW3/OW6 ga OW2 yuz morph'lari ko'chirildi, skelet normallashtirildi (Mixamo prefiksi, masshtab, o'qlar);
   - meshopt/kvantlash bilan siqilgan. Build skripti: tools/assets/blender/ow_build.py
+
+Ish joyi qurilmalari (devices/computerScreen.glb, devices/computerKeyboard.glb, devices/computerMouse.glb):
+  "Office Worker 2 - Animated" by Tony Flanagan — https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839
+  Litsenziya: CC BY 4.0 (yuqoridagi bilan bir xil). Faqat OW paketi faol bo'lganda yuklanadi; tijoriy build'ga kirmaydi.
+  O'zgartirilgan: OW2 sahnasidagi "Table" mesh'idan monitor, klaviatura va sichqoncha ajratib olindi, klaviatura
+  planar dekimatsiya qilindi, materiallar palitra slotlariga almashtirildi (displey yuzasi "screen"), pivot pastki markazga
+  ko'chirildi, metrga keltirildi (monitor 24", klaviatura 46 sm, sichqoncha 7 sm), meshopt bilan siqildi.
+  Build: tools/assets/blender/fab_devices.py → tools/assets/src/fab-devices/*.obj → tools/assets/furniture.mjs
+  (git 5eedf24 holatida; GLB'lar o'sha build'dan o'zgarishsiz).
