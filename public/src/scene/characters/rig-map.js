@@ -1,4 +1,4 @@
-// Mixamo skeleti (Office Worker va boshqa Mixamo rig'li personajlar) → bizning UBC suyak nomlari.
+// Mixamo skeleti (ixtiyoriy ow paketi va boshqa Mixamo rig'li personajlar) → bizning UBC suyak nomlari.
 // IK/poza kodi (humans.js, agents.js) dunyo koordinatalarida ishlaydi va suyak o'qlariga bog'liq emas — faqat nomlarga.
 // Shuning uchun yuklashda suyaklar qayta nomlanadi; animatsiya kliplari esa alohida retarget qilinadi (rest pozalar farqli).
 // Mixamo "Left" = personajning chap tomoni = UBC "_l".

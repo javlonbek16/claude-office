@@ -365,7 +365,7 @@ function bindTo(src, bones, material, parent) {
  * @param shirt ko'ylak rangi (xodimning shaxsiy rangi)
  */
 export function makeHuman(kit, look, shirt, seed = 0, role = "") {
-  // Office Worker (Fab): asos seed bo'yicha, kiyim ranglari rol jadvalidan (ow-roles.js, TA-2). Quruvchi kit'da keladi
+  // ow paketi: asos seed bo'yicha, kiyim ranglari rol jadvalidan (ow-roles.js, TA-2). Quruvchi kit'da keladi
   // (humans-ow.js loadOWKits → makeOW): OW kodi bu yerda statik import qilinmaydi, tijoriy build'da yo'q
   const female = look.style === "long" || look.style === "bun";
   if (kit.ow && kit.ow.length && kit.makeOW) {

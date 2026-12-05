@@ -80,7 +80,7 @@ export function personaOf(seed) {
     mouse: 0.24 + bits(seed, 13, 7) * 0.16,          // sichqonchaga o'tish chastotasi
     gaze: (bits(seed, 16, 5) - 0.5) * 0.12,          // ekranga qarash nuqtasi ±6 sm
     // idle pozasi: 0 son ustida, 1 qo'llar ensada. 2 (iyak kaftda) reliz-e.2 da o'chirilgan: UBC tanasida bosh barmoq
-    // tomoqqa kiradi (QA VIS-08, mesh cho'qqilari bo'yicha) — Office Worker personajlarida qayta yoqiladi.
+    // tomoqqa kiradi (QA VIS-08, mesh cho'qqilari bo'yicha) — ow paketi personajlarida qayta yoqiladi.
     idle: ((seed >>> 19) % 3) % 2,
   };
 }
@@ -90,7 +90,7 @@ export const isLead = (role) => splitRole(role).base === "team-lead";
 // Stul o'tirgan odamga moslashadi (foydalanuvchi 05.12: ayol uchun stul juda katta). Kenney stuli (o'rindiq 46 sm, suyanchiq
 // 1.19 m) erkak (1.76 m) uchun; ayol unda "cho'kib" ko'rinadi. Ayolga stul CHAIR_FEMALE × bo'y (look.height / 0.97): OW ayoli
 // (1.66 m, ingichka) — 0.84 (o'rindiq ~39 sm, suyanchiq ~1.0 m, real stulning past sozlamasi); UBC ayoli erkakdan atigi ~3 %
-// past — 0.9. Erkak — sukut stul (1). ow — Office Worker rig (o'z o'tirish kalibrlashi bor), aks holda UBC.
+// past — 0.9. Erkak — sukut stul (1). ow — ixtiyoriy paket rig'i (o'z o'tirish kalibrlashi bor), aks holda UBC.
 const CHAIR_FEMALE = { ow: 0.84, ubc: 0.9 }, CHAIR_MIN = 0.8, CHAIR_MAX = 0.94;
 export function chairScaleOf(female, height = 1, ow = true) {
   return female ? Math.max(CHAIR_MIN, Math.min(CHAIR_MAX, CHAIR_FEMALE[ow ? "ow" : "ubc"] * height / 0.97)) : 1;
