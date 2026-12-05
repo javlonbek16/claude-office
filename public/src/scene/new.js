@@ -109,12 +109,12 @@ export function createScene(container, opts = {}) {
     if (room) room.dispose();
     room = timed("room", () => buildRoom(layout, M));
     world.add(room.group);
-    rebuildFurniture();
+    for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
+    rebuildFurniture();                            // o'rin indekslari yangi layout'ga — stul masshtabi to'g'ri o'ringa
     pipe.fitLights(layout);
     rig.setRoom(layout, firstLayout || atHome);   // foydalanuvchi qimirlatmagan bo'lsa yangi pod ham kadrga sig'sin
     firstLayout = false;
     fx.screens.setStations(layout.stations);
-    for (const [role, seat] of seats) { const e = agents.ents.get(role); if (e) e.seat = stationIndex(seat); }
     agents.setStations(layout.stations);
     fx.rack.set(layout.rack, services);
     updateRackRing();
@@ -130,25 +130,47 @@ export function createScene(container, opts = {}) {
   M.floor.aoMapIntensity = 1;
   const aoCache = new Map();                           // hash → CanvasTexture (oxirgi 3 tasi)
   let aoJob = 0;
-  function scheduleAO() {
+  function scheduleAO(placements) {
     const R = layout.rack, extra = [{ x: R.x, z: R.z, w: R.w, d: R.d, h: R.h }];
-    const key = JSON.stringify([layout.room.W, layout.room.D, layout.placements, extra, !!lib]);
+    const key = JSON.stringify([layout.room.W, layout.room.D, placements, extra, !!lib]);
     const apply = (tex) => { if (M.floor.aoMap !== tex) { M.floor.aoMap = tex; invalid = true; wake(); } };
     if (aoCache.has(key)) return apply(aoCache.get(key));
     const job = ++aoJob, L = layout, lb = lib;
     const run = () => {
       if (disposed || job !== aoJob) return;
-      const tex = timed("floorAO", () => bakeFloorAO(L, lb || {}, extra));
+      const tex = timed("floorAO", () => bakeFloorAO({ ...L, placements }, lb || {}, extra));
       aoCache.set(key, tex);
       if (aoCache.size > 3) { const [k, t] = aoCache.entries().next().value; if (t !== tex) t.dispose(); aoCache.delete(k); }
       apply(tex);
     };
     if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 800 }); else setTimeout(run, 50);
   }
+  // Stullar o'tirgan odam bo'yiga moslashadi (agents.chairScales): mebel bitta statik mesh — masshtab o'zgarsa qayta bake
+  // (draw call o'zgarmaydi; faqat xodimlar tarkibi/odam modeli almashganda, ~20–30 ms).
+  let chairKey = "";
+  function furniturePlacements() {
+    const list = agents.chairScales();
+    chairKey = JSON.stringify([nPods, list]);
+    if (!list.length) return layout.placements;
+    const P = layout.placements.slice();
+    for (const [seat, k] of list) {
+      const st = layout.stations[seat], i = st && st.chair;
+      if (i == null || !P[i]) continue;
+      P[i] = P[i].slice(); P[i][5] *= k;
+    }
+    return P;
+  }
   function rebuildFurniture() {
     if (furn) { furn.dispose(); furn = null; }
-    if (lib) { furn = timed("furniture", () => buildFurniture(lib, layout.placements, kmat)); world.add(furn.group); }
-    scheduleAO();
+    const placements = furniturePlacements();
+    if (lib) { furn = timed("furniture", () => buildFurniture(lib, placements, kmat)); world.add(furn.group); }
+    scheduleAO(placements);
+  }
+  function syncChairs() {
+    if (JSON.stringify([nPods, agents.chairScales()]) === chairKey) return;
+    rebuildFurniture();
+    pipe.renderer.shadowMap.needsUpdate = true;
+    invalid = true;
   }
   function updateRackRing() {
     const dead = services.some((s) => !s.running);
@@ -229,6 +251,7 @@ export function createScene(container, opts = {}) {
       const tb = performance.now();
       await agents.setKit(kit, { per: 2, yieldFn });
       startup.humansBuildWall = Math.round(performance.now() - tb);
+      if (!disposed) syncChairs();
       invalid = true; wake();
     } catch (err) { holdRender = 0; emit("error", { stage: "assets", err }); console.warn("[scene] odamlar yuklanmadi — placeholder qoladi", err); }
     if (!disposed) { prog.done = true; emit("progress", { loaded: prog.f[1] + prog.h[1], total: prog.f[1] + prog.h[1], ratio: 1, stage: "compile" }); emit("ready"); }
@@ -335,6 +358,7 @@ export function createScene(container, opts = {}) {
     const need = podsFor(maxN + 1);
     if (need > nPods) rebuild(need);
     for (const a of list) agents.upsert(a, stationIndex(seats.get(a.role)), list, snap.repo);
+    syncChairs();
     services = (snap.services || []).map((s) => ({ name: s.name, running: !!s.running }));
     fx.rack.set(layout.rack, services);
     updateRackRing();
