@@ -61,10 +61,19 @@ function checkLockSync(lock, pkg, wsPkgs = {}) {
   return probs;
 }
 
-// Runtime paket nomlari: lock packages[""] + har workspace (packages["<ws>"]) dependencies birlashmasi (buildcheck uchun)
+// Lokal mahsulot build'iga kirmaydigan workspace'lar (build.sh ularni ko'chirmaydi): hub — SaaS hub, M-1b (pg).
+// Kalit — workspace YO'LI: hub boshqa papkaga ko'chsa (masalan packages/hub, architecture §3) bu ro'yxat ham yangilanadi;
+// test/deploy/depcheck.test.js repodagi @co/hub workspace yo'li shu ro'yxatda ekanini tekshiradi.
+const NOT_SHIPPED = new Set(["hub"]);
+
+// Runtime paket nomlari: lock packages[""] + har workspace (packages["<ws>"]) dependencies birlashmasi (buildcheck uchun);
+// NOT_SHIPPED workspace'lar hisobga olinmaydi — ularning paketlari lokal build'da bo'lishi shart emas
 function runtimeDeps(lock) {
   const root = lock.packages[""] || {}, names = new Set(Object.keys(root.dependencies || {}));
-  for (const d of workspacesOf(root)) for (const n of Object.keys((lock.packages[d] || {}).dependencies || {})) names.add(n);
+  for (const d of workspacesOf(root)) {
+    if (NOT_SHIPPED.has(d)) continue;
+    for (const n of Object.keys((lock.packages[d] || {}).dependencies || {})) names.add(n);
+  }
   return [...names].sort();
 }
 
@@ -87,7 +96,7 @@ function checkInstalled({ lock, nmRoot, only = null }) {
   return Object.assign(probs, { checked });
 }
 
-module.exports = { readLock, checkLockSync, checkInstalled, workspacesOf, readWorkspaces, runtimeDeps };
+module.exports = { readLock, checkLockSync, checkInstalled, workspacesOf, readWorkspaces, runtimeDeps, NOT_SHIPPED };
 
 if (require.main === module) {
   const src = path.resolve(process.argv[2] || ".");

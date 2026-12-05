@@ -1,0 +1,9 @@
+{
+  "name": "@co/hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SaaS hub (M-1b: DB migratsiyalari va withTenant). Lokal mahsulot build'iga kirmaydi.",
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
