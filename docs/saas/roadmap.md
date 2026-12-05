@@ -60,10 +60,10 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | M-16a | Operator: `ops` sxemasi, `co_ops` roli, SECURITY DEFINER funksiyalar, `ops.audit` hash-zanjir | database-architect → database-engineer | 2.5 | M-1 | o'rta: rol chegarasi |
 | M-16b | Operator: ops-server admin API, pending action, step-up; hub tomonida kill-switch, `suspended`/`paused`, `upgrade_required`, banner | backend (+ frontend banner) | 4.5 | M-2, M-3, M-16a | o'rta |
 | M-16c | Operator: `co-ops` CLI (device-code + TOTP, o'qish, amallar, approve) | backend-2 | 2 | M-16b | past |
-| M-16d | Operator ofisi: VM, xususiy tarmoq, `ops` rol paketi, runbook | devops + SA | 2 | M-11, M-12 | yuqori: devops yo'q (X-3) |
+| M-16d | Operator ofisi: VM, xususiy tarmoq, `ops` rol paketi, runbook | devops + SA | 2 | M-11, M-12 | o'rta: devops kechiksa zaxira — minimum (bitta VM, tailnet, imzosiz connector, runbook) SA + be-2 tomonidan 1 kunda; devops kelgach koddan qayta quriladi |
 | M-16e | Operator: security ko'rigi + QA (rol chegarasi, audit append-only, kill-switch, WS uzilishi) | security + QA | 2 | M-16a…d | — |
 
-M-16 (≈ 13, [operator.md](operator.md) §7): birinchi pullik mijozdan oldin. Joyi — MVP oxiri, M-9 va M-11 bilan parallel, M-15 dan oldin. Kritik yo'lni uzaytirmaydi; asosiy bog'liqlik devops (X-3).
+M-16 (≈ 13, [operator.md](operator.md) §7): birinchi pullik mijozdan oldin. Joyi — MVP oxiri, M-9 va M-11 bilan parallel, M-15 dan oldin. Kritik yo'lni uzaytirmaydi. M-16a–c devops'ga bog'liq emas — M-9 bilan birga oldinroq bajariladi; M-16d uchun zaxira bor (jadvalda), shuning uchun devops kechikishi (X-3) birinchi pullik mijozni ushlab turmaydi.
 
 
 ### Beta
