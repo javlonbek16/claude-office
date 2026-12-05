@@ -200,7 +200,7 @@ Rollar `bootstrap.sql` da yaratiladi (boshqalari kabi), `co_ops` paroli secret m
 
 | Jadval | Asosiy ustunlar | Kalit va cheklovlar | Izoh |
 |---|---|---|---|
-| `operators` | id, email (≤ 254), display_name (≤ 80), role (`ops-viewer`/`ops-admin`/`ops-owner`), totp_secret_enc (bytea NOT NULL), totp_last_step (bigint), failed_attempts, locked_until, created_by, created_at, disabled_at | PK id; unikal `lower(email)`; FK created_by → operators | Mijoz akkauntlaridan alohida (`auth.users` bilan bog'lanish yo'q). TOTP siri ilova darajasida AES-GCM, kalit `auth.users` kalitidan **alohida**. Kod qayta ishlatilmaydi: `UPDATE … SET totp_last_step = $step WHERE totp_last_step < $step`. 5 xato → 15 daq blok. Kamida 1 faol `ops-owner` (funksiya lock ostida tekshiradi) |
+| `operators` | id, email (≤ 254), display_name (≤ 80), role (`ops-viewer`/`ops-admin`/`ops-owner`), totp_secret_enc (bytea NOT NULL), totp_last_step (bigint), failed_attempts, locked_until, created_by, created_at, disabled_at | PK id; unikal `lower(email)`; FK created_by → operators | Mijoz akkauntlaridan alohida (`auth.users` bilan bog'lanish yo'q). TOTP siri ilova darajasida AES-GCM, kalit `auth.users` kalitidan **alohida**. Kod qayta ishlatilmaydi: `UPDATE … SET totp_last_step = $step WHERE totp_last_step < $step`, va step faqat `floor(extract(epoch from now()) / 30) ± 1` oralig'ida qabul qilinadi (aks holda katta step last_step'ni kelajakka surib operatorni qulflaydi). 5 xato → 15 daq blok. Kamida 1 faol `ops-owner` (funksiya lock ostida tekshiradi) |
 | `operator_recovery_codes` | operator_id, code_hash, used_at | PK (operator_id, code_hash) | Faqat xesh, kodlar oflayn saqlanadi |
 | `login_codes` | id, device_code_hash, user_code_hash, status (`pending`/`approved`/`consumed`/`denied`/`expired`), requested_ip, requested_device (≤ 80), created_at, expires_at, approved_by, approved_ip | PK id; unikal device_code_hash; unikal user_code_hash WHERE pending; CHECK expires_at ≤ created_at + 5 daq | Device-code login (§5.2). Tasdiq ekrani requested_ip/requested_device ni ko'rsatadi; tailnet tekshiruvi ops-server'da. `approved → consumed` atomik, token bir marta |
 | `sessions` | id, operator_id, token_hash, created_at, expires_at, last_seen_at, stepup_at, ip, user_agent (≤ 200), revoked_at | PK id; unikal token_hash; FK operator_id; CHECK expires_at ≤ created_at + 8 soat | Yozuvchi amal: `stepup_at ≥ now() − 15 daq` funksiya ichida tekshiriladi |
@@ -219,7 +219,8 @@ Rollar `bootstrap.sql` da yaratiladi (boshqalari kabi), `co_ops` paroli secret m
 ### 9.3 Funksiyalar (egasi `co_opsdef`, EXECUTE faqat `co_ops`)
 
 Umumiy (P0-a): `SECURITY DEFINER`, `SET search_path = pg_catalog, ops, pg_temp` — **pg_temp oxirida aniq yoziladi** (yozilmasa Postgres uni birinchi qidiradi va temp jadval bilan soxtalashtirish mumkin), jadvallar sxema bilan to'liq yoziladi. Har funksiyada `REVOKE EXECUTE … FROM PUBLIC` va `GRANT EXECUTE … TO co_ops`. Migratsiya oxirida `ALTER DEFAULT PRIVILEGES FOR ROLE co_opsdef REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`.
-Aktor: har funksiyaning birinchi parametri — operator sessiyasi yoki agent tokeni xeshi (+ agent uchun peer node_identity). Funksiya o'zi tekshiradi: muddat, bekor qilish, rol/scope, yozuvchi amal uchun step-up. ops-server'ga "kim chaqirdi" ishonib berilmaydi. Ruxsat rad etilsa funksiya RAISE qilmaydi — audit yozib, `denied` qaytaradi (aks holda rollback audit qatorini ham o'chiradi).
+Aktor: har funksiyaning birinchi parametri — operator sessiyasi yoki agent tokenining **xom qiymati** (+ agent uchun peer node_identity). Xesh funksiya ichida `sha256()` bilan hisoblanadi: DB backup'idan sizgan xesh bilan funksiyani chaqirib bo'lmaydi (pass-the-hash yo'q). Token ≥ 256 bit tasodifiy, shuning uchun pepper'siz sha256 yetarli (`auth` dagi HMAC pepper DB'ga olib kirilmaydi). Xom token log'ga tushmasligi uchun `co_ops` rolida `log_parameter_max_length = 0` va `log_parameter_max_length_on_error = 0`. Funksiya o'zi tekshiradi: muddat, bekor qilish, rol/scope, yozuvchi amal uchun step-up. ops-server'ga "kim chaqirdi" ishonib berilmaydi. Ruxsat rad etilsa funksiya RAISE qilmaydi — audit yozib, `denied` qaytaradi (aks holda rollback audit qatorini ham o'chiradi). Amalning o'zi ichki `BEGIN … EXCEPTION` blokida (savepoint) bajariladi: xatoda amal va status o'zgarishi qaytadi, audit qatori `error` natija bilan qoladi.
+Ishonch chegarasi: TOTP kodini ops-server tekshiradi (kalit unda), DB faqat step'ni iste'mol qiladi. Demak buzilgan ops-server + tirik sessiya TOTP'ni chetlab o'ta oladi; buni tailnet, alohida VM va audit qoplaydi.
 
 - Kirish: `login_start`, `login_approve` (email + TOTP, tailnet ichidan), `login_poll` (sessiya tokeni bir marta), `totp_material(session)` (faqat shifrlangan sir — kalit ops-server'da), `totp_consume(session, step)` (qayta ishlatish taqiqi + step-up), `totp_fail`, `logout`.
 - O'qish (har chaqiruv audit'ga): `tenant_list(filtr, limit, cursor)`, `tenant_get(id)` → id, nom, tarif va obuna holati, holat+sabab, a'zolar/mashinalar/ofislar soni, connector versiyalari, last_seen, vaqtlar. Ofis/agent nomlari, email, IP qaytmaydi. `version_distribution()`, `audit_query(...)`, `pending_list()`.
@@ -253,16 +254,16 @@ Aktor: har funksiyaning birinchi parametri — operator sessiyasi yoki agent tok
 ### 9.7 Testlar (§6 ga qo'shimcha)
 
 17. Katalog: `ops` dagi har funksiya SECURITY DEFINER, egasi `co_opsdef`, `search_path` aynan `pg_catalog, ops, pg_temp`, PUBLIC va `co_app` da EXECUTE yo'q (`hub_settings` dan tashqari); `co_opsdef` — rolsuper/rolbypassrls/rolcanlogin = false, hech bir jadval egasi emas.
-18. `co_ops`: `has_table_privilege` har `ops`/`app`/`auth` jadvalida barcha buyruqlar uchun false; `auth.*` funksiyalarida EXECUTE yo'q.
+18. Funksiyaga token xeshini berish → `denied` (faqat xom token ishlaydi). `co_ops`: `has_table_privilege` har `ops`/`app`/`auth` jadvalida barcha buyruqlar uchun false; `auth.*` funksiyalarida EXECUTE yo'q.
 19. Audit: `co_opsdef` nomidan UPDATE/DELETE/TRUNCATE → rad; 2 parallel sessiyada 100 ta append → `audit_verify` butun; bitta qatorni egasi o'zgartirsa verify aynan shu id'ni ko'rsatadi; rad etilgan chaqiruv ham audit'da qoladi.
-20. Pending: noto'g'ri shown_hash, qayta ishlatilgan TOTP step, muddati o'tgan, ikki parallel approve → bittasi; agent tokeni bilan `set_workspace_status`/`set_kill_switch` → `denied`.
+20. Pending: noto'g'ri shown_hash, qayta ishlatilgan TOTP step, oynadan tashqari step (now ± 2 va undan uzoq) → rad va last_step o'zgarmaydi, muddati o'tgan, ikki parallel approve → bittasi; agent tokeni bilan `set_workspace_status`/`set_kill_switch` → `denied`.
 21. Agent tokeni: muddati o'tgan, bekor qilingan, boshqa node_identity → rad; `ops:read` bilan propose → rad.
 22. Holat: `co_app` `workspaces.status` ni UPDATE qila olmaydi; Owner `set_paused(false)` `suspended` da rad; `suspended` → `resolve_device` va `resolve_guest_link` bo'sh, tenant `audit_log` da `operator` yozuvi; `co_opsdef` `audit_log` ga `actor_type = 'user'` yoza olmaydi.
 23. `emergency_kill_switch` faqat yoqadi; `ops-viewer` `tenant_find_by_email` → rad; oxirgi `ops-owner` ni o'chirish/pasaytirish → rad.
 
 ### 9.8 Ochiq savollar
 
-1. (security/SA) `search_path` ga `pg_temp` oxirida qo'shildi — security P0 matnida yo'q edi; tasdiq.
+1. ~~`search_path` da `pg_temp`~~ — security tasdiqladi (05.12).
 2. ~~O'z taklifini o'zi tasdiqlash~~ — hal (SA, 05.12, decisions.md): MVP'da mumkin, `pending_actions.self_approved` va audit meta'da `self_approved` belgisi. Beta'da `suspended` va break-glass uchun ikkinchi operator talabi ko'rib chiqiladi.
 3. (devops, Q7) Audit checkpoint off-box joyi (object-lock bucket yoki alohida VM).
 4. (BA) `ops.audit` saqlash muddati (taklif 2 yil) — `operator.md` §10.3 bilan bir savol.
