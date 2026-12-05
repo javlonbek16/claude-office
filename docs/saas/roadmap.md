@@ -65,6 +65,8 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 
 M-16 (≈ 13, [operator.md](operator.md) §7): birinchi pullik mijozdan oldin. Joyi — MVP oxiri, M-9 va M-11 bilan parallel, M-15 dan oldin. Kritik yo'lni uzaytirmaydi. M-16a–c devops'ga bog'liq emas — M-9 bilan birga oldinroq bajariladi; M-16d uchun zaxira bor (jadvalda), shuning uchun devops kechikishi (X-3) birinchi pullik mijozni ushlab turmaydi.
 
+M-11 / M-16d qo'shimcha qabul mezoni (decisions.md, 05.12, SA): `co_ops` DB'ga faqat ops-server xostidan `hostssl` + mijoz sertifikati (`verify-full`) bilan ulanadi; parol va sertifikat secret manager'da, rotatsiya bilan; `login.approve` va `approve_action` da barcha operatorlarga alert boradi. Baho o'zgarmaydi (~0.5 kun, M-16d ichida).
+
 
 ### Beta
 
