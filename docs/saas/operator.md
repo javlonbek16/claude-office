@@ -83,6 +83,7 @@ Support kanali (BA): MVP'da panel ichidagi "Yordam" formasi (workspace_id, tarif
 ### 5.2 Kirish
 - Operatorlar mijoz akkauntlaridan to'liq alohida (`ops.operators`). Mijoz akkaunti operator bo'la olmaydi va aksincha.
 - Login: device-code + TOTP (MVP). TOTP sharti: urinishlar limitlangan, bir kod qayta ishlatilmaydi, secret shifrlangan, recovery kodlar oflayn. WebAuthn — beta, avval break-glass step-up uchun. Sessiya ≤ 8 soat. Yozuvchi amal uchun ≤ 15 daqiqalik step-up.
+- Token va log (security, 05.12): DB funksiyalari xom token oladi, xeshni ichida hisoblaydi (pass-the-hash yo'q). ops-server va runbook CLI DB'ga faqat parametrli so'rov (extended protocol) bilan murojaat qiladi, SQL'ga string interpolatsiya qilish taqiqlangan — buni lint yoki test tekshiradi (M-16b/c qabul mezoni). co_ops uchun parametrlar va statement loglari o'chiq (db-schema §9).
 - Device-code fishingi: kod TTL ≤ 5 daqiqa, tasdiq faqat tailnet ichidan, tasdiq ekranida so'rov qayerdan kelgani (IP, qurilma nomi) ko'rinadi.
 - Tarmoq: ops-server faqat xususiy tarmoqda (Tailscale yoki WireGuard), ommaviy DNS yozuvi yo'q. Beta veb-konsoli ham shu tarmoqda.
 - Rollar: `ops-viewer` (o'qish), `ops-admin` (amallar), `ops-owner` (operatorlarni qo'shish, kill-switch). MVP'da 1–2 kishi, lekin rollar boshidan bor.
