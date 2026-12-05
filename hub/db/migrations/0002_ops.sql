@@ -111,6 +111,7 @@ CREATE TABLE ops.agent_tokens (
   expires_at    timestamptz NOT NULL,
   last_used_at  timestamptz,
   rotated_from  uuid REFERENCES ops.agent_tokens,
+  root_issued_at timestamptz NOT NULL DEFAULT now(),   -- rotatsiya zanjirining boshi: zanjir 7 kundan uzoq yashamaydi
   revoked_at    timestamptz,
   revoked_by    uuid REFERENCES ops.operators,
   CHECK (expires_at > created_at AND expires_at <= created_at + interval '24 hours')
@@ -153,7 +154,7 @@ CREATE TABLE ops.audit (
                      'audit.verify', 'audit.checkpoint', 'pending.list', 'action.propose', 'action.approve', 'action.reject',
                      'workspace.set_status', 'tenant.revoke_tokens', 'connector.policy', 'banner.set', 'banner.clear',
                      'kill_switch.set', 'kill_switch.emergency', 'operator.add', 'operator.role', 'operator.disable',
-                     'agent_token.issue', 'agent_token.revoke', 'agent_token.rotate')),
+                     'agent_token.issue', 'agent_token.revoke', 'agent_token.rotate', 'purge.legal_hold')),
   target_tenant_id uuid,
   target_ref       text CHECK (length(target_ref) <= 64),
   reason_code      text CHECK (reason_code ~ '^[a-z_]{1,32}$'),
@@ -419,14 +420,38 @@ BEGIN
   RETURN 'ok';
 END $$;
 
+-- RLS yordamchisi: joriy tenant faol (active) bo'lsa true. Definer (co_auth) — workspaces siyosatlari ichida o'zini
+-- qayta chaqirib rekursiyaga tushmasligi uchun; tenant yo'q yoki topilmasa — false (fail-closed)
+CREATE FUNCTION app.tenant_writable()
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT coalesce((SELECT w.status = 'active' FROM app.workspaces w WHERE w.id = app.current_tenant()), false)
+$$;
+
 REVOKE ALL ON FUNCTION auth.resolve_session(bytea), auth.resolve_device(bytea), auth.resolve_guest_link(bytea),
-  auth.user_workspaces(), auth.ops_workspaces_by_email(text), auth.revoke_tenant_tokens(uuid), app.set_paused(boolean) FROM PUBLIC;
+  auth.user_workspaces(), auth.ops_workspaces_by_email(text), auth.revoke_tenant_tokens(uuid), app.set_paused(boolean),
+  app.tenant_writable() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth.resolve_session(bytea), auth.resolve_device(bytea), auth.resolve_guest_link(bytea),
-  auth.user_workspaces(), app.set_paused(boolean) TO co_app;
+  auth.user_workspaces(), app.set_paused(boolean), app.tenant_writable() TO co_app;
 GRANT EXECUTE ON FUNCTION auth.ops_workspaces_by_email(text), auth.revoke_tenant_tokens(uuid) TO co_opsdef;
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA auth, app FROM co_auth;
+
+-- paused/suspended tenantda co_app faqat o'qiydi (security M-16a O'rta-2): har tenant jadvalida RESTRICTIVE INSERT/UPDATE/DELETE.
+-- Hub tekshiruviga qo'shimcha himoya qatlami. Definer funksiyalar (delete/restore, set_paused, ops) boshqa rol nomidan — ta'sir yo'q
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['workspaces', 'memberships', 'invitations', 'devices', 'offices', 'agents', 'notifications',
+                           'guest_links', 'guest_link_offices', 'subscriptions', 'entitlements', 'audit_log'] LOOP
+    EXECUTE format('CREATE POLICY status_no_insert ON app.%I AS RESTRICTIVE FOR INSERT TO co_app WITH CHECK (app.tenant_writable())', t);
+    EXECUTE format('CREATE POLICY status_no_update ON app.%I AS RESTRICTIVE FOR UPDATE TO co_app
+                      USING (app.tenant_writable()) WITH CHECK (app.tenant_writable())', t);
+    EXECUTE format('CREATE POLICY status_no_delete ON app.%I AS RESTRICTIVE FOR DELETE TO co_app USING (app.tenant_writable())', t);
+  END LOOP;
+END $$;
 
 -- ── ops funksiyalari (egasi co_opsdef) ───────────────────────────────────────────────────────────────────────────────
 GRANT CREATE ON SCHEMA ops TO co_opsdef;
@@ -568,22 +593,22 @@ BEGIN
   IF jsonb_typeof(p) <> 'object' OR octet_length(p::text) > 2048 THEN RETURN false; END IF;
   CASE p_action
     WHEN 'workspace.set_status' THEN
-      RETURN p_target IS NOT NULL AND p - ARRAY['status', 'reason_code'] = '{}'::jsonb
+      RETURN coalesce(p_target IS NOT NULL AND p - ARRAY['status', 'reason_code'] = '{}'::jsonb
          AND ((p->>'status' = 'active' AND p->'reason_code' IS NULL)
            OR (p->>'status' = 'paused' AND p->>'reason_code' = 'customer_request')
-           OR (p->>'status' = 'suspended' AND p->>'reason_code' IN ('abuse', 'security', 'legal')));
+           OR (p->>'status' = 'suspended' AND p->>'reason_code' IN ('abuse', 'security', 'legal'))), false);
     WHEN 'tenant.revoke_tokens' THEN
-      RETURN p_target IS NOT NULL AND p = '{}'::jsonb;
+      RETURN coalesce(p_target IS NOT NULL AND p = '{}'::jsonb, false);
     WHEN 'connector.min_version' THEN
-      RETURN p_target IS NULL AND p - ARRAY['channel', 'min_version', 'warn_below', 'enforce_at', 'security_urgent'] = '{}'::jsonb
+      RETURN coalesce(p_target IS NULL AND p - ARRAY['channel', 'min_version', 'warn_below', 'enforce_at', 'security_urgent'] = '{}'::jsonb
          AND p->>'channel' IN ('stable', 'beta') AND p->>'min_version' ~ '^\d+\.\d+\.\d+$' AND p->>'warn_below' ~ '^\d+\.\d+\.\d+$'
          AND coalesce(jsonb_typeof(p->'security_urgent'), 'boolean') = 'boolean'
-         AND (p->'enforce_at' IS NULL OR (p->>'enforce_at')::timestamptz IS NOT NULL);
+         AND (p->'enforce_at' IS NULL OR (p->>'enforce_at')::timestamptz IS NOT NULL), false);
     WHEN 'banner.set' THEN
-      RETURN p_target IS NULL AND p - ARRAY['level', 'message', 'starts_at', 'ends_at'] = '{}'::jsonb
+      RETURN coalesce(p_target IS NULL AND p - ARRAY['level', 'message', 'starts_at', 'ends_at'] = '{}'::jsonb
          AND p->>'level' IN ('info', 'warn', 'critical') AND length(p->>'message') BETWEEN 1 AND 280
          AND (p->'starts_at' IS NULL OR (p->>'starts_at')::timestamptz IS NOT NULL)
-         AND (p->'ends_at' IS NULL OR (p->>'ends_at')::timestamptz IS NOT NULL);
+         AND (p->'ends_at' IS NULL OR (p->>'ends_at')::timestamptz IS NOT NULL), false);
     ELSE RETURN false;
   END CASE;
 EXCEPTION WHEN others THEN
@@ -737,6 +762,7 @@ CREATE FUNCTION ops.login_poll(p_device_code text, p_session_token text, p_user_
 AS $$
 DECLARE v_op uuid; v_ip inet; v_code uuid; v_status text; v_sess uuid := gen_random_uuid();
 BEGIN
+  IF coalesce(length(p_session_token), 0) < 32 THEN RETURN; END IF;   -- sessiya tokeni ≥ 256 bit (kod iste'mol qilinmaydi)
   UPDATE ops.login_codes c SET status = 'consumed'
    WHERE c.device_code_hash = ops._hash(p_device_code) AND c.status = 'approved' AND c.expires_at > now()
   RETURNING c.id, c.approved_by, c.requested_ip INTO v_code, v_op, v_ip;
@@ -973,8 +999,11 @@ BEGIN
     s := ops._session(p_token, 'ops-admin', false);
     v_kind := 'operator'; v_actor := s.o_operator; v_ok := s.o_ok; v_ip := s.o_ip; v_sess := s.o_session;
   END IF;
-  IF NOT v_ok OR NOT ops._valid_payload(p_action, p_target, p) OR length(p_reason) > 500 OR p_ticket !~ '^[A-Za-z0-9_.:#/-]{1,64}$'
-     OR (p_target IS NOT NULL AND NOT EXISTS (SELECT 1 FROM app.workspaces w WHERE w.id = p_target)) THEN
+  -- fail-closed: har shart IS TRUE bilan (NULL o'tib ketmaydi); ticket ixtiyoriy, berilsa formati tekshiriladi
+  v_ok := v_ok IS TRUE AND ops._valid_payload(p_action, p_target, p) IS TRUE AND coalesce(length(p_reason), 0) <= 500
+          AND (p_ticket IS NULL OR p_ticket ~ '^[A-Za-z0-9_.:#/-]{1,64}$')
+          AND (p_target IS NULL OR EXISTS (SELECT 1 FROM app.workspaces w WHERE w.id = p_target));
+  IF NOT v_ok THEN
     PERFORM ops.audit_append(v_kind, v_actor, v_sess, 'action.propose', p_target, NULL, NULL, left(p_ticket, 64), 'denied', v_ip,
                              jsonb_build_object('action', left(p_action, 40)));
     RETURN NULL;
@@ -1052,7 +1081,7 @@ AS $$
 DECLARE s record; v_payload jsonb := jsonb_strip_nulls(jsonb_build_object('status', p_status, 'reason_code', p_reason));
 BEGIN
   s := ops._session(p_session, 'ops-admin', true);
-  IF NOT s.o_ok OR NOT ops._valid_payload('workspace.set_status', p_tenant, v_payload) THEN
+  IF NOT s.o_ok OR ops._valid_payload('workspace.set_status', p_tenant, v_payload) IS NOT TRUE THEN
     PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'workspace.set_status', p_tenant, NULL, p_reason,
                              left(p_ticket, 64), 'denied', s.o_ip, jsonb_build_object('status', left(p_status, 20)));
     RETURN 'denied';
@@ -1141,7 +1170,7 @@ AS $$
 DECLARE s record; v bigint;
 BEGIN
   s := ops._session(p_session, 'ops-owner', true);
-  IF NOT s.o_ok OR p_remote_write_off IS NULL OR p_signup_off IS NULL OR length(p_reason) > 200 THEN
+  IF NOT s.o_ok OR p_remote_write_off IS NULL OR p_signup_off IS NULL OR coalesce(length(p_reason), 0) > 200 THEN
     PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'kill_switch.set', NULL, NULL, NULL, NULL, 'denied', s.o_ip);
     RETURN 'denied';
   END IF;
@@ -1207,7 +1236,7 @@ AS $$
 DECLARE s record;
 BEGIN
   s := ops._session(p_session, 'ops-owner', true);
-  IF NOT s.o_ok OR p_role NOT IN ('ops-viewer', 'ops-admin', 'ops-owner')
+  IF NOT s.o_ok OR coalesce(p_role IN ('ops-viewer', 'ops-admin', 'ops-owner'), false) IS NOT TRUE
      OR (p_role <> 'ops-owner' AND NOT ops._owner_guard(p_operator)) THEN
     PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'operator.role', NULL, p_operator::text, NULL, NULL, 'denied',
                              s.o_ip, jsonb_build_object('role', left(p_role, 20)));
@@ -1258,7 +1287,7 @@ AS $$
 DECLARE s record; v_id uuid := gen_random_uuid();
 BEGIN
   s := ops._session(p_session, 'ops-owner', true);
-  IF NOT s.o_ok OR length(p_token) < 32 OR p_ttl_hours NOT BETWEEN 1 AND 24 THEN
+  IF NOT s.o_ok OR coalesce(length(p_token), 0) < 32 OR coalesce(p_ttl_hours BETWEEN 1 AND 24, false) IS NOT TRUE THEN
     PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'agent_token.issue', NULL, NULL, NULL, NULL, 'denied', s.o_ip);
     RETURN NULL;
   END IF;
@@ -1269,8 +1298,8 @@ BEGIN
     RETURN NULL;
   END IF;
   BEGIN
-    INSERT INTO ops.agent_tokens (id, agent_key, token_hash, scopes, node_identity, issued_by, expires_at)
-    VALUES (v_id, p_agent_key, ops._hash(p_token), p_scopes, p_node, s.o_operator, now() + make_interval(hours => p_ttl_hours));
+    INSERT INTO ops.agent_tokens (id, agent_key, token_hash, scopes, node_identity, issued_by, expires_at, root_issued_at)
+    VALUES (v_id, p_agent_key, ops._hash(p_token), p_scopes, p_node, s.o_operator, now() + make_interval(hours => p_ttl_hours), now());
   EXCEPTION WHEN others THEN
     PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'agent_token.issue', NULL, NULL, NULL, NULL, 'error', s.o_ip,
                              jsonb_build_object('error', SQLSTATE));
@@ -1281,21 +1310,29 @@ BEGIN
   RETURN v_id;
 END $$;
 
+-- Hodisa paytida: id bo'yicha topilgan agentning (agent_key) BARCHA faol tokenlari bekor qilinadi — rotatsiya qilingan
+-- yangi token ham (security M-16a O'rta-1)
 CREATE FUNCTION ops.agent_token_revoke(p_session text, p_id uuid) RETURNS text
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, ops, pg_temp
 AS $$
-DECLARE s record;
+DECLARE s record; v_key text; n integer := 0;
 BEGIN
   s := ops._session(p_session, 'ops-owner', true);
   IF s.o_ok THEN
-    UPDATE ops.agent_tokens SET revoked_at = now(), revoked_by = s.o_operator
-     WHERE id = p_id AND (revoked_at IS NULL OR revoked_at > now());
+    SELECT t.agent_key INTO v_key FROM ops.agent_tokens t WHERE t.id = p_id;
+    IF v_key IS NOT NULL THEN
+      PERFORM pg_advisory_xact_lock(hashtext('ops.agent:' || v_key));
+      UPDATE ops.agent_tokens SET revoked_at = now(), revoked_by = s.o_operator
+       WHERE agent_key = v_key AND (revoked_at IS NULL OR revoked_at > now());
+      GET DIAGNOSTICS n = ROW_COUNT;
+    END IF;
   END IF;
-  IF NOT s.o_ok OR NOT FOUND THEN
+  IF NOT s.o_ok OR n = 0 THEN
     PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'agent_token.revoke', NULL, p_id::text, NULL, NULL, 'denied', s.o_ip);
     RETURN 'denied';
   END IF;
-  PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'agent_token.revoke', NULL, p_id::text, NULL, NULL, 'ok', s.o_ip);
+  PERFORM ops.audit_append('operator', s.o_operator, s.o_session, 'agent_token.revoke', NULL, p_id::text, NULL, NULL, 'ok', s.o_ip,
+                           jsonb_build_object('agent_key', v_key, 'count', n));
   RETURN 'ok';
 END $$;
 
@@ -1313,7 +1350,8 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtext('ops.agent:' || a.o_key));
     SELECT * INTO t FROM ops.agent_tokens WHERE id = a.o_id FOR UPDATE;
     -- rotatsiya qilingan (revoked_at kelajakda) token qayta rotatsiya qilinmaydi
-    IF t.revoked_at IS NOT NULL OR length(p_new_token) < 32 OR ops._agent_active(a.o_key) >= 2 THEN
+    IF t.revoked_at IS NOT NULL OR coalesce(length(p_new_token), 0) < 32 OR ops._agent_active(a.o_key) >= 2
+       OR t.root_issued_at <= now() - interval '7 days' THEN   -- zanjir muddati: ops-owner qayta beradi
       a.o_ok := false;
     END IF;
   END IF;
@@ -1321,12 +1359,25 @@ BEGIN
     PERFORM ops.audit_append('agent', a.o_id, NULL, 'agent_token.rotate', NULL, NULL, NULL, NULL, 'denied', NULL);
     RETURN NULL;
   END IF;
-  INSERT INTO ops.agent_tokens (id, agent_key, token_hash, scopes, node_identity, issued_by, expires_at, rotated_from)
-  VALUES (v_id, t.agent_key, ops._hash(p_new_token), t.scopes, t.node_identity, t.issued_by, now() + interval '24 hours', t.id);
+  INSERT INTO ops.agent_tokens (id, agent_key, token_hash, scopes, node_identity, issued_by, expires_at, rotated_from, root_issued_at)
+  VALUES (v_id, t.agent_key, ops._hash(p_new_token), t.scopes, t.node_identity, t.issued_by,
+          least(now() + interval '24 hours', t.root_issued_at + interval '7 days'), t.id, t.root_issued_at);
   UPDATE ops.agent_tokens SET revoked_at = now() + interval '10 minutes' WHERE id = t.id;
   PERFORM ops.audit_append('agent', a.o_id, NULL, 'agent_token.rotate', NULL, v_id::text, NULL, NULL, 'ok', NULL,
                            jsonb_build_object('agent_key', t.agent_key));
   RETURN v_id;
+END $$;
+
+-- Legal hold (SA qarori 7f549ab): purge_workspace (co_maint) suspended workspace'ni o'chirmaydi va shu funksiya bilan
+-- qayd etadi. Tor: faqat tenant id, matn yo'q; EXECUTE faqat co_maint (audit_append co_maint'ga ochilmaydi)
+CREATE FUNCTION ops.note_purge_skipped(p_tenant uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, ops, pg_temp
+AS $$
+BEGIN
+  PERFORM 1 FROM app.workspaces w WHERE w.id = p_tenant AND w.status = 'suspended' AND w.deleted_at IS NOT NULL;
+  IF NOT FOUND THEN RETURN; END IF;
+  PERFORM ops.audit_append('system', NULL, NULL, 'purge.legal_hold', p_tenant, NULL, NULL, NULL, 'ok', NULL);
+  PERFORM pg_notify('ops_alert', jsonb_build_object('kind', 'purge.legal_hold', 'tenant_id', p_tenant)::text);
 END $$;
 
 -- Hub uchun yagona istisno: sozlamalar, connector siyosati va faol bannerlar (EXECUTE faqat co_app)
@@ -1352,11 +1403,43 @@ DO $$
 DECLARE f regprocedure;
 BEGIN
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'ops'::regnamespace
-             AND p.proname !~ '^_' AND p.proname NOT IN ('audit_append', 'hub_settings') LOOP
+             AND p.proname !~ '^_' AND p.proname NOT IN ('audit_append', 'hub_settings', 'note_purge_skipped') LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO co_ops', f);
   END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION ops.hub_settings() TO co_app;
+GRANT EXECUTE ON FUNCTION ops.note_purge_skipped(uuid) TO co_maint;
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA ops FROM co_opsdef;
+
+-- ── Legal hold: purge_workspace (egasi co_maint) suspended workspace'ni o'tkazib yuboradi ─────────────────────────────
+GRANT USAGE ON SCHEMA ops TO co_maint;
+GRANT SELECT (status) ON app.workspaces TO co_maint;
+GRANT CREATE ON SCHEMA app TO co_maint;
+SET ROLE co_maint;
+-- suspended (abuse/security/legal) — dalillar saqlanadi: o'chirmaydi, xato bermaydi, ops.audit + ops_alert. Holat olib
+-- tashlangach keyingi kunlik ishda o'chadi
+CREATE OR REPLACE FUNCTION app.purge_workspace()
+  RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE v_tenant uuid := app.current_tenant(); v_status text;
+BEGIN
+  SELECT w.status INTO v_status FROM app.workspaces w
+   WHERE w.id = v_tenant AND w.deleted_at IS NOT NULL AND w.purge_after IS NOT NULL AND w.purge_after <= now();
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF v_status = 'suspended' THEN
+    PERFORM ops.note_purge_skipped(v_tenant);
+    RETURN false;
+  END IF;
+  INSERT INTO billing.archive (tenant_id, provider, provider_customer_id, provider_subscription_id, plan, status, seats,
+                               current_period_end)
+  SELECT s.tenant_id, s.provider, s.provider_customer_id, s.provider_subscription_id, s.plan, s.status, s.seats,
+         s.current_period_end
+    FROM app.subscriptions s WHERE s.tenant_id = v_tenant;
+  DELETE FROM app.workspaces w WHERE w.id = v_tenant;
+  RETURN FOUND;
+END $$;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM co_maint;

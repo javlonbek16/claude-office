@@ -239,14 +239,17 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     await pc.query("ROLLBACK");
     assert.match(plan1, /Index Cond: \(tenant_id = \(NULLIF\(current_setting\('app\.tenant_id'::text, true\), ''::text\)\)::uuid\)/, plan1);
     assert.doesNotMatch(plan1, /current_tenant/, plan1);
-    // Mehmon RESTRICTIVE siyosatlari ro'yxat bo'yicha emas: tenant_id'li har app jadvalida (va workspaces'da) to'rttasi bor
+    // Mehmon va holat (0002) RESTRICTIVE siyosatlari ro'yxat bo'yicha emas: tenant_id'li har app jadvalida (va workspaces'da) hammasi bor
     const { rows: gp } = await mig.query(`
       SELECT c.relname AS t, array(SELECT p.polname::text FROM pg_policy p WHERE p.polrelid = c.oid AND NOT p.polpermissive
                                     AND 'co_app'::regrole = ANY (p.polroles) ORDER BY 1) AS pols
         FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace AND c.relkind = 'r'
          AND (c.relname = 'workspaces' OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id'))`);
     assert.ok(gp.length >= APP_TABLES.length);
-    for (const r of gp) assert.deepEqual(r.pols, ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read"], r.t);
+    for (const r of gp) {
+      assert.deepEqual(r.pols, ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read",
+        "status_no_delete", "status_no_insert", "status_no_update"], r.t);
+    }
     // Ko'rinishlar (view) RLS'ni chetlab o'tadi — bizning sxemalarda bo'lmasin
     const { rows: views } = await mig.query("SELECT c.oid::regclass::text AS v FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') AND n.nspname IN ('app', 'auth', 'billing', 'meta')");
     assert.deepEqual(views, []);

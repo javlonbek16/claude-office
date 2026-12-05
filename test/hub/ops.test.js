@@ -70,6 +70,8 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     const step = await freshStep("owner");
     assert.equal(await one("SELECT ops.login_approve($1, $2, $3, '100.64.0.1') AS r", [uc, O.owner.email, step + 2]), "denied");
     assert.equal(await one("SELECT ops.login_approve($1, $2, $3, '100.64.0.1') AS r", [uc, O.owner.email, step]), "ok");
+    // qisqa sessiya tokeni — rad, kod iste'mol qilinmaydi
+    assert.deepEqual(await q("SELECT * FROM ops.login_poll($1, 'short', 'cli')", [dev]), []);
     assert.deepEqual(await q("SELECT * FROM ops.login_poll($1, $2, 'cli')", [dev, sess]), [{ status: "consumed", operator_role: "ops-owner" }]);
     assert.deepEqual(await q("SELECT * FROM ops.login_poll($1, $2, 'cli')", [dev, tok("again")]), [{ status: "expired", operator_role: null }]);
     O.owner.session = sess;
@@ -90,7 +92,7 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
              p.proconfig AS cfg,
              EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0) AS public_exec,
              has_function_privilege('co_app', p.oid, 'EXECUTE') AS app_exec, has_function_privilege('co_auth', p.oid, 'EXECUTE') AS auth_exec,
-             has_function_privilege('co_ops', p.oid, 'EXECUTE') AS ops_exec
+             has_function_privilege('co_ops', p.oid, 'EXECUTE') AS ops_exec, has_function_privilege('co_maint', p.oid, 'EXECUTE') AS maint_exec
         FROM pg_proc p WHERE p.pronamespace = 'ops'::regnamespace`);
     assert.ok(fns.length >= 40, `ops funksiyalari: ${fns.length}`);
     for (const f of fns) {
@@ -101,7 +103,9 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
       assert.equal(f.auth_exec, false, f.f);
       assert.equal(f.app_exec, f.name === "hub_settings", f.f);
       // co_ops: faqat ommaviy funksiyalar (ichki _*, audit_append va hub_settings — yo'q)
-      assert.equal(f.ops_exec, !f.name.startsWith("_") && !["audit_append", "hub_settings"].includes(f.name), f.f);
+      assert.equal(f.ops_exec, !f.name.startsWith("_") && !["audit_append", "hub_settings", "note_purge_skipped"].includes(f.name), f.f);
+      // co_maint: faqat legal hold qaydi (audit_append emas)
+      assert.equal(f.maint_exec, f.name === "note_purge_skipped", f.f);
     }
     const { rows: [r] } = await mig.query(`SELECT rolsuper, rolbypassrls, rolcanlogin,
         (SELECT count(*)::int FROM pg_class WHERE relowner = 'co_opsdef'::regrole) AS owns,
@@ -212,6 +216,25 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await one("SELECT ops.agent_token_revoke($1, $2) AS r", [O.owner.session, revId]), "ok");
     assert.equal(await propose(rev, "node-a"), null);
     assert.equal(await migOne("SELECT count(*)::int AS n FROM ops.audit WHERE action = 'action.propose' AND actor_kind = 'agent' AND result = 'denied'"), 5);
+    // revoke rotatsiya zanjirini to'liq bekor qiladi: X → Y, revoke(X) → Y ham ishlamaydi (security O'rta-1)
+    const x = tok("chain-x"), y = tok("chain-y");
+    const xId = await one("SELECT ops.agent_token_issue($1, 'chain', $2, '{ops:propose}', 'node-a') AS id", [O.owner.session, x]);
+    assert.ok(await one("SELECT ops.agent_token_rotate($1, 'node-a', $2) AS id", [x, y]));
+    assert.ok(await propose(y, "node-a"));
+    assert.equal(await one("SELECT ops.agent_token_revoke($1, $2) AS r", [O.owner.session, xId]), "ok");
+    assert.equal(await propose(y, "node-a"), null);
+    assert.equal(await propose(x, "node-a"), null);
+    assert.equal(await migOne("SELECT count(*)::int AS n FROM ops.agent_tokens WHERE agent_key = 'chain' AND (revoked_at IS NULL OR revoked_at > now())"), 0);
+    // zanjirning mutlaq muddati — 7 kun: undan keyin rotatsiya rad, ops-owner qayta beradi
+    const z = tok("chain-z");
+    const zId = await one("SELECT ops.agent_token_issue($1, 'old', $2, '{ops:read}', 'node-a') AS id", [O.owner.session, z]);
+    await mig.query("UPDATE ops.agent_tokens SET root_issued_at = now() - interval '7 days 1 minute' WHERE id = $1", [zId]);
+    assert.equal(await one("SELECT ops.agent_token_rotate($1, 'node-a', $2) AS id", [z, tok("z2")]), null);
+    await mig.query("UPDATE ops.agent_tokens SET root_issued_at = now() - interval '6 days 23 hours' WHERE id = $1", [zId]);
+    const z2 = await one("SELECT ops.agent_token_rotate($1, 'node-a', $2) AS id", [z, tok("z3")]);
+    assert.ok(z2);
+    // yangi token zanjir boshini meros oladi va muddati zanjirdan oshmaydi
+    assert.equal(await migOne("SELECT (t.root_issued_at = o.root_issued_at AND t.expires_at <= o.root_issued_at + interval '7 days') AS ok FROM ops.agent_tokens t JOIN ops.agent_tokens o ON o.id = t.rotated_from WHERE t.id = $1", [z2]), true);
   });
 
   await t.test("20. pending: wrong hash / reused / out-of-window step → denied, last_step unchanged; expired; 2 parallel approves → one", async () => {
@@ -279,6 +302,20 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     assert.deepEqual(ws, [{ id: T.a.tenant, status: "suspended" }]);
     // B faol — ta'sir yo'q
     assert.equal((await anon("SELECT * FROM auth.resolve_device($1)", [sha("tok-b")]))[0].workspace_status, "active");
+    // suspended tenantda co_app faqat o'qiydi (security O'rta-2)
+    const writes = async (tenant, user) => {
+      const r = await db.withTenant(tenant, user, async (tx) => ({
+        read: Number((await tx.query("SELECT count(*) AS n FROM app.guest_links")).rows[0].n),
+        upd: (await tx.query("UPDATE app.guest_links SET revoked_at = revoked_at")).rowCount,
+        del: (await tx.query("DELETE FROM app.guest_link_offices")).rowCount,
+      }));
+      const ins = await db.withTenant(tenant, user, (tx) => tx.query("INSERT INTO app.guest_links (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [tenant, sha(tok("gl"))]))
+        .then(() => "ok", (e) => e.message);
+      return { ...r, ins };
+    };
+    const wa = await writes(T.a.tenant, T.a.user);
+    assert.match(wa.ins, /row-level security policy "status_no_insert"/);
+    assert.deepEqual({ ...wa, ins: null }, { read: 1, upd: 0, del: 0, ins: null });
     // co_app holat ustunlariga yoza olmaydi
     await assert.rejects(db.withTenant(T.a.tenant, T.a.user, (tx) => tx.query("UPDATE app.workspaces SET status = 'active', status_reason = NULL WHERE id = $1", [T.a.tenant])), /permission denied/);
     // Owner suspended'dan o'zi chiqa olmaydi
@@ -291,8 +328,10 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await paused(T.b.tenant, T.b.user, true), "ok");
     assert.equal(await migOne("SELECT status || '/' || status_reason || '/' || status_changed_by_kind AS s FROM app.workspaces WHERE id = $1", [T.b.tenant]), "paused/customer_request/owner");
     assert.equal((await anon("SELECT * FROM auth.resolve_device($1)", [sha("tok-b")]))[0].workspace_status, "paused");
+    assert.match((await writes(T.b.tenant, T.b.user)).ins, /row-level security/);
     assert.equal(await paused(T.b.tenant, T.b.user, false), "ok");
     assert.equal(await migOne("SELECT status || coalesce(status_reason, '-') AS s FROM app.workspaces WHERE id = $1", [T.b.tenant]), "active-");
+    assert.equal((await writes(T.b.tenant, T.b.user)).ins, "ok");
     // co_opsdef tenant audit'ga faqat actor_type = 'operator' yoza oladi
     await mig.query("BEGIN; SET LOCAL ROLE co_opsdef");
     await assert.rejects(mig.query("INSERT INTO app.audit_log (tenant_id, actor_type, action) VALUES ($1, 'user', 'workspace.status')", [T.b.tenant]), /row-level security/);
@@ -310,6 +349,11 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
 
   await t.test("SA 8. self-approval: admin proposes and approves own with step-up → self_approved; viewer cannot propose", async () => {
     assert.equal(await one("SELECT ops.propose_action($1, NULL, 'tenant.revoke_tokens', $2, '{}', NULL, 'T-11') AS id", [O.viewer.session, T.b.tenant]), null);
+    // ticket ixtiyoriy; berilsa formati tekshiriladi; payload'da yo'q kalit — rad (fail-closed)
+    assert.ok(await one("SELECT ops.propose_action($1, NULL, 'tenant.revoke_tokens', $2, '{}', NULL, NULL) AS id", [O.admin.session, T.b.tenant]));
+    assert.equal(await one("SELECT ops.propose_action($1, NULL, 'tenant.revoke_tokens', $2, '{}', NULL, 'bad ticket!') AS id", [O.admin.session, T.b.tenant]), null);
+    assert.equal(await one("SELECT ops.propose_action($1, NULL, 'banner.set', NULL, $2, NULL, NULL) AS id", [O.admin.session, { message: "x" }]), null);
+    assert.equal(await one("SELECT ops.propose_action($1, NULL, 'workspace.set_status', $2, $3, NULL, NULL) AS id", [O.admin.session, T.b.tenant, { reason_code: "abuse" }]), null);
     const id = await one("SELECT ops.propose_action($1, NULL, 'banner.set', NULL, $2, NULL, 'T-12') AS id", [O.admin2.session, { level: "warn", message: "Texnik ishlar 22:00" }]);
     assert.ok(id);
     assert.equal(await one("SELECT ops.approve_action($1, $2, $3, $4) AS r", [O.admin2.session, id, await shownHash(id), await freshStep("admin2")]), "ok");
@@ -372,5 +416,30 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await one("SELECT ops.logout($1) AS r", [O.viewer.session]), "ok");
     assert.deepEqual(await q("SELECT * FROM ops.tenant_list($1)", [O.viewer.session]), []);
     assert.deepEqual(await q("SELECT ok FROM ops.audit_verify($1)", [O.admin.session]), [{ ok: true }]);
+  });
+
+  await t.test("legal hold: suspended + deleted workspace is not purged (audit + ops_alert); after unsuspend it is", async () => {
+    const B = T.b;
+    assert.equal(await one("SELECT ops.set_workspace_status($1, $2, 'suspended', 'legal', 'LEGAL-1') AS r", [O.admin2.session, B.tenant]), "ok");
+    // Owner suspended workspace'ni o'chira oladi (30 kun)
+    assert.equal(await db.withTenant(B.tenant, B.user, async (tx) => (await tx.query("SELECT app.delete_workspace() AS r")).rows[0].r), true);
+    await mig.query("UPDATE app.workspaces SET deleted_at = now() - interval '31 days', purge_after = now() - interval '1 day' WHERE id = $1", [B.tenant]);
+    const listener = await env.client("co_app");
+    const notes = [];
+    listener.on("notification", (n) => notes.push(n));
+    await listener.query("LISTEN ops_alert");
+    const purge = () => db.withTenant(B.tenant, null, async (tx) => (await tx.query("SELECT app.purge_workspace() AS r")).rows[0].r);
+    assert.equal(await purge(), false);
+    assert.equal(await migOne("SELECT count(*)::int AS n FROM app.workspaces WHERE id = $1", [B.tenant]), 1);
+    const a = await lastAudit();
+    assert.deepEqual([a.action, a.actor_kind, a.target_tenant_id, a.result], ["purge.legal_hold", "system", B.tenant, "ok"]);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(notes.map((n) => [n.channel, JSON.parse(n.payload)]), [["ops_alert", { kind: "purge.legal_hold", tenant_id: B.tenant }]]);
+    // co_maint audit_append'ni chaqira olmaydi; note_purge_skipped faol tenant uchun hech narsa yozmaydi
+    assert.equal(await migOne("SELECT has_function_privilege('co_maint', 'ops.audit_append(text,uuid,uuid,text,uuid,text,text,text,text,inet,jsonb)', 'EXECUTE') AS x"), false);
+    assert.equal(await one("SELECT ops.set_workspace_status($1, $2, 'active', NULL, 'LEGAL-2') AS r", [O.admin2.session, B.tenant]), "ok");
+    assert.equal(await purge(), true);
+    assert.equal(await migOne("SELECT count(*)::int AS n FROM app.workspaces WHERE id = $1", [B.tenant]), 0);
+    assert.deepEqual(await q("SELECT ok FROM ops.audit_verify($1)", [O.admin2.session]), [{ ok: true }]);
   });
 });
