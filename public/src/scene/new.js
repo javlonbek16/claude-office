@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { createPipeline } from "./render/pipeline.js";
 import { createCameraRig, PX_PER_M_REF } from "./render/camera.js";
-import { isClick, isTouchpadPan, PAD_STREAM_MS } from "./render/controls-map.js";
+import { isClick, isTouchpadPan, wheelZoomFactor, PAD_STREAM_MS } from "./render/controls-map.js";
 import { labelPrio, pinned } from "./render/label-prio.js";
 import { readTokens, STATE } from "./world/palette.js";
 import { computeLayout, podsFor, POD_SEATS } from "./world/layout.js";
@@ -383,26 +383,44 @@ export function createScene(container, opts = {}) {
   };
   const onMove = (e) => { if (e.buttons) return; pendingMove = [e.clientX, e.clientY]; wake(); };
   const onLeave = () => { pendingMove = null; if (hoverT) { hoverT = null; emit("hover", null); setHoverRing(); } };
-  const onWheel = () => { atHome = false; interactiveUntil = performance.now() + 250; wake(); };
-  // Touchpad 2 barmoq — surish (eski ofisdagidek); g'ildirak va chimdish OrbitControls'da zoom bo'lib qoladi
-  let padStreamUntil = 0;
+  // Touchpad 2 barmoq — surish (eski ofisdagidek); g'ildirak va chimdish — kursorga silliq zoom (rig.zoomAt).
+  // Kanvas/yorliqlar ustida hammasi shu yerda: preventDefault — brauzer sahifasi zoom bo'lmaydi va aylanmaydi,
+  // stopPropagation — OrbitControls'ning zinali zoom'i ishlamaydi (sensor 2 barmoq zoom'i OrbitControls'da qoladi).
+  let padStreamUntil = 0, gestureScale = 1;
+  const overScene = (ev) => ev.target === canvas || !!(labelLayer && labelLayer.contains(ev.target));
+  const zoomAtEvent = (f, ev) => {
+    const r = canvas.getBoundingClientRect();
+    rig.zoomAt(f, ev.clientX - r.left, ev.clientY - r.top);
+  };
   const onWheelCapture = (ev) => {
-    if (ev.target !== canvas && !(labelLayer && labelLayer.contains(ev.target))) return;
-    const now = performance.now();
-    if (!isTouchpadPan(ev, now, padStreamUntil)) return;
-    padStreamUntil = now + PAD_STREAM_MS;
+    if (!overScene(ev)) return;
     ev.preventDefault();
     ev.stopPropagation();
+    const now = performance.now();
     atHome = false;
-    rig.pan(-ev.deltaX, -ev.deltaY, 0);
+    if (isTouchpadPan(ev, now, padStreamUntil)) {
+      padStreamUntil = now + PAD_STREAM_MS;
+      rig.pan(-ev.deltaX, -ev.deltaY, 0);
+    } else zoomAtEvent(wheelZoomFactor(ev), ev);
     interactiveUntil = now + 250; wake();
   };
+  // Safari (macOS) chimdishni Ctrl+g'ildirak emas, gesture* hodisalari bilan beradi
+  const onGesture = (ev) => {
+    if (!overScene(ev)) return;
+    ev.preventDefault();
+    if (ev.type === "gesturestart") { gestureScale = 1; return; }
+    if (ev.type !== "gesturechange" || !(ev.scale > 0)) return;
+    atHome = false;
+    zoomAtEvent(ev.scale / gestureScale, ev);
+    gestureScale = ev.scale;
+    interactiveUntil = performance.now() + 250; wake();
+  };
   container.addEventListener("wheel", onWheelCapture, { capture: true, passive: false });
+  for (const t of ["gesturestart", "gesturechange", "gestureend"]) container.addEventListener(t, onGesture, { capture: true, passive: false });
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", onLeave);
-  canvas.addEventListener("wheel", onWheel, { passive: true });
   rig.controls.addEventListener("change", () => { interactiveUntil = performance.now() + 150; wake(); });
 
   // ---------------------------------------------------------------- yorliqlar
@@ -679,8 +697,8 @@ export function createScene(container, opts = {}) {
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
-      canvas.removeEventListener("wheel", onWheel);
       container.removeEventListener("wheel", onWheelCapture, { capture: true });
+      for (const t of ["gesturestart", "gesturechange", "gestureend"]) container.removeEventListener(t, onGesture, { capture: true });
       rig.dispose();
       agents.dispose();
       Object.values(fx).forEach((f) => f.dispose());

@@ -228,8 +228,8 @@ Manba: `scene/legacy/office3d.js` (OrbitControls sozlamalari, `panPixels`, `onWh
 | Shift/Ctrl/⌘ + chap sudrash | gorizontal aylantirish |
 | O'rta tugma sudrash | surish |
 | O'ng tugma sudrash | gorizontal aylantirish (kontekst menyusi chiqmaydi) |
-| Sichqoncha g'ildiragi | kursor nuqtasiga zoom (`zoomToCursor`) |
-| Touchpad: chimdish (Ctrl + g'ildirak) | zoom |
+| Sichqoncha g'ildiragi | kursor nuqtasiga silliq zoom: pog'ona ×1.18 (Linux 53 px ham to'liq pog'ona), ~0.15 s yumshoq yetib boradi (`rig.zoomAt`, `wheelZoomFactor`, `easeZoom`) |
+| Touchpad: chimdish (Ctrl + g'ildirak; Safari — gesture*) | kursorga silliq zoom, barmoqlar bilan 1:1 (masshtab e^(−deltaY/100)); kanvas va yorliqlar ustida sahifa zoom'i bloklanadi, panellar ustida — yo'q |
 | Touchpad: 2 barmoq | surish (kichik qadamlar oqimi, 150 ms oyna) |
 | Sensor: 1 barmoq / 2 barmoq | surish / zoom + aylantirish |
 | O'ng tugma yoki o'rta bosish | tanlamaydi |

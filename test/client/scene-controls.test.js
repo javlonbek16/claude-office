@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { readFileSync } from "node:fs";
-import { MOUSE_MAP, TOUCH_MAP, CLICK_SLOP, DAMPING, applyControlsMap, isTouchpadPan, groundPan, isClick } from "../../public/src/scene/render/controls-map.js";
+import { MOUSE_MAP, TOUCH_MAP, CLICK_SLOP, DAMPING, WHEEL_STEP, applyControlsMap, isTouchpadPan, groundPan, isClick, wheelZoomFactor, easeZoom } from "../../public/src/scene/render/controls-map.js";
 
 const legacy = readFileSync(new URL("../../public/src/scene/legacy/office3d.js", import.meta.url), "utf8");
 
@@ -60,4 +60,39 @@ test("surish pol tekisligida va kontent qo'l bilan siljiydi (legacy panPixels fo
   // dx > 0 (strelka chapga → kontent o'ngga) — nishon ekranda chapga, ya'ni −right tomonga siljiydi
   const g = groundPan(60, 0, az, upp, EL);
   assert.ok(g.x * r.x + g.z * r.z < 0);
+});
+
+test("zoom ko'paytuvchisi: chimdish silliq va 1:1, g'ildirak pog'onasi — to'liq qadam", () => {
+  const ev = (o) => ({ ctrlKey: false, deltaMode: 0, deltaX: 0, deltaY: 0, ...o });
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  // chimdish (Ctrl, kichik delta): ochish — yaqinlashish, yopish — uzoqlashish; qarama-qarshi qadamlar bir-birini yo'qotadi
+  const pin = wheelZoomFactor(ev({ ctrlKey: true, deltaY: -2 })), pout = wheelZoomFactor(ev({ ctrlKey: true, deltaY: 2 }));
+  assert.ok(pin > 1 && pin < 1.03 && pout < 1, `${pin} ${pout}`);
+  assert.ok(near(pin * pout, 1));
+  // 100 ta mayda chimdish qadami (jami −100) = e^1 marta — hodisalar bo'linishiga bog'liq emas
+  let acc = 1; for (let i = 0; i < 100; i++) acc *= wheelZoomFactor(ev({ ctrlKey: true, deltaY: -1 }));
+  assert.ok(Math.abs(acc - Math.E) < 1e-9);
+  // g'ildirak: Linux (53), Windows/macOS (100, 120) va Firefox qatorlari (3) — har biri kamida bitta qadam
+  for (const d of [53, 100, 120]) assert.ok(near(wheelZoomFactor(ev({ deltaY: -d })), WHEEL_STEP ** Math.max(1, d / 100)), `${d}`);
+  assert.ok(near(wheelZoomFactor(ev({ deltaY: 3, deltaMode: 1 })), WHEEL_STEP ** -1));
+  assert.ok(WHEEL_STEP >= 1.12, "pog'ona sezilarli bo'lsin (OrbitControls'da ~5% edi)");
+  // nol va haddan katta deltalar
+  assert.equal(wheelZoomFactor(ev({ deltaY: 0 })), 1);
+  assert.equal(wheelZoomFactor(ev({ ctrlKey: true, deltaY: -1000 })), 2);
+  assert.equal(wheelZoomFactor(ev({ deltaY: 5000 })), WHEEL_STEP ** -4);
+});
+
+test("silliq zoom: nishonga eksponensial yetadi, kadr tezligiga bog'liq emas, oshib ketmaydi", () => {
+  let z = 1; const goal = 2;
+  const first = easeZoom(z, goal, 1 / 60);
+  assert.ok(first > 1 && first < 1.3, `${first}`);                    // birdan sakramaydi
+  for (let i = 0; i < 30; i++) z = easeZoom(z, goal, 1 / 60);          // 0.5 s
+  assert.equal(z, goal);                                               // yetib keladi va to'xtaydi
+  // 60 fps da 6 kadr ≈ 30 fps da 3 kadr
+  let a = 1, b = 1;
+  for (let i = 0; i < 6; i++) a = easeZoom(a, 3, 1 / 60);
+  for (let i = 0; i < 3; i++) b = easeZoom(b, 3, 1 / 30);
+  assert.ok(Math.abs(a - b) < 1e-9);
+  assert.ok(easeZoom(2, 0.5, 1 / 60) < 2 && easeZoom(2, 0.5, 1 / 60) > 0.5);
+  assert.equal(easeZoom(1.5, 1.5, 0.016), 1.5);
 });

@@ -3,7 +3,7 @@
 // Tween'lar (focus, home, 90° burish, zoom) easeOutCubic. Nishon xona chegarasida ushlanadi.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { applyControlsMap, groundPan } from "./controls-map.js";
+import { applyControlsMap, groundPan, easeZoom } from "./controls-map.js";
 
 export const EL = Math.atan(1 / Math.SQRT2);           // haqiqiy izometrik balandlik 35.26°
 const VIEW = 12.4;                                       // zoom=1 da kanvas balandligiga sig'adigan dunyo birligi
@@ -130,6 +130,7 @@ export function createCameraRig(canvas) {
   let W = 1, H = 1, insets = { top: 0, left: 0, right: 0, bottom: 0 };
   let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, podZone = null, rack = null, stations = null, homeZoom = 1, fullZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
   let tween = null, saved = null, overlay = {};
+  let wz = null;                                        // g'ildirak/chimdish zoom'i: {goal, x, y} — x,y kanvasdagi kursor (px)
 
   function place(target, az, zoom) {
     const r = DIST * Math.cos(EL);
@@ -167,6 +168,7 @@ export function createCameraRig(canvas) {
   }
 
   function startTween(to, dur = 0.6) {
+    wz = null;                                           // animatsiya g'ildirak zoom'ini bosib ketadi
     tween = { t: 0, dur, from: { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom }, to };
     // eng qisqa yo'l bilan aylanish
     let d = to.az - tween.from.az;
@@ -174,8 +176,32 @@ export function createCameraRig(canvas) {
     tween.to = { ...to, az: tween.from.az + d };
   }
 
+  /** Ekran piksellarida pol tekisligida surish (tween tekshiruvisiz): dx > 0 — kontent o'ngga */
+  function movePx(dx, dy) {
+    const upp = (camera.right - camera.left) / camera.zoom / Math.max(1, W);
+    const d = groundPan(dx, dy, azimuth(), upp, EL);
+    const to = controls.target.clone();
+    to.x = THREE.MathUtils.clamp(to.x + d.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z + d.z, bounds.z0, bounds.z1);
+    camera.position.add(to.clone().sub(controls.target));
+    controls.target.copy(to);
+  }
+
+  /** Silliq zoom'ning bir kadri: kursor ostidagi nuqta joyida qoladi (ortografik: kontentni d·(1 − r) px surish) */
+  function stepWheelZoom(dt) {
+    const z = camera.zoom, { goal, x, y } = wz, nz = easeZoom(z, goal, dt);
+    if (nz === goal) wz = null;
+    if (nz === z) return;
+    const cx = W / 2 + (insets.left - insets.right) / 2, cy = H / 2 + (insets.top - insets.bottom) / 2;
+    const k = 1 - nz / z;
+    camera.zoom = nz;
+    camera.updateProjectionMatrix();
+    movePx((x - cx) * k, (y - cy) * k);
+  }
+
   /** @returns {boolean} kamera shu kadrda qimirladimi */
   function update(dt) {
+    const zoomed = !!wz;
+    if (wz) stepWheelZoom(dt);
     if (tween) {
       tween.t = Math.min(1, tween.t + dt / tween.dur);
       const k = ease(tween.t), f = tween.from, to = tween.to;
@@ -183,7 +209,7 @@ export function createCameraRig(canvas) {
       if (tween.t >= 1) tween = null;
       return true;
     }
-    const moved = controls.update(dt);
+    const moved = controls.update(dt) || zoomed;
     if (moved) clamp();
     return moved;
   }
@@ -258,7 +284,19 @@ export function createCameraRig(canvas) {
       controls.target.copy(to);
       controls.update();
     },
-    cancelTween() { tween = null; },
+    /**
+     * G'ildirak/chimdish zoom'i kursorga: f — ko'paytuvchi (> 1 yaqinlashish), x/y — kanvasdagi kursor (px).
+     * Nishon zoom'ga yig'iladi, kamera unga update()'da silliq yetadi. Animatsiya (fokus/uy) to'xtaydi — foydalanuvchi ustun.
+     */
+    zoomAt(f, x, y) {
+      if (!(f > 0) || f === 1) return;
+      tween = null;
+      const base = wz ? wz.goal : camera.zoom;
+      wz = { goal: THREE.MathUtils.clamp(base * f, controls.minZoom, controls.maxZoom), x, y };
+      if (wz.goal === camera.zoom) wz = null;
+    },
+    get wheelZooming() { return !!wz; },
+    cancelTween() { tween = null; wz = null; },
     dispose() { controls.dispose(); },
   };
 }
