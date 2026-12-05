@@ -5,21 +5,37 @@
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
+const { copyNoFollow } = require("./safe-fs");
 const { OFFICE_PREFIX, officeRepo } = require("./office-name");
 const log = require("./log").createLogger("actions");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_LAUNCH = "bu panel eski versiyada ochilgan — panelni qayta oching";
 
+// models.json ga rol modelini yozadi. Fayl buzilgan bo'lsa (JSON emas yoki obyekt emas) — warn va ustidan yozishdan
+// oldin <fayl>.bak zaxirasi; fayl yo'q bo'lsa jim (birinchi yozuv).
+function saveModelFile(file, role, model) {
+  let data = {};
+  let raw = null;
+  try { raw = fs.readFileSync(file, "utf8"); } catch (err) { if (err.code !== "ENOENT") throw err; }
+  if (raw !== null) {
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch {}
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed;
+    else {
+      // .bak (yoki asl fayl) symlink bo'lsa throw — asl fayl ustidan yozilmaydi, zaxirasiz yo'qolmaydi (S-10)
+      copyNoFollow(file, file + ".bak");
+      log.warn(`actions: ${file} buzilgan — ${file}.bak ga zaxiralandi, yangidan yoziladi`);
+    }
+  }
+  data[role] = model;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+}
+
 // runtime — AgentRuntime (server/runtime/port.js): agent terminali va ofis hayot sikli amallari
 function createActions({ runtime, sessions, poller, models = config.MODELS, modelsFile = config.MODELS_FILE }) {
-  function saveModel(role, model) {
-    let data = {};
-    try { data = JSON.parse(fs.readFileSync(modelsFile, "utf8")); } catch {}
-    data[role] = model;
-    fs.mkdirSync(path.dirname(modelsFile), { recursive: true });
-    fs.writeFileSync(modelsFile, JSON.stringify(data, null, 2) + "\n");
-  }
+  const saveModel = (role, model) => saveModelFile(modelsFile, role, model);
 
   async function model(client, m) {
     if (!m.target) return;
@@ -104,4 +120,4 @@ function createActions({ runtime, sessions, poller, models = config.MODELS, mode
   return { model, task, convos, open };
 }
 
-module.exports = { createActions };
+module.exports = { createActions, saveModelFile };

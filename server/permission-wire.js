@@ -6,6 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
+const { appendNoFollow } = require("./safe-fs");
 const { ERR_RUNTIME } = require("./runtime/port");
 const log = require("./log").createLogger("permission-wire");
 const permLog = require("./log").createLogger("permission");
@@ -64,8 +65,12 @@ function createAuditWriter(file = AUDIT_FILE, { warn = log.warn } = {}) {
   return (rec) => {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      try { if (fs.statSync(file).size > AUDIT_MAX) fs.renameSync(file, file + ".1"); } catch {}
-      fs.appendFileSync(file, JSON.stringify(rec) + "\n", { mode: 0o600 });
+      let st = null;
+      try { st = fs.lstatSync(file); } catch {}
+      // symlink — aylantirilmaydi ham, yozilmaydi ham (S-10)
+      if (st && st.isSymbolicLink()) throw Object.assign(new Error("symlink"), { code: "ELOOP" });
+      try { if (st && st.size > AUDIT_MAX) fs.renameSync(file, file + ".1"); } catch {}
+      appendNoFollow(file, JSON.stringify(rec) + "\n");
       failed = false;
     } catch (err) {
       if (!failed) warn(`permission audit: ${err && err.code || err}`);
