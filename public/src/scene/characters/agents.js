@@ -296,6 +296,13 @@ function nearestSurf(S, x, y, z, r) {
   }
   return bd < r2 ? bi : -1;
 }
+// Barmoq suyaklari lokal aylanishi (resetFingers bilan bir xil to'plam)
+const FINGER_RE = /^(index|middle|ring|pinky|thumb)_0[123]_/;
+function fingerSnap(H, sd) {
+  const out = [];
+  for (const [b] of H.rest) if (b.name.endsWith("_" + sd) && FINGER_RE.test(b.name)) out.push([b, b.quaternion.clone()]);
+  return out;
+}
 function headShapeOf(H) {
   const m = H.body, sh = m && HEAD_SHAPE.get(m.geometry);
   return sh ? { bone: m.skeleton.bones.find((b) => b.name === "Head"), ...sh, surf: H.headSurf } : null;
@@ -316,18 +323,22 @@ const SURF_PAD = 0.004, SURF_NEAR = 0.05;
 const _hq = new THREE.Quaternion(), ARM_PROBE = [0.5, 0.75], ARM_R = 0.026;
 const PROBE_BONES = ["index_01", "middle_01", "ring_01", "pinky_01", "thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand",
   "index_04_leaf", "middle_04_leaf", "ring_04_leaf", "pinky_04_leaf", "thumb_04_leaf"];
-const _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
+const _hm = new THREE.Matrix4(), _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
 function headPush(H, sd, sh, pad, collar, out) {
   const s = sh.bone.getWorldScale(_hp).x;
   sh.bone.localToWorld(_hc.copy(sh.c));
   _ns.set(H.bones.neck_01.getWorldPosition(_n0), sh.bone.getWorldPosition(_n1));
   out.set(0, 0, 0);
   let worst = 0;
-  const la = H.bones["lowerarm_" + sd].getWorldPosition(new THREE.Vector3()), ha = H.bones["hand_" + sd].getWorldPosition(new THREE.Vector3());
-  const pts = PROBE_BONES.map((n) => H.bones[`${n}_${sd}`]).filter(Boolean).map((b) => [b.getWorldPosition(new THREE.Vector3()), FINGER_R]);
+  // qo'l zanjiri va kaft daraxti bir marta yangilanadi (har suyakda getWorldPosition butun zanjirni qayta hisoblardi)
+  const hb = H.bones["hand_" + sd];
+  hb.updateWorldMatrix(true, true);
+  const la = new THREE.Vector3().setFromMatrixPosition(H.bones["lowerarm_" + sd].matrixWorld), ha = new THREE.Vector3().setFromMatrixPosition(hb.matrixWorld);
+  const pts = PROBE_BONES.map((n) => H.bones[`${n}_${sd}`]).filter(Boolean).map((b) => [new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), FINGER_R]);
   for (const k of ARM_PROBE) pts.push([la.clone().lerp(ha, k), ARM_R]);      // bilak (uzun soch orqada osilib turadi)
+  const toHead = _hm.copy(sh.bone.matrixWorld).invert();   // matrixWorld getWorldPosition'da yangilangan
   for (const [w, R] of pts) {
-    sh.bone.worldToLocal(_hl.copy(w)).sub(sh.c);
+    _hl.copy(w).applyMatrix4(toHead).sub(sh.c);
     const pr = (pad + R) / s;
     const q = Math.hypot(_hl.x / (sh.r.x + pr), _hl.y / (sh.r.y + pr), _hl.z / (sh.r.z + pr));
     if (q < 1) {
@@ -388,7 +399,6 @@ function idlePose(H, e, pose, t, A, L, dirW) {
     leanForward(H, -0.16);
     const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
     const sh = headShapeOf(H), pad = HAIR_PAD[e.look.hairStyle] ?? 0.015, collar = COLLAR_PAD[e.look.outfit] || 0;
-    const c = e.idle, key = c && c.mk >= 1 ? `${c.sh.yaw},${c.sh.roll}` : null, cache = key !== null ? e.nape : null;
     for (const sd of ["l", "r"]) {
       const sg = sd === "l" ? 1 : -1;
       // OW ayoli: dumcha boshning o'rta-orqasidan osilib turadi — barmoqlar bir-biriga kirishmaydi, kaftlar ensaning ikki
@@ -396,21 +406,20 @@ function idlePose(H, e, pose, t, A, L, dirW) {
       const tail = H.kind === "ow" && H.female;
       const w = hd.clone().add(tail ? dirW(0.1 * sg, -0.01, -0.05) : dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1);
       const fwd = tail ? dirW(-0.25 * sg, 0.45, -0.85) : dirW(-sg, 0.3, 0), palm = tail ? dirW(-sg, 0, 0.2) : dirW(0, 0, 1);
-      // oldingi kadrda topilgan surilish (ildiz lokal) — tana holati o'zgarmagan bo'lsa shu yerdan boshlanadi: odatda
-      // 1 tekshiruv yetadi (QA BUG-K2-1: har kadr 9 tagacha iteratsiya edi). Siljish/yelka paytida — har kadr noldan.
-      const w0 = w.clone(), warm = cache && cache.key === key ? cache[sd] : null;
-      if (warm) w.add(dirW(warm.x, warm.y, warm.z));
+      // Har kadr noldan (natija kadr tarixiga bog'liq emas). Kesh sinab ko'rildi (QA BUG-K2-2): surilish to'planadi yoki
+      // so'ndirilsa qo'l bosh modeli tekshirmagan joyga (bo'yin mesh'iga) sirpanadi — narx o'rniga headPush arzonlashtirildi.
+      // barmoqlar bukilishi kaftga nisbatan o'zgarmaydi — 1-iteratsiyada hisoblanib, keyingilarida lokal holati qaytariladi
+      let fing = null;
       for (let i = 0; ; i++) {
         armIK(H, sd, w, pole);
         orientHand(H, sd, fwd, palm);
-        resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
+        if (!fing) { resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2); fing = fingerSnap(H, sd); }
+        else { for (const [b, q] of fing) b.quaternion.copy(q); H.bones["hand_" + sd].updateMatrixWorld(true); }
         const depth = sh ? headPush(H, sd, sh, pad, collar, _d2) : 0;
         if (i === 8 || depth < 0.002) break;
         w.add(_d2.multiplyScalar(1.1));
       }
-      if (key !== null) (e.nape ||= { key: null, l: new THREE.Vector3(), r: new THREE.Vector3() })[sd].copy(w.sub(w0)).applyQuaternion(_hq.copy(H.root.quaternion).invert());
     }
-    if (key !== null) e.nape.key = key;
     lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
   } else if (pose === IDLE.CHIN) {
     leanForward(H, 0.3);
@@ -499,7 +508,6 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
 
   function buildBody(e) {
     if (e.H) { disposeHuman(e.H); e.H = null; }
-    e.nape = null;                                 // ensa IK keshi — yangi tana
     if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); e.ph = null; }
     if (kit) {
       const H = makeHuman(kit, e.look, e.color, e.seed, alias[e.role] || e.role);
