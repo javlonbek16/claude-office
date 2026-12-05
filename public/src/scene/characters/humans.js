@@ -7,7 +7,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { addAccessories } from "./accessories.js";
-import { makeHumanOW } from "./humans-ow.js";
+import { makeHumanOW, bindPoseClip } from "./humans-ow.js";
 import { owRoleLook } from "./ow-roles.js";
 
 // O'tirish animatsiyasida chanoq ildizdan 0.33 m orqada va stul o'rindig'i ~7 sm balandroq
@@ -458,6 +458,7 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
   model.updateMatrixWorld(true);
   const H = { root, model, bones, body, female, shirt: body.material.userData.u.uShirt.value, mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0 };
   for (const [n, c] of Object.entries(kit.clips)) H.actions[n] = H.mixer.clipAction(c);
+  H.actions.Standing = H.mixer.clipAction(bindPoseClip(female ? kit.female : kit.male));   // uxlash: tik turish (agents.js)
   both.push(...addAccessories(H, look, body.material.userData.u.uShirt.value).meshes);
   H.rest = new Map(Object.values(bones).map((b) => [b, b.quaternion.clone()]));   // bog'lanish pozasi (barmoqlar tekis)
   H.setLod = (l) => {
@@ -660,6 +661,12 @@ export function lookAt(H, target, w = 0.7) {
 export function leanForward(H, ang) {
   const right = _v1.set(1, 0, 0).applyQuaternion(H.root.quaternion);
   for (const [name, k] of [["spine_01", 0.3], ["spine_02", 0.4], ["spine_03", 0.3]]) rotateWorld(H.bones[name], _q1.setFromAxisAngle(right, ang * k));
+}
+
+// Boshni oldinga egish (radian, bo'yin 45 % + bosh 55 %) — tik turib mudrayotgan odam (uxlash pozasi)
+export function bowHead(H, ang) {
+  const right = _v1.set(1, 0, 0).applyQuaternion(H.root.quaternion);
+  for (const [name, k] of [["neck_01", 0.45], ["Head", 0.55]]) rotateWorld(H.bones[name], _q1.setFromAxisAngle(right, ang * k));
 }
 
 // Cho'zilish yordami: bilak nishoni (wrist) yelkadan shunchalik uzoqki tirsak `maxElbow` dan ko'proq to'g'rilanadi
