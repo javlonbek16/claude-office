@@ -16,7 +16,7 @@ const { tmuxRuntime } = require("../helpers");
 // R2b: yopish runtime porti orqali — avvalgi cmd injeksiyasi adapter config'iga beriladi
 const createOfficeCloser = ({ cmd, ...rest }) => createCloser({ ...rest, runtime: tmuxRuntime({}, cmd ? { commands: { close: cmd } } : {}) });
 const { createGuestAudit } = require("../../server/guest-audit");
-const { fakeClient, sleep } = require("./helpers");
+const { fakeClient, fakeRefs, sleep } = require("./helpers");
 
 // shart bajarilguncha kutish (ko'pi bilan 5 s) — qat'iy sleep o'rniga
 async function until(cond, what) {
@@ -61,6 +61,9 @@ const STATES = {
   "cp-gated": { sess: "cp-gated", agents: [{ pane: "%7", state: "idle" }], services: [{ name: "app", pane: "%8" }] },
   "cp-ok": { sess: "cp-ok", agents: [{ pane: "%1", state: "idle" }], services: [] },
 };
+// F-5a: ichki id'lar (runtime resolve) va v2 pane tarjimasi
+const REFS = fakeRefs(STATES);
+const A7 = REFS.id("%7"), A1 = REFS.id("%1");
 
 // Router: soxta poller, haqiqiy closer (soxta CLOSE_CMD), klientlar to'plami (broadcast va mirror'lar).
 // Qisqa timeout faqat cp-slow ga (doim uxlaydi); qolganlari standart 20 s — yuklangan mashinada sh ishga tushishi
@@ -76,15 +79,15 @@ function setup({ guest = false, slowTimeout = 150, audit } = {}) {
     input: async () => {},
   };
   const actions = {
-    task: async (c, m) => calls.push(["task", m.pane]),
-    model: async (c, m) => calls.push(["model", m.pane]),
+    task: async (c, m) => calls.push(["task", m.target]),
+    model: async (c, m) => calls.push(["model", m.target]),
   };
   const clients = new Set();
   const normal = createOfficeCloser({ cmd: fake.cmd, protectedOffices: PROTECTED });
   const slow = createOfficeCloser({ cmd: fake.cmd, timeout: slowTimeout, protectedOffices: PROTECTED });
   const closeOffice = (office, force) => (office === "cp-slow" ? slow : normal)(office, force);
   const router = createRouter({
-    guest, home: "/h", poller, actions, clients, closeOffice, audit, protectedOffices: PROTECTED,
+    guest, home: "/h", poller, actions, clients, closeOffice, audit, protectedOffices: PROTECTED, runtime: REFS.runtime, legacy: REFS.legacy,
     warn: (w) => warns.push(w), info: (w) => infos.push(w),
     answerPermission: async () => { calls.push(["answer"]); return { ok: true }; },
   });
@@ -321,12 +324,12 @@ test("yopilish davomida: shu ofis pane'lariga amallar rad etiladi, ko'zgular to'
   const s = setup();
   try {
     const req = s.client("cp-ok");
-    const on = s.client("cp-gated", { watched: "%7" });
-    const other = s.client("cp-ok", { watched: "%1" });
+    const on = s.client("cp-gated", { watched: A7 });
+    const other = s.client("cp-ok", { watched: A1 });
     const pending = s.close(req, "cp-gated");
     await until(() => on.mirror.watched === null, "cp-gated ko'zgusi to'xtashi");
     assert.deepStrictEqual(on.mirror.watched, null, "cp-gated ko'zgusi to'xtadi");
-    assert.strictEqual(other.mirror.watched, "%1", "boshqa ofis ko'zgusi tegilmadi");
+    assert.strictEqual(other.mirror.watched, A1, "boshqa ofis ko'zgusi tegilmadi");
     assert.deepStrictEqual(s.calls, [["watch", null]]);
     s.calls.length = 0;
     for (const m of [
@@ -338,14 +341,14 @@ test("yopilish davomida: shu ofis pane'lariga amallar rad etiladi, ko'zgular to'
     assert.deepStrictEqual(on.msgs("permission-result").map((r) => r.err), ["pane"]);
     assert.strictEqual(s.warns.filter((w) => w.includes("ofis yopilmoqda")).length, 1, "log yopilish boshiga bir marta");
     await s.send(other, { t: "input", pane: "%1", data: "x" });
-    assert.deepStrictEqual(s.calls, [["input", "%1"]]);
+    assert.deepStrictEqual(s.calls, [["input", A1]]);
     s.fake.open();
     await pending;
     assert.strictEqual(results(req).pop().ok, true);
     // qulf bo'shadi — (poller ofisni hali ro'yxatda ko'rsatsa ham) pane qayta ruxsat etiladi
     s.calls.length = 0;
     await s.send(on, { t: "task", pane: "%7", text: "x" });
-    assert.deepStrictEqual(s.calls, [["task", "%7"]]);
+    assert.deepStrictEqual(s.calls, [["task", A7]]);
   } finally {
     s.fake.open();
     s.fake.rm();

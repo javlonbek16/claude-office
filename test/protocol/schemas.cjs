@@ -90,9 +90,12 @@ const LIMITS = Object.freeze({
   fitCols: [40, 400], fitRows: [10, 200], id: 64, choice: 8, agentId: 64,
 });
 const MODELS = ["opus", "sonnet", "haiku", "fable"]; // server/config.js MODELS
-const PERM_ERR = ["guest", "pane", "stale", "choice", "tmux"];
+// cap — egasining caps'ida kerakli cap yo'q (docs/protocol-v3.md §6.5, §7-2; tmux runtime'da egasiga amalda kelmaydi)
+const PERM_ERR = ["guest", "pane", "stale", "choice", "tmux", "cap"];
+const PERM_ERR_V3 = ["guest", "agent", "stale", "choice", "tmux", "cap"]; // §7-3: pane -> agent
+const CAPS = ["view", "watch", "input", "task", "model", "permit", "open", "close", "convos"]; // server/policy.js
 // close-result.err (docs/tasks/close-office.md §2); office-closing state:"error" — faqat buyruq natijasi kodlari
-const CLOSE_ERR = ["guest", "unknown", "busy", "personal", "refused", "failed", "timeout", "busy-request"];
+const CLOSE_ERR = ["guest", "unknown", "busy", "personal", "refused", "failed", "timeout", "busy-request", "cap"];
 const CLOSING_ERR = ["unknown", "busy", "personal", "refused", "failed", "timeout"];
 const CLOSE_OFFICE = str({ pattern: /^cp-[A-Za-z0-9._-]{1,64}$/ }); // server/ws-validate.js close_office.office
 
@@ -169,8 +172,11 @@ const GuestShare = any(nul(), obj({
 const okErr = (r) => (r.ok ? ("err" in r ? "ok:true da err bo'lmaydi" : null) : !("err" in r) ? "ok:false da err shart" : null);
 
 // --- server -> klient ---
+// hello hammaga bir xil (v3, §6.4): caps — CAPS tartibida, takrorsiz, view doim; catalogVersion — R3 gacha ""
+const capsRefine = (h) => (!h.caps.includes("view") ? "caps: view doim bor"
+  : h.caps.some((c, i) => CAPS.indexOf(c) <= (i ? CAPS.indexOf(h.caps[i - 1]) : -1)) ? "caps: CAPS tartibida, takrorsiz" : null);
 const SERVER = {
-  hello: obj({ t: lit("hello"), guest: bool(), v: lit(2) }),
+  hello: obj({ t: lit("hello"), guest: bool(), v: lit(3), caps: arr(str({ enum: CAPS }), { min: 1 }), catalogVersion: lit("") }, { refine: capsRefine }),
   state: obj({ t: lit("state"), offices: arr(OFFICE_NAME), office: any(nul(), Office), guestShare: GuestShare }),
   notifs: obj({ t: lit("notifs"), items: arr(Notif, { max: LIMITS.notifs }), initial: opt(lit(true)) }),
   "notif-add": obj({ t: lit("notif-add"), items: arr(Notif, { min: 1, max: LIMITS.notifs }) }),
@@ -204,7 +210,7 @@ const SERVER = {
 
 // Mehmonga faqat shu turlar boradi (notifs, screen va amal javoblari — hech qachon)
 const guestServer = (o) => ({
-  hello: obj({ t: lit("hello"), guest: lit(true), v: lit(2) }),
+  hello: obj({ t: lit("hello"), guest: lit(true), v: lit(3), caps: arr(lit("view"), { min: 1, max: 1 }), catalogVersion: lit("") }),
   state: obj({ t: lit("state"), offices: arr(OFFICE_NAME), office: any(nul(), guestOffice(o)) }),
   "permission-result": obj({
     t: lit("permission-result"), ok: lit(false), pane: any(nul(), str({ max: 64 })), id: any(nul(), str({ max: 64 })),
@@ -266,12 +272,66 @@ const CLIENT_V3 = {
   answer_permission: v3("answer_permission", { agentId: AGENT_ID }),
 };
 
+// --- server -> klient, v3 (docs/protocol-v3.md §3): pane yo'q, agent — agentId, servis — serviceId ---
+const without = (props, ...keys) => Object.fromEntries(Object.entries(props).filter(([k]) => !keys.includes(k)));
+const swapPane = (o, key) => obj(Object.fromEntries(Object.entries(o.props).map(([k, v]) => (k === "pane" ? [key, AGENT_ID] : [k, v]))), o.refine ? { refine: o.refine } : {});
+const AgentV3 = swapPane(Agent, "agentId");
+const ServiceV3 = swapPane(Service, "serviceId");
+const OfficeV3 = obj({ ...Office.props, agents: arr(AgentV3, { min: 1 }), services: arr(ServiceV3) });
+// v3 bildirishnoma: hook yozuvidagi pane o'rnida agentId (sess+role) yoki serviceId (sess+service) — topilsa
+const NotifV3 = obj({ ...without(Notif.props, "pane"), agentId: opt(AGENT_ID), serviceId: opt(AGENT_ID) }, {
+  extra: true,
+  refine: (n) => ("pane" in n ? "v3 bildirishnomada pane bo'lmaydi" : "serviceId" in n && "agentId" in n ? "agentId va serviceId birga" : Notif.refine(n)),
+});
+const oneOf2 = (m) => (["agentId", "serviceId"].filter((k) => k in m).length === 1 ? null : "agentId yoki serviceId — aynan bittasi");
+const SERVER_V3 = {
+  ...SERVER,
+  state: obj({ ...SERVER.state.props, office: any(nul(), OfficeV3) }),
+  notifs: obj({ t: lit("notifs"), items: arr(NotifV3, { max: LIMITS.notifs }), initial: opt(lit(true)) }),
+  "notif-add": obj({ t: lit("notif-add"), items: arr(NotifV3, { min: 1, max: LIMITS.notifs }) }),
+  // klient so'ragan kalit qaytadi (echo)
+  screen: obj({ ...without(SERVER.screen.props, "pane"), agentId: opt(AGENT_ID), serviceId: opt(AGENT_ID) }, { refine: oneOf2 }),
+  "permission-result": obj({
+    ...without(SERVER["permission-result"].props, "pane", "err"), agentId: any(nul(), str({ max: 64 })), err: opt(str({ enum: PERM_ERR_V3 })),
+  }, { refine: okErr }),
+};
+const guestServerV3 = (o) => {
+  const g = guestServer(o);
+  const office = g.state.props.office.of[1];
+  const agent = office.props.agents.items;
+  const svc = office.props.services.items;
+  return {
+    ...g,
+    state: obj({ ...g.state.props, office: any(nul(), obj({
+      ...office.props,
+      agents: arr(obj({ ...without(agent.props, "pane"), agentId: AGENT_ID }), { min: 1 }),
+      services: arr(obj({ ...without(svc.props, "pane"), serviceId: AGENT_ID })),
+    })) }),
+    "permission-result": obj({ ...without(g["permission-result"].props, "pane"), agentId: any(nul(), str({ max: 64 })) }),
+  };
+};
+const GUEST_SERVER_V3 = guestServerV3();
+
+// v3 kadrida `pane` kaliti hech qayerda bo'lmasligi (rekursiv): topilgan yo'llar ro'yxati
+function paneKeys(v, at = "$", out = []) {
+  if (Array.isArray(v)) v.forEach((x, i) => paneKeys(x, `${at}[${i}]`, out));
+  else if (v && typeof v === "object") {
+    for (const [k, x] of Object.entries(v)) {
+      if (k === "pane") out.push(`${at}.pane`);
+      paneKeys(x, `${at}.${k}`, out);
+    }
+  }
+  return out;
+}
+
 // Mehmon serveri qabul qiladigan turlar (server/ws.js GUEST_OK); answer_permission, close_office — faqat err:"guest" javobi
 const GUEST_CLIENT = ["hello", "visibility", "office"];
 
-// Xabarni tekshirish: { type, errors }. guest — mehmon sxemalari; showBranch — OFFICE_GUEST_SHOW_BRANCH=1
-function check(dir, msg, { guest = false, showBranch = false } = {}) {
-  const set = dir === "client" ? CLIENT : guest ? (showBranch ? guestServer({ showBranch }) : GUEST_SERVER) : SERVER;
+// Xabarni tekshirish: { type, errors }. guest — mehmon sxemalari; showBranch — OFFICE_GUEST_SHOW_BRANCH=1; v — 2 (standart) | 3
+function check(dir, msg, { guest = false, showBranch = false, v = 2 } = {}) {
+  const set = v === 3
+    ? (dir === "client" ? CLIENT_V3 : guest ? (showBranch ? guestServerV3({ showBranch }) : GUEST_SERVER_V3) : SERVER_V3)
+    : dir === "client" ? CLIENT : guest ? (showBranch ? guestServer({ showBranch }) : GUEST_SERVER) : SERVER;
   const t = msg && typeof msg === "object" ? msg.t : undefined;
   if (typeof t !== "string" || !Object.prototype.hasOwnProperty.call(set, t)) {
     return { type: t, errors: [`$.t: noma'lum xabar turi ${JSON.stringify(t)} (${dir}${guest ? ", mehmon" : ""})`] };
@@ -281,6 +341,6 @@ function check(dir, msg, { guest = false, showBranch = false } = {}) {
 
 module.exports = {
   validate, check, str, num, bool, nul, lit, any, arr, obj, opt,
-  SERVER, CLIENT, CLIENT_V3, GUEST_SERVER, GUEST_CLIENT, guestServer,
-  Permission, PermissionCore, Agent, Office, Notif, LIMITS, MODELS, PERM_ERR, CLOSE_ERR,
+  SERVER, CLIENT, CLIENT_V3, GUEST_SERVER, GUEST_CLIENT, guestServer, SERVER_V3, GUEST_SERVER_V3, guestServerV3, paneKeys,
+  Permission, PermissionCore, Agent, Office, Notif, AgentV3, OfficeV3, NotifV3, LIMITS, MODELS, PERM_ERR, PERM_ERR_V3, CLOSE_ERR, CAPS,
 };

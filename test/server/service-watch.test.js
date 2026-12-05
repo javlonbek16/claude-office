@@ -64,12 +64,12 @@ test("service watcher: ofislar alohida; bir tikda bir nechta servis — bitta on
 
 test("composeEnrich: watcher throw qilsa ham permission o'rnatiladi; xato warn'ga", async () => {
   const PERM = { id: "abc123abc123", type: "tool", prompt: "p", detail: "", options: [] };
-  // R2c: aniqlash adapterda — enricher detect(office, panes) bilan (soxta)
-  const perm = createPermissionEnricher({ detect: async (office, panes) => Object.fromEntries(panes.map((p) => [p, PERM])), now: () => 7 });
+  // R2c: aniqlash adapterda — enricher detect(office, agentIds) bilan (soxta)
+  const perm = createPermissionEnricher({ detect: async (office, ids) => Object.fromEntries(ids.map((id) => [id, PERM])), now: () => 7 });
   const warns = [];
   const bad = () => { throw new Error("watcher yiqildi"); };
   for (const order of [[bad, perm], [perm, bad]]) {
-    const s = { agents: [{ pane: "%1", state: "waiting" }], services: [] };
+    const s = { agents: [{ agentId: "a_1", state: "waiting" }], services: [] };
     await composeEnrich(order, { warn: (w) => warns.push(w) })(s, "cp-a");
     assert.deepStrictEqual(s.agents[0].permission, { ...PERM, since: 7 });
   }

@@ -67,7 +67,7 @@ Tekshiruv faqat tur va uzunlikni ko'radi. Pane egaligi (`authorizePane`), `fit` 
 
 | `t` | Maydonlar | Qachon | Mehmon | v1 / v2 |
 |---|---|---|---|---|
-| `hello` | `guest`: boolean, `v`: `2` | ulanganda, doim birinchi | ha (`guest:true`) | bir xil |
+| `hello` | `guest`: boolean, `v`: `3`, `caps`: string[], `catalogVersion`: `""` (F-5, `docs/protocol-v3.md` §6.4 — hammaga bir xil; v2 klient `v`/`caps` ni e'tiborsiz qoldiradi) | ulanganda, doim birinchi | ha (`guest:true`, `caps:["view"]`) | bir xil |
 | `state` | `offices`: `cp-*` satrlar; `office`: Office \| `null`; `guestShare`: GuestShare \| `null` (§4, faqat egasiga) | obuna bo'lganda, ofis almashganda, tab ko'ringanda, holat yoki ro'yxat o'zgarganda (o'zgarmasa yuborilmaydi) | ha: `office` — guestView (§4), `offices` — faqat `OFFICE_GUEST_OFFICES`, `guestShare` maydoni yo'q | bir xil |
 | `notifs` | `items`: Notif[] (≤ 200), `initial?`: `true` | ulanganda (`initial:true`); v1 ga har yangi yozuvda; hammaga fayl almashganda (rotate) | yo'q | ikkalasi |
 | `notif-add` | `items`: Notif[] (≥ 1, faqat yangilari) | yangi yozuv paydo bo'lganda | yo'q | faqat v2 |
@@ -128,6 +128,7 @@ Boshqa turlar yuborilmaydi.
 | `stale` | `id` eskirgan yoki noto'g'ri, dialog ekranda yo'q, javob allaqachon ketmoqda | "Dialog yopilgan" |
 | `choice` | `choice` variantlarda yo'q, faqat terminaldan beriladigan variant (trust, auto mode / accept edits) yoki `allow_always` uchun `confirm:"always"` yo'q | — |
 | `tmux` | tmux xatosi yoki server ichki xatosi | qayta urinish yoki terminal |
+| `cap` | ulanish `caps`'ida `permit` yo'q (runtime ruxsat dialoglarini bermaydi; `docs/protocol-v3.md` §6.5) | tugmalar ko'rsatilmaydi |
 
 `close-result.err` (`office-closing.err` — shulardan `unknown`, `busy`, `personal`, `refused`, `failed`, `timeout`):
 
@@ -141,6 +142,7 @@ Boshqa turlar yuborilmaydi.
 | `failed` | `cpanel-office` xatosi (kod 1), topilmadi yoki boshqa chiqish kodi |
 | `timeout` | 20 s ichida tugamadi |
 | `busy-request` | shu klient boshqa yopishni kutyapti yoki shu ofis boshqa klient tomonidan yopilmoqda |
+| `cap` | ulanish `caps`'ida `close` yo'q (egasi; mehmonga baribir `guest`; `docs/protocol-v3.md` §6.5) |
 
 UI matnlari: `ui3/strings.js` → `S.closeOffice` (DS `design/close-office.md` §8). Bu yerda takrorlanmaydi.
 

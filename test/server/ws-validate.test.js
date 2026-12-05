@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { validateClientFrame: v, MAX_DEPTH, MAX_KEYS, LIMITS, CLIENT_TYPES } = require("../../server/ws-validate");
 const { createRouter } = require("../../server/ws");
-const { fakeClient } = require("./helpers");
+const { fakeClient, fakeRefs } = require("./helpers");
 
 const raw = (m) => (typeof m === "string" || Buffer.isBuffer(m) ? m : JSON.stringify(m));
 const ok = (m) => {
@@ -185,7 +185,8 @@ test("router: answer_permission rad etilsa ham permission-result (mehmonga err g
   const STATE = { sess: "cp-a", agents: [{ pane: "%1" }], services: [] };
   const poller = { stateOf: () => STATE, kick: async () => {} };
   const warns = [];
-  const owner = createRouter({ home: "/h", poller, actions: {}, warn: (w) => warns.push(w), answerPermission: async () => ({ ok: true }) });
+  const refs = fakeRefs({ "cp-a": STATE }); // F-5a: v2 pane -> ichki id
+  const owner = createRouter({ home: "/h", poller, actions: {}, warn: (w) => warns.push(w), answerPermission: async () => ({ ok: true }), runtime: refs.runtime, legacy: refs.legacy });
   const c = fakeClient();
   c.office = "cp-a";
   for (const m of [
