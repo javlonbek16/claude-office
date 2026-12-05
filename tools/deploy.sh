@@ -358,7 +358,8 @@ export_ref() {
   # teg lock'idagi runtime paketlar (nom → versiya) = $SRC/node_modules; package.json/lock bayt-ma-bayt solishtirilmaydi,
   # shuning uchun workspace'siz eski teglar (reliz-f.1 va oldingi) versiyalar bir xil bo'lsa chiqariladi; @co/* e'tiborsiz
   say "Bog'liqliklar (teg lock'i ↔ o'rnatilgan): node tools/lockcheck.cjs"
-  node "$SRC/tools/lockcheck.cjs" "$BUILD_SRC/package-lock.json" "$SRC" | sed 's/^/  /' \
+  # 3-argument — joriy lock: tegdan keyin qo'shilgan (teg ishlatmaydigan) paketlar shu lock'da aynan versiyada bo'lsa e'tiborsiz
+  node "$SRC/tools/lockcheck.cjs" "$BUILD_SRC/package-lock.json" "$SRC" "$SRC/package-lock.json" | sed 's/^/  /' \
     || die "$REF runtime bog'liqliklari $SRC/node_modules ga mos emas — bu tegga --rollback (zaxira) bilan qayting"
   [ ! -e "$BUILD_SRC/node_modules" ] || die "eksportda node_modules bor: $BUILD_SRC/node_modules"
   # Diqqat: node_modules/@co/* (workspace symlinklari, nisbiy ../../server va h.k.) $nm ichida yechiladi, ya'ni

@@ -1,7 +1,7 @@
 "use strict";
 // --ref <tag> haqiqiy repodan (git archive eksporti), jonli papka — sandbox'dagi stub nusxa.
 // deploy.sh export_ref teg lock'idagi runtime paketlarni (nom → versiya) o'rnatilgan node_modules bilan solishtiradi
-// (tools/lockcheck.cjs, F-3 dan keyin semantik). Sukut teg: shu tekshiruvdan o'tadigan eng oxirgi reliz-* (hozir reliz-f.1 —
+// (tools/lockcheck.cjs, F-3 dan keyin semantik; G.2 dan: joriy lock'dagi ortiqcha paketlar e'tiborsiz). Sukut teg: shu tekshiruvdan o'tadigan eng oxirgi reliz-* (hozir reliz-f.1 —
 // workspace'siz eski teg); versiyasi farq qiladigan eng oxirgi reliz-* (hozir reliz-b.2, ws 8.22.2) rad etilishi kerak.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -16,7 +16,8 @@ function tagProbs(tag) {
   const f = path.join(fs.mkdtempSync("/tmp/co-ref-lock-"), "package-lock.json");
   try {
     fs.writeFileSync(f, h.git(h.REPO, "show", `${tag}:package-lock.json`));
-    return [...checkTagLock(readLock(f), h.REPO)];
+    // deploy.sh kabi: joriy lock 3-argument — tegdan keyin qo'shilgan (teg ishlatmaydigan) paketlar xato emas (G.2)
+    return [...checkTagLock(readLock(f), h.REPO, readLock(path.join(h.REPO, "package-lock.json")))];
   } catch { return ["lock o'qilmadi"]; } finally { fs.rmSync(path.dirname(f), { recursive: true, force: true }); }
 }
 const relTags = h.git(h.REPO, "tag", "-l", "reliz-*", "--sort=-creatordate").split("\n").filter(Boolean);
