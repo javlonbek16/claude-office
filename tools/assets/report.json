@@ -536,13 +536,13 @@
  },
  "devices": {
   "count": 1,
-  "bytes": 13288,
+  "bytes": 13256,
   "files": {
    "computerScreen.glb": {
-    "bytes": 13288,
+    "bytes": 13256,
     "tris": {
-     "computerScreen_aluminium": 314,
-     "computerScreen_graphite": 703,
+     "computerScreen_aluminium": 169,
+     "computerScreen_graphite": 848,
      "computerScreen_metalDark": 140,
      "computerScreen_screen": 2
     },

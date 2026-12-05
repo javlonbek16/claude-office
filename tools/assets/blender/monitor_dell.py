@@ -26,9 +26,11 @@ KEEP = {
     "Object_71": ("aluminium", 170),   # tirgak
     "Object_73": ("metalDark", 20),    # tirgak qopqog'i
     "Object_83": ("metalDark", 60),    # taglik osti
-    "Object_95": ("aluminium", 150),    # taglik usti
+    "Object_95": ("graphite", 150),    # taglik usti (to'q — pastda izoh)
     "Object_85": ("screen", 2),        # displey
 }
+# Taglik usti to'q (graphite; mebelda bor slot — draw call qo'shilmaydi): och/kumush taglik kunduzgi yorug'likda stolda oq dog' bo'ladi va yaltiroq
+# displey pastida aks etadi (sukut kadrda "porlayotgan" monitor). Tirgak kumush qoladi (Dell ko'rinishi, orqadan).
 HEAD = {"Object_4", "Object_6", "Object_10", "Object_12", "Object_79", "Object_54", "Object_77", "Object_85"}
 FLAT = {"Object_83", "Object_95", "Object_85"}
 TILT = math.radians(5)                 # displey tepasi orqaga (asl: tik)
