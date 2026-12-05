@@ -66,9 +66,9 @@ Bugun: bitta foydalanuvchi, bitta mashina. `server/` tmux va `cpanel-*` skriptla
 | **DB** | Akkaunt, tenant, mashina, ofis metadata, mehmon, audit, entitlements | Managed Postgres, RLS. Sxemani database-architect loyihalaydi | — |
 | **Redis** (beta) | Ko'p instansiyali hub: pub/sub, presence, rate-limit | Managed Redis | — |
 | **Email** | Magic-link, taklif, billing xatlari | Tranzaksion email provayderi | — |
-| **Billing** | Checkout, obuna, soliq | Merchant of Record (Paddle yoki Lemon Squeezy) — foydalanuvchi qarori | — |
+| **Billing** | Checkout, obuna, soliq | Provayder abstraksiyasi (Q6, 05.12): Paddle va Lemon Squeezy (MoR, xalqaro) + Payme va Click (UZ, Q11 yuridik shaxsga bog'liq). Entitlements provayderdan mustaqil, webhook'lar idempotent | — |
 
-**Repo tuzilmasi.** Hub — ikkinchi iste'molchi. Bu architecture-review §7.2 dagi A → B o'tish sharti bajarilganini bildiradi. Shuning uchun npm workspaces: `packages/domain`, `packages/protocol` (sxema va validatsiya), `packages/connector`, `packages/hub`, `packages/web`, `catalog/`. Kod qayta yozilmaydi, ko'chiriladi (ADR-0025). Hub va connector bitta repo'da qoladimi yoki open-core uchun ikkiga bo'linadimi — foydalanuvchi qarori (§9, Q2).
+**Repo tuzilmasi.** Hub — ikkinchi iste'molchi. Bu architecture-review §7.2 dagi A → B o'tish sharti bajarilganini bildiradi. Shuning uchun npm workspaces: `packages/domain`, `packages/protocol` (sxema va validatsiya), `packages/connector`, `packages/hub`, `packages/web`, `catalog/`. Kod qayta yozilmaydi, ko'chiriladi (ADR-0025). Litsenziya — open-core (Q2, foydalanuvchi 05.12): connector va lokal versiya ochiq, hub/billing/ops yopiq. Repo bo'linishi (ochiq/yopiq qism) — alohida karta, chegarasi workspace'lar bo'yicha.
 
 ## 4. Ma'lumot oqimi va maxfiylik
 
@@ -162,7 +162,7 @@ Baho kishi-kunda, ko'rib chiqish va testni o'z ichiga oladi, ±40%.
 | MVP | Workspace, a'zolar, rollar, takliflar (API + UI) | backend + frontend | 7 | auth | past |
 | MVP | Hosted web: login, mashinalar, juftlash, offline holat, tarif sahifalari | frontend + frontend-2 | 6 | auth, hub | past |
 | MVP | Mehmon havolasi (hub'da, `guestView`) | backend + frontend | 3 | hub | past |
-| MVP | Billing: MoR webhook (idempotent), entitlements, limitlar, grace, muzlatish | backend | 6 | Q6 qarori | o'rta: yuridik shaxs va provayder |
+| MVP | Billing: provayder abstraksiyasi, webhook (idempotent), entitlements, limitlar, grace (M-9a–d, roadmap v1.4) | backend | 14 | Q6 hal (05.12) | o'rta: yuridik shaxs va provayder |
 | MVP | Minimal audit | backend | 1.5 | DB | past |
 | MVP | Akkauntni o'chirish (US-7): obunani bekor qilish (MoR API), tokenlar va havolalarni bekor qilish, 30 kunlik tozalash job'i | backend + frontend | 2.5 | billing, DB | o'rta: backup'lardagi nusxalar, RLS bo'ylab kaskad |
 | MVP | Hosting, CI/CD, secret manager, gitleaks, imzolangan connector relizlari, auto-update | devops (yollash kerak) | 7 | Q5 qarori | yuqori: devops yo'q |
@@ -188,10 +188,10 @@ Jami: Faza 0 ≈ 21.5, MVP ≈ 63 + QA/security 10 ≈ 73 kishi-kun. Parallel is
 ## 9. Foydalanuvchi qarori kerak
 
 1. **Variant (a)** — connector + bulut hub (tavsiya). (b) to'liq bulut rad etiladi.
-2. **Litsenziya modeli:** yopiq yoki open-core (connector va lokal versiya ochiq) yoki hammasi ochiq + hosted. Repo bo'linishiga ta'sir qiladi (BA Q1, ADR-0027).
+2. ✅ (05.12: open-core) **Litsenziya modeli:** yopiq yoki open-core (connector va lokal versiya ochiq) yoki hammasi ochiq + hosted. Repo bo'linishiga ta'sir qiladi (BA Q1, ADR-0027).
 3. **Masofadan yozish MVP'dami:** tavsiya — ha, lekin sukut o'chiq, 2FA bilan, ruxsat matni faqat tranzitda; terminal ko'zgusi beta'da E2E bilan (BA Q4, security Q3/Q4).
 4. **Mahsulot nomi** ("Claude" — Anthropic savdo belgisi) va Anthropic shartlarini huquqshunos bilan tekshirish (security §3.2).
 5. **Hosting provayderi, region va oylik byudjet** (MVP ≈ $40–100).
-6. **To'lov provayderi va yuridik shaxs** (Paddle / Lemon Squeezy / Payme–Click).
+6. ✅ (05.12: hammasi, abstraksiya bilan; yuridik shaxs — Q11 ochiq) **To'lov provayderi va yuridik shaxs** (Paddle / Lemon Squeezy / Payme–Click).
 7. **devops-engineer yollash** — CI/CD, imzolangan relizlar va hosting uchun (bugun jamoada yo'q).
 8. **OW personajlari:** tijoriy build'da UBC sukut (tavsiya) yoki buyurtma personaj (byudjet). Repo ommaga ochilsa git tarixi masalasi (security Q1/Q5).
