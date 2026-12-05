@@ -206,7 +206,9 @@ function headShapeAtBind(H) {
   const hi = m.skeleton.bones.findIndex((b) => b.name === "Head");
   if (hi < 0) return null;
   const bone = m.skeleton.bones[hi];
-  H.headSurf = headSurfAtBind(H, bone);
+  // sirt faqat OW paketida: soch (dumcha, turmak) tana mesh'ida, ellipsoid uni qamramaydi. UBC'da soch alohida va ellipsoid + HAIR_PAD
+  // yetarli (main'dagi kabi) — sirt tekshiruvi u yerda cho'zilgan qo'l IK'sini beqaror qiladi (QA BUG-K2-3)
+  H.headSurf = H.kind === "ow" ? headSurfAtBind(H, bone) : null;
   let sh = HEAD_SHAPE.get(m.geometry);
   if (!sh) {
     H.root.updateMatrixWorld(true);
@@ -303,13 +305,41 @@ function fingerSnap(H, sd) {
   for (const [b] of H.rest) if (b.name.endsWith("_" + sd) && FINGER_RE.test(b.name)) out.push([b, b.quaternion.clone()]);
   return out;
 }
+// Silliq sirt tekisligi: x atrofidagi r radiusdagi cho'qqilar (og'irlik (1 − d/r)²) — o'rtacha nuqta p va o'rtacha normal n.
+// Og'irlik chegarada nolga tushadi. Qaytadi: ishonch 0..1 — og'irliklar yig'indisi kam (radius chetida 1–2 cho'qqi) yoki
+// normallar bir-birini yo'qqa chiqarsa (yupqa soch tutami) silliq kamayadi; kirish chuqurligi shunga ko'paytiriladi —
+// tekislik paydo bo'lganda/yo'qolganda surish sakramaydi (QA BUG-K2-3).
+function surfPlane(S, x, r, p, n) {
+  const { P, cell, grid, lo, hi } = S;
+  const x0 = Math.max(lo[0], Math.floor((x.x - r) / cell)), x1 = Math.min(hi[0], Math.floor((x.x + r) / cell));
+  const y0 = Math.max(lo[1], Math.floor((x.y - r) / cell)), y1 = Math.min(hi[1], Math.floor((x.y + r) / cell));
+  const z0 = Math.max(lo[2], Math.floor((x.z - r) / cell)), z1 = Math.min(hi[2], Math.floor((x.z + r) / cell));
+  let ws = 0;
+  p.set(0, 0, 0); n.set(0, 0, 0);
+  for (let ix = x0; ix <= x1; ix++) for (let iy = y0; iy <= y1; iy++) for (let iz = z0; iz <= z1; iz++) {
+    const l = grid.get(gridKey(ix, iy, iz));
+    if (!l) continue;
+    for (const i of l) {
+      const d = Math.hypot(x.x - P[i], x.y - P[i + 1], x.z - P[i + 2]);
+      if (d >= r) continue;
+      const w = (1 - d / r) ** 2;
+      ws += w;
+      p.x += w * P[i]; p.y += w * P[i + 1]; p.z += w * P[i + 2];
+      n.x += w * P[i + 3]; n.y += w * P[i + 4]; n.z += w * P[i + 5];
+    }
+  }
+  if (ws < 1e-6) return 0;
+  const nl = n.length() / ws;
+  p.multiplyScalar(1 / ws); n.normalize();
+  return Math.min(1, ws / SURF_W) * THREE.MathUtils.smoothstep(nl, 0.2, 0.5);
+}
 function headShapeOf(H) {
   const m = H.body, sh = m && HEAD_SHAPE.get(m.geometry);
   return sh ? { bone: m.skeleton.bones.find((b) => b.name === "Head"), ...sh, surf: H.headSurf } : null;
 }
 
 // Barmoqlar bosh/soch va bo'yin ichiga kirmasin: bo'g'in bosh ellipsoidi (+ soch qalinligi) yoki bo'yin kapsulasi
-// (neck_01 → Head, NECK_R) ichida bo'lsa, eng chuqur kirish bo'yicha bilakni tashqariga surish vektori qaytadi.
+// (neck_01 → Head, NECK_R) ichida bo'lsa, bilakni tashqariga surish vektori qaytadi (kattaligi — eng chuqur kirish).
 // Soch qalinligi turmak bo'yicha (m).
 const HAIR_PAD = { afro: 0.06, long: 0.03, bob: 0.03, curly: 0.025, bald: 0.006, buzz: 0.008 };
 const NECK_R = 0.058, NECK_PAD = 0.018;
@@ -319,11 +349,14 @@ const FINGER_R = 0.009;
 const COLLAR_PAD = { blazer: 0.022, shirt: 0.012, hoodie: 0.025 };
 // Sirt bo'yicha: barmoq sirti cho'qqidan kamida SURF_PAD tashqarida; SURF_NEAR dan uzoq cho'qqi normali hisobga olinmaydi
 const SURF_PAD = 0.004, SURF_NEAR = 0.05;
+// Silliq sirt tekisligi radiusi (m): bilak probi (ARM_R + SURF_PAD) dan katta — undan uzoq nuqta kirmaydi
+const SURF_R = 0.035, SURF_W = 1.5;   // SURF_W — to'liq ishonch uchun og'irliklar yig'indisi (~1.5 yaqin cho'qqi)
+const _sp = new THREE.Vector3(), _sn = new THREE.Vector3();
 // Bilak nuqtalari (lowerarm → hand ulushi) va bilak radiusi (m)
 const _hq = new THREE.Quaternion(), ARM_PROBE = [0.5, 0.75], ARM_R = 0.026;
 const PROBE_BONES = ["index_01", "middle_01", "ring_01", "pinky_01", "thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand",
   "index_04_leaf", "middle_04_leaf", "ring_04_leaf", "pinky_04_leaf", "thumb_04_leaf"];
-const _hm = new THREE.Matrix4(), _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
+const _hm = new THREE.Matrix4(), _hv = new THREE.Vector3(), _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
 function headPush(H, sd, sh, pad, collar, out) {
   const s = sh.bone.getWorldScale(_hp).x;
   sh.bone.localToWorld(_hc.copy(sh.c));
@@ -336,28 +369,28 @@ function headPush(H, sd, sh, pad, collar, out) {
   const la = new THREE.Vector3().setFromMatrixPosition(H.bones["lowerarm_" + sd].matrixWorld), ha = new THREE.Vector3().setFromMatrixPosition(hb.matrixWorld);
   const pts = PROBE_BONES.map((n) => H.bones[`${n}_${sd}`]).filter(Boolean).map((b) => [new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), FINGER_R]);
   for (const k of ARM_PROBE) pts.push([la.clone().lerp(ha, k), ARM_R]);      // bilak (uzun soch orqada osilib turadi)
-  const toHead = _hm.copy(sh.bone.matrixWorld).invert();   // matrixWorld getWorldPosition'da yangilangan
+  const toHead = _hm.copy(sh.bone.matrixWorld).invert(), hq = sh.bone.getWorldQuaternion(_hq);   // matrixWorld getWorldPosition'da yangilangan
   for (const [w, R] of pts) {
     _hl.copy(w).applyMatrix4(toHead).sub(sh.c);
     const pr = (pad + R) / s;
     const q = Math.hypot(_hl.x / (sh.r.x + pr), _hl.y / (sh.r.y + pr), _hl.z / (sh.r.z + pr));
     if (q < 1) {
       const depth = (1 - q) * _hl.length() * s;
-      if (depth > worst) { worst = depth; out.copy(w).sub(_hc).normalize().multiplyScalar(depth); }
+      if (depth > 0) { worst = Math.max(worst, depth); out.addScaledVector(_hv.copy(w).sub(_hc).normalize(), depth * depth); }
     }
-    // sirt nuqtalari: eng yaqin cho'qqi normali bo'yicha ishorali masofa (ellipsoiddan chiqib turgan turmak/dumcha)
-    if (sh.surf) {
-      _hl.add(sh.c);
-      const S = sh.surf.P, bi = nearestSurf(sh.surf, _hl.x, _hl.y, _hl.z, SURF_NEAR / s);
-      if (bi >= 0) {
-        const dist = ((_hl.x - S[bi]) * S[bi + 3] + (_hl.y - S[bi + 1]) * S[bi + 4] + (_hl.z - S[bi + 2]) * S[bi + 5]) * s;
-        const depth = R + SURF_PAD - dist;
-        if (depth > worst) { worst = depth; out.set(S[bi + 3], S[bi + 4], S[bi + 5]).applyQuaternion(sh.bone.getWorldQuaternion(_hq)).normalize().multiplyScalar(depth); }
-      }
+    // sirt nuqtalari: SURF_R radiusidagi cho'qqilarning silliq (og'irlikli) tekisligi bo'yicha ishorali masofa (ellipsoiddan
+    // chiqib turgan turmak/dumcha). Bitta eng yaqin cho'qqi normali sochda kadrdan kadrga sakraydi (QA BUG-K2-3).
+    const conf = sh.surf ? surfPlane(sh.surf, _hl.add(sh.c), SURF_R / s, _sp, _sn) : 0;
+    if (conf > 0) {
+      const dist = _sn.dot(_hp.copy(_hl).sub(_sp)) * s, depth = (R + SURF_PAD - dist) * conf;
+      if (depth > 0) { worst = Math.max(worst, depth); out.addScaledVector(_sn.applyQuaternion(hq).normalize(), depth * depth); }
     }
     const c = _ns.closestPointToPoint(w, true, _hp), d = w.distanceTo(c), depth = (NECK_R + NECK_PAD + collar + R) * s - d;
-    if (depth > worst && d > 1e-5) { worst = depth; out.copy(w).sub(c).normalize().multiplyScalar(depth); }
+    if (depth > 0 && d > 1e-5) { worst = Math.max(worst, depth); out.addScaledVector(_hv.copy(w).sub(c).normalize(), depth * depth); }
   }
+  // surish yo'nalishi — barcha kirgan nuqtalar yo'nalishlarining chuqurlik² og'irlikli o'rtachasi, kattaligi — eng chuqur kirish:
+  // eng chuqur nuqta almashganda yo'nalish sakramaydi (QA BUG-K2-3)
+  if (worst > 0) out.normalize().multiplyScalar(worst);
   return worst;
 }
 
