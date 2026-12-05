@@ -2,7 +2,7 @@
 
 Holat: **v1.4 — 2026-12-05** (PM; baholar SA 5e83a7a bo'yicha; v1.3: M-16, B-10, X-10 — [operator.md](operator.md) §7, bda2733). Q1, Q8, Q9 team-lead hal qildi (docs/decisions.md).
 v1.4 (05.12, foydalanuvchi qarorlari): ADR-0030 operator konsoli **tasdiqlandi**; Q2 = open-core; Q6 = narx Free/Pro $12/Team $20, to'lov provayderlari hammasi (Paddle, Lemon Squeezy, Payme, Click) abstraksiya bilan → M-9 bo'lindi (M-9a–d); non-dev o'rnatish = assisted onboarding (M-17), desktop ilova keyin (R-5). Ochiq: Q3, Q4, Q5, Q7, Q10, Q11 (yuridik shaxs).
-v1.5 (05.12): SA M-9 = 14 ni tasdiqladi (+ fiskal chek); BA Q11 tahlili ([product.md](product.md) §11): bitta YaTT tavsiya, Lemon Squeezy 31.03.2027 da yopiladi → M-9b faqat Paddle taklifi (**foydalanuvchi qarori**); M-17 ga macOS smoke, Windows — WSL2.
+v1.5 (05.12): SA M-9 = 14 ni tasdiqladi (+ fiskal chek); BA Q11 tahlili ([product.md](product.md) §11): bitta YaTT tavsiya, Lemon Squeezy 31.03.2027 da yopiladi → M-9b faqat Paddle (**SA majburiy deb yopdi**, 024c419; foydalanuvchi xabardor qilindi); M-17 ga macOS smoke, Windows — WSL2.
 Manbalar: [architecture.md](architecture.md) (SA, 2c93240) · [product.md](product.md) (BA, 8e75d5d) ·
 [security.md](security.md) (security, ce950bf) · docs/architecture-review.md §7.6.
 Baholar SA §8.1 dan (kishi-kun, ko'rib chiqish va test bilan, ±40%). Security bahosi farq qilsa qavsda.
@@ -10,7 +10,7 @@ Baholar SA §8.1 dan (kishi-kun, ko'rib chiqish va test bilan, ±40%). Security 
 ## Mahsulot modeli (qisqa)
 
 - **Litsenziya:** open-core (Q2, 05.12) — connector va lokal versiya ochiq, hub yopiq.
-- **Bulut hub (yopiq):** akkaunt, workspace (tenant), WS relay, billing (provayder abstraksiyasi: Paddle, Lemon Squeezy — MoR; Payme, Click — O'zbekiston), hosted 3D UI. MVP: 1 region, 1 hub jarayoni, Postgres.
+- **Bulut hub (yopiq):** akkaunt, workspace (tenant), WS relay, billing (provayder abstraksiyasi: Paddle — MoR; Payme, Click — O'zbekiston; Lemon Squeezy yopilgani uchun chiqarildi), hosted 3D UI. MVP: 1 region, 1 hub jarayoni, Postgres.
 - **Mijoz mashinasi:** rasmiy Claude Code (mijozning o'z obunasi) + **connector** (bugungi `server/` runtime qismi + cpanel), bulutga faqat chiquvchi WSS.
 - Bulutda faqat holat va metadata saqlanadi. Terminal matni va promptlar saqlanmaydi.
 - Bugungi lokal mahsulot va jonli ofis (7788) o'zgarmaydi. Hub o'chirilsa, connector lokal rejimda ishlayveradi.
@@ -54,7 +54,7 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | M-7 | Masofadan ruxsat javobi / task (sukut o'chiq, 2FA, matn faqat tranzitda) | backend + frontend | M-2/M-3 ichida | M-3, M-4, **Q3** | yuqori: hujum yuzasi |
 | M-8 | Mehmon havolasi (hub'da, faqat holat, muddatli, bekor qilinadi) | backend + frontend | 3 | M-2 | past |
 | M-9a | Billing yadrosi: provayder interfeysi (checkout, webhook imzosi, normallashgan hodisalar), idempotent webhook (provider + event_id unique), provayderdan mustaqil entitlements, limitlar, grace 7 kun, muzlatish; renewal/dunning yadroda (MoR'da provayder qiladi, Payme/Click'da biz). Interfeys M-9b dan oldin tayyor bo'lishi shart (SA) | backend | 4.5 | M-1, M-9d | o'rta |
-| M-9b | MoR adapteri: Paddle (checkout, webhook, obuna hodisalari, sandbox testlari). Lemon Squeezy (+1) — 16.11.2026 dan yangi do'kon yo'q, 31.03.2027 da to'xtaydi: rejadan chiqarish taklif qilingan (foydalanuvchi qarori) | backend-2 | 1.5 (LS bilan 2.5) | M-9a interfeysi | past |
+| M-9b | MoR adapteri: Paddle (checkout, webhook, obuna hodisalari, sandbox testlari). Lemon Squeezy chiqarildi — 31.03.2027 da to'xtaydi (SA, 024c419) | backend-2 | 1.5 | M-9a interfeysi | past |
 | M-9c | Payme + Click adapterlari: Payme Merchant API (JSON-RPC, tranzaksiya holat mashinasi), Click Prepare/Complete, karta tokeni bilan takroriy to'lov, o'z yangilash/dunning rejalovchimiz; fiskal chek (Payme `detail`/receipts, Click `ofd_data`, IKPU kodi kerak) — faqat so'mda, UZCARD/HUMO | backend | 5.5 + fiskal 1–1.5 [Q11'dan keyin aniqlanadi] | M-9a, **Q11**, merchant shartnomasi | yuqori: MoR emas — soliq/chek bizda (X-12) |
 | M-9d | DB: billing kengaytmasi — subscriptions.provider va provayder id'lari, Payme/Click tranzaksiyalari (holat mashinasi, idempotent), saqlangan to'lov usuli (faqat provayder tokeni, karta raqami yo'q), `billing.apply_subscription` definer, co_auth tor UPDATE, yangilash navbati, RLS + katalog/kesishma testlari | database-engineer (SA bilan) | 1.5 | M-1b, M-16a | o'rta: RLS |
 | M-10 | Minimal audit + akkauntni o'chirish (30 kun) | backend + frontend | 1.5 + 2.5 | M-1, Q5 (maxfiylik siyosati) | past |
@@ -70,11 +70,13 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | M-16e | Operator: security ko'rigi + QA (rol chegarasi, audit append-only, kill-switch, WS uzilishi) | security + QA | 2 | M-16a…d | — |
 | M-17 | Assisted onboarding: o'rnatish skripti (tekshiruvlar: Node, Claude Code login; connector o'rnatish, juftlash kodi, servis sifatida yoqish, o'chirish, log) + macOS smoke (launchd servisi) + Windows WSL2 avtostart (Task Scheduler + systemd) + sotuv operatori qo'llanmasi + mijozga 1 sahifa; device-code: kodni skript chiqaradi, faqat mijoz panelda kiritadi (SA, decisions.md); birinchi ofis skript oxirida tasdiq bilan lokal ochiladi; toza mashinada QA | backend-2 + BA (qo'llanma) + QA | 2.5 + 1 (macOS) + 1 + 0.5 = 5 | M-3, F-4 | o'rta: mijoz noutbuki; skript security ko'rigiga (M-15) kiradi; X-11 |
 
-M-9 (05.12, Q6; baho 6 → ≈ 14.5, SA tasdiqladi; LS qolsa +1): MVP chiqish mezonidagi "to'lov ishlaydi" = M-9a + M-9b (kamida bitta MoR prod'da). M-9c (Payme/Click) Q11 yuridik shaxs va merchant shartnomasiga bog'liq — MVP ichida tayyor bo'lsa kiradi, aks holda birinchi pullik mijozni ushlab turmaydi. M-9d darhol boshlanadi (bog'liqliklari merge bo'lgan).
+M-9 (05.12, Q6; baho 6 → ≈ 14.5, SA tasdiqladi; Lemon Squeezy chiqarildi): MVP chiqish mezonidagi "to'lov ishlaydi" = M-9a + M-9b (kamida bitta MoR prod'da). M-9c (Payme/Click) Q11 yuridik shaxs va merchant shartnomasiga bog'liq — MVP ichida tayyor bo'lsa kiradi, aks holda birinchi pullik mijozni ushlab turmaydi. M-9d darhol boshlanadi (bog'liqliklari merge bo'lgan).
 
 M-16 (≈ 13, [operator.md](operator.md) §7, ADR-0030 tasdiqlangan 05.12): birinchi pullik mijozdan oldin. Joyi — MVP oxiri, M-9 va M-11 bilan parallel, M-15 dan oldin. Kritik yo'lni uzaytirmaydi. M-16a–c devops'ga bog'liq emas — M-9 bilan birga oldinroq bajariladi; M-16d uchun zaxira bor (jadvalda), shuning uchun devops kechikishi (X-3) birinchi pullik mijozni ushlab turmaydi.
 
 M-3 / M-17 qo'shimcha qabul mezoni (security, juftlash qarori, 05.12; baho o'zgarmaydi): (1) tasdiq oynasida phishing ogohlantirishi, device_name/OS escape qilinadi; (2) user_code ≥ 8 belgi, TTL ≤ 15 daqiqa, approve rate-limit; (3) device_code ≥ 128 bit, `slow_down`, pairing_start'da IP limit; (4) faqat Owner/Admin tasdiqlaydi, audit va revoke; (5) Windows vazifasi admin huquqisiz, token 0600, `/mnt/c` da emas.
+
+M-9a / M-9b qo'shimcha qabul mezoni (security 0003 ko'rigi, 05.12; baho o'zgarmaydi; M-15 da tekshiriladi): (1) checkout klientdan faqat `plan_key` (va o'rinlar soni) oladi, summa yo'q; Payme/Click narxi `billing.prices` (DB) dan, `create_invoice` summani o'zi hisoblaydi (SA, 05.12); Paddle `price_id` xaritasi hub konfiguratsiyasida; (2) Paddle: plan `price_id` dan aniqlanadi, `invoice_id` serverda yaratiladi (`custom_data`) va webhook'da DB'dagi invoice bilan solishtiriladi, payload'dagi tenant'ga ishonilmaydi; (3) renewal worker faqat `renewal_begin` = `created` bo'lsa yechadi, aks holda avval provayder holatini so'raydi; (4) webhook va worker alohida `co_billing` DB login'i bilan ulanadi (`CO_BILLING_DATABASE_URL`), `co_app` pool'i billing funksiyalariga tegmaydi (decisions.md b9b2034).
 
 M-11 / M-16d qo'shimcha qabul mezoni (decisions.md, 05.12, SA): `co_ops` DB'ga faqat ops-server xostidan `hostssl` + mijoz sertifikati (`verify-full`) bilan ulanadi; parol va sertifikat secret manager'da, rotatsiya bilan; `login.approve` va `approve_action` da barcha operatorlarga alert boradi. Baho o'zgarmaydi (~0.5 kun, M-16d ichida).
 
@@ -119,7 +121,7 @@ M-11 / M-16d qo'shimcha qabul mezoni (decisions.md, 05.12, SA): `co_ops` DB'ga f
 | X-9 | Raqobat (Claude Code Agent View, AgentOps, LangSmith) | Yuqori / o'rta | Segment tanlash (Q4), 3D ofis + jamoa farqi | BA |
 | X-11 | Assisted onboarding mijozlari (non-dev) ko'pincha Windows/macOS; connector MVP'da faqat Linux (macOS — B-5 beta, Windows — R-2 1.0) | Yuqori / yuqori | SA (05.12): B-5 oldinga surilmaydi; M-17 da macOS smoke, Windows — WSL2 (native — R-2). Q4 da mijozlar OS'i aniqlanadi: macOS ulushi katta bo'lsa B-5 MVP'ga o'tadi | team-lead + BA |
 | X-12 | Payme/Click MoR emas: soliq, fiskal chek, yuridik shaxs bizda | Aniq / o'rta | Q11 tahlili tayyor (product.md §11): YaTT, fiskal chek API orqali; buxgalter soliqni tasdiqlaydi; huquqshunosga 3 savol (Q5) | BA |
-| X-13 | Lemon Squeezy yopilishi (31.03.2027), vorisi Stripe MP O'zbekistonni qo'llamaydi | Aniq / past | M-9b = faqat Paddle (foydalanuvchi qarori) | BA |
+| X-13 | Lemon Squeezy yopilishi (31.03.2027), vorisi Stripe MP O'zbekistonni qo'llamaydi | Aniq / past | **Yopildi:** M-9b = faqat Paddle (SA majburiy, 024c419) | BA |
 | X-10 | Operator ofisi agentlariga prompt injection (operator ma'lumotiga yaqin) | O'rta / yuqori | Agent faqat `ops:read`/`propose`; yozuvchi amalni odam operator TOTP bilan tasdiqlaydi (operator.md §5.3); M-16e testi | security + SA |
 
 ## Foydalanuvchi qarorlari (Javlonbek)
@@ -134,7 +136,7 @@ SA §9 (8), BA §9 (5), security §5 (6) birlashtirildi — takrorlar bitta qato
 | Q3 | MVP'da masofadan yozish (ruxsat javobi, task) va terminal matni | yozish bor, sukut o'chiq, 2FA, terminal ko'zgusi beta'da E2E / faqat kuzatish | SA + security: yozish bor, sukut o'chiq; terminal faqat beta'da E2E. **Qo'shimcha (BA, 05.12):** paneldan ofis yaratishni QM-2.8 dan istisno qilish kerakmi? Hozircha ofislar lokal ochiladi (M-17, `co-connector office add`). SA tavsiyasi: istisno qilinmasin, chunki xavfi masofadan yozish bilan bir xil; yozish o'chiq mashinada panel "ofisni mashinada oching" ko'rsatmasini beradi | M-7, B-1 | MVP boshi (21.12) |
 | Q4 | Birinchi segment va mahsulot chegarasi | yakka dasturchi (Pro) / jamoa (Team); o'z rollar freymvorkimiz / istalgan Claude Code paneli | BA tavsiya bermagan — qaror egasida | Ustuvorlik, marketing | MVP boshi |
 | Q5 | Mahsulot nomi va Anthropic shartlari — huquqshunos | — | Sotuvdan oldin majburiy | MVP sotuvi, maxfiylik siyosati | MVP oxiridan oldin |
-| Q6 | Narx, to'lov provayderi, yuridik shaxs | Free / Pro $12 / Team $20·o'rin; Paddle / Lemon Squeezy (MoR) / Payme–Click | BA: shu narxlar + MoR. **Hal: shu narxlar; provayderlar hammasi (Paddle, Lemon Squeezy, Payme, Click) abstraksiya bilan, 05.12.** Yuridik shaxs → Q11 | M-9 | MVP 3-haftasi (~11.01.2027) |
+| Q6 | Narx, to'lov provayderi, yuridik shaxs | Free / Pro $12 / Team $20·o'rin; Paddle / Lemon Squeezy (MoR) / Payme–Click | BA: shu narxlar + MoR. **Hal: shu narxlar; provayderlar Paddle, Payme, Click abstraksiya bilan, 05.12 (Lemon Squeezy yopilgani uchun SA chiqardi, 024c419).** Yuridik shaxs → Q11 | M-9 | MVP 3-haftasi (~11.01.2027) |
 | Q7 | Hosting provayderi, region, oylik byudjet; pentest byudjeti | MVP ≈ $40–100/oy; EU region, VM/PaaS + managed Postgres | SA: EU, oddiy PaaS yoki VM | M-11, B-9 | MVP boshi |
 | Q8 | devops-engineer yollash | ha / yo'q (backend qiladi, muddat cho'ziladi) | SA + PM: ha. **Hal: MVP boshida (21.12), 05.12** | M-11, M-12 | Faza 0 davomida |
 | Q9 | Personajlar | UBC sukut / buyurtma personaj (byudjet) / muallif bilan muzokara | Security + SA: UBC sukut. **Hal: UBC sukut, OW ixtiyoriy shaxsiy paket, 05.12** | F-6 | Faza 0 (18.12) |
