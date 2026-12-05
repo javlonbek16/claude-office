@@ -89,7 +89,7 @@ O'qish (tokendan tenantga):
 Yozish (har biri bitta tranzaksiya, atomik):
 - `consume_magic_link(token_hash)` → email (UPDATE … WHERE used_at IS NULL AND expires_at > now() RETURNING).
 - `upsert_user(email, identity)` → user_id; birinchi kirishda Free workspace + Owner a'zolik (QM-1.3).
-- `create_session(user_id, ip, ua)`, `create_guest_session(link_id, ip, ua)`, `touch_session(id)`, `mark_mfa(id)`, `revoke_session(id)`, `revoke_user_sessions(user_id)` (QM-1.5).
+- `create_session(user_id, ip, ua)`, `create_guest_session(link_id, ip, ua)`, `touch_session(id)`, `mark_mfa(id)`, `revoke_session(id)`, `revoke_user_sessions()` (foydalanuvchi `app.current_user()` dan; QM-1.5).
 - `log_event(...)` → `auth_events`; `rate_hit(key, window)` → joriy son.
 - `pairing_start(device_code_hash, user_code_hash, ip)`; `pairing_approve(user_code_hash, tenant_id)` — joriy foydalanuvchi shu tenantda Owner/Admin ekanini tekshiradi, workspace'ni `FOR UPDATE` bilan bloklab `max_devices` ni sanaydi, `devices` qatorini yaratadi; `pairing_poll(device_code_hash)` — `approved → consumed` atomik, token xeshini yozadi va tokenni faqat bir marta qaytaradi.
 - `accept_invitation(token_hash)` — §2.2 dagi qoida bilan.
@@ -126,12 +126,22 @@ Tozalash: kunlik job, hub `co_app` sifatida har tenant uchun `withTenant` ichida
 
 **Qaror (SA, 05.12): oddiy SQL fayllar + o'z kichik runner'imiz** (`hub/db/migrations/NNNN_nom.sql`, workspace'lar repo ildizida):
 - Faqat oldinga (forward-only). Har fayl o'z tranzaksiyasida; `-- no-transaction` sarlavhali fayl (masalan `CREATE INDEX CONCURRENTLY`) tranzaksiyasiz.
-- `schema_migrations` (version, name, sha256, applied_at): qo'llangan fayl o'zgarsa runner to'xtaydi.
+- `meta.schema_migrations` (version, name, sha256, applied_at): qo'llangan fayl o'zgarsa runner to'xtaydi.
 - `pg_advisory_lock` — ikki deploy bir vaqtda migratsiya qilmaydi.
 - Har migratsiya boshida `lock_timeout = 5s`, `statement_timeout = 60s`: katta jadvalni uzoq bloklash o'rniga xato beradi.
 - `co_migrator` bilan deploy qadamida, hub ishga tushishidan oldin. Hub `co_app` bilan ulanadi.
 - Buzuvchi o'zgarishlar expand → backfill (partiyalab) → contract, ikki relizda. Backfill ta'sir qilgan qatorlar sonini kutilgan son bilan solishtiradi; contract'dan oldin eski ustunda NULL bo'lmagan, yangisida NULL qator yo'qligi tekshiriladi.
 Sabab: ADR-0001 (freymvorksiz), qo'shimcha bog'liqlik yo'q (`pg` baribir kerak), ~100 qator kod, RLS/grant SQL'i to'g'ridan-to'g'ri ko'rinadi. Muqobil: `dbmate` (Go binar, oddiy SQL up/down) — yuklab olish, foydalanuvchi qarori. `node-pg-migrate` — qo'shimcha npm bog'liqlik, JS DSL kerak emas.
+
+### 5.1 Implementatsiya farqlari (M-1b, 0001, branch m1b-db-migrations 25525be)
+
+database-architect tomonidan ko'rib chiqildi va qabul qilindi (decisions.md, database-engineer 05.12):
+- Rollar migratsiyada emas, `hub/db/bootstrap.sql` da (admin bir marta, `migrate.js --bootstrap`). `co_migrator` `co_auth`/`co_maint` ga `INHERIT FALSE, SET TRUE` bilan a'zo — definer funksiyalarni ular nomidan yaratadi; sxemadagi CREATE huquqi migratsiya oxirida qaytarib olinadi.
+- `app.current_tenant/current_user/current_guest_link` — SECURITY INVOKER, `SET search_path` siz (inline bo'lib, siyosat indeks shartiga tushadi), ichidagi nomlar `pg_catalog.` bilan to'liq; katalog testi tekshiradi. Definer funksiyalarda SET majburiy qoladi.
+- `co_auth` ga qo'shimcha tor huquqlar: `entitlements` SELECT (limit), `devices` UPDATE(token_hash) (`pairing_poll`), `guest_links` UPDATE(last_opened_at), `audit_log` INSERT (`log_guest_open`, `member.join`); `workspaces` lock'i uchun UPDATE(name) + RLS `WITH CHECK (false)` (qator bloklanadi, o'zgartirib bo'lmaydi).
+- `devices.name`/`os` connector `hello` sigacha NULL bo'lishi mumkin; `token_hash` `pairing_poll` gacha NULL (NULL hech bir token bilan mos kelmaydi).
+- Qo'shimcha funksiyalar: `auth.create_magic_link`, `auth.purge_expired` va `app.purge_audit` (egasi `co_maint`, §4 muddatlari). `pairing_poll(device_code_hash, token_hash)` token xeshini hub beradi, funksiya status qaytaradi.
+- `co_app` ga `app.workspaces` UPDATE faqat (name, deleted_at, purge_after) — §9.6-1, test bilan.
 
 Rollback: birinchi migratsiya bo'sh bazaga — qaytarish = bazani o'chirish (ma'lumot yo'q). Keyingilari — oldinga tuzatish; har relizdan oldin snapshot/PITR nuqtasi.
 
