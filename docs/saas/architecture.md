@@ -66,7 +66,7 @@ Bugun: bitta foydalanuvchi, bitta mashina. `server/` tmux va `cpanel-*` skriptla
 | **DB** | Akkaunt, tenant, mashina, ofis metadata, mehmon, audit, entitlements | Managed Postgres, RLS. Sxemani database-architect loyihalaydi | — |
 | **Redis** (beta) | Ko'p instansiyali hub: pub/sub, presence, rate-limit | Managed Redis | — |
 | **Email** | Magic-link, taklif, billing xatlari | Tranzaksion email provayderi | — |
-| **Billing** | Checkout, obuna, soliq | Provayder abstraksiyasi (Q6, 05.12): Paddle va Lemon Squeezy (MoR, xalqaro) + Payme va Click (UZ, Q11 yuridik shaxsga bog'liq). Entitlements provayderdan mustaqil, webhook'lar idempotent | — |
+| **Billing** | Checkout, obuna, soliq | Provayder abstraksiyasi (Q6, 05.12): Paddle (MoR, xalqaro) + Payme va Click (UZ, Q11 yuridik shaxsga bog'liq). Lemon Squeezy chiqarildi — 16.11.2026 dan yangi do'kon ochilmaydi, 31.03.2027 da yopiladi (product.md §11). Entitlements provayderdan mustaqil, webhook'lar idempotent | — |
 
 **Repo tuzilmasi.** Hub — ikkinchi iste'molchi. Bu architecture-review §7.2 dagi A → B o'tish sharti bajarilganini bildiradi. Shuning uchun npm workspaces: `packages/domain`, `packages/protocol` (sxema va validatsiya), `packages/connector`, `packages/hub`, `packages/web`, `catalog/`. Kod qayta yozilmaydi, ko'chiriladi (ADR-0025). Litsenziya — open-core (Q2, foydalanuvchi 05.12): connector va lokal versiya ochiq, hub/billing/ops yopiq. Repo bo'linishi (ochiq/yopiq qism) — alohida karta, chegarasi workspace'lar bo'yicha.
 
