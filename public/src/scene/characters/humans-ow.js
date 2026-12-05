@@ -149,7 +149,6 @@ export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
   // bitta klip (stulda yozish) — agents.js nomlari bilan
   const clip = ow.clips[0];
   if (clip) for (const n of ["Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Typing"]) H.actions[n] = H.mixer.clipAction(clip);
-  H.actions.Standing = H.mixer.clipAction(bindPoseClip(ow.scene));
   H.rest = new Map(Object.values(bones).map((b) => [b, b.quaternion.clone()]));
   H.sit = sitCalibration(H);
   H.setLod = (l) => {
@@ -333,23 +332,6 @@ function partRefs(scene, step) {
   const med = (v) => { if (!v.length) return null; v.sort((a, b) => a - b); return v[v.length >> 1] / 255; };
   const col = (p) => { const r = med(p[0]), gg = med(p[1]), b = med(p[2]); return r == null ? null : new THREE.Color().setRGB(r, gg, b, THREE.SRGBColorSpace); };
   return { hair: col(acc[4]), skin: col(acc[5]) };
-}
-
-// Tik turish (uxlash pozasi): tik turgan klip OW'da yo'q, UBC Idle_Loop esa "superqahramon" turishi (mushtlar, keng
-// oyoq) — ikkalasida ham bind poza bitta kadrli klip sifatida; qo'llarni agents.js IK bilan pastga tushiradi. Klip har
-// kadr suyaklarni bind pozaga qaytaradi — IK tuzatishlari yig'ilmaydi. Asos sahnasi (klonlanmagan, animatsiyasiz) bo'yicha keshlanadi.
-const BIND_CLIPS = new WeakMap();
-export function bindPoseClip(scene) {
-  let clip = BIND_CLIPS.get(scene);
-  if (clip) return clip;
-  const tracks = [];
-  scene.traverse((o) => {
-    if (!o.isBone) return;
-    tracks.push(new THREE.QuaternionKeyframeTrack(o.name + ".quaternion", [0], o.quaternion.toArray()),
-      new THREE.VectorKeyframeTrack(o.name + ".position", [0], o.position.toArray()));
-  });
-  BIND_CLIPS.set(scene, (clip = new THREE.AnimationClip("Standing", 1, tracks)));
-  return clip;
 }
 
 // Klipning 0-kadrida chanoq model ildiziga nisbatan qayerda — agents.js model.position'ni shunga qarab qo'yadi:
