@@ -373,6 +373,7 @@ Hub (M-9a/b/c) uchun majburiy talablar (security M-9d ko'rigi, 05.12 — DB ular
 - Worker kartadan faqat `renewal_begin` = `created` (yoki o'z ext_id'si bilan `exists`) bo'lganda yechadi; `busy`/`invoice_closed` → yechmaydi.
 - `ops_alert` (`pg_notify`) hodisalarini hub tinglaydi: `billing.charged_closed` (renewal'da pul yechilgan, lekin workspace o'chirilgan/suspended — `txn_perform` = `invoice_closed`) → refund (Payme `receipts.cancel`) yoki qo'lda ko'rish navbati; `billing.performed_unapplied` va `billing.rejected` → alert + refund/ko'rish (DB-arch I1).
 - Paddle webhook'da `quantity` (seats) yuborilsin; kelmasa DB tarif qiymatini oladi (Team 3).
+- Billing funksiyalarida `40P01` (deadlock) va `40001` bo'lsa hub tranzaksiyani qayta urinadi (2–3 marta, kichik jitter): bir tenantga Payme perform va webhook/cancel parallel kelganda lock tartibi (invoice ↔ subscription) to'qnashishi mumkin; PG bittasini bekor qiladi, ma'lumot buzilmaydi (DB-arch, 05.12).
 - `co_app`/`co_billing` uchun `log_parameter_max_length*` = 0 (bootstrap.sql) — xato loglarida shifrlangan token chiqmaydi.
 
 ### 10.4 Siyosatlar va grant'lar
