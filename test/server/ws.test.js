@@ -3,10 +3,13 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { createRouter, broadcastNotifs, normalizeDir } = require("../../server/ws");
 const { isOfficePane } = require("../../server/security");
-const { fakeClient } = require("./helpers");
+const { fakeClient, fakeRefs } = require("./helpers");
 
 const STATE = { sess: "cp-a", agents: [{ pane: "%1", state: "idle" }], services: [{ name: "app", pane: "%9" }] };
 const STATE_B = { sess: "cp-b", agents: [{ pane: "%5", state: "idle" }], services: [] };
+// F-5a: ichki id'lar (runtime resolve) — v2 pane'lar chekkada shu jadval bilan tarjima qilinadi
+const REFS = fakeRefs({ "cp-a": STATE, "cp-b": STATE_B });
+const A1 = REFS.id("%1"), S9 = REFS.id("%9"), A5 = REFS.id("%5");
 
 function setup({ guest = false, answerPermission } = {}) {
   const calls = [];
@@ -15,7 +18,7 @@ function setup({ guest = false, answerPermission } = {}) {
   const inputs = [];
   const poller = {
     stateOf: (s) => (s === "cp-a" ? STATE : s === "cp-b" ? STATE_B : null),
-    findOffice: (pane) => (isOfficePane(STATE, pane) ? "cp-a" : isOfficePane(STATE_B, pane) ? "cp-b" : null),
+    offices: () => ["cp-a", "cp-b"],
     kick: async (s) => { kicks.push(s); },
     activity: async (s) => { kicks.push(s); },
     input: async (s) => { inputs.push(s); },
@@ -31,12 +34,12 @@ function setup({ guest = false, answerPermission } = {}) {
     resume: () => calls.push(["resume"]),
   };
   const actions = {
-    task: async (c, m) => calls.push(["task", m.pane]),
-    model: async (c, m) => calls.push(["model", m.pane]),
+    task: async (c, m) => calls.push(["task", m.target]),
+    model: async (c, m) => calls.push(["model", m.target]),
     convos: async (c, m) => calls.push(["convos", m.dir]),
     open: (c, m) => calls.push(["open", m.dir]),
   };
-  const router = createRouter({ guest, home: "/home/u", poller, actions, answerPermission, warn: (w) => warns.push(w) });
+  const router = createRouter({ guest, home: "/home/u", poller, actions, answerPermission, warn: (w) => warns.push(w), runtime: REFS.runtime, legacy: REFS.legacy });
   const client = fakeClient({ guest });
   client.office = "cp-a";
   client.mirror = guest ? null : mirror;
@@ -72,7 +75,7 @@ test("o'z ofisidagi pane'ga amallar o'tadi; watch null tekshiruvsiz", async () =
   await send({ t: "watch", pane: "%9" });
   await send({ t: "watch", pane: null });
   await send({ t: "task", pane: "%1", text: "salom" });
-  assert.deepStrictEqual(calls, [["input", "%1", "ls\r"], ["watch", "%9"], ["watch", null], ["task", "%1"]]);
+  assert.deepStrictEqual(calls, [["input", A1, "ls\r"], ["watch", S9], ["watch", null], ["task", A1]]);
   assert.deepStrictEqual(inputs, ["cp-a"], "kiritish poller'ga ofis bilan uzatiladi (tez rejim)");
   await send({ t: "input", pane: "%77", data: "x" });
   assert.deepStrictEqual(inputs, ["cp-a"], "rad etilgan kiritish poller'ga yetmaydi");
@@ -116,7 +119,7 @@ test("bildirishnomalar: v2 ga notif-add (faqat yangilari), v1 ga to'liq notifs, 
 test("qayta ulanish: ofis tanlanmagan klient boshqa ofis pane'ini watch qilsa o'sha ofisga o'tadi", async () => {
   const { calls, warns, client, send } = setup();
   await send({ t: "watch", pane: "%5" });
-  assert.deepStrictEqual(calls, [["subscribe", "cp-b"], ["watch", "%5"]]);
+  assert.deepStrictEqual(calls, [["subscribe", "cp-b"], ["watch", A5]]);
   assert.strictEqual(client.office, "cp-b");
   assert.strictEqual(warns.length, 0);
   // bir marta: endi ofis tanlangan — boshqa ofis pane'i rad etiladi
@@ -147,9 +150,11 @@ test("task/model faqat agent pane'iga; servis pane'iga rad, watch/input servisga
   await send({ t: "task", pane: "%1", text: "x" });
   await send({ t: "model", pane: "%1", model: "opus" });
   await send({ t: "input", pane: "%9", data: "q" });
-  assert.deepStrictEqual(calls, [["task", "%1"], ["model", "%1"], ["input", "%9", "q"]]);
-  assert.strictEqual(await router.authorizePane(client, "%9"), true);
-  assert.strictEqual(await router.authorizePane(client, "%9", { agentsOnly: true }), false);
+  assert.deepStrictEqual(calls, [["task", A1], ["model", A1], ["input", S9, "q"]]);
+  assert.strictEqual(await router.authorizeAgent(client, S9), true);
+  assert.strictEqual(await router.authorizeAgent(client, S9, { agentsOnly: true }), false);
+  assert.strictEqual(await router.authorizeAgent(client, A5), false, "boshqa ofis id'si");
+  assert.strictEqual(await router.authorizeAgent(client, "a_404"), false, "noma'lum id");
 });
 
 test("answer_permission: muvaffaqiyat — permission-result ok, holat va kick uzatiladi", async () => {
@@ -161,7 +166,7 @@ test("answer_permission: muvaffaqiyat — permission-result ok, holat va kick uz
   };
   const { client, kicks, warns, send } = setup({ answerPermission });
   await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "1" });
-  assert.deepStrictEqual(got, [{ msg: { pane: "%1", id: "abc123abc123", choice: "1" }, guest: false, state: STATE }]);
+  assert.deepStrictEqual(got, [{ msg: { agentId: A1, id: "abc123abc123", choice: "1" }, guest: false, state: STATE }]);
   assert.deepStrictEqual(kicks, ["cp-a"]);
   assert.deepStrictEqual(client.msgs("permission-result"), [{ t: "permission-result", ok: true, pane: "%1", id: "abc123abc123", choice: "1" }]);
   assert.strictEqual(warns.length, 0);
@@ -193,8 +198,8 @@ test("answer_permission: confirm faqat \"always\"; boshqa qiymat — kadr tekshi
   await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: "yes" });
   await send({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "2", confirm: { x: 1 } });
   assert.deepStrictEqual(got, [
-    { pane: "%1", id: "abc123abc123", choice: "2", confirm: "always" },
-    { pane: "%1", id: "abc123abc123", choice: "2" },
+    { agentId: A1, id: "abc123abc123", choice: "2", confirm: "always" },
+    { agentId: A1, id: "abc123abc123", choice: "2" },
   ]);
   assert.deepStrictEqual(client.msgs("permission-result").map((r) => [r.ok, r.err]), [[true, undefined], [true, undefined], [false, "choice"], [false, "choice"]]);
 });
@@ -219,7 +224,7 @@ test("input: begona yoki noto'g'ri shakldagi pane isOfficePane orqali rad etilad
   await send({ t: "input", pane: "1", data: "x" });  // % siz
   await send({ t: "input", pane: "cp-a:1", data: "x" });
   assert.deepStrictEqual(calls, []);
-  // %5 — authorizePane; "1" va "cp-a:1" — kadr tekshiruvi (bir sabab — bitta log)
+  // %5 — authorizeAgent; "1" va "cp-a:1" — kadr tekshiruvi (bir sabab — bitta log)
   assert.deepStrictEqual(warns.slice(1), ["ws: kadr rad etildi: bad_field:pane"]);
 });
 
@@ -280,4 +285,67 @@ test("hello: chuqur ichma-ich v (massiv) — xato tashlamaydi, v1 qoladi; son/sa
   const b = setup();
   await b.send({ t: "hello", v: 2 });
   assert.strictEqual(b.client.v, 2);
+});
+
+test("hello'siz klient: birinchi boshqa kadrdan keyin versiya qotadi, kech hello {v:3} — jim", async () => {
+  const { client, send } = setup();
+  await send({ t: "visibility", hidden: false });
+  await send({ t: "hello", v: 3 });
+  assert.strictEqual(client.v, 1);
+  const b = setup();
+  await b.send({ t: "hello", v: 2 });
+  await b.send({ t: "hello", v: 3 });
+  assert.strictEqual(b.client.v, 2);
+});
+
+// --- F-5a(2): caps (docs/protocol-v3.md §6.5) va v3 kadrlari ---
+
+test("caps: runtime'da close/permissions yo'q egasi — close_office va answer_permission err cap, task jim; mehmon — err guest", async () => {
+  const runtime = { ...REFS.runtime, capabilities: { ...REFS.runtime.capabilities, close: false, permissions: false, task: false } };
+  const calls = [], warns = [], debugs = [], audits = [];
+  const poller = { stateOf: () => STATE, offices: () => ["cp-a"], kick: async () => {}, activity: async () => {}, input: async () => {} };
+  const actions = { task: async (c, m) => calls.push(["task", m.target]), model: async (c, m) => calls.push(["model", m.target]) };
+  const mk = (guest) => createRouter({
+    guest, home: "/h", poller, actions, runtime, legacy: REFS.legacy, warn: (w) => warns.push(w), debug: (d) => debugs.push(d),
+    info: () => {}, closeOffice: async () => (calls.push(["close"]), { ok: true }), answerPermission: async () => (calls.push(["answer"]), { ok: true }),
+    audit: { record: (k) => audits.push(k) },
+  });
+  const owner = mk(false);
+  const c = fakeClient();
+  c.office = "cp-a";
+  assert.deepStrictEqual(owner.capsOf(c), ["view", "watch", "input", "model", "open", "convos"]);
+  await owner.handle(c, JSON.stringify({ t: "close_office", office: "cp-a", confirm: "close" }));
+  await owner.handle(c, JSON.stringify({ t: "answer_permission", pane: "%1", id: "abc123abc123", choice: "1" }));
+  await owner.handle(c, JSON.stringify({ t: "answer_permission", pane: "%1", id: { x: 1 }, choice: "1" })); // buzilgan kadr ham
+  await owner.handle(c, JSON.stringify({ t: "task", pane: "%1", text: "x" }));
+  await owner.handle(c, JSON.stringify({ t: "model", pane: "%1", model: "opus" }));
+  assert.deepStrictEqual(c.msgs("close-result"), [{ t: "close-result", ok: false, office: "cp-a", err: "cap" }]);
+  assert.deepStrictEqual(c.msgs("permission-result").map((r) => r.err), ["cap", "cap"]);
+  assert.deepStrictEqual(calls, [["model", A1]], "cap'i bor amal o'tdi, qolganlari bajarilmadi");
+  assert.ok(debugs.some((d) => d.includes("task")), "jim tashlangani debug logda");
+  assert.deepStrictEqual(audits, [], "egasi — close_denied emas");
+  const guest = mk(true);
+  const g = fakeClient({ guest: true });
+  assert.deepStrictEqual(guest.capsOf(g), ["view"]);
+  await guest.handle(g, JSON.stringify({ t: "close_office", office: "cp-a", confirm: "close" }));
+  assert.deepStrictEqual(g.msgs("close-result"), [{ t: "close-result", ok: false, office: "cp-a", err: "guest" }]);
+  assert.deepStrictEqual(audits, ["close_denied"]);
+});
+
+test("v3 klient: agentId/serviceId — aynan bittasi, tur mos bo'lishi shart; err agent; screen echo kaliti", async () => {
+  const { calls, warns, client, send, router } = setup({ answerPermission: async () => ({ ok: true }) });
+  client.v = 3;
+  await send({ t: "watch", serviceId: S9 });
+  await send({ t: "watch", agentId: A1, serviceId: S9 }); // ikkalasi — jim
+  await send({ t: "watch", serviceId: A1 });              // servis maydonida agent — rad
+  await send({ t: "input", agentId: A1, data: "x" });
+  await send({ t: "task", agentId: A1, text: "x" });
+  await send({ t: "task", agentId: S9, text: "x" });      // servis — agentsOnly
+  await send({ t: "watch", agentId: "", serviceId: null }); // drawer yopildi
+  assert.deepStrictEqual(calls, [["watch", S9], ["input", A1, "x"], ["task", A1], ["watch", null]]);
+  assert.strictEqual(warns.filter((w) => w.startsWith("agent rad etildi")).length, 2);
+  await send({ t: "answer_permission", agentId: A5, id: "abc123abc123", choice: "1" });
+  assert.deepStrictEqual(client.msgs("permission-result").pop(), { t: "permission-result", ok: false, agentId: A5, id: "abc123abc123", choice: "1", err: "agent" });
+  assert.deepStrictEqual(router.wireOf(client).screen({ t: "screen", target: S9, screen: "" }, client), { t: "screen", serviceId: S9, screen: "" });
+  assert.deepStrictEqual(router.wireOf({ v: 2 }).screen({ t: "screen", target: S9, screen: "" }), { t: "screen", pane: "%9", screen: "" });
 });

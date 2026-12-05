@@ -1,6 +1,6 @@
 # claude-office SaaS roadmap
 
-Holat: **v1.2 — Faza 0 boshlandi 2026-12-05** (PM; baholar SA 5e83a7a bo'yicha). Q1, Q8, Q9 team-lead hal qildi (docs/decisions.md); Q2–Q7, Q10 foydalanuvchida.
+Holat: **v1.3 — Faza 0 boshlandi 2026-12-05** (PM; baholar SA 5e83a7a bo'yicha; v1.3: M-16, B-10, X-10 — [operator.md](operator.md) §7, bda2733). Q1, Q8, Q9 team-lead hal qildi (docs/decisions.md); Q2–Q7, Q10 foydalanuvchida.
 Manbalar: [architecture.md](architecture.md) (SA, 2c93240) · [product.md](product.md) (BA, 8e75d5d) ·
 [security.md](security.md) (security, ce950bf) · docs/architecture-review.md §7.6.
 Baholar SA §8.1 dan (kishi-kun, ko'rib chiqish va test bilan, ±40%). Security bahosi farq qilsa qavsda.
@@ -19,8 +19,8 @@ Kalendar taxminiy: start 2026-12-07 deb olindi. Hozirgi jamoa (5–6 dasturchi) 
 | Bosqich | Maqsad | Chiqish mezoni | Hajm | Taxminiy muddat |
 |---|---|---|---|---|
 | **Faza 0** | Kod SaaS'ga tayyor: runtime porti, panel CLI repoda, protokol v3, tijoriy asset'lar | Lokal mahsulot regressiyasiz ishlaydi; connector toza mashinaga o'rnatila oladi; OW tijoriy build'da yo'q | ≈ 21.5 kishi-kun | ~2 hafta: 07.12 – 18.12.2026 |
-| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 73 kishi-kun | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan) |
-| **Beta** | Ochiq beta | E2E terminal ko'zgusi, push, 2FA hammaga, macOS, 2 hub instansiyasi, tashqi pentest o'tgan | ≈ 37 kishi-kun + pentest | ~6–7 hafta: ~mart 2027 o'rtasi–oxiri |
+| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 86 kishi-kun (73 + M-16 13) | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan; M-16 parallel, kritik yo'lga kirmaydi) |
+| **Beta** | Ochiq beta | E2E terminal ko'zgusi, push, 2FA hammaga, macOS, 2 hub instansiyasi, tashqi pentest o'tgan | ≈ 52 kishi-kun (37 + B-10 15) + pentest | ~6–7 hafta: ~mart 2027 o'rtasi–oxiri |
 | **1.0** | Jamoa va kompaniyalarga sotish | SSO/SAML, Windows connector, data residency, SOC 2 tayyorgarligi | ≈ 18+ kishi-kun | 2027 Q2 |
 
 Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi + security ko'rigi.
@@ -56,7 +56,14 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | M-12 | Monitoring, alert, status sahifa | devops | 3 | M-11 | past |
 | M-13 | Yuk testi (1 000 soxta connector, p95 ≤ 3 s) | backend + QA | 2 | M-2 | o'rta |
 | M-14 | QA: ikki tenant kesishma, E2E oqimlar, regress | QA | 6 | hammasi | — |
-| M-15 | Security ko'rigi (connector, hub, auth), CSP/HSTS/XSS | security (+ frontend) | 4 | hammasi | — |
+| M-15 | Security ko'rigi (connector, hub, auth), CSP/HSTS/XSS | security (+ frontend) | 4 | hammasi (M-16 ham) | — |
+| M-16a | Operator: `ops` sxemasi, `co_ops` roli, SECURITY DEFINER funksiyalar, `ops.audit` hash-zanjir | database-architect → database-engineer | 2.5 | M-1 | o'rta: rol chegarasi |
+| M-16b | Operator: ops-server admin API, pending action, step-up; hub tomonida kill-switch, `suspended`/`paused`, `upgrade_required`, banner | backend (+ frontend banner) | 4.5 | M-2, M-3, M-16a | o'rta |
+| M-16c | Operator: `co-ops` CLI (device-code + TOTP, o'qish, amallar, approve) | backend-2 | 2 | M-16b | past |
+| M-16d | Operator ofisi: VM, xususiy tarmoq, `ops` rol paketi, runbook | devops + SA | 2 | M-11, M-12 | o'rta: devops kechiksa zaxira — minimum (bitta VM, tailnet, imzosiz connector, runbook) SA + be-2 tomonidan 1 kunda; devops kelgach koddan qayta quriladi |
+| M-16e | Operator: security ko'rigi + QA (rol chegarasi, audit append-only, kill-switch, WS uzilishi) | security + QA | 2 | M-16a…d | — |
+
+M-16 (≈ 13, [operator.md](operator.md) §7): birinchi pullik mijozdan oldin. Joyi — MVP oxiri, M-9 va M-11 bilan parallel, M-15 dan oldin. Kritik yo'lni uzaytirmaydi. M-16a–c devops'ga bog'liq emas — M-9 bilan birga oldinroq bajariladi; M-16d uchun zaxira bor (jadvalda), shuning uchun devops kechikishi (X-3) birinchi pullik mijozni ushlab turmaydi.
 
 
 ### Beta
@@ -72,6 +79,7 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | B-7 | 2FA hammaga, audit log UI + eksport, token/xarajat hisoboti | backend + frontend | 1.5 + 3.5 + 4.5 = 9.5 | M-4, M-10 | past |
 | B-8 | security.txt, IR runbook, shifrlangan backup | devops + security | 1.5 | M-11 | past |
 | B-9 | Tashqi pentest | security (tashkil qiladi) | tashqi, 5–10 kun | MVP, Q7 byudjet | — |
+| B-10 | Operator veb-konsoli, support/break-glass UI, foydalanish/xarajat, insidentlar, support/billing agentlariga pending action | frontend + backend | ≈ 15 | B-7 (birga), M-16 | o'rta: X-10 |
 
 ### 1.0
 
@@ -95,6 +103,7 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | X-7 | Panel CLI testsiz bash/python — repoga ko'chirishda regress | Yuqori / o'rta | F-4 sandbox testlari bilan, symlink faqat foydalanuvchi "ha"si bilan | backend-2 + QA |
 | X-8 | Bitta noutbuk, og'ir ish 1 ta — baho ±40% dan oshishi | Yuqori / o'rta | Kichik relizlar, targetli testlar; PM har hafta kritik yo'lni kuzatadi | PM + team-lead |
 | X-9 | Raqobat (Claude Code Agent View, AgentOps, LangSmith) | Yuqori / o'rta | Segment tanlash (Q4), 3D ofis + jamoa farqi | BA |
+| X-10 | Operator ofisi agentlariga prompt injection (operator ma'lumotiga yaqin) | O'rta / yuqori | Agent faqat `ops:read`/`propose`; yozuvchi amalni odam operator TOTP bilan tasdiqlaydi (operator.md §5.3); M-16e testi | security + SA |
 
 ## Foydalanuvchi qarorlari (Javlonbek)
 

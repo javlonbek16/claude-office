@@ -40,7 +40,7 @@ test("mirror: dedupe, adaptiv interval, pause/resume, close'da restore", async (
   await sleep(30);
   assert.strictEqual(sent.length, 1, "o'zgarmagan ekran qayta yuborilmaydi");
   assert.ok(captures >= 3, "kiritishdan keyin tez");
-  assert.strictEqual(sent[0].pane, "%1");
+  assert.strictEqual(sent[0].target, "%1", "ichki kadr: target (v2 pane — ws chekkasida)");
   screen = "b";
   await sleep(30);
   assert.strictEqual(sent.length, 2);

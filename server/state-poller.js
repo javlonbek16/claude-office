@@ -4,16 +4,11 @@
 // Holat faqat o'zgarganda (yoki ofislar ro'yxati o'zgarganda) yuboriladi: {t:"state", offices, office}.
 // Tik oralig'i moslashuvchan: kuzatilayotgan ofislardan birida agent band/kutmoqda yoki ofis "tez rejim"da
 // (klient amalidan keyin fastWindow davomida) — `interval`, aks holda (hamma bo'sh/o'chiq) — `idleInterval`.
+// Ichki holat (stateOf, enrich) — runtime snapshot'i: agentlar/servislar agentId/serviceId bilan, pane'siz. Klientga
+// ketadigan `state.office` — wire shakli klient versiyasi bo'yicha: egasiga `wires[2|3].state` (server/protocol/v2.js,
+// v3.js; index.js beradi), mehmonga guestView (v3 da `{ids: true}`). Har variant (full2|full3|guest2|guest3) o'zgarishda
+// ko'pi bilan bir marta va faqat unga muhtoj klient bo'lsa quriladi.
 "use strict";
-
-// Holatdagi barcha pane'lar (agentlar + servislar) — amallar uchun pane tekshiruvi shunga tayanadi
-function panesOf(state) {
-  const out = new Set();
-  if (!state) return out;
-  for (const a of state.agents || []) if (a && a.pane) out.add(a.pane);
-  for (const x of state.services || []) if (x && x.pane) out.add(x.pane);
-  return out;
-}
 
 // Bo'sh yoki yarim holat yuborilmaydi — oxirgi holat saqlanadi
 const isState = (st) => !!st && typeof st === "object" && Array.isArray(st.agents) && st.agents.length > 0
@@ -48,7 +43,13 @@ function createPoller({
   guestOffices = null,        // mehmonga ruxsat etilgan ofislar (massiv/Set); null — filtr yo'q (egasi rejimi)
   guestShare = null,          // () => {enabled, offices, showBranch}|null — faqat egasi klientlariga state.guestShare (§3.6.2)
   onGuestDenied = null,       // (client, sess) — mehmon ruxsat etilmagan ofisni so'radi (guest-audit office_denied)
+  wires = {},                 // wire chekkalari {2: createV2(legacy), 3: createV3()} ({state(st)}); yo'q — holat o'zgarishsiz
 }) {
+  // Egasi klientiga ketadigan ofis holati. Dedupe v2 JSON bo'yicha: id o'zgarmasa ham pane o'zgarsa (xodim qayta ishga
+  // tushdi) v2 klient yangi holatni oladi; ichki holatdagi har o'zgarish v2 JSON'da ham ko'rinadi
+  const same = (st) => st;
+  const toWire = wires[2] ? (st) => wires[2].state(st) : same;
+  const toWire3 = wires[3] ? (st) => wires[3].state(st) : same;
   // Mehmon faqat ruxsat etilgan ofislarni ko'radi va ularga o'tadi; boshqa ofis nomi mehmonga hech qachon ketmaydi
   const allowG = guestOffices == null ? null : new Set(guestOffices);
   const guestOk = (client, sess) => !client.guest || !allowG || allowG.has(sess);
@@ -66,7 +67,7 @@ function createPoller({
   let offices = null;          // oxirgi ofislar ro'yxati (null — hali olinmagan)
   let officesJson = "[]";
   let shareJson = "null";      // egasiga ketadigan guestShare (JSON); mehmonga hech qachon
-  const entries = new Map();   // sess -> { subs, lastJson, lastState, guestJson, fails, at, msg }
+  const entries = new Map();   // sess -> { subs, lastJson, lastState, json3, guestJson, guestJson3, fails, at, msg }
   const clients = new Set();
   const pending = new Set();   // holat yuborilishi kerak bo'lgan klientlar (yangi obuna, ofis almashgan)
   let chain = Promise.resolve();
@@ -100,7 +101,7 @@ function createPoller({
 
   function entry(sess) {
     let e = entries.get(sess);
-    if (!e) entries.set(sess, (e = { subs: new Set(), lastJson: "", lastState: null, guestJson: null, fails: 0, at: 0, msg: null }));
+    if (!e) entries.set(sess, (e = { subs: new Set(), lastJson: "", lastState: null, json3: null, guestJson: null, guestJson3: null, fails: 0, at: 0, msg: null }));
     return e;
   }
 
@@ -124,17 +125,21 @@ function createPoller({
     const e = entries.get(client.office);
     if (!e || !e.lastState) return e && e.fails > 0 ? none : null;
     const mkey = `${officesJson}|${shareJson}`;
-    if (!e.msg || e.msg.key !== mkey) e.msg = { key: mkey, full: null, guest: null };
-    const kind = client.guest ? "guest" : "full";
+    if (!e.msg || e.msg.key !== mkey) e.msg = { key: mkey, full2: null, full3: null, guest2: null, guest3: null };
+    const v3 = client.v >= 3;
+    const kind = (client.guest ? "guest" : "full") + (v3 ? "3" : "2");
     if (!e.msg[kind]) {
-      // guestView har o'zgarishda bir marta hisoblanadi
-      if (client.guest && e.guestJson == null) {
-        try { e.guestJson = JSON.stringify(guestView(e.lastState)); } catch (err) {
-          warn(`state-poller: guestView ${client.office}: ${errText(err)}`);
+      // har variant (guestView ham) o'zgarishda bir marta hisoblanadi
+      const slot = client.guest ? (v3 ? "guestJson3" : "guestJson") : v3 ? "json3" : null;
+      if (slot && e[slot] == null) {
+        try {
+          e[slot] = JSON.stringify(!client.guest ? toWire3(e.lastState) : v3 ? guestView(e.lastState, { ids: true }) : guestView(e.lastState));
+        } catch (err) {
+          warn(`state-poller: ${client.guest ? "guestView" : "v3"} ${client.office}: ${errText(err)}`);
           return null;
         }
       }
-      e.msg[kind] = `{"t":"state","offices":${list},"office":${client.guest ? e.guestJson : e.lastJson}${share}}`;
+      e.msg[kind] = `{"t":"state","offices":${list},"office":${slot ? e[slot] : e.lastJson}${share}}`;
     }
     return e.msg[kind];
   }
@@ -224,7 +229,7 @@ function createPoller({
         if (isState(st)) {
           if (!Array.isArray(st.services)) st.services = [];
           try { await enrich(st, s); } catch (err) { warn(`state-poller: enrich ${s}: ${errText(err)}`, { office: s }); }
-          try { if (isState(st)) j = JSON.stringify(st); } catch (err) { err2 = err; }
+          try { if (isState(st)) j = JSON.stringify(toWire(st)); } catch (err) { err2 = err; }
         }
         if (j == null) return failed(e, s, err2);
         e.fails = 0;
@@ -232,7 +237,9 @@ function createPoller({
         if (j !== e.lastJson) {
           e.lastJson = j;
           e.lastState = st;
+          e.json3 = null;
           e.guestJson = null;
+          e.guestJson3 = null;
           e.msg = null;
           changed.add(s);
         }
@@ -432,16 +439,8 @@ function createPoller({
     return e ? e.lastState : null;
   };
 
-  // Pane qaysi ofisning oxirgi holatida bor (topilmasa null)
-  const findOffice = (pane) => {
-    if (!pane || !offices) return null;
-    for (const [sess, e] of entries) if (offices.includes(sess) && panesOf(e.lastState).has(pane)) return sess;
-    return null;
-  };
-
   return {
-    subscribe, unsubscribe, setVisible, kick, activity, input, stateOf, findOffice,
-    allowedPanes: (sess) => panesOf(stateOf(sess)),
+    subscribe, unsubscribe, setVisible, kick, activity, input, stateOf, refresh,
     offices: () => offices || [],
     subscribers: (sess) => {
       const e = entries.get(sess);
@@ -465,4 +464,4 @@ function createPoller({
   };
 }
 
-module.exports = { createPoller, panesOf, isState, p95, POLL_WINDOW };
+module.exports = { createPoller, isState, p95, POLL_WINDOW };

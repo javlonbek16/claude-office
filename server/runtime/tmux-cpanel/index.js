@@ -1,8 +1,10 @@
 // tmux + cpanel-* runtime adapteri (AgentRuntime porti, ../port.js): agentlar — tmux pane'laridagi Claude Code
 // sessiyalari, holat `cpanel-state` dan, ofis hayot sikli `cpanel`, `cpanel-wake`, `cpanel-office`, suhbatlar
 // `cpanel-sessions`, oyna ko'rinishi `cpanel-view`, ruxsat dialoglari — Claude Code TUI parseri (permission.js).
-// Tashqi buyruqlar faqat shu papkada chaqiriladi. Op argumentlari shu yerda ham tekshiriladi (pane, ofis, javob) —
+// Tashqi buyruqlar faqat shu papkada chaqiriladi. Op argumentlari shu yerda ham tekshiriladi (id, ofis, javob) —
 // chaqiruvchiga (server, keyin masofadagi control plane) ishonilmaydi: noto'g'ri bo'lsa RuntimeError bad_args.
+// Agent/servis — barqaror id bilan (ids.js); id oladigan har op id'ni chaqiruvchi ofisiga tegishliligini (resolve +
+// isOfficePane) shu yerda tekshiradi, pane'ni o'zi topadi. pane tashqariga faqat legacyPaneMap orqali (v2 chekkasi).
 // config (server/index.js config.js'dan yig'adi): { commands, officePrefix, stateServe, stateServeFirstMs }.
 // deps (hammasi ixtiyoriy, testlar uchun): runFull, run, tmux, tmuxNow (exec.js), spawn, sleep, env, serve
 // (state-serve o'rniga {request()} yoki null), answerExec (ruxsat javobi uchun exec soxtasi), log (createLogger), warn.
@@ -18,11 +20,11 @@ const { createPaneOps } = require("./pane-ops");
 const { createAgentOps } = require("./agent-ops");
 const { createCloseOp } = require("./office-close");
 const { createAnswerIo } = require("./answer-io");
-const { createPermissionOps, WINDOW: PERMISSION_LINES } = require("./permission");
+const { createPermissionOps, isOfficePane, WINDOW: PERMISSION_LINES } = require("./permission");
+const { createIdRegistry, ID_RE } = require("./ids");
 
 const SILENT = { debug() {}, info() {}, warn() {}, error() {} };
 const CLOSE_TIMEOUT_MS = 20000;
-const PANE_RE = /^%\d+$/;
 const NAME_CHARS = "[A-Za-z0-9._-]"; // server/office-name.js bilan bir xil (ofis = `<prefiks><repo>`)
 const MAX_OFFICE = 128; // ws `office.sess` chegarasi
 const MAX_PANES = 256;
@@ -71,63 +73,96 @@ function createTmuxCpanelRuntime(config, deps = {}) {
   });
 
   const officeRe = new RegExp(`^${reEscape(String(config.officePrefix || ""))}${NAME_CHARS}+$`);
-  const needPane = (op, p) => { if (typeof p !== "string" || !PANE_RE.test(p)) bad(op, "pane"); };
   const needOffice = (op, o) => { if (!isStr(o, MAX_OFFICE) || !officeRe.test(o)) bad(op, "office"); };
-  // pane oladigan op: pane tekshiriladi, keyin asl funksiya
-  const paneOp = (op, fn) => (args) => {
-    needPane(op, args.pane);
-    return fn(args);
+  const needId = (op, id, what = "id") => { if (typeof id !== "string" || !ID_RE.test(id)) bad(op, what); };
+
+  // Agent/servis id jadvali. seq — listOffices/snapshot chaqiruvi boshlangan tartib (kech kelgan natija eskisini
+  // bosib ketmasin, ids.js). Ruxsat keshi faqat jadval qabul qilgan ofislarni ko'radi
+  const ids = createIdRegistry({ warn: deps.warn || logger("runtime").warn });
+  let seq = 0;
+  // Egalik: id shu ofisda (resolve) va ofis tarkibida (isOfficePane, adapterning o'z snapshot'idan); agentsOnly — faqat
+  // agent. Mos kelmasa — null (chaqiruvchi rad etadi)
+  const ownPane = (office, id, { agentsOnly = false } = {}) => {
+    const e = ids.entry(id);
+    if (!e || e.office !== office || (agentsOnly && e.kind !== "agent")) return null;
+    return isOfficePane(ids.members(office), e.pane) ? e.pane : null;
   };
+  // id oladigan op: ofis va id shakli tekshiriladi (bad_args), keyin egalik (begona/noma'lum id — bad_args), so'ng
+  // asl funksiya topilgan pane bilan
+  const idOp = (op, fn, opts) => (args) => {
+    needOffice(op, args.office);
+    needId(op, args.id);
+    const p = ownPane(args.office, args.id, opts);
+    if (!p) throw new RuntimeError("bad_args", `${op}: id bu ofisga tegishli emas`);
+    return fn(p, args);
+  };
+  const AGENT = { agentsOnly: true };
 
   const ops = {
     listOffices: async () => {
+      const s = ++seq;
       const offices = await state.listOffices();
-      perm.forgetMissing(offices);
+      ids.forget(offices, s);
+      perm.forgetMissing(Array.isArray(offices) ? ids.known() : null);
       return { offices };
     },
-    // ofis tarkibi ruxsat op'lari uchun ham eslab qolinadi (pane egaligi tekshiruvi adapterning o'z ma'lumotidan)
+    // id jadvali va ofis tarkibi (egalik tekshiruvi va ruxsat op'lari uchun) adapterning o'z snapshot'idan
     snapshot: async ({ offices }) => {
-      const out = await state.snapshot(Array.isArray(offices) ? offices : []);
-      perm.observe(out);
+      const s = ++seq;
+      const raw = await state.snapshot(Array.isArray(offices) ? offices : []);
+      const { offices: out, accepted } = ids.observe(raw, s);
+      perm.observe(accepted);
       return { offices: out };
     },
-    capture: paneOp("capture", async ({ pane: p, back = 0, knownRows = 0, urgent = false }) => finite(await pane.capture(p, back, knownRows, urgent))),
-    sendInput: paneOp("sendInput", async ({ pane: p, data }) => {
+    resolve: async ({ id }) => ids.resolve(id) || { office: null, kind: null },
+    capture: idOp("capture", async (p, { back = 0, knownRows = 0, urgent = false }) => finite(await pane.capture(p, back, knownRows, urgent))),
+    sendInput: idOp("sendInput", async (p, { data }) => {
       await pane.sendHex(p, String(data));
       return {};
     }),
-    scroll: paneOp("scroll", async ({ pane: p, up, n, x, y, back }) => ({ back: await pane.scroll(p, up, n, x, y, back) })),
-    fit: paneOp("fit", async ({ pane: p, cols, rows, prev = null }) => ({ fitted: (await pane.fitWindow(p, cols, rows, prev)) || null })),
+    scroll: idOp("scroll", async (p, { up, n, x, y, back }) => ({ back: await pane.scroll(p, up, n, x, y, back) })),
+    fit: idOp("fit", async (p, { cols, rows, prev = null }) => ({ fitted: (await pane.fitWindow(p, cols, rows, prev)) || null })),
     restore: async ({ fitted }) => {
       await pane.restoreWindow(fitted);
       return {};
     },
-    agentStatus: paneOp("agentStatus", ({ pane: p }) => agent.agentStatus(p)),
-    agentInfo: paneOp("agentInfo", ({ pane: p }) => agent.agentInfo(p)),
-    wake: paneOp("wake", async ({ pane: p }) => {
+    agentStatus: idOp("agentStatus", (p) => agent.agentStatus(p), AGENT),
+    agentInfo: idOp("agentInfo", (p) => agent.agentInfo(p), AGENT),
+    wake: idOp("wake", async (p) => {
       await agent.wake(p);
       return {};
-    }),
-    sendTask: paneOp("sendTask", async ({ pane: p, text }) => {
+    }, AGENT),
+    sendTask: idOp("sendTask", async (p, { text }) => {
       await agent.sendTask(p, String(text));
       return {};
-    }),
-    setModel: paneOp("setModel", ({ pane: p, model, sessionId }) => agent.setModel(p, model, sessionId)),
+    }, AGENT),
+    setModel: idOp("setModel", (p, { model, sessionId }) => agent.setModel(p, model, sessionId), AGENT),
     openOffice: ({ dir, resume = null }) => agent.openOffice(dir, resume),
     closeOffice: ({ office, force = false, timeoutMs = CLOSE_TIMEOUT_MS }) => close(office, force === true, timeoutMs),
     listConversations: ({ dir }) => agent.listConversations(dir),
-    detectPermission: ({ office, panes }) => {
+    // shu ofis agentlari bo'lmagan id'lar o'qilmaydi; natija kaliti — agentId
+    detectPermission: async ({ office, agentIds }) => {
       needOffice("detectPermission", office);
-      if (!Array.isArray(panes) || panes.length > MAX_PANES || !panes.every((p) => typeof p === "string" && PANE_RE.test(p))) bad("detectPermission", "panes");
-      return perm.detectPermission({ office, panes });
+      if (!Array.isArray(agentIds) || agentIds.length > MAX_PANES || !agentIds.every((id) => typeof id === "string" && ID_RE.test(id))) bad("detectPermission", "agentIds");
+      const panes = [...new Set(agentIds)].map((id) => ownPane(office, id, AGENT)).filter(Boolean);
+      const { permissions } = await perm.detectPermission({ office, panes });
+      const out = {};
+      for (const [p, v] of Object.entries(permissions)) {
+        const id = ids.idOfPane(office, p);
+        if (id) out[id] = v;
+      }
+      return { permissions: out };
     },
-    // id/choice — ws bilan bir xil chegaralar (1–64, 1–8); mazmuni (eskirgan id, variant) — javob xatosi, bad_args emas
-    answerPermission: ({ office, pane: p, id, choice, confirm }) => {
+    // id/choice — ws bilan bir xil chegaralar (1–64, 1–8); mazmuni (eskirgan id, variant) — javob xatosi, bad_args emas.
+    // Begona/noma'lum agentId — err "pane" (v2 wire kodi), tmux chaqirilmaydi
+    answerPermission: async ({ office, agentId, id, choice, confirm }) => {
       needOffice("answerPermission", office);
-      needPane("answerPermission", p);
+      needId("answerPermission", agentId, "agentId");
       if (!isStr(id, 64)) bad("answerPermission", "id");
       if (!isStr(choice, 8)) bad("answerPermission", "choice");
       if (confirm != null && confirm !== "always") bad("answerPermission", "confirm");
+      const p = ownPane(office, agentId, AGENT);
+      if (!p) return { ok: false, err: "pane", type: "-", kind: "-" };
       return perm.answerPermission({ office, pane: p, id, choice, confirm: confirm === "always" ? "always" : undefined });
     },
   };
@@ -139,9 +174,19 @@ function createTmuxCpanelRuntime(config, deps = {}) {
   });
 
   // Hayot sikli va holat (port kontraktidan tashqari, faqat yig'ish nuqtasi ishlatadi):
-  // status() — sinxron, /health uchun; shutdown() — bolalar chiqishini kutadi; killAll() — sinxron (process 'exit')
+  // status() — sinxron, /health uchun; shutdown() — bolalar chiqishini kutadi; killAll() — sinxron (process 'exit').
+  // legacyPaneMap — faqat in-process v2 chekkasi (server/protocol/v2.js) uchun, sinxron: localRef(id) -> pane | null,
+  // idOfPane(office, pane) -> id | null. Port kontraktiga kirmaydi, v2 bilan birga o'chadi (protocol-v3.md §6.4)
   const NO_SERVE = null;
+  const legacyPaneMap = Object.freeze({
+    localRef: (id) => {
+      const e = ids.entry(id);
+      return e && typeof e.pane === "string" ? e.pane : null;
+    },
+    idOfPane: (office, p) => ids.idOfPane(office, p),
+  });
   return Object.assign(runtime, {
+    legacyPaneMap,
     status: () => ({ serve: serve && typeof serve.health === "function" ? serve.health() : NO_SERVE }),
     shutdown: () => (ownServe ? serve.shutdown() : Promise.resolve()),
     killAll: () => { if (ownServe) serve.killAll(); },

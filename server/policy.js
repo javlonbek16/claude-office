@@ -31,7 +31,7 @@ const RUNTIME_CAP = Object.freeze(Object.assign(Object.create(null), {
 // office — zahira (ofis turlari bo'yicha farq keyin, §6.5)
 function can(principal, cap, office) {
   if (cap === "view") return true;
-  return !!principal && principal.role === "owner" && CAPS.includes(cap);
+  return !!principal && Object.prototype.hasOwnProperty.call(principal, "role") && principal.role === "owner" && CAPS.includes(cap);
 }
 
 /**

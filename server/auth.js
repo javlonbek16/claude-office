@@ -53,8 +53,10 @@ const GUEST_TOKENS = ["today", "total", "ctx", "helpers", "parts"];
 const GUEST_SERVICE = ["name", "running", "code"];
 
 // Mehmonga ketadigan holat: papka yo'li, pane, buyruq matnlari va yordamchi tavsiflari olib tashlanadi.
-// branch — faqat showBranch (OFFICE_GUEST_SHOW_BRANCH=1) bilan, aks holda bo'sh
-function guestView(o, { showBranch = config.GUEST_SHOW_BRANCH } = {}) {
+// branch — faqat showBranch (OFFICE_GUEST_SHOW_BRANCH=1) bilan, aks holda bo'sh.
+// ids — protokol v3 (docs/protocol-v3.md §6.4): bo'sh `pane` o'rnida shaffof agentId/serviceId (ofis va rol mehmonga
+// baribir ko'rinadi); v2 da (standart) `pane: ""`
+function guestView(o, { showBranch = config.GUEST_SHOW_BRANCH, ids = false } = {}) {
   if (!o) return o;
   const what = (w) => {
     const m = /^SendMessage\s+\S+/.exec(w || "");
@@ -63,12 +65,12 @@ function guestView(o, { showBranch = config.GUEST_SHOW_BRANCH } = {}) {
   return {
     ...pick(o, GUEST_OFFICE), dir: "", ...(showBranch ? {} : { branch: "" }),
     agents: o.agents.map((a) => ({
-      ...pick(a, GUEST_AGENT), pane: "",
+      ...pick(a, GUEST_AGENT), ...(ids ? { agentId: a.agentId } : { pane: "" }),
       what: a.state === "waiting" ? "ruxsat kutyapti" : what(a.what),
       ...(a.tokens ? { tokens: pick(a.tokens, GUEST_TOKENS) } : {}),
       helpers: (a.helpers || []).map((h) => ({ type: h.type, desc: "" })),
     })),
-    services: o.services.map((x) => ({ ...pick(x, GUEST_SERVICE), pane: "" })),
+    services: o.services.map((x) => ({ ...pick(x, GUEST_SERVICE), ...(ids ? { serviceId: x.serviceId } : { pane: "" }) })),
   };
 }
 
