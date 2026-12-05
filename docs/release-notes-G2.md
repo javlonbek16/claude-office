@@ -22,4 +22,11 @@
 
 ## QA
 
-- (regress natijasi teg qo'yilishidan oldin qo'shiladi)
+## QA (2026-12-05, 09c8045)
+
+- `npm test` 669/669, test/runner 43/43, test:deploy 67/67.
+- Real server (sandbox egasi + mehmon), WS 15/15: tokensiz 403; v3 hello (9 ta caps, `agentId` shakli); v2/v1 pane shakli; kech hello e'tiborsiz; ruxsat v3 aniqlash/stale/javob; mehmon caps `[view]`, `answer_permission` → `err guest`, task/input pane'ga bormaydi, cookie'siz 401.
+- models.json buzilgan → `.bak` 0600 va qayta yoziladi; `.bak` symlink bo'lsa nishonga tegilmaydi.
+- Brauzer: credits/close/open modal'lari — sudrash yopmaydi, fon bosish va Esc yopadi; ruxsat UI egasida ishlaydi, mehmonda tugma yo'q; pageerror 0.
+- build.sh himoyasi: xavfli, bo'sh emas, repo ichi, symlink papkalar — exit 2; brend 33 belgi `deploy.sh` da rad, `brand.js` 32 gacha qisqartiradi.
+- Ma'lum kamchiliklar (bloker emas): `build.sh` ning o'zi brend uzunligini tekshirmaydi (sahna qisqartiradi); pipefail alohida sinalmagan.
