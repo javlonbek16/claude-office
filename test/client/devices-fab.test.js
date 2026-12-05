@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { computeLayout, DEVICE_SETS, DEVICE_MODELS, PACK_DEVICE_MODELS, MONITOR, DEVICES, DESK_H, stationAnchors } from "../../public/src/scene/world/layout.js";
+import { computeLayout, DEVICE_SETS, DEVICE_MODELS, PACK_DEVICE_MODELS, MONITOR, DEVICES, DESK_H, stationAnchors, whiteKeyboardAt, withWhiteKeyboard } from "../../public/src/scene/world/layout.js";
 
 const PUB = new URL("../../public/", import.meta.url).pathname;
 const readJSON = (f) => JSON.parse(fs.readFileSync(PUB + f, "utf8"));
@@ -58,19 +58,20 @@ test("computeLayout(fab): monitor joylashuvi va kod ekrani displeydan ≤ 2 mm, 
   const S = DEVICE_SETS.fab, a = stationAnchors(S), d = monitor.display, deg = 180 / Math.PI;
   for (const nPods of [1, 2, 4]) {
     const L = computeLayout(nPods, S);
-    for (const st of L.stations.filter((s) => !s.lead)) {
-      assert.deepEqual(st.anchors, a);
+    L.stations.forEach((st, i) => {
+      if (st.lead) return;
+      assert.deepEqual(st.anchors, whiteKeyboardAt(i) ? stationAnchors(withWhiteKeyboard(S)) : a);
       const dx = st.screen.x - st.x, dz = st.screen.z - st.z, lx = dx * Math.cos(st.ry) - dz * Math.sin(st.ry), lz = dx * Math.sin(st.ry) + dz * Math.cos(st.ry);
       const v = [lx - a.screen.x, st.screen.y - a.screen.y, lz - a.screen.z], dist = v[0] * a.screenN.x + v[1] * a.screenN.y + v[2] * a.screenN.z;
       assert.ok(dist >= 0 && dist <= 0.002, `kod ekrani displeydan ${(dist * 1000).toFixed(1)} mm`);
       assert.ok(Math.abs(-st.screen.rx - d.tilt) * deg <= 1, "kod ekrani burchagi");
       assert.ok(st.screen.w <= d.w && st.screen.h <= d.h, "kod ekrani displeydan katta");
-    }
+    });
     // sichqoncha joyi fab to'plamidan (−0.29), kenney'dan emas
     const st = L.stations.find((s) => !s.lead), m = L.placements.find((p) => p[0] === "computerMouse");
     const lx = (m[1] - st.x) * Math.cos(st.ry) - (m[2] - st.z) * Math.sin(st.ry);
     near(lx, S.computerMouse.at[0], "sichqoncha lokal x");
   }
   // sukut chaqiruv o'zgarmagan
-  assert.deepEqual(computeLayout(1).stations[0].anchors, stationAnchors());
+  assert.deepEqual(computeLayout(1).stations[1].anchors, stationAnchors());   // [1] — to'plam klaviaturasi (whiteKeyboardAt(1) = false)
 });

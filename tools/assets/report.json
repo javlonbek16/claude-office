@@ -535,8 +535,8 @@
   }
  },
  "devices": {
-  "count": 1,
-  "bytes": 13256,
+  "count": 2,
+  "bytes": 27724,
   "files": {
    "computerScreen.glb": {
     "bytes": 13256,
@@ -545,6 +545,14 @@
      "computerScreen_graphite": 848,
      "computerScreen_metalDark": 140,
      "computerScreen_screen": 2
+    },
+    "clips": []
+   },
+   "keyboardWhite.glb": {
+    "bytes": 14468,
+    "tris": {
+     "keyboardWhite_metalLight": 220,
+     "keyboardWhite_white": 680
     },
     "clips": []
    }

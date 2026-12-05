@@ -1,5 +1,5 @@
 // Monitor — barcha build va paketlarda bitta (decisions.md 2026-12-05, feat-monitor-dell): Dell P2314H (dub12, CC BY 4.0,
-// o'zgartirilgan) → public/models/devices/, paket dell-monitor (tijoriy — commercial build'da qoladi). layout.js MONITOR
+// o'zgartirilgan) → public/models/devices/, paket desk-devices (tijoriy — commercial build'da qoladi). layout.js MONITOR
 // o'lchami va displeyi katalog bilan teng; GLB'da tekstura yo'q (logotip teksturada edi), materiallar — palitra slotlari, ≤ 1.5k tri.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { MONITOR, DEVICE_SETS } from "../../public/src/scene/world/layout.js";
 
 const PUB = new URL("../../public/", import.meta.url).pathname;
 const readJSON = (f) => JSON.parse(fs.readFileSync(PUB + f, "utf8"));
-const pack = readJSON("packs/dell-monitor/pack.json");
+const pack = readJSON("packs/desk-devices/pack.json");
 const cat = readJSON("models/devices/catalog.json").models.computerScreen;
 const palette = readJSON("models/furniture/catalog.json").palette;
 const EPS = 1e-3;
@@ -21,8 +21,8 @@ function glbJSON(file) {
   return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8"));
 }
 
-test("dell-monitor paketi: index'da, tijoriy, CC BY 4.0 atributsiyasi (muallif, havola, o'zgartirilgan), fayllar mavjud", () => {
-  assert.ok(readJSON("packs/index.json").packs.includes("dell-monitor"));
+test("desk-devices paketi (monitor): index'da, tijoriy, CC BY 4.0 atributsiyasi (muallif, havola, o'zgartirilgan), fayllar mavjud", () => {
+  assert.ok(readJSON("packs/index.json").packs.includes("desk-devices"));
   assert.equal(pack.kind, "props");
   assert.equal(pack.license.commercial, true);
   assert.equal(pack.license.spdx, "CC-BY-4.0");

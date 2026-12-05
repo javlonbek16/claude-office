@@ -9,7 +9,7 @@ import { loadGLB } from "../assets.js";
 import { DEVICE_MODELS, DEVICE_SETS, PACK_DEVICE_MODELS } from "../world/layout.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
+export const MODELS = ["desk", "chairDesk", "computerScreen", "computerKeyboard", "computerMouse", "keyboardWhite", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
   "bookcaseOpen", "bookcaseClosedWide", "loungeSofa", "loungeChair", "tableCoffee", "kitchenCoffeeMachine", "kitchenFridge", "lampRoundFloor", "trashcan",
   "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable",
   // props/decor.js (zonalarni bezash, stol bezaklari)
@@ -62,15 +62,18 @@ async function loadParts(url) {
   return parts;
 }
 
+const COMMON = ["computerScreen", "keyboardWhite"];   // barcha paketlarda umumiy qurilmalar (commonBase)
+
 /**
  * Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi).
  * devicesBase — personaj paketining ish joyi qurilmalari papkasi (pack.json "devices"; string, null yoki Promise — paket hali
  * aniqlanayotgan bo'lsa qolgan mebel parallel yuklanadi): klaviatura/sichqoncha shu yerdan, ikkalasi yoki hech biri —
  * catalog.json "set" (layout.js DEVICE_SETS kaliti) noma'lum yoki biror GLB yuklanmasa, sukut (Kenney) qurilmalari olinadi
  * (aralash to'plam qo'l kontaktini buzadi). Natija: lib.__devices — ishlatilgan to'plam kaliti.
- * monitorBase — monitor papkasi (layout.js MONITOR, barcha paketlarda bitta); yuklanmasa boshqa mebel kabi o'tkaziladi.
+ * commonBase — barcha paketlarda umumiy qurilmalar papkasi (COMMON: monitor — layout.js MONITOR, oq klaviatura — KEYBOARD_WHITE);
+ * yuklanmasa boshqa mebel kabi o'tkaziladi.
  */
-export async function loadFurniture(base, onError, onProgress, devicesBase = null, monitorBase = `${base}../devices/`) {
+export async function loadFurniture(base, onError, onProgress, devicesBase = null, commonBase = `${base}../devices/`) {
   let done = 0;
   const lib = { __devices: "kenney" };
   const tick = (k = 1) => { done += k; onProgress && onProgress(done, MODELS.length); };
@@ -84,7 +87,7 @@ export async function loadFurniture(base, onError, onProgress, devicesBase = nul
   try { const r = await fetch(`${base}catalog.json`); if (r.ok) lib.__catalog = await r.json(); } catch (err) { onError && onError("catalog.json", err); }
   lib.__catalog ??= null;
   onProgress && onProgress(done, MODELS.length);
-  await Promise.all([load(MODELS.filter((n) => !DEVICE_MODELS.includes(n))), load(["computerScreen"], monitorBase), devices]);
+  await Promise.all([load(MODELS.filter((n) => !DEVICE_MODELS.includes(n) && !COMMON.includes(n))), load(COMMON, commonBase), devices]);
   lib.wallSconce = wallSconceParts();
   return lib;
 }

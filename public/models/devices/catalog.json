@@ -1,5 +1,5 @@
 {
- "_doc": "Ish joyi monitori — barcha build va paketlarda bitta (layout.js MONITOR; test tenglikni tekshiradi). tools/assets/build.mjs devices. size — [x, y, z] metr, pivot pastki markazda, old tomon −Z, slots — palitra slotlari (models/furniture/catalog.json palette), display — displey tekisligi.",
+ "_doc": "Ish joyi umumiy qurilmalari — barcha build va paketlarda (layout.js MONITOR, KEYBOARD_WHITE; test tenglikni tekshiradi). tools/assets/build.mjs devices. size — [x, y, z] metr, pivot pastki markazda, old tomon −Z, slots — palitra slotlari (models/furniture/catalog.json palette), display — displey tekisligi.",
  "models": {
   "computerScreen": {
    "size": [
@@ -24,6 +24,18 @@
     "h": 0.3058,
     "tilt": 0.0873
    }
+  },
+  "keyboardWhite": {
+   "size": [
+    0.4,
+    0.028,
+    0.124
+   ],
+   "slots": [
+    "metalLight",
+    "white"
+   ],
+   "tris": 900
   }
  }
 }

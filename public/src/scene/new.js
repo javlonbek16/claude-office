@@ -53,7 +53,7 @@ export function createScene(container, opts = {}) {
   readTokens();
   const assetsBase = opts.assetsBase ?? "models/";
   const furnitureBase = opts.furnitureBase ?? `${assetsBase}furniture/`;
-  const monitorBase = opts.monitorBase ?? `${assetsBase}devices/`;   // monitor — barcha paketlarda bitta (layout.js MONITOR)
+  const commonDevicesBase = opts.commonDevicesBase ?? `${assetsBase}devices/`;   // monitor, oq klaviatura — barcha paketlarda umumiy
   const humansBase = opts.humansBase ?? `${assetsBase}humans/`;
   const packRoot = opts.packRoot ?? `${assetsBase}../`;   // public/ ildizi: pack.json yo'llari (base, files) shunga nisbatan
   const packsBase = opts.packsBase ?? `${packRoot}packs/`;
@@ -225,7 +225,7 @@ export function createScene(container, opts = {}) {
       if (opts.debug) console.log("[scene] furniture…");
       // personaj paketi manifestida "devices" bo'lsa (OW) — ish joyi qurilmalari o'sha paketdan (layout to'plami ham)
       const devBase = packP.then((m) => (m && typeof m.devices === "string" ? packRoot + m.devices : null));
-      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err), (loaded, total) => progress("furniture", loaded, total), devBase, monitorBase);
+      lib = await loadFurniture(furnitureBase, (name, err) => console.warn(`[scene] mebel yuklanmadi: ${name}`, err), (loaded, total) => progress("furniture", loaded, total), devBase, commonDevicesBase);
       if (disposed) return;
       if (lib.__catalog) kmat.setPalette(lib.__catalog.palette);
       if (DEVICE_SETS[lib.__devices] !== devices) { devices = DEVICE_SETS[lib.__devices]; rebuild(nPods); }

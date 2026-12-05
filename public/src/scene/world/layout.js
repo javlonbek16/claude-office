@@ -21,7 +21,7 @@ export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 // Ish joyi qurilmalari. size = catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
 // at = model markazining ish joyidagi lokal [x, z].
 // MONITOR — barcha build va paketlarda bitta: Dell P2314H 23" (dub12, CC BY 4.0, o'zgartirilgan, logotipsiz —
-//   public/models/devices/, paket dell-monitor). panel — devices/catalog.json computerScreen.display (devices.mjs GLB'ning
+//   public/models/devices/, paket desk-devices). panel — devices/catalog.json computerScreen.display (devices.mjs GLB'ning
 //   "screen" yuzasidan hisoblaydi; test tenglikni tekshiradi): markaz balandligi y va z (model lokal, old tomon −Z), eni,
 //   qiya balandligi, qiyaligi (tepa orqaga, rad).
 // Klaviatura/sichqoncha to'plami personaj paketiga bog'liq (DEVICE_SETS):
@@ -44,6 +44,16 @@ export const DEVICE_SETS = Object.freeze({
     computerMouse:    { size: [0.071, 0.025, 0.093], at: [-0.29, 0.6] },
   },
 });
+// Oq klaviatura — ish joylarining yarmida (whiteKeyboardAt: ish joyi indeksi juft), qolganida to'plam klaviaturasi; barcha
+// build'larda (Scarecrow_original, CC BY 4.0, o'zgartirilgan — public/models/devices/, paket desk-devices). model — GLB nomi.
+export const KEYBOARD_WHITE = Object.freeze({ size: [0.4, 0.028, 0.124], at: [0, 0.6], model: "keyboardWhite" });
+export const whiteKeyboardAt = (i) => i % 2 === 0;
+const WHITE = new WeakMap();
+/** To'plamning oq klaviaturali varianti (keshlanadi — ANCHORS kaliti). */
+export function withWhiteKeyboard(set) {
+  if (!WHITE.has(set)) WHITE.set(set, Object.freeze({ ...set, computerKeyboard: KEYBOARD_WHITE }));
+  return WHITE.get(set);
+}
 export const DEVICE_MODELS = ["computerScreen", "computerKeyboard", "computerMouse"];
 // Personaj paketidan keladigan qurilmalar (monitor — MONITOR, hamma uchun umumiy)
 export const PACK_DEVICE_MODELS = ["computerKeyboard", "computerMouse"];
@@ -86,7 +96,8 @@ export function stationAnchors(set = DEVICE_SETS.kenney) {
     seat: { x: D.chairDesk.at[0], y: SEAT_TOP, z: D.chairDesk.at[1] },
   };
 }
-const ANCHORS = new Map(Object.values(DEVICE_SETS).map((set) => [set, Object.freeze(stationAnchors(set))]));
+const ANCHORS = new Map(Object.values(DEVICE_SETS).flatMap((set) => [set, withWhiteKeyboard(set)]).map((set) => [set, Object.freeze(stationAnchors(set))]));
+const anchorsOf = (set) => { if (!ANCHORS.has(set)) ANCHORS.set(set, Object.freeze(stationAnchors(set))); return ANCHORS.get(set); };
 
 /**
  * Team-lead ish joyi (laptop) kontakt nuqtalari — stationAnchors() bilan bir xil kontrakt. kbL/kbR — laptop klaviaturasi
@@ -123,7 +134,6 @@ export function podsFor(seats) { return Math.max(1, Math.ceil(seats / POD_SEATS)
  * @returns {Layout} xona, ish joylari (o'rin indeksi → pozitsiya), mebel, gilam, deraza, shisha, yorug'lik.
  */
 export function computeLayout(nPods, devices = DEVICE_SETS.kenney) {
-  const anchors = ANCHORS.get(devices) || Object.freeze(stationAnchors(devices));
   const { cols, rows } = podGrid(nPods);
   const cw = cols * POD_W + (cols - 1) * AISLE_X, cd = rows * POD_D + (rows - 1) * AISLE_Z;
   const W = LEFT_W + GAP + cw + GAP + RIGHT_W, D = Math.max(8.1, BACK + cd + FRONT);
@@ -142,11 +152,12 @@ export function computeLayout(nPods, devices = DEVICE_SETS.kenney) {
     const D = DEVICES;
     put("desk", ...L(...D.desk.at), ry);
     const chair = put("chairDesk", ...L(...D.chairDesk.at), ry + Math.PI);   // indeks: stul o'tirgan odam bo'yiga moslashadi (new.js)
+    const S = whiteKeyboardAt(stations.length) ? withWhiteKeyboard(devices) : devices;   // shu ish joyi qurilmalari
     if (lead) put("laptop", ...L(...LEAD_LAPTOP.at), ry + LEAD_LAPTOP.ry, DESK_H);
-    else for (const n of DEVICE_MODELS) put(n, ...L(...devices[n].at), ry, DESK_H);
+    else for (const n of DEVICE_MODELS) put(S[n].model ?? n, ...L(...S[n].at), ry, DESK_H);
     if (deco) put(deco, ...L(-0.58, 0.95), ry + 0.4, DESK_H);
     // fx kod ekrani displey tekisligida, undan SCREEN_GAP oldinda (normal bo'ylab), displey qiyaligi bilan (rx).
-    const A = lead ? LEAD_ANCHORS : anchors, P = lead ? LEAD_LAPTOP.panel : devices.panel, a = A.screen, n = A.screenN;
+    const A = lead ? LEAD_ANCHORS : anchorsOf(S), P = lead ? LEAD_LAPTOP.panel : S.panel, a = A.screen, n = A.screenN;
     const [sx, sz] = L(a.x + n.x * SCREEN_GAP, a.z + n.z * SCREEN_GAP);
     const screen = { x: sx, y: a.y + n.y * SCREEN_GAP, z: sz, ry: ry + Math.PI, rx: -P.tilt, w: P.w * 0.96, h: P.h * 0.93 };
     const st = { x, z, ry, lead, anchors: A, screen, chair };

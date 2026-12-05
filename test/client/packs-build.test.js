@@ -30,7 +30,7 @@ test("tijoriy build (--commercial): OW fayllari, models/ow va packs/ow yo'q; qol
   const all = walk(pub).map((f) => path.relative(pub, f));
   assert.deepEqual(all.filter((f) => /(^|\/)ow\d|office.?worker/i.test(f)), [], "OW nomli fayl qoldi");
   const ix = readJSON(path.join(pub, "packs/index.json"));
-  assert.deepEqual(ix.packs, ["quaternius-ubc", "kenney-furniture", "dell-monitor"]);   // monitor (CC BY, tijoriy) qoladi
+  assert.deepEqual(ix.packs, ["quaternius-ubc", "kenney-furniture", "desk-devices"]);   // monitor, oq klaviatura (CC BY, tijoriy) qoladi
   assert.equal(ix.active, "quaternius-ubc");
   for (const id of ix.packs) for (const f of readJSON(path.join(pub, "packs", id, "pack.json")).files) assert.ok(fs.existsSync(path.join(pub, f)), `yo'q: ${f}`);
 });

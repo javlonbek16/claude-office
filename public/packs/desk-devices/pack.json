@@ -1,12 +1,12 @@
 {
-  "id": "dell-monitor",
+  "id": "desk-devices",
   "kind": "props",
   "version": "1.0.0",
   "name": {
-    "uz": "Ish joyi monitori",
-    "en": "Desk monitor"
+    "uz": "Ish joyi monitori va oq klaviatura",
+    "en": "Desk monitor and white keyboard"
   },
-  "author": "dub (dub12)",
+  "author": "dub (dub12), Scarecrow_original",
   "source": "biz",
   "minPlatform": "0.1.0",
   "license": {
@@ -21,6 +21,13 @@
         "url": "https://sketchfab.com/3d-models/dell-p2314h-23-led-monitor-bb9d6552c2604ef19fa3d879ca6642e7",
         "license": "CC-BY-4.0",
         "changes": "o'zgartirilgan: teksturalar va logotiplar, stikerlar, kabel, tugmalar, portlar olib tashlangan; palitra materiallari, ≤1.5k uchburchak, displey 5° qiya (models/devices/LICENSE.txt)"
+      },
+      {
+        "title": "Keyboard",
+        "author": "Scarecrow_original",
+        "url": "https://sketchfab.com/3d-models/keyboard-a36310c1988c4b7abaa63443fcf73b81",
+        "license": "CC-BY-4.0",
+        "changes": "o'zgartirilgan: teksturalar (tugma yozuvlari) va ulagich olib tashlangan; tugmalar kesik piramidaga, korpus qavariq qobiqqa soddalashtirilgan (≤1k uchburchak); palitra materiallari; eni 0.40 m (models/devices/LICENSE.txt)"
       }
     ]
   },
@@ -28,6 +35,7 @@
   "files": [
     "models/devices/LICENSE.txt",
     "models/devices/catalog.json",
-    "models/devices/computerScreen.glb"
+    "models/devices/computerScreen.glb",
+    "models/devices/keyboardWhite.glb"
   ]
 }
