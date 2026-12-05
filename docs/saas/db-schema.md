@@ -88,8 +88,8 @@ O'qish (tokendan tenantga):
 
 Yozish (har biri bitta tranzaksiya, atomik):
 - `consume_magic_link(token_hash)` → email (UPDATE … WHERE used_at IS NULL AND expires_at > now() RETURNING).
-- `upsert_user(email, identity)` → user_id; birinchi kirishda Free workspace + Owner a'zolik (QM-1.3).
-- `create_session(user_id, ip, ua)`, `create_guest_session(link_id, ip, ua)`, `touch_session(id)`, `mark_mfa(id)`, `revoke_session(id)`, `revoke_user_sessions()` (foydalanuvchi `app.current_user()` dan; QM-1.5).
+- `upsert_user(email, email_verified, provider, subject)` → user_id; tasdiqlanmagan email bilan bog'lash yoki yaratish rad etiladi; birinchi kirishda Free workspace + Owner a'zolik (QM-1.3).
+- `create_session(user_id, ip, ua)`, `create_guest_session(link_token_hash, token_hash, ip, ua)` (id emas — havola tokeni funksiya ichida qayta tekshiriladi), `touch_session(id)`, `mark_mfa(id)`, `revoke_session(id)`, `revoke_user_sessions()` (foydalanuvchi `app.current_user()` dan; QM-1.5).
 - `log_event(...)` → `auth_events`; `rate_hit(key, window)` → joriy son.
 - `pairing_start(device_code_hash, user_code_hash, ip)`; `pairing_approve(user_code_hash, tenant_id)` — joriy foydalanuvchi shu tenantda Owner/Admin ekanini tekshiradi, workspace'ni `FOR UPDATE` bilan bloklab `max_devices` ni sanaydi, `devices` qatorini yaratadi; `pairing_poll(device_code_hash)` — `approved → consumed` atomik, token xeshini yozadi va tokenni faqat bir marta qaytaradi.
 - `accept_invitation(token_hash)` — §2.2 dagi qoida bilan.
@@ -141,7 +141,8 @@ database-architect tomonidan ko'rib chiqildi va qabul qilindi (decisions.md, dat
 - `co_auth` ga qo'shimcha tor huquqlar: `entitlements` SELECT (limit), `devices` UPDATE(token_hash) (`pairing_poll`), `guest_links` UPDATE(last_opened_at), `audit_log` INSERT (`log_guest_open`, `member.join`); `workspaces` lock'i uchun UPDATE(name) + RLS `WITH CHECK (false)` (qator bloklanadi, o'zgartirib bo'lmaydi).
 - `devices.name`/`os` connector `hello` sigacha NULL bo'lishi mumkin; `token_hash` `pairing_poll` gacha NULL (NULL hech bir token bilan mos kelmaydi).
 - Qo'shimcha funksiyalar: `auth.create_magic_link`, `auth.purge_expired` va `app.purge_audit` (egasi `co_maint`, §4 muddatlari). `pairing_poll(device_code_hash, token_hash)` token xeshini hub beradi, funksiya status qaytaradi.
-- `co_app` ga `app.workspaces` UPDATE faqat (name, deleted_at, purge_after) — §9.6-1, test bilan.
+- `co_app` ga `app.workspaces` UPDATE faqat (name, deleted_at, purge_after) — §9.6-1, test bilan. CHECK `purge_after >= deleted_at + 30 kun`.
+- `subscriptions` va `entitlements`: `co_app` da faqat SELECT (m1b 9031275). Yozish — webhook va trial uchun definer funksiyalar (`co_auth`), M-9 da `billing.apply_subscription(...)` kabi qo'shiladi; `co_auth` ga shu ikki jadvalda UPDATE (tor ustunlar) M-9 migratsiyasida beriladi.
 
 Rollback: birinchi migratsiya bo'sh bazaga — qaytarish = bazani o'chirish (ma'lumot yo'q). Keyingilari — oldinga tuzatish; har relizdan oldin snapshot/PITR nuqtasi.
 
