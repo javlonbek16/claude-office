@@ -355,7 +355,7 @@ const HELPERS = async () => {
       window.__scene.setOffice({ sess: "qa-vis08", repo: "qa-vis08", agents: current, services: [] });
     },
     ready(role) { const e = D().agents.ents.get(role); return !!(e && e.H && e.H.body); },
-    pose(k) { for (const e of D().agents.ents.values()) e.persona.idle = k; window.__scene.invalidate(); },
+    pose(k) { for (const e of D().agents.ents.values()) { e.persona.idle = k; if (e.idle) Object.assign(e.idle, { pose: k, from: k, k: 1, next: Infinity }); } window.__scene.invalidate(); },
     device(role) {
       const e = D().agents.ents.get(role), an = e.st.anchors, lp = D().layout.placements.find((x) => x[0] === "laptop" && Math.hypot(x[1] - e.st.x, x[2] - e.st.z) < 1.2);
       return an && an.touchpad ? "laptop" : an && an.mouse ? "monitor+klaviatura" : lp ? "laptop?" : "?";

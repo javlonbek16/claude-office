@@ -21,7 +21,7 @@ const TOL = 0.004;
   await p.waitForTimeout(3000);
   let flags = 0;
   for (const k of poses.split(",").map(Number)) {
-    await p.evaluate((k) => { for (const e of window.__scene._debug.agents.ents.values()) e.persona.idle = k; window.__scene.invalidate(); }, k);
+    await p.evaluate((k) => { for (const e of window.__scene._debug.agents.ents.values()) { e.persona.idle = k; if (e.idle) Object.assign(e.idle, { pose: k, from: k, k: 1, next: Infinity }); } window.__scene.invalidate(); }, k);
     await p.waitForTimeout(2500);
     const rows = await p.evaluate(() => {
       const THREE = window.__THREE;
