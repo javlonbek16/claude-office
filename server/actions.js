@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const config = require("./config");
+const { copyNoFollow } = require("./safe-fs");
 const { OFFICE_PREFIX, officeRepo } = require("./office-name");
 const log = require("./log").createLogger("actions");
 
@@ -21,7 +22,8 @@ function saveModelFile(file, role, model) {
     try { parsed = JSON.parse(raw); } catch {}
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed;
     else {
-      fs.copyFileSync(file, file + ".bak");
+      // .bak (yoki asl fayl) symlink bo'lsa throw — asl fayl ustidan yozilmaydi, zaxirasiz yo'qolmaydi (S-10)
+      copyNoFollow(file, file + ".bak");
       log.warn(`actions: ${file} buzilgan — ${file}.bak ga zaxiralandi, yangidan yoziladi`);
     }
   }

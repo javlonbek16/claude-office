@@ -248,6 +248,26 @@ test("audit: createAuditWriter faylga yozadi va 1 MB dan keyin aylantiradi", () 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("audit: fayl symlink — nishon o'zgarmaydi, aylantirilmaydi, throw yo'q, warn bir marta (S-10)", (t) => {
+  const { createAuditWriter } = require("../../server/permission-wire");
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const victim = path.join(dir, "victim");
+  fs.writeFileSync(victim, "x".repeat((1 << 20) + 1));
+  const file = path.join(dir, "a.jsonl");
+  fs.symlinkSync(victim, file);
+  const warns = [];
+  const w = createAuditWriter(file, { warn: (m) => warns.push(m) });
+  w({ a: 1 });
+  w({ a: 2 });
+  assert.strictEqual(fs.readFileSync(victim, "utf8"), "x".repeat((1 << 20) + 1));
+  assert.ok(fs.lstatSync(file).isSymbolicLink());
+  assert.ok(!fs.existsSync(file + ".1"));
+  assert.strictEqual(warns.length, 1);
+  assert.match(warns[0], /ELOOP/);
+});
+
 test("audit: ws darajasidagi rad etish (reject) ham yoziladi", () => {
   const recs = [];
   const h = createHandler({ answer: async () => ({ ok: true }), log: () => {}, audit: (r) => recs.push(r), now: () => new Date(0) });

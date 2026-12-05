@@ -177,3 +177,30 @@ test("saveModelFile: buzilgan models.json — warn, .bak zaxira, keyin yangidan 
     assert.match(errs[0], /buzilgan/);
   }
 });
+
+test("saveModelFile: .bak symlink — nishon o'zgarmaydi, buzilgan asl fayl ustidan yozilmaydi; oddiy .bak 0600 (S-10)", (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const { saveModelFile } = require("../../server/actions");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-models-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const orig = process.stderr.write;
+  process.stderr.write = (s, ...rest) => (String(s).includes("buzilgan") ? true : orig.call(process.stderr, s, ...rest));
+  t.after(() => { process.stderr.write = orig; });
+
+  const f = path.join(dir, "models.json");
+  const victim = path.join(dir, "victim");
+  fs.writeFileSync(victim, "v");
+  fs.writeFileSync(f, "{ buzilgan");
+  fs.symlinkSync(victim, f + ".bak");
+  assert.throws(() => saveModelFile(f, "pm", "opus"), { code: "ELOOP" });
+  assert.strictEqual(fs.readFileSync(victim, "utf8"), "v");
+  assert.strictEqual(fs.readFileSync(f, "utf8"), "{ buzilgan");
+
+  // oddiy buzilgan holat: .bak yaratiladi, 0600
+  fs.unlinkSync(f + ".bak");
+  saveModelFile(f, "pm", "opus");
+  assert.strictEqual(fs.readFileSync(f + ".bak", "utf8"), "{ buzilgan");
+  assert.strictEqual(fs.statSync(f + ".bak").mode & 0o777, 0o600);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, "utf8")), { pm: "opus" });
+});
