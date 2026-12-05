@@ -91,6 +91,8 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     for (const { f } of internal) for (const role of ["co_app", "co_billing", "co_ops"]) assert.equal(await ex(role, f), false, `${role} ${f}`);
     await assert.rejects(db.withUser(null, (tx) => tx.query("SELECT * FROM billing.claim_renewals(10, interval '5 minutes')")), /permission denied/);
     // co_billing: oddiy login roli, hech narsa egasi emas, tenant jadvallariga huquq yo'q
+    const [cfg] = await m("SELECT array_to_string(setconfig, ',') AS c FROM pg_db_role_setting WHERE setrole = 'co_billing'::regrole");
+    assert.match(cfg.c, /log_parameter_max_length=0/);
     const [r] = await m("SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolcanlogin FROM pg_roles WHERE rolname = 'co_billing'");
     assert.deepEqual(r, { rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: true });
     const [own] = await m(`SELECT (SELECT count(*) FROM pg_class WHERE relowner = 'co_billing'::regrole)::int
@@ -279,11 +281,21 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     assert.equal((await asUser("d", "SELECT billing.cancel_subscription(false) AS r"))[0].r, "applied");
     assert.deepEqual((await renewals("d")).map((x) => x.status), ["void", "scheduled"]);
     assert.equal((await asUser("b", "SELECT billing.cancel_subscription(true) AS r"))[0].r, "provider_managed");
+    // yangilash processing paytida bekor qilindi → to'lov o'tsa ham cancel_at_period_end saqlanadi, keyingi renewal yo'q (security past-i)
+    await makeDue("d");
+    const [gd] = await claim();
+    assert.equal((await txn("renewal_begin", gd.o_invoice_id, "rcpt_d1")).o_result, "created");
+    assert.equal((await asUser("d", "SELECT billing.cancel_subscription(true) AS r"))[0].r, "applied");
+    assert.equal((await txn("txn_perform", "payme", "rcpt_d1")).o_result, "performed");
+    assert.equal((await sub("d")).cancel_at_period_end, true);
+    assert.deepEqual((await renewals("d")).map((x) => x.status), ["void", "paid"]);
+    assert.equal((await asUser("d", "SELECT billing.cancel_subscription(false) AS r"))[0].r, "applied");
+    assert.deepEqual((await renewals("d")).map((x) => x.status), ["void", "paid", "scheduled"]);
     // suspended workspace → claim void qiladi, yechmaydi
     await m("UPDATE app.workspaces SET status = 'suspended', status_reason = 'abuse', status_changed_by_kind = 'operator' WHERE id = $1", [T.d.tenant]);
     await makeDue("d");
     assert.equal((await claim()).length, 0);
-    assert.deepEqual((await renewals("d")).map((x) => x.status), ["void", "void"]);
+    assert.deepEqual((await renewals("d")).map((x) => x.status), ["void", "paid", "void"]);
 
     // delete_workspace: karta bekor, renewal void
     await paymeSubscribe("e");

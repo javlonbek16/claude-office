@@ -70,3 +70,9 @@ BEGIN
   ALTER ROLE co_billing LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO co_billing', current_database());
 END $$;
+-- Xato loglarida parametrlar (shifrlangan karta tokeni — save_payment_method co_app'da, claim natijasi co_billing'da) chiqmasin
+-- (security M-9d past-ii). SUSET: admin qo'yadi
+ALTER ROLE co_billing SET log_parameter_max_length = 0;
+ALTER ROLE co_billing SET log_parameter_max_length_on_error = 0;
+ALTER ROLE co_app SET log_parameter_max_length = 0;
+ALTER ROLE co_app SET log_parameter_max_length_on_error = 0;

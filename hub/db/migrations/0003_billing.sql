@@ -552,8 +552,9 @@ BEGIN
   SELECT * INTO s FROM app.subscriptions x WHERE x.tenant_id = inv.tenant_id FOR UPDATE;
   v_end := greatest(CASE WHEN s.provider = inv.provider THEN s.current_period_end END, now())
            + CASE inv.period WHEN 'month' THEN interval '1 month' ELSE interval '1 year' END;
+  -- mijoz yangilash paytida bekor qilgan bo'lsa (cancel_at_period_end) — saqlanadi, keyingi yangilash rejalashtirilmaydi
   v_r := billing._apply(inv.tenant_id, inv.provider, now(), NULL, NULL, inv.plan, 'active', inv.seats, inv.period, v_end,
-                        NULL, NULL, false);
+                        NULL, NULL, s.provider = inv.provider AND s.cancel_at_period_end);
   IF v_r = 'applied' THEN PERFORM billing._schedule_next(inv.tenant_id); END IF;
   SELECT * INTO o_result, o_id, o_invoice_id, o_state, o_created_at, o_performed_at, o_canceled_at, o_reason
     FROM billing._txn_out(CASE WHEN v_r = 'applied' THEN 'performed' ELSE 'performed_unapplied' END, t);
