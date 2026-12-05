@@ -57,7 +57,7 @@ Bu qo'llanma kimlar uchun emas: Linux'da terminal bilan ishlay oladigan dasturch
 | 6 | Skript juftlash kodi (XXXX-XXXX) va havolani chiqaradi. Mijoz **o'z** panelida "Mashinalar → Ulash" bo'limiga kodni kiritadi. Tasdiq oynasida workspace nomi, mashina nomi, OS va taxminiy joy/IP'ni tekshirib, "Ulash"ni bosadi (QM-2.9, 2.10). Operator tushuntiradi: "qurilma bildirgan" belgisi bor maydonlarni (nom va OS) qurilmaning o'zi yuboradi. Oynada "siz boshlamagan bo'lsangiz — Rad eting" ogohlantirishi bor. Shu ogohlantirishni mijozga ko'rsating: kelajakda kimdir unga kod yuborsa, uni rad etishi kerak. Skript tasdiqni kutadi | mijoz | 30 s ichida panelda **online** (QM-2.2) |
 | 7 | Connector servis sifatida yoqiladi: Linux/WSL2 — `claude-office-connector.service` (systemd user) va `loginctl enable-linger`, macOS — LaunchAgent `com.claude-office.connector`. WSL2'da qo'shimcha ravishda Windows Task Scheduler'da "logon'da" vazifa yaratiladi (sukut bo'yicha, §6). Tekshirish: `co-connector status` | skript | qayta yuklashdan keyin ham ishlaydi |
 | 8 | Skript "Birinchi ofisni ochaymi? (H/y)" deb so'raydi va papkani taklif qiladi (sukut `~/ClaudeOffice/Ofis-1`). Ofis sukut paketi bilan **lokal** ochiladi, keyin operator uni panelda 3D'da ko'rsatadi. Paneldan ofis yaratilmaydi, chunki bu masofadan yozish bo'ladi (QM-2.8) | mijoz + operator | ofis 5 s ichida ro'yxatda (QM-2.3) |
-| 9 | Qisqa ko'rsatma: holatlar, bildirishnoma, offline nimani anglatadi, masofadan yozish (o'chiq) | operator | savollar yo'q |
+| 9 | Qisqa ko'rsatma: holatlar, bildirishnoma, offline nimani anglatadi, masofadan yozish (o'chiq), yangi ofis qo'shish (`co-connector office add <papka>` — mashinaning o'zida) | operator | savollar yo'q |
 | 10 | O'chirish yo'lini ko'rsatish (§9) va yordam kanali | operator | mijoz biladi |
 | 11 | CRM'ga yozish (§11) | operator | yozuv bor |
 
@@ -115,7 +115,7 @@ Hal bo'ldi (05.12):
 
 Ochiq:
 1. WSL2 avtomatik ishga tushishi (Task Scheduler) sukut bo'yicha yoqiladi (SA qarori). Natijani backend-2 M-17 smoke'da tasdiqlaydi.
-2. Keyingi ofislarni paneldan qo'shish (backend-2 rejasida M-6) QM-2.8 ga zid, chunki bu masofadan yozish. Istisno qilish kerakmi — roadmap Q3 da security bilan ko'riladi. Hal bo'lguncha keyingi ofislar ham lokal ochiladi.
+2. Paneldan ofis qo'shish QM-2.8 dan istisno qilinadimi — roadmap Q3 da security bilan ko'riladi. Hal bo'lguncha keyingi ofislar ham lokal qo'shiladi: `co-connector office add <papka>`, `office list`, `office remove <nom>` (backend-2, 05.12).
 3. `curl | bash` usuli — M-15 security ko'rigida: skript imzosi yoki checksum'i, HTTPS majburiy.
 4. Yordam kanali — sotuv bo'limi belgilaydi.
 

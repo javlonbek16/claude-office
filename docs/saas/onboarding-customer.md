@@ -23,6 +23,7 @@ Ekraningizni ulashasiz → panelda "Mashina qo'shish"ni bosasiz → ko'rsatilgan
 - Kompyuter o'chsa yoki uxlasa, ofis panelda "offline" ko'rinadi. Yoqilganda o'zi qayta ulanadi.
 - **Windows'da:** kompyuter yoqilgandan keyin Windows'ga kirmaguningizcha ofis offline bo'ladi. Kirganingizdan keyin u o'zi ishga tushadi.
 - Paneldan agentlarga buyruq yuborish sukut bo'yicha **o'chiq**. Uni faqat o'z kompyuteringizda yoqasiz.
+- Yangi ofis kompyuteringizning o'zida, bitta buyruq bilan qo'shiladi (operator ko'rsatadi).
 - macOS uchun hozircha dastlabki qo'llab-quvvatlash.
 
 ## O'chirish
