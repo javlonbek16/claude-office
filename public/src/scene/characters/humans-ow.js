@@ -6,6 +6,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { renameMixamo, ubcName } from "./rig-map.js";
 import { SKINS, FEMALE_SKINS } from "./looks.js";
+import { owRoleLook } from "./ow-roles.js";
 
 // Asoslarning bind bo'yi har xil (OW2 ~1.85 m, OW6 ~1.81 m) — stol/stul uchun bo'y shu qiymatlarga keltiriladi
 // (keyin look.height bilan ±4 % variatsiya). 1.76 m = oldingi OW2 × 0.95 kalibrlashi.
@@ -15,7 +16,9 @@ export const OW_HEIGHT = { male: 1.76, female: 1.66 };
 export const OW_FILES = { male: ["ow2", "ow1", "ow3"], female: ["ow6"] };
 
 /**
- * Hamma asoslarni yuklaydi: { ow: [erkak kitlar], owF: [ayol kitlar] }. Klipsiz asoslar klipni boshqasidan oladi.
+ * Hamma asoslarni yuklaydi: { ow: [erkak kitlar], owF: [ayol kitlar], makeOW }. Klipsiz asoslar klipni boshqasidan oladi.
+ * makeOW(base, look, shirt, role, female, seed) — humans.js shu orqali quradi: OW kodi (bu fayl, ow-roles.js) faqat OW paketi
+ * faol bo'lganda dinamik yuklanadi va tijoriy build'dan chiqariladi (build.sh --commercial).
  * @param male/female URL ro'yxatlari
  */
 export async function loadOWKits(male, female = [], onProgress) {
@@ -24,8 +27,9 @@ export async function loadOWKits(male, female = [], onProgress) {
   const one = (u) => loadOWKit(u).then((k) => { onProgress && onProgress(++done, total); return k; });
   const [m, f] = await Promise.all([Promise.all(male.map(one)), Promise.all(female.map(one))]);
   shareOWClips([...m, ...f]);
-  return { ow: m, owF: f };
+  return { ow: m, owF: f, makeOW };
 }
+const makeOW = (base, look, shirt, role, female, seed) => makeHumanOW(base, look, shirt, owRoleLook(role, seed), female, seed);
 // Klipdagi o'tirish: chanoq o'rindiq tepasidan shuncha yuqorida va o'rindiq markazidan shuncha oldinda bo'lsin (m)
 const PELVIS_ABOVE_SEAT = 0.085, PELVIS_FWD = -0.06;
 // Yetish uzunligi (yelka→tirsak→bilak + kaft→o'rta barmoq uchi, masshtab bilan) shundan kalta bo'lsa chanoq farq qadar

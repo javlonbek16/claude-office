@@ -2,7 +2,8 @@
 # Claude Office'ni tarqatish uchun yig'adi: faqat kerakli fayllar (source map'larsiz), npm/internet kerak emas.
 # Foydalanish: ./build.sh [--commercial] <chiqish-papkasi>
 #   --commercial (yoki COMMERCIAL=1): litsenziyasi tijoriy bo'lmagan paketlar (public/packs/*/pack.json license.commercial=false,
-#                masalan OW personajlari) artefaktga kirmaydi — SaaS/hosted va tijoriy tarqatish uchun (ADR-0029).
+#                masalan OW personajlari) artefaktga kirmaydi — SaaS/hosted va tijoriy tarqatish uchun (ADR-0029);
+#                eski sahna (public/src/scene/legacy), OW kodi va THIRD_PARTY_NOTICES dagi OW bo'limi ham.
 #   CO_CHARACTER_PACK=<id>: faol personaj paketi (sukut — public/packs/index.json "active", quaternius-ubc). Shaxsiy jonli: ow.
 set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
@@ -66,6 +67,13 @@ packs_args=()
 [ -n "$commercial" ] && [ "$commercial" != 0 ] && packs_args+=(--commercial)
 [ -n "${CO_CHARACTER_PACK:-}" ] && packs_args+=(--active "$CO_CHARACTER_PACK")
 node "$src/tools/packs-filter.mjs" "$out/public" ${packs_args[@]+"${packs_args[@]}"}
+# Tijoriy build: eski sahna (rollback; ichida kompaniya nomi bor — decisions.md 2026-12-05, ADR-0016 istisnosi yopiladi) va
+# notijoriy OW paketi kodi kirmaydi, THIRD_PARTY_NOTICES dan OW bo'limi olinadi. Shaxsiy build'da hammasi qoladi.
+# Sahna ularni dinamik import qiladi (scene/index.js, new.js): yo'qligida yangi sahna/UBC ishlaydi, fallback — xato ekrani.
+if [ -n "$commercial" ] && [ "$commercial" != 0 ]; then
+  rm -rf "$out/public/src/scene/legacy" "$out/public/src/scene/characters/humans-ow.js" "$out/public/src/scene/characters/ow-roles.js"
+  node "$src/tools/notices-filter.mjs" "$out/THIRD_PARTY_NOTICES"
+fi
 # Dev sahifalar tarqatilmaydi (ichida lokal yo'llar bor, mehmon ko'ra oladi)
 rm -rf "$out/public/ui-dev.html" "$out/public/ui-dev-permit.html" "$out/public/src/ui3/dev"
 # npm workspace manifesti (@co/public) ham — public/ statik xizmat qilinadi, /package.json ochilib qolmasin.

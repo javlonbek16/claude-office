@@ -1,6 +1,8 @@
 // Sahna fasadi — kontrakt (docs/architecture.md §3.4). UI faqat shu fayl orqali sahna bilan ishlaydi.
 // 4-bosqich: standart — yangi sahna (scene/new.js, technical-artist); `?scene=legacy` — eski sahna adapteri.
-import { createLegacyScene } from "./legacy/adapter.js";
+// Eski sahna faqat kerak bo'lganda dinamik yuklanadi: tijoriy build'da (build.sh --commercial) scene/legacy/ yo'q,
+// u holda fallback xato ekranini ko'rsatadi ("error" stage 'init').
+const loadLegacy = () => import("./legacy/adapter.js").then((m) => m.createLegacyScene);
 
 /**
  * @typedef {'busy'|'waiting'|'idle'|'off'} AgentState
@@ -45,20 +47,19 @@ import { createLegacyScene } from "./legacy/adapter.js";
 
 /**
  * Yangi sahna (scene/new.js) — standart; `?scene=legacy` — eski sahna.
- * Yangi sahna modullari dinamik yuklanadi: yuklanish yoki ishga tushish xato bersa (masalan server three.js addon'ini
- * bermasa), avtomatik eski sahnaga o'tiladi. Yuklanguncha chaqiruvlar yoziladi va keyin qayta o'ynaladi —
- * UI uchun Scene darhol (sinxron) qaytadi.
+ * Sahna modullari dinamik yuklanadi: yangi sahna yuklanmasa yoki ishga tushmasa (masalan server three.js addon'ini
+ * bermasa), eski sahnaga o'tiladi; eski sahna ham bo'lmasa (tijoriy build) — "error" {stage:'init'}.
+ * Yuklanguncha chaqiruvlar yoziladi va keyin qayta o'ynaladi — UI uchun Scene darhol (sinxron) qaytadi.
  * @param {HTMLElement} container
  * @param {SceneOpts} opts
  * @returns {Scene} (Promise emas — asset'lar fonda yuklanadi, tayyor bo'lganda 'ready')
  */
 export function createScene(container, opts = {}) {
   const which = new URLSearchParams(location.search).get("scene");
-  if (which === "legacy") return createLegacyScene(container, opts);
-  return createDeferredScene(container, opts);
+  return createDeferredScene(container, opts, which === "legacy");
 }
 
-function createDeferredScene(container, opts) {
+function createDeferredScene(container, opts, legacyOnly) {
   let real = null, disposed = false;
   const listeners = new Map();            // name → Set(cb) — haqiqiy sahnaga ko'chiriladi
   const offs = new Map();                 // cb → off (haqiqiy sahnada)
@@ -78,17 +79,20 @@ function createDeferredScene(container, opts) {
     if (state.highlight !== undefined) scene.setHighlight(state.highlight);
     scene.resize();
   }
-  import("./new.js")
-    .then((m) => {
-      if (disposed) return;
-      let sc = null;
-      try { sc = m.createScene(container, opts); attach(sc); }
-      catch (err) { real = null; offs.clear(); try { sc && sc.dispose(); } catch {} throw err; }   // legacy'dan oldin yangisini tozalash
-    })
-    .catch((err) => {
-      console.warn("[scene] yangi sahna yuklanmadi — eski sahna ishlatiladi", err);
-      if (!disposed) attach(createLegacyScene(container, opts));
-    });
+  function start(create) {
+    if (disposed) return;
+    let sc = null;
+    try { sc = create(container, opts); attach(sc); }
+    catch (err) { real = null; offs.clear(); try { sc && sc.dispose(); } catch {} throw err; }   // keyingisidan oldin tozalash
+  }
+  const legacy = () => loadLegacy().then(start);
+  (legacyOnly ? legacy() : import("./new.js").then((m) => start(m.createScene)).catch((err) => {
+    console.warn("[scene] yangi sahna yuklanmadi — eski sahna ishlatiladi", err);
+    return legacy();
+  })).catch((err) => {
+    console.warn("[scene] sahna yuklanmadi", err);
+    if (!disposed && !real) for (const cb of [...(listeners.get("error") || [])]) cb({ stage: "init", err });
+  });
 
   const remember = (key) => (v) => { state[key] = v; call(key === "office" ? "setOffice" : key === "highlight" ? "setHighlight" : key, v); };
   return {
