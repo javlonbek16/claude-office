@@ -661,6 +661,20 @@ export function leanForward(H, ang) {
   for (const [name, k] of [["spine_01", 0.3], ["spine_02", 0.4], ["spine_03", 0.3]]) rotateWorld(H.bones[name], _q1.setFromAxisAngle(right, ang * k));
 }
 
+// Mikro-harakatlar (K2): tananing yuqori qismi `yaw` (rad, + chapga burilish) va `roll` (rad, + chap yonga og'ish) — stulda
+// siljish; `shrug` (rad) — ikkala yelka (clavicle) tepaga ko'tariladi. Qo'l IK'sidan OLDIN chaqiriladi (kaft nishonda qoladi).
+export function shiftTorso(H, yaw = 0, roll = 0, shrug = 0) {
+  const q = H.root.quaternion, up = _v1.set(0, 1, 0), fwd = _v2.set(0, 0, 1).applyQuaternion(q);
+  for (const [name, k] of [["spine_01", 0.3], ["spine_02", 0.4], ["spine_03", 0.3]]) {
+    if (yaw) rotateWorld(H.bones[name], _q1.setFromAxisAngle(up, yaw * k));
+    if (roll) rotateWorld(H.bones[name], _q1.setFromAxisAngle(fwd, -roll * k));
+  }
+  if (shrug) for (const [sd, sg] of [["l", 1], ["r", -1]]) {
+    const b = H.bones["clavicle_" + sd];
+    if (b) rotateWorld(b, _q1.setFromAxisAngle(fwd, shrug * sg));   // chap yelka +x da: +z atrofida + burchak — tepaga
+  }
+}
+
 // Boshni to'g'rilash: bosh bind pozadagi (tik turgan, bosh to'g'ri) yo'nalishiga nisbatan `pitch` (rad, + pastga) og'gan
 // va `yaw` (rad, + chapga) burilgan bo'ladi — klip/engashish nima qilgan bo'lmasin; bo'yin 40 % + bosh 60 %. Uxlash pozasi.
 // Bind'dagi bosh aylanishi (root tizimida) bir marta hisoblanadi: root → … → Head zanjiri, suyaklar uchun H.rest.
