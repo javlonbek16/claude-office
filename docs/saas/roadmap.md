@@ -157,7 +157,7 @@ Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat te
 | F-5 | backend-developer + frontend-developer | — | 13.12 | 18.12 | F-1 merge'idan keyin karta |
 | F-6 | technical-artist + frontend-developer-2 | f6-commercial-assets (+ f6-credits) | 05.12 | 09.12 | QA'da (05.12, @ 5510d21; manifest sxemasi, litsenziya majburiy, fe-2 credits ichida) |
 | TA-1 | technical-artist | ta-brand-wall | 10.12 | 10.12 | F-6 merge'idan keyin; devordagi "ISHONCH IT" logotipi brend config'idan olinadi (SaaS), ~0.5 kun |
-| M-9d | database-engineer (SA bilan) | m9d-db-billing | 06.12 | 08.12 | karta berildi 05.12; avval db-schema delta (SA ko'radi), keyin 0003 migratsiyasi |
+| M-9d | database-engineer (SA bilan) | m9d-db-billing | 06.12 | 08.12 | QA'da (05.12, muddatdan oldin, @ cadc90a, hub-db 41/41); merge'dan oldin security + database-architect ko'rigi. Deploy: yangi `co_billing` login roli paroli secret manager'da (M-11/M-16d, devops) |
 | M-17 | backend-2 (skript) + BA (qo'llanma) | — | 05.12 | M-3 dan keyin | BA qo'llanma qoralamasi main'da (4ee08ed: onboarding-operator.md, onboarding-customer.md, QM-17.1–17.9); juftlash va WSL2 qarorlari SA'da hal (5de00b2, aaee753); skript M-3 ga bog'liq |
 
 Baho: BA V1–V6 qo'shimchalari bilan +2.5 (F-1, F-2, F-5 +0.5; F-6 +1, manifestda litsenziya majburiy — ADR-0029). Faza 0 ≈ 24 kishi-kun (+0.5 TA-1, +0.5–1 F-3 qo'shimcha mezoni). Merge tartibi (SA): F-1 → F-6 → F-3, har biri QA o'tishi bilan.
