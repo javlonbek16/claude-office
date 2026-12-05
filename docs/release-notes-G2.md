@@ -9,7 +9,7 @@
 
 ## Nima o'zgardi
 
-- **Protokol v3 (F-5a/b/c):** server ichki modeli shaffof `agentId`/`serviceId` bilan ishlaydi, v2 va v1 chekkada tarjima qilinadi (orqaga mos). Klient hello'da v3 ni so'raydi va capabilities (`caps`) ga qarab tugmalarni ko'rsatadi. Har kadr v3 validatori va `policy.js` caps siyosatidan o'tadi. Protokol versiyasi ulanishda bir marta qotadi, takror hello jim tashlanadi: ulanish o'rtasida versiyani pasaytirib bo'lmaydi (security ko'rigi o'tgan). Ma'lumotnoma: `docs/protocol-v3.md`.
+- **Protokol v3 (F-5a/b/c):** server ichki modeli shaffof `agentId`/`serviceId` bilan ishlaydi, v2 va v1 chekkada tarjima qilinadi (orqaga mos). Server ulanganda `hello {v: 3, caps}` yuboradi, klient `min(o'z max, server v)` bilan javob beradi va capabilities (`caps`) ga qarab tugmalarni ko'rsatadi; server hello'si ~2 s ichida kelmasa klient v2 da qoladi. Har kadr v3 validatori va `policy.js` caps siyosatidan o'tadi. Protokol versiyasi ulanishda bir marta qotadi, takror hello jim tashlanadi: ulanish o'rtasida versiyani pasaytirib bo'lmaydi (security ko'rigi o'tgan). Ma'lumotnoma: `docs/protocol-v3.md`.
 - **Brend nomi:** chegara 32 kod nuqtasi, `deploy.sh` va `brand.js` bir xil hisoblaydi; yaroqsiz UTF-8 rad etiladi.
 - **Build himoyasi (T-11):** `build.sh` xavfli chiqish papkasini rad etadi (repo ichi `dist/` dan tashqari, `$HOME` va uning ota papkalari, bo'sh `HOME`); faqat yo'q, bo'sh yoki `.co-build` belgili papka ustidan yozadi.
 - **models.json (S-13):** fayl buzilgan bo'lsa ogohlantiradi va `.bak` zaxira qoldiradi.
