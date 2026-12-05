@@ -49,7 +49,9 @@ test("public/models dagi har fayl aynan bitta paketda (litsenziyasiz asset yo'q)
 
 test("ish joyi qurilmalari tijoriy paketda va Fab/CC BY eslatmasi yo'q", () => {
   const k = packs["kenney-furniture"];
-  for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) assert.ok(k.files.includes(`models/furniture/${n}.glb`));
+  for (const n of ["computerKeyboard", "computerMouse"]) assert.ok(k.files.includes(`models/furniture/${n}.glb`));
+  assert.ok(!k.files.includes("models/furniture/computerScreen.glb"), "Kenney monitori olib tashlangan (monitor — desk-devices, layout.js MONITOR)");
+  assert.ok(packs["desk-devices"].files.includes("models/devices/computerScreen.glb"));
   assert.equal(k.license.commercial, true);
   const lic = fs.readFileSync(path.join(PUB, k.license.file), "utf8");
   assert.ok(!/Flanagan|Fab|CC BY/i.test(lic), "furniture/LICENSE.txt da Fab (CC BY) qurilmalari qolmasin");
