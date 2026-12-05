@@ -7,3 +7,4 @@ Kadrlar harness'dan olingan: `prototype/scene-dev.html?n=12&hud=0&labels=0&chars
 - pose-probe (OW, poza 0/1/3/4): 12/12 ok. Ayollarda poza 1 ichkarilik −37…−40 → +7…+11 mm.
 - scene-contact T,I (UBC, 20 xodim): T va poza 0/1 FLAG yo'q. Poza 2 ("iyak kaftda") FLAG'lari avvaldan bor, bu poza aylanishga kirmaydi (CHIN_IN_CYCLE).
 - Idle fps (SwiftShader, 12 idle, 125 s): oldin 0.24, keyin 0.33 fps. Nazariy hisob (test/client/micro-moves.test.js): 1/3/12 xodimda ≤ 5 % vaqt, ≤ 1 fps.
+- `perf-fix-compare.png` (BUG-K2-1 fix): poza 1, OW, sukut kamera, fd4d983 | fix — kadr bir xil (piksel farqi 0.09 %, animatsiya vaqti). agents.step 12 xodim poza 1: OW 18 → 5 ms (main 6.8), UBC 17 → 4.5 ms (main 8.2).

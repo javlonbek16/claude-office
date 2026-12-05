@@ -256,11 +256,45 @@ function headSurfAtBind(H, bone) {
       if (!cells.has(c)) cells.set(c, [v, new THREE.Vector3().fromBufferAttribute(nrm, i).applyMatrix3(toBoneN).normalize()]);
     }
   }
-  surf = new Float32Array(cells.size * 6);
+  const P = new Float32Array(cells.size * 6);
   let j = 0;
-  for (const [v, n] of cells.values()) { surf.set([v.x, v.y, v.z, n.x, n.y, n.z], j); j += 6; }
+  for (const [v, n] of cells.values()) { P.set([v.x, v.y, v.z, n.x, n.y, n.z], j); j += 6; }
+  surf = surfGrid(P, SURF_NEAR / bone.getWorldScale(new THREE.Vector3()).x);
   HEAD_SURF.set(key, surf);
   return surf;
+}
+// Sirt cho'qqilari uchun fazoviy to'r (Head lokal, katak = SURF_NEAR): eng yaqin cho'qqi faqat SURF_NEAR radiusidagi
+// kataklardan qidiriladi — har probe uchun barcha cho'qqini aylanish (QA BUG-K2-1: ensa pozasida kadr ~2.5×) o'rniga.
+const GRID_B = 1024, gridKey = (x, y, z) => ((x + 512) * GRID_B + (y + 512)) * GRID_B + (z + 512);
+function surfGrid(P, cell) {
+  const grid = new Map(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i += 6) {
+    const c = [0, 1, 2].map((a) => Math.floor(P[i + a] / cell));
+    for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], c[a]); hi[a] = Math.max(hi[a], c[a]); }
+    const k = gridKey(c[0], c[1], c[2]);
+    let l = grid.get(k);
+    if (!l) grid.set(k, (l = []));
+    l.push(i);
+  }
+  return { P, cell, grid, lo, hi };
+}
+// Eng yaqin sirt cho'qqisi (indeks P'da) r radiusida (Head lokal birlikda); yo'q bo'lsa −1. Teng masofada — kichik indeks
+// (avvalgi chiziqli qidiruv bilan bir xil natija).
+function nearestSurf(S, x, y, z, r) {
+  const { P, cell, grid, lo, hi } = S, r2 = r * r;
+  const x0 = Math.max(lo[0], Math.floor((x - r) / cell)), x1 = Math.min(hi[0], Math.floor((x + r) / cell));
+  const y0 = Math.max(lo[1], Math.floor((y - r) / cell)), y1 = Math.min(hi[1], Math.floor((y + r) / cell));
+  const z0 = Math.max(lo[2], Math.floor((z - r) / cell)), z1 = Math.min(hi[2], Math.floor((z + r) / cell));
+  let bi = -1, bd = Infinity;
+  for (let ix = x0; ix <= x1; ix++) for (let iy = y0; iy <= y1; iy++) for (let iz = z0; iz <= z1; iz++) {
+    const l = grid.get(gridKey(ix, iy, iz));
+    if (!l) continue;
+    for (const i of l) {
+      const dx = x - P[i], dy = y - P[i + 1], dz = z - P[i + 2], d = dx * dx + dy * dy + dz * dz;
+      if (d < bd || (d === bd && i < bi)) { bd = d; bi = i; }
+    }
+  }
+  return bd < r2 ? bi : -1;
 }
 function headShapeOf(H) {
   const m = H.body, sh = m && HEAD_SHAPE.get(m.geometry);
@@ -303,13 +337,8 @@ function headPush(H, sd, sh, pad, collar, out) {
     // sirt nuqtalari: eng yaqin cho'qqi normali bo'yicha ishorali masofa (ellipsoiddan chiqib turgan turmak/dumcha)
     if (sh.surf) {
       _hl.add(sh.c);
-      const S = sh.surf;
-      let bi = -1, bd = Infinity;
-      for (let i = 0; i < S.length; i += 6) {
-        const dx = _hl.x - S[i], dy = _hl.y - S[i + 1], dz = _hl.z - S[i + 2], d = dx * dx + dy * dy + dz * dz;
-        if (d < bd) { bd = d; bi = i; }
-      }
-      if (bi >= 0 && Math.sqrt(bd) * s < SURF_NEAR) {
+      const S = sh.surf.P, bi = nearestSurf(sh.surf, _hl.x, _hl.y, _hl.z, SURF_NEAR / s);
+      if (bi >= 0) {
         const dist = ((_hl.x - S[bi]) * S[bi + 3] + (_hl.y - S[bi + 1]) * S[bi + 4] + (_hl.z - S[bi + 2]) * S[bi + 5]) * s;
         const depth = R + SURF_PAD - dist;
         if (depth > worst) { worst = depth; out.set(S[bi + 3], S[bi + 4], S[bi + 5]).applyQuaternion(sh.bone.getWorldQuaternion(_hq)).normalize().multiplyScalar(depth); }
@@ -359,6 +388,7 @@ function idlePose(H, e, pose, t, A, L, dirW) {
     leanForward(H, -0.16);
     const hd = H.bones.Head.getWorldPosition(new THREE.Vector3());
     const sh = headShapeOf(H), pad = HAIR_PAD[e.look.hairStyle] ?? 0.015, collar = COLLAR_PAD[e.look.outfit] || 0;
+    const c = e.idle, key = c && c.mk >= 1 ? `${c.sh.yaw},${c.sh.roll}` : null, cache = key !== null ? e.nape : null;
     for (const sd of ["l", "r"]) {
       const sg = sd === "l" ? 1 : -1;
       // OW ayoli: dumcha boshning o'rta-orqasidan osilib turadi — barmoqlar bir-biriga kirishmaydi, kaftlar ensaning ikki
@@ -366,6 +396,10 @@ function idlePose(H, e, pose, t, A, L, dirW) {
       const tail = H.kind === "ow" && H.female;
       const w = hd.clone().add(tail ? dirW(0.1 * sg, -0.01, -0.05) : dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1);
       const fwd = tail ? dirW(-0.25 * sg, 0.45, -0.85) : dirW(-sg, 0.3, 0), palm = tail ? dirW(-sg, 0, 0.2) : dirW(0, 0, 1);
+      // oldingi kadrda topilgan surilish (ildiz lokal) — tana holati o'zgarmagan bo'lsa shu yerdan boshlanadi: odatda
+      // 1 tekshiruv yetadi (QA BUG-K2-1: har kadr 9 tagacha iteratsiya edi). Siljish/yelka paytida — har kadr noldan.
+      const w0 = w.clone(), warm = cache && cache.key === key ? cache[sd] : null;
+      if (warm) w.add(dirW(warm.x, warm.y, warm.z));
       for (let i = 0; ; i++) {
         armIK(H, sd, w, pole);
         orientHand(H, sd, fwd, palm);
@@ -374,7 +408,9 @@ function idlePose(H, e, pose, t, A, L, dirW) {
         if (i === 8 || depth < 0.002) break;
         w.add(_d2.multiplyScalar(1.1));
       }
+      if (key !== null) (e.nape ||= { key: null, l: new THREE.Vector3(), r: new THREE.Vector3() })[sd].copy(w.sub(w0)).applyQuaternion(_hq.copy(H.root.quaternion).invert());
     }
+    if (key !== null) e.nape.key = key;
     lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
   } else if (pose === IDLE.CHIN) {
     leanForward(H, 0.3);
@@ -463,6 +499,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
 
   function buildBody(e) {
     if (e.H) { disposeHuman(e.H); e.H = null; }
+    e.nape = null;                                 // ensa IK keshi — yangi tana
     if (e.ph) { e.ph.removeFromParent(); e.ph.material.dispose(); e.ph = null; }
     if (kit) {
       const H = makeHuman(kit, e.look, e.color, e.seed, alias[e.role] || e.role);
@@ -507,7 +544,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     // idle'ga kirdi: joriy poza yana bir muddat turadi (holat almashinuvi klip fade bilan — poza blend kerak emas)
     if (e.state === "idle" && prev !== "idle") {
       const now = performance.now() / 1000;
-      Object.assign(e.idle, { k: 1, mk: 1, next: idleDue(now, e.seed, e.idle.n, e.idle.pose), mNext: microDue(now, e.seed) });
+      Object.assign(e.idle, { k: 1, mk: 1, mKind: MICRO.NONE, sh: { yaw: 0, roll: 0 }, next: idleDue(now, e.seed, e.idle.n, e.idle.pose), mNext: microDue(now, e.seed) });
     }
     if (prev !== e.state) emitActivity(e);
   }
