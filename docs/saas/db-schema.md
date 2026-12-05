@@ -141,7 +141,8 @@ database-architect tomonidan ko'rib chiqildi va qabul qilindi (decisions.md, dat
 - `co_auth` ga qo'shimcha tor huquqlar: `entitlements` SELECT (limit), `devices` UPDATE(token_hash) (`pairing_poll`), `guest_links` UPDATE(last_opened_at), `audit_log` INSERT (`log_guest_open`, `member.join`); `workspaces` lock'i uchun UPDATE(name) + RLS `WITH CHECK (false)` (qator bloklanadi, o'zgartirib bo'lmaydi).
 - `devices.name`/`os` connector `hello` sigacha NULL bo'lishi mumkin; `token_hash` `pairing_poll` gacha NULL (NULL hech bir token bilan mos kelmaydi).
 - Qo'shimcha funksiyalar: `auth.create_magic_link`, `auth.purge_expired` va `app.purge_audit` (egasi `co_maint`, §4 muddatlari). `pairing_poll(device_code_hash, token_hash)` token xeshini hub beradi, funksiya status qaytaradi.
-- `co_app` ga `app.workspaces` UPDATE faqat (name, deleted_at, purge_after) — §9.6-1, test bilan. CHECK `purge_after >= deleted_at + 30 kun`.
+- `co_app` ga `app.workspaces` UPDATE **faqat `name`** — §9.6-1, test bilan. CHECK `purge_after >= deleted_at + 30 kun`.
+- O'chirish va tiklash faqat definer funksiyalar orqali (egasi `co_auth`, EXECUTE `co_app`; security M-1b o'rta: `co_app` `deleted_at` ni o'tmishga qo'ysa, purge 30 kunsiz o'chirar edi). `app.delete_workspace()` — joriy foydalanuvchi Owner ekanini tekshiradi, `deleted_at = now()`, `purge_after = now() + 30 kun` va o'sha tranzaksiyada qurilma tokenlari, mehmon havolalari va sessiyalari, takliflarni bekor qiladi (§4). `app.restore_workspace()` — faqat Owner, faqat `now() < purge_after` bo'lsa, ikkala ustun NULL; bekor qilingan tokenlar tiklanmaydi (qayta juftlash). Har ikkisi tenant `audit_log` ga yoziladi. `suspended` holat tiklashdan keyin ham saqlanadi.
 - `subscriptions` va `entitlements`: `co_app` da faqat SELECT (m1b 9031275). Yozish — webhook va trial uchun definer funksiyalar (`co_auth`), M-9 da `billing.apply_subscription(...)` kabi qo'shiladi; `co_auth` ga shu ikki jadvalda UPDATE (tor ustunlar) M-9 migratsiyasida beriladi.
 
 Rollback: birinchi migratsiya bo'sh bazaga — qaytarish = bazani o'chirish (ma'lumot yo'q). Keyingilari — oldinga tuzatish; har relizdan oldin snapshot/PITR nuqtasi.
@@ -257,7 +258,7 @@ Ishonch chegarasi: TOTP kodini ops-server tekshiradi (kalit unda), DB faqat step
 
 ### 9.6 Migratsiya va rollback
 
-1. **0001 ga (M-1b, hozir arzon):** `co_app` ga `app.workspaces` da UPDATE faqat ustun darajasida (`name`, `deleted_at`, `purge_after`). Jadval darajasidagi UPDATE keyin qo'shiladigan `status` ustunlarini ham qamrab oladi — mijoz o'zini `suspended` dan chiqara oladi.
+1. **0001 ga (M-1b, hozir arzon):** `co_app` ga `app.workspaces` da UPDATE faqat ustun darajasida (faqat `name`; o'chirish/tiklash — §5.1 dagi definer funksiyalar). Jadval darajasidagi UPDATE keyin qo'shiladigan `status` ustunlarini ham qamrab oladi — mijoz o'zini `suspended` dan chiqara oladi.
 2. `bootstrap.sql`: `co_ops`, `co_opsdef` rollari, `GRANT co_opsdef TO co_migrator WITH INHERIT FALSE, SET TRUE`.
 3. 0002: `ops` sxemasi, jadvallar, siyosatlar, funksiyalar; `app.workspaces` ga ustunlar (`ADD COLUMN … DEFAULT 'active' NOT NULL` — PG16'da qayta yozishsiz), CHECK'lar `NOT VALID` + `VALIDATE` (uzoq lock yo'q); `audit_log.actor_type` CHECK'ini shu usulda almashtirish; `auth.resolve_*` yangi versiyalari; `settings` va ikki kanal uchun boshlang'ich qatorlar. Backfill kerak emas (hamma `active`).
 4. Rollback: ops-server'ni o'chirish mijozlarga ta'sir qilmaydi (hub sozlamalarni DB'dan o'qiydi). Prod ma'lumotdan oldin — oldinga tuzatish yoki `DROP SCHEMA ops`; prod'dan keyin `ops.audit` hech qachon o'chirilmaydi, faqat oldinga tuzatish. `workspaces.status` ustunlari zararsiz qoladi.
