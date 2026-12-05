@@ -72,6 +72,7 @@ for name, o in objs.items():
     for p in me.polygons: p.material_index = 0
     bm = bmesh.new(); bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)   # asl modelda o'ralish aralash (doubleSided); sahna orqa yuzni kesadi
     bm.to_mesh(me); bm.free()
     bpy.context.view_layer.objects.active = o
     if tris(me) > target:   # avval tekis yuzalarni birlashtirish, keyin collapse
