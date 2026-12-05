@@ -6,7 +6,7 @@ import {
   selAgent, selCurrentAgent, selUnread, selWaiting,
 } from "../../public/src/core/store.js";
 
-const agent = (role, extra = {}) => ({ role, pane: `%${role}`, state: "idle", ...extra });
+const agent = (role, extra = {}) => ({ role, agentId: `id-${role}`, state: "idle", ...extra });
 const office = (agents, extra = {}) => ({ sess: "cp-a", agents, services: [], ...extra });
 
 // ---------- createStore ----------
@@ -157,7 +157,7 @@ test("selAgent / selCurrentAgent / selWaiting / selUnread", () => {
   const a = agent("lead"), b = agent("qa", { state: "waiting" });
   const s = {
     office: office([a, b]),
-    current: { kind: "agent", role: "qa", pane: "%qa" },
+    current: { kind: "agent", role: "qa", agentId: "id-qa" },
     notifs: [{ id: "1" }, { id: "2" }, { id: "3" }],
     readIds: new Set(["2"]),
   };
@@ -182,6 +182,7 @@ test("initialState: prefs'siz standart qiymatlar", () => {
   assert.equal(s.conn, "connecting");
   assert.equal(s.proto, 1);
   assert.equal(s.guest, false);
+  assert.deepEqual(s.caps, []);   // hello'gacha hech qanday amal yo'q
   assert.deepEqual(s.offices, []);
   assert.equal(s.office, null);
   assert.equal(s.current, null);

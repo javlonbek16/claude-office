@@ -5,6 +5,7 @@
 // "Oxirgi" papkalar — localStorage 'claude-office-recent-dirs' (3 ta; prefs'da kalit yo'q, integratsiyada core/prefs.js ga ko'chadi).
 import { h, icon, setText, setAttr, onScrimClick } from "./dom.js";
 import { S } from "./strings.js";
+import { can } from "../core/store.js";
 
 const RECENT_KEY = "claude-office-recent-dirs";
 const RECENT_MAX = 3;
@@ -86,7 +87,8 @@ export function mount(el, { store, ws, actions }) {
   const dir = () => input.value.trim();
   const connOk = () => store.get().conn === "open";
   const connErr = () => (store.get().conn === "denied" ? S.modal.denied : S.modal.connOff);
-  const isOpen = () => store.get().ui.modal === "open-office" && !store.get().guest;
+  const isOpen = () => store.get().ui.modal === "open-office" && can(store.get(), "open");
+  const canConvos = () => can(store.get(), "convos");   // suhbatlar ro'yxati; yo'q bo'lsa — faqat "yangi suhbat"
 
   function close() { actions.setUi({ modal: null }); }
 
@@ -98,7 +100,7 @@ export function mount(el, { store, ws, actions }) {
 
   function load() {
     const d = dir();
-    if (!d || phase === "loading" || opening) return;
+    if (!d || phase === "loading" || opening || !canConvos()) return;
     error = "";
     if (actions.loadConvos(d) === false) { error = connErr(); render(); return; }
     phase = "loading"; loadingDir = d; convos = []; pick = "";
@@ -134,7 +136,7 @@ export function mount(el, { store, ws, actions }) {
     setAttr(options, "aria-busy", null);
     const nodes = [opt("", S.modal.newConvo, S.modal.newConvoMeta, true),
       ...convos.map((c) => opt(String(c.id || ""), String(c.title || c.id || ""), c.when ? String(c.when) : "", false))];
-    if (!convos.length) nodes.push(h("div", { class: "co-field__hint" }, S.modal.noConvos));
+    if (!convos.length && canConvos()) nodes.push(h("div", { class: "co-field__hint" }, S.modal.noConvos));
     options.replaceChildren(...nodes);
   }
 
@@ -256,7 +258,7 @@ export function mount(el, { store, ws, actions }) {
   // ---------- boshlang'ich chizish va obunalar ----------
   renderOpen();
   sub((s) => s.ui.modal, renderOpen);
-  sub((s) => s.guest, () => { if (store.get().guest && store.get().ui.modal === "open-office") close(); renderOpen(); });
+  sub((s) => s.caps, () => { if (!can(store.get(), "open") && store.get().ui.modal === "open-office") close(); renderOpen(); });
   sub((s) => s.conn, () => { if (!root.hidden) render(); });
 
   return {

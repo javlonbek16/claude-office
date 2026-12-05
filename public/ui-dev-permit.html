@@ -84,7 +84,7 @@
 
   /** Bitta "ofis": store + bus + ws + soxta actions. */
   function makeCtx(name, perm, { guest = false, conn = "open" } = {}) {
-    const store = createStore({ ...initialState(), conn, proto: 2, guest, office: officeWith(ROLE, perm ? perm() : null) });
+    const store = createStore({ ...initialState(), conn, proto: 2, guest, caps: guest ? ["view"] : ["view", "watch", "input", "task", "model", "permit", "open", "close", "convos"], office: officeWith(ROLE, perm ? perm() : null) });
     const handlers = new Map();
     const on = (map) => (type, cb) => { if (!map.has(type)) map.set(type, new Set()); map.get(type).add(cb); return () => map.get(type).delete(cb); };
     const emit = (map) => (type, msg) => { for (const cb of [...(map.get(type) || [])]) cb(msg); };
@@ -96,26 +96,26 @@
       const o = store.get().office;
       store.set({ office: { ...o, agents: o.agents.map((a) => { const { permission, ...rest } = a; return p ? { ...rest, permission: p } : rest; }) } });
     };
-    const clearPending = (pane) => { const p = { ...store.get().permPending }; delete p[pane]; store.set({ permPending: p }); };
+    const clearPending = (agentId) => { const p = { ...store.get().permPending }; delete p[agentId]; store.set({ permPending: p }); };
     const actions = {
-      answerPermission(pane, id, choice, opts) {
+      answerPermission(agentId, id, choice, opts) {
         const st = store.get();
-        log("action", `[${name}] answerPermission(${fmt(pane)}, ${fmt(id)}, ${fmt(choice)}${opts ? ", " + fmt(opts) : ""})`, "t-ws");
-        if (st.guest || st.proto < 2 || !pane || !id || st.conn !== "open") return false;
-        log("ws→", `[${name}] ${fmt({ t: "answer_permission", pane, id, choice, ...(opts && opts.confirm ? { confirm: opts.confirm } : {}) })}`, "t-ws");
-        store.set({ permPending: { ...st.permPending, [pane]: id } });
-        const a = st.office.agents.find((x) => x.pane === pane);
+        log("action", `[${name}] answerPermission(${fmt(agentId)}, ${fmt(id)}, ${fmt(choice)}${opts ? ", " + fmt(opts) : ""})`, "t-ws");
+        if (!st.caps.includes("permit") || st.proto < 2 || !agentId || !id || st.conn !== "open") return false;
+        log("ws→", `[${name}] ${fmt({ t: "answer_permission", agentId, id, choice, ...(opts && opts.confirm ? { confirm: opts.confirm } : {}) })}`, "t-ws");
+        store.set({ permPending: { ...st.permPending, [agentId]: id } });
+        const a = st.office.agents.find((x) => x.agentId === agentId);
         const opt = a && a.permission && a.permission.options.find((o) => o.key === choice);
         const mode = $("mode").value;
         setTimeout(() => {
-          const cur = store.get().office.agents.find((x) => x.pane === pane);
-          if (!cur || !cur.permission || cur.permission.id !== id) { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: "stale" }); }
-          if (!opt) { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: "choice" }); }
-          if (opt.kind === "allow_always" && !(opts && opts.confirm === "always")) { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: "choice" }); }
+          const cur = store.get().office.agents.find((x) => x.agentId === agentId);
+          if (!cur || !cur.permission || cur.permission.id !== id) { clearPending(agentId); return wsEmit("permission-result", { ok: false, agentId, id, choice, err: "stale" }); }
+          if (!opt) { clearPending(agentId); return wsEmit("permission-result", { ok: false, agentId, id, choice, err: "choice" }); }
+          if (opt.kind === "allow_always" && !(opts && opts.confirm === "always")) { clearPending(agentId); return wsEmit("permission-result", { ok: false, agentId, id, choice, err: "choice" }); }
           if (mode === "silent") return;
-          if (mode === "stale" || mode === "tmux") { clearPending(pane); return wsEmit("permission-result", { ok: false, pane, id, choice, err: mode }); }
-          wsEmit("permission-result", { ok: true, pane, id, choice });
-          clearPending(pane);
+          if (mode === "stale" || mode === "tmux") { clearPending(agentId); return wsEmit("permission-result", { ok: false, agentId, id, choice, err: mode }); }
+          wsEmit("permission-result", { ok: true, agentId, id, choice });
+          clearPending(agentId);
           if (mode === "ok") setPerm(null);
         }, RESULT_DELAY);
         return true;

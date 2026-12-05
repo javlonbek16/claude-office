@@ -1,9 +1,9 @@
 // net/ws.js: soxta WebSocket, soxta document va taymer bilan.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createWs } from "../../public/src/net/ws.js";
+import { createWs, HELLO_WAIT_MS } from "../../public/src/net/ws.js";
 import { createStore, initialState } from "../../public/src/core/store.js";
-import { NOTIF_LIMIT } from "../../public/src/net/protocol.js";
+import { NOTIF_LIMIT, CAPS } from "../../public/src/net/protocol.js";
 
 function setup({ hidden = false, current = null, initialOffice = null } = {}) {
   const socks = [];
@@ -30,23 +30,53 @@ function setup({ hidden = false, current = null, initialOffice = null } = {}) {
   const store = createStore({ ...initialState(), current });
   const ws = createWs({ store, url: "ws://x/ws", WebSocketImpl: FakeWS, doc, setTimer, clearTimer, initialOffice });
   const last = () => socks[socks.length - 1];
-  return { ws, store, socks, last, doc, timers };
+  const rc = () => timers.filter((t) => t.fn.name === "connect");        // qayta ulanish taymerlari
+  const hello = () => timers.filter((t) => t.ms === HELLO_WAIT_MS && t.fn.name !== "connect");   // hello kutish taymerlari
+  return { ws, store, socks, last, doc, timers, rc, hello };
 }
 
 const office = (agents) => ({ sess: "cp-a", agents, services: [{ name: "app", running: true }] });
 
-test("open: hello {v:2} yuboradi; current bo'lmasa watch yo'q", () => {
+test("open: server hello'sigacha hech narsa yuborilmaydi; hello v2 → javob {v:2}, current bo'lmasa watch yo'q", () => {
   const { ws, last } = setup();
   ws.connect();
   last().open();
+  assert.deepEqual(last().sent, []);
+  last().msg({ t: "hello", guest: false, v: 2 });
   assert.deepEqual(last().sent, [{ t: "hello", v: 2 }]);
 });
 
-test("open: store.current bo'lsa watch qayta yuboriladi", () => {
-  const { ws, last } = setup({ current: { kind: "agent", role: "qa", pane: "%3" } });
+test("hello: javob v = min(klient max 3, server v)", () => {
+  for (const [sv, want] of [[2, 2], [3, 3], [4, 3], ["3", 3], [undefined, 1], [1, 1]]) {
+    const { ws, store, last } = setup();
+    ws.connect(); last().open();
+    last().msg({ t: "hello", guest: false, v: sv });
+    assert.deepEqual(last().sent[0], { t: "hello", v: want }, `server v=${sv}`);
+    assert.equal(store.get().proto, want);
+  }
+});
+
+test("open: store.current bo'lsa watch server hello'sidan keyin, v2 shaklida (pane) qayta yuboriladi", () => {
+  const { ws, last } = setup({ current: { kind: "agent", role: "qa", agentId: "A3" } });
   ws.connect();
   last().open();
-  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "watch", pane: "%3" }]);
+  assert.deepEqual(last().sent, []);
+  last().msg({ t: "hello", guest: false, v: 2 });
+  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "watch", pane: "A3" }]);
+});
+
+test("open: v3 serverda watch v3 shaklida (serviceId), pane yo'q", () => {
+  const { ws, last } = setup({ current: { kind: "service", name: "app", serviceId: "S1" } });
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 3, caps: [...CAPS], catalogVersion: "" });
+  assert.deepEqual(last().sent, [{ t: "hello", v: 3 }, { t: "watch", serviceId: "S1" }]);
+});
+
+test("open: watch cap'siz (v3 caps) — watch qayta yuborilmaydi", () => {
+  const { ws, last } = setup({ current: { kind: "agent", role: "qa", agentId: "A3" } });
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 3, caps: ["view", "task"] });
+  assert.deepEqual(last().sent, [{ t: "hello", v: 3 }]);
 });
 
 test("conn: connecting → open → closed", () => {
@@ -69,15 +99,36 @@ test("send: ochiq bo'lmasa false", () => {
   assert.equal(ws.send({ t: "x" }), true);
 });
 
-test("hello → guest va proto store'ga", () => {
+test("hello → guest, proto va caps store'ga", () => {
   const { ws, store, last } = setup();
+  assert.deepEqual(store.get().caps, []);   // hello'gacha — faqat o'qish
   ws.connect(); last().open();
   last().msg({ t: "hello", guest: true, v: 2 });
   assert.equal(store.get().guest, true);
   assert.equal(store.get().proto, 2);
-  last().msg({ t: "hello", guest: false });   // v1 server
-  assert.equal(store.get().guest, false);
-  assert.equal(store.get().proto, 1);
+  assert.deepEqual(store.get().caps, ["view"]);
+  const b = setup();
+  b.ws.connect(); b.last().open();
+  b.last().msg({ t: "hello", guest: false });   // v1 server
+  assert.equal(b.store.get().guest, false);
+  assert.equal(b.store.get().proto, 1);
+  assert.deepEqual(b.store.get().caps, [...CAPS]);
+  const c = setup();
+  c.ws.connect(); c.last().open();
+  c.last().msg({ t: "hello", guest: false, v: 3, caps: ["view", "watch", "bogus"], catalogVersion: "" });
+  assert.equal(c.store.get().proto, 3);
+  assert.deepEqual(c.store.get().caps, ["view", "watch"]);
+});
+
+test("takror hello: versiya o'zgarmaydi, javob/office/watch qayta ketmaydi; guest va caps yangilanadi", () => {
+  const { ws, store, last } = setup();
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 3, caps: [...CAPS] });
+  last().msg({ t: "hello", guest: true, v: 2 });
+  assert.equal(store.get().proto, 3);
+  assert.equal(store.get().guest, true);
+  assert.deepEqual(store.get().caps, ["view"]);   // v3 hello'da caps yo'q → faqat view
+  assert.deepEqual(last().sent, [{ t: "hello", v: 3 }]);
 });
 
 test("state → offices/office normalizatsiya; bir xil state'da identifikator saqlanadi", () => {
@@ -127,7 +178,7 @@ test("notif-add → takrorsiz qo'shadi, NOTIF_LIMIT bilan cheklanadi", () => {
   assert.equal(ids[0], "x50");
 });
 
-test("screen store'ga yozilmaydi, on('screen') ga beriladi", () => {
+test("screen store'ga yozilmaydi, on('screen') ga normalize qilingan holda beriladi", () => {
   const { ws, store, last } = setup();
   ws.connect(); last().open();
   const before = store.get();
@@ -137,6 +188,83 @@ test("screen store'ga yozilmaydi, on('screen') ga beriladi", () => {
   assert.equal(store.get(), before);
   assert.equal(got.length, 1);
   assert.equal(got[0].screen, "hi");
+  assert.equal(got[0].agentId, "%1");
+  assert.equal("pane" in got[0], false);
+});
+
+test("kiruvchi v2 kadrlar store'ga ichki shaklda: agentId/serviceId, pane yo'q", () => {
+  const { ws, store, last } = setup();
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 2 });
+  last().msg({ t: "state", offices: ["cp-a"], office: { sess: "cp-a", agents: [{ role: "lead", pane: "%1", state: "idle" }], services: [{ name: "app", pane: "%9", running: true }] } });
+  assert.deepEqual(store.get().office.agents[0], { role: "lead", agentId: "%1", state: "idle" });
+  assert.deepEqual(store.get().office.services[0], { name: "app", serviceId: "%9", running: true });
+  last().msg({ t: "notifs", items: [{ id: "1", pane: "%1", role: "lead" }, { id: "2", pane: "%9", role: "", service: "app" }] });
+  assert.deepEqual(store.get().notifs, [{ id: "1", agentId: "%1", role: "lead" }, { id: "2", serviceId: "%9", role: "", service: "app" }]);
+});
+
+test("chiquvchi kadrlar wire orqali: v2 da pane, v3 da agentId", () => {
+  for (const [v, want] of [[2, { t: "task", pane: "A1", text: "x" }], [3, { t: "task", agentId: "A1", text: "x" }]]) {
+    const { ws, last } = setup();
+    ws.connect(); last().open();
+    last().msg({ t: "hello", guest: false, v, caps: [...CAPS] });
+    ws.send({ t: "task", agentId: "A1", text: "x" });
+    assert.deepEqual(last().sent.at(-1), want);
+  }
+});
+
+test("err:'cap' — caps o'zgarmaydi, kadr on() ga beriladi (toast UI'da)", () => {
+  const { ws, store, last } = setup();
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 3, caps: [...CAPS] });
+  const caps = store.get().caps;
+  const got = [];
+  ws.on("close-result", (m) => got.push(m.err));
+  last().msg({ t: "close-result", ok: false, office: "cp-a", err: "cap" });
+  assert.deepEqual(got, ["cap"]);
+  assert.equal(store.get().caps, caps);
+});
+
+// --- hello kutish (server hello'si kelmasa klient osilib qolmaydi) ---
+test("hello timeout: 2 s da server hello'si kelmasa — proto 2, hello {v:2}, keyin office va watch (v2 shakli)", () => {
+  const { ws, store, last, hello } = setup({ current: { kind: "agent", role: "qa", agentId: "A3" } });
+  ws.connect(); last().open();
+  last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-b" } });
+  assert.deepEqual(last().sent, []);
+  const t = hello();
+  assert.equal(t.length, 1);
+  t[0].fn();
+  assert.equal(store.get().proto, 2);
+  assert.deepEqual(store.get().caps, [...CAPS]);   // guest noma'lum → egasi
+  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "office", sess: "cp-b" }, { t: "watch", pane: "A3" }]);
+  // kech hello: qayta ishlanadi (guest/caps), lekin javob va office/watch ikki marta ketmaydi, versiya v2 da qoladi
+  last().msg({ t: "hello", guest: true, v: 3, caps: ["view"] });
+  assert.equal(store.get().guest, true);
+  assert.equal(store.get().proto, 2);
+  assert.deepEqual(store.get().caps, ["view"]);
+  assert.equal(last().sent.length, 3);
+});
+
+test("hello timeout: hello o'z vaqtida kelsa taymer bekor va hech narsa yubormaydi", () => {
+  const { ws, last, hello } = setup({ current: { kind: "agent", role: "qa", agentId: "A3" } });
+  ws.connect(); last().open();
+  last().msg({ t: "hello", guest: false, v: 2 });
+  const n = last().sent.length;
+  const t = hello()[0];
+  assert.equal(t.cleared, true);
+  t.fn();   // bekor qilingan taymer baribir ishlasa ham
+  assert.equal(last().sent.length, n);
+});
+
+test("hello timeout: onclose va close() taymerni tozalaydi", () => {
+  const a = setup();
+  a.ws.connect(); a.last().open();
+  a.last().drop();
+  assert.equal(a.hello()[0].cleared, true);
+  const b = setup();
+  b.ws.connect(); b.last().open();
+  b.ws.close();
+  assert.equal(b.hello()[0].cleared, true);
 });
 
 test("on: unsubscribe va facade faqat on", () => {
@@ -162,15 +290,16 @@ test("noma'lum tur va buzilgan JSON e'tiborsiz", () => {
   assert.equal(store.get(), before);
 });
 
-test("visibilitychange: faqat proto 2 da yuboriladi", () => {
+test("visibilitychange: faqat proto 2+ da yuboriladi", () => {
+  const v1 = setup();
+  v1.ws.connect(); v1.last().open();
+  v1.last().msg({ t: "hello", guest: false });   // v1 server
+  v1.doc.hidden = true;
+  v1.doc.fire("visibilitychange");
+  assert.deepEqual(v1.last().sent, [{ t: "hello", v: 1 }]);
+
   const { ws, doc, last } = setup();
   ws.connect(); last().open();
-  last().msg({ t: "hello", guest: false });   // v1 server
-  doc.hidden = true;
-  doc.fire("visibilitychange");
-  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }]);
-
-  doc.hidden = false;
   last().msg({ t: "hello", guest: false, v: 2 });   // ko'rinib turibdi → hello'da visibility yo'q
   assert.deepEqual(last().sent, [{ t: "hello", v: 2 }]);
   doc.hidden = true;
@@ -183,7 +312,7 @@ test("visibilitychange: faqat proto 2 da yuboriladi", () => {
 test("ulanishda doc.hidden bo'lsa: visibility faqat server hello v2 dan keyin", () => {
   const { ws, last } = setup({ hidden: true });
   ws.connect(); last().open();
-  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }]);
+  assert.deepEqual(last().sent, []);
   last().msg({ t: "hello", guest: false, v: 2 });
   assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "visibility", hidden: true }]);
 });
@@ -192,17 +321,21 @@ test("ulanishda doc.hidden, lekin v1 server: visibility yuborilmaydi", () => {
   const { ws, last } = setup({ hidden: true });
   ws.connect(); last().open();
   last().msg({ t: "hello", guest: false });
-  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }]);
+  assert.deepEqual(last().sent, [{ t: "hello", v: 1 }]);
 });
 
-test("qayta ulanish: proto 1 ga qaytadi (hello kelguncha)", () => {
-  const { ws, store, last, timers } = setup();
+test("qayta ulanish: proto 1 ga qaytadi (hello kelguncha), caps saqlanadi", () => {
+  const { ws, store, last, rc } = setup();
   ws.connect(); last().open();
   last().msg({ t: "hello", v: 2 });
   last().drop();
-  timers[0].fn();
+  rc()[0].fn();
   last().open();
   assert.equal(store.get().proto, 1);
+  assert.deepEqual(store.get().caps, [...CAPS]);
+  // yangi ulanish hello'si caps'ni almashtiradi (birlashtirmaydi): server qisqartirsa UI ham darrov qisqaradi
+  last().msg({ t: "hello", guest: false, v: 3, caps: ["view", "task"] });
+  assert.deepEqual(store.get().caps, ["view", "task"]);
 });
 
 test("backoff: 1500 dan o'sadi, 10000 bilan cheklanadi, open'dan keyin qaytadi", () => {
@@ -241,36 +374,39 @@ test("eski soket hodisalari e'tiborsiz (sock !== ws)", () => {
 });
 
 test("close(): taymer bekor, qayta ulanmaydi, listener olib tashlanadi", () => {
-  const { ws, last, timers, socks, doc } = setup();
+  const { ws, last, rc, socks, doc } = setup();
   ws.connect(); last().open();
   last().drop();
-  assert.equal(timers.length, 1);
+  assert.equal(rc().length, 1);
   ws.close();
-  assert.equal(timers[0].cleared, true);
+  assert.equal(rc()[0].cleared, true);
   assert.equal(doc.listeners.has("visibilitychange"), false);
-  timers[0].fn();                      // bekor qilingan taymer baribir ishlasa ham
+  rc()[0].fn();                        // bekor qilingan taymer baribir ishlasa ham
   assert.equal(socks.length, 1);
 });
 
 test("close(): ochiq soketni yopadi, onclose'dan keyin taymer qo'yilmaydi", () => {
-  const { ws, store, last, timers } = setup();
+  const { ws, store, last, rc } = setup();
   ws.connect(); last().open();
   ws.close();
   assert.equal(last().closed, true);
   last().drop();
   assert.equal(store.get().conn, "closed");
-  assert.equal(timers.length, 0);
+  assert.equal(rc().length, 0);
 });
 
-test("qayta ulanish: hello → office (joriy ofis) → watch tartibida", () => {
-  const { ws, store, last } = setup({ current: { kind: "agent", role: "qa", pane: "%3" } });
+test("qayta ulanish: server hello → hello → office (joriy ofis) → watch tartibida", () => {
+  const { ws, store, last } = setup({ current: { kind: "agent", role: "qa", agentId: "A3" } });
   ws.connect();
   last().open();
+  last().msg({ t: "hello", guest: false, v: 2 });
   last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-b" } });
   last().drop();
   ws.connect();
   last().open();
-  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "office", sess: "cp-b" }, { t: "watch", pane: "%3" }]);
+  assert.deepEqual(last().sent, []);
+  last().msg({ t: "hello", guest: false, v: 2 });
+  assert.deepEqual(last().sent, [{ t: "hello", v: 2 }, { t: "office", sess: "cp-b" }, { t: "watch", pane: "A3" }]);
   // server avval offices[0] holatini yuboradi — so'ralgan ofis kelguncha e'tiborsiz
   last().msg({ t: "state", offices: ["cp-a", "cp-b"], office: { ...office([]), sess: "cp-a" } });
   assert.equal(store.get().office.sess, "cp-b");

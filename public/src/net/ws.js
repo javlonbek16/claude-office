@@ -1,6 +1,9 @@
 // WebSocket: ulanish, backoff bilan qayta ulanish, turi bo'yicha dispatch, visibility.
-import { PROTOCOL_VERSION, mergeNotifs } from "./protocol.js";
-import { normalizeOffice, reuseStrings } from "../core/store.js";
+import { mergeNotifs, negotiate, capsFrom, createProtocol } from "./protocol.js";
+import { normalizeOffice, reuseStrings, targetOf } from "../core/store.js";
+
+// Server hello'si shu muddatda kelmasa — v2 deb davom etamiz (klient osilib qolmasin)
+export const HELLO_WAIT_MS = 2000;
 
 /**
  * @param {{store, url?:string, WebSocketImpl?:any, doc?:Document, transformOffice?:(o:any)=>any, setTimer?:Function, clearTimer?:Function}} opts
@@ -15,10 +18,13 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
   let pendingSess = null;   // so'ralgan ofis: kelguncha boshqa ofis holati store'ga yozilmaydi
   let visSent = null;       // oxirgi yuborilgan visibility (takrorlanmasin)
   let wantSess = initialOffice || null;   // prefs'dagi oxirgi ofis: birinchi state'da ro'yxatda bo'lsa tanlanadi
+  const proto = createProtocol();          // kiruvchi → normalize, chiquvchi → wire (versiya faqat adapterda)
+  let greeted = false;                     // shu ulanishda hello javobi yuborildimi
+  let helloTimer = null;
 
   function send(obj) {
     if (sock && sock.readyState === 1) {
-      sock.send(JSON.stringify(obj));
+      sock.send(JSON.stringify(proto.wire(obj)));
       if (obj.t === "office") pendingSess = obj.sess || null;
       return true;
     }
@@ -38,14 +44,42 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     if (set) for (const cb of [...set]) { try { cb(m); } catch (err) { console.error(`ws "${m.t}":`, err); } }
   }
 
+  function stopHelloTimer() {
+    if (helloTimer) { clearTimer(helloTimer); helloTimer = null; }
+  }
+  // hello javobi, keyin qayta ulanish: avval ofis (server aks holda offices[0] ni beradi va begona id'ga watch'ni rad etadi),
+  // keyin watch — kelishilgan versiya shaklida (wire). Har ulanishda bir marta.
+  function greet(v) {
+    greeted = true;
+    stopHelloTimer();
+    proto.setVersion(v);
+    send({ t: "hello", v });
+    if (v >= 2 && doc && doc.hidden) sendVisibility(true);
+    const st = store.get();
+    if (st.office) send({ t: "office", sess: st.office.sess });
+    const target = targetOf(st.current);
+    if (target && st.caps.includes("watch")) send({ t: "watch", ...target });
+  }
+  // server hello'si kelmadi — v2 deb hisoblaymiz (guest noma'lum: oldingi qiymat, boshida false)
+  function helloTimeout() {
+    helloTimer = null;
+    if (greeted || !sock || sock.readyState !== 1) return;
+    const guest = !!store.get().guest;
+    store.set({ guest, proto: 2, caps: capsFrom({ guest }, 2) });
+    greet(2);
+  }
+
   // store'ga yoziladigan xabarlar
   function apply(m) {
     const s = store.get();
     switch (m.t) {
-      case "hello":
-        store.set({ guest: !!m.guest, proto: m.v >= 2 ? 2 : 1 });
-        if (m.v >= 2 && doc && doc.hidden) sendVisibility(true);
+      case "hello": {
+        // kech hello (timeout'dan keyin) yoki takror: versiya o'zgarmaydi (serverga allaqachon aytilgan), office/watch qayta ketmaydi
+        const v = greeted ? proto.v : negotiate(m);
+        store.set({ guest: !!m.guest, proto: v, caps: capsFrom(m, v) });
+        if (!greeted) greet(v);
         break;
+      }
       case "state": {
         const offices = m.offices || [];
         if (wantSess) {
@@ -82,6 +116,7 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     let m;
     try { m = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return; }
     if (!m || typeof m.t !== "string") return;
+    m = proto.normalize(m);
     apply(m);
     fire(m);
   }
@@ -100,19 +135,22 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
       statusAsked = false;
       delay = 1500;
       store.set({ conn: "open" });
-      store.set({ proto: 1 });   // server hello'si kelguncha v1 deb hisoblaymiz
+      // server hello'si kelguncha v1. caps qayta ulanishda saqlanadi (o'sha principal; [] ga tushsa ochiq modal/panel yopilib ketardi),
+      // birinchi ulanishda initialState'dagi [] — faqat o'qish
+      store.set({ proto: 1 });
       visSent = null;
       pendingSess = null;
-      send({ t: "hello", v: PROTOCOL_VERSION });
-      // qayta ulanish: avval ofis (server aks holda offices[0] ni beradi va begona pane'ga watch'ni rad etadi), keyin watch
-      const st = store.get();
-      if (st.office) send({ t: "office", sess: st.office.sess });
-      if (st.current) send({ t: "watch", pane: st.current.pane });
+      proto.reset();
+      greeted = false;
+      // hello'ni server birinchi yuboradi (protocol-v3 §1): javob va office/watch — greet() da
+      stopHelloTimer();
+      helloTimer = setTimer(helloTimeout, HELLO_WAIT_MS);
     };
     ws.onmessage = (ev) => { if (sock === ws) dispatch(ev.data); };
     ws.onclose = () => {
       if (sock !== ws) return;
       sock = null;
+      stopHelloTimer();
       store.set({ conn: "closed" });
       if (stopped) return;
       timer = setTimer(connect, delay);
@@ -150,6 +188,7 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
     close() {
       stopped = true;
       if (timer) clearTimer(timer);
+      stopHelloTimer();
       if (doc && doc.removeEventListener) doc.removeEventListener("visibilitychange", onVis);
       if (sock) sock.close();
     },

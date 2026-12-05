@@ -14,6 +14,7 @@
 import { h, icon, setText, setAttr, isEditable } from "./dom.js";
 import { S } from "./strings.js";
 import { closingTracker } from "./closing.js";
+import { can } from "../core/store.js";
 
 // Matnlar (keyin strings.js ga ko'chadi)
 export const STR = {
@@ -129,7 +130,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
 
   // ---------- holat (faqat joriy id uchun) ----------
   let perm = null;          // normPermission natijasi
-  let pane = null;
+  let agentId = null;
   let guardUntil = 0;
   let guardT = null;
   let armed = null;         // { id, opt, at, trunc } — trunc: qurollanmadi, "terminalda ko'ring" ko'rsatiladi
@@ -148,11 +149,11 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   const st = () => store.get();
   const closing = closingTracker(ws, store);
   const officeClosing = () => !!st().office && closing.isClosing(st().office.sess);   // close-office.md §3
-  const blocked = () => st().guest || st().conn !== "open" || officeClosing();
+  const blocked = () => !can(st(), "permit") || st().conn !== "open" || officeClosing();
   // permPending (boshqa nusxa — banner/sheet — yuborgan): RESULT_TIMEOUT dan oshsa yoki o'zimiz xato ko'rsatgan id bo'lsa e'tiborsiz
   let pendSince = now();
   let pendIgnore = null;
-  const pendingElsewhere = () => !!perm && !sending && pendIgnore !== perm.id && st().permPending && st().permPending[pane] === perm.id
+  const pendingElsewhere = () => !!perm && !sending && pendIgnore !== perm.id && st().permPending && st().permPending[agentId] === perm.id
     && now() - pendSince < RESULT_TIMEOUT;
   const canAct = () => !!perm && !blocked() && !sending && !pendingElsewhere() && now() >= guardUntil;
 
@@ -200,8 +201,8 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
     sending = { id: perm.id, opt };
     errShown = false;
     const r = opt.kind === "allow_always"
-      ? actions.answerPermission(pane, perm.id, opt.key, { confirm: "always" })
-      : actions.answerPermission(pane, perm.id, opt.key);
+      ? actions.answerPermission(agentId, perm.id, opt.key, { confirm: "always" })
+      : actions.answerPermission(agentId, perm.id, opt.key);
     if (r === false) return fail();
     clear(resultT);
     resultT = later(fail, RESULT_TIMEOUT);
@@ -218,9 +219,9 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   }
 
   function onResult(m) {
-    // faqat o'zimiz kutayotgan id (pane/id/choice null kelishi mumkin)
+    // faqat o'zimiz kutayotgan id (agentId/id/choice null kelishi mumkin)
     if (!m || !sending || m.id == null || String(m.id) !== sending.id) return;
-    if (m.pane != null && m.pane !== pane) return;
+    if (m.agentId != null && m.agentId !== agentId) return;
     if (m.ok) return;                                  // toast — dialog yo'qolganda (onPerm)
     if (m.err === "stale") {
       sending.stale = true;                            // keyingi state gacha disabled; 5 s da yo'qolmasa — xato qatori
@@ -234,7 +235,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
   function sync() {
     const s = st();
     const a = agentOf(s);
-    const next = s.guest ? null : normPermission(a && a.permission);
+    const next = can(s, "permit") ? normPermission(a && a.permission) : null;
     const prev = perm;
     if (prev && (!next || next.id !== prev.id)) {
       // dialog yopildi yoki almashdi: qurollanish shu render'da bekor; o'zimiz yuborgan bo'lsak — toast
@@ -257,7 +258,7 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
       if (live) setText(live, STR.announce(role, next.detail || next.prompt));
     }
     perm = next;
-    pane = a ? a.pane : null;
+    agentId = a ? a.agentId : null;
     render();
   }
 
@@ -530,11 +531,11 @@ export function mountPermit(el, ctx, { variant = "sheet", role, onShowTerminal, 
 
   // ---------- obunalar ----------
   offs.push(store.subscribe((s) => { const a = agentOf(s); return a && a.permission; }, sync));
-  offs.push(store.subscribe((s) => s.guest, sync));
+  offs.push(store.subscribe((s) => s.caps, sync));
   offs.push(store.subscribe((s) => s.conn, render));
   offs.push(closing.subscribe(render));
-  offs.push(store.subscribe((s) => { const a = agentOf(s); return a ? a.pane : null; }, sync));
-  offs.push(store.subscribe((s) => (pane && s.permPending ? s.permPending[pane] : null), (id) => {
+  offs.push(store.subscribe((s) => { const a = agentOf(s); return a ? a.agentId : null; }, sync));
+  offs.push(store.subscribe((s) => (agentId && s.permPending ? s.permPending[agentId] : null), (id) => {
     if (id) { pendSince = now(); later(render, RESULT_TIMEOUT + TICK); }
     render();
   }));
