@@ -1,5 +1,7 @@
 # Personajlar: tekshiruv (Reliz D, 1-qadam — kod o'zgartirilmagan)
 
+> **Arxiv (2026-12-06):** 2026-12-03 holati — tarixiy yozuv. Keyingi qarorlar (OW/UBC/Fab personajlari, Dell monitor, oq klaviatura, SHC stul) `docs/decisions.md` da; bu hujjat yangilanmaydi.
+
 Egasi: technical-artist (TA-1), `scene/characters/*`. Yordamchi: technical-artist-2 (TA-2) — asset pipeline (`tools/assets/*`) va ish joyi qurilmalari (`scene/props/*`, o'zining tekshiruvi `docs/tasks/workstation-devices-investigation.md`). Art-direction: ui-ux-designer.
 Topshiriq: `/tmp/co-tasks/characters-redesign.md`, qo'shimcha `/tmp/co-tasks/workstation-devices.md` (foydalanuvchi, 2026-12-03).
 Asos: main `25cc9e5` (= reliz-b.2 sahna kodi). Branch rejasi: `reliz-d` dan feature branch'lar, merge — system-architect.
