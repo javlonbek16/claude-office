@@ -1,7 +1,7 @@
 // Asset pipeline (offline, internetsiz). Repo ildizidan:
 //   (cd tools/assets && npm ci)        — bir marta: @gltf-transform, meshoptimizer, gltfpack (wasm), three@0.171
 //   node tools/assets/build.mjs        — hammasi
-//   node tools/assets/build.mjs humans — faqat odamlar (yoki: furniture, garments)
+//   node tools/assets/build.mjs humans — faqat odamlar (yoki: furniture, devices, garments)
 // Natija: public/models/humans/*.glb, public/models/furniture/*.glb, hisobot: tools/assets/report.json
 // Deterministik: bir xil manba → bayt-bayt bir xil natija.
 import { execFileSync } from "node:child_process";
@@ -123,6 +123,11 @@ if (what === "all" || what === "garments") {
 if (what === "all" || what === "furniture") {
   const { buildFurniture } = await import("./furniture.mjs");
   report.furniture = await buildFurniture({ root: ROOT, here: HERE, out: OUT, pack, stats });
+}
+
+if (what === "all" || what === "devices") {
+  const { buildDevices } = await import("./devices.mjs");
+  report.devices = await buildDevices({ root: ROOT, here: HERE, out: OUT, pack, stats });
 }
 
 writeFileSync(join(HERE, "report.json"), JSON.stringify(report, null, 1) + "\n");

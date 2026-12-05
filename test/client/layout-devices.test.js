@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, laptopAnchors, stationAnchors } from "../../public/src/scene/world/layout.js";
 
 const catalog = JSON.parse(readFileSync(new URL("../../public/models/furniture/catalog.json", import.meta.url), "utf8")).models;
+// monitor — barcha to'plamlarda bitta (layout.js MONITOR, models/devices/)
+catalog.computerScreen = JSON.parse(readFileSync(new URL("../../public/models/devices/catalog.json", import.meta.url), "utf8")).models.computerScreen;
 const EPS = 1e-3;
 
 /** Ish joyi lokal tizimidagi AABB (hamma qurilma ish joyi bilan bir xil burilgan; stul π — simmetrik bbox). */
@@ -74,7 +76,7 @@ test("har ish joyi anchors oladi; st.screen dunyoda anchor bilan mos (burilgan i
 
 test("monitor displeyi GLB'dan (catalog display): kod ekrani displey tekisligida ≤ 2 mm, burchak ≤ 1°, displey ichida", () => {
   const d = catalog.computerScreen.display, sc = DEVICES.computerScreen, a = stationAnchors(), deg = 180 / Math.PI;
-  assert.ok(d, "catalog.json computerScreen.display yo'q (furniture.mjs)");
+  assert.ok(d, "devices/catalog.json computerScreen.display yo'q (devices.mjs)");
   // anchor = displey markazi (GLB lokal markazi + qurilma joyi), normal = displey normali (old tomon −Z, tepa orqaga qiya)
   near(a.screen.x, sc.at[0] + d.center[0], "displey x"); near(a.screen.y, DESK_H + d.center[1], "displey y"); near(a.screen.z, sc.at[1] + d.center[2], "displey z");
   near(Math.atan2(a.screenN.y, -a.screenN.z), d.tilt, "displey qiyaligi");

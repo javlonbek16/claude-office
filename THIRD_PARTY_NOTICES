@@ -231,6 +231,23 @@ Kenney — Furniture Pack 1.0 (www.kenney.nl)
   palitra slotlariga, meshopt bilan siqilgan.
 
 ==============================================================================
+5a. Ish joyi monitori (barcha build'lar, tijoriy ham) / Desk monitor (all builds)
+==============================================================================
+
+"Dell P2314H 23" LED Monitor" — muallif dub (dub12), Sketchfab:
+https://sketchfab.com/3d-models/dell-p2314h-23-led-monitor-bb9d6552c2604ef19fa3d879ca6642e7
+Litsenziya: Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/
+  Paket: dell-monitor. Fayllar: public/models/devices/, izoh:
+  public/models/devices/LICENSE.txt. O'ZGARTIRILGAN versiya
+  (tools/assets/blender/monitor_dell.py, tools/assets/devices.mjs): teksturalar va
+  logotiplar, stikerlar, kabel, tugmalar, portlar olib tashlangan; materiallar
+  palitra slotlariga almashtirilgan; geometriya soddalashtirilgan (≤ 1.5k
+  uchburchak); displey 5° orqaga qiyalangan; metrga keltirilgan; meshopt.
+  "Dell" — Dell Inc. savdo belgisi; model Dell bilan bog'liq emas va undan
+  homiylik yoki ma'qullash anglatmaydi.
+
+==============================================================================
 6. Ixtiyoriy shaxsiy "ow" paketi — tijoriy build'ga KIRMAYDI
    Optional personal "ow" pack — NOT part of the commercial build
 ==============================================================================
@@ -243,9 +260,9 @@ Flanagan (Fab; asli 2022 yil Sketchfab). Litsenziya: CC BY 4.0
   Office Worker 2 - Animated: https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839
   Office Worker 3 - Animated: https://www.fab.com/listings/007f9793-e57c-47dd-9ee0-0829a57bf1e4
   Office Worker 6 - Animated: https://www.fab.com/listings/c16b3db0-90ab-4e8d-b390-50a98403c651
-Paketga ish joyi monitor/klaviatura/sichqonchasi ham kiradi (public/models/ow/devices/,
+Paketga ish joyi klaviatura/sichqonchasi ham kiradi (public/models/ow/devices/,
 "Office Worker 2 - Animated" sahnasidan ajratilgan) — OW paketi faol bo'lganda Kenney
-qurilmalari o'rniga ishlatiladi.
+qurilmalari o'rniga ishlatiladi (monitor — barcha build'larda umumiy, 5a bo'lim).
 O'zgartirishlar va to'liq izoh: public/models/ow/LICENSE.txt.
 
 Personajlar Ready Player Me avatarlari (shaxsiy, notijoriy foydalanish) va

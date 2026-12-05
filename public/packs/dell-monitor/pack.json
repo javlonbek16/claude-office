@@ -1,0 +1,33 @@
+{
+  "id": "dell-monitor",
+  "kind": "props",
+  "version": "1.0.0",
+  "name": {
+    "uz": "Ish joyi monitori",
+    "en": "Desk monitor"
+  },
+  "author": "dub (dub12)",
+  "source": "biz",
+  "minPlatform": "0.1.0",
+  "license": {
+    "spdx": "CC-BY-4.0",
+    "commercial": true,
+    "file": "models/devices/LICENSE.txt",
+    "notes": "\"Dell\" — Dell Inc. savdo belgisi; logotiplar olib tashlangan, model Dell bilan bog'liq emas",
+    "attribution": [
+      {
+        "title": "Dell P2314H 23\" LED Monitor",
+        "author": "dub (dub12)",
+        "url": "https://sketchfab.com/3d-models/dell-p2314h-23-led-monitor-bb9d6552c2604ef19fa3d879ca6642e7",
+        "license": "CC-BY-4.0",
+        "changes": "o'zgartirilgan: teksturalar va logotiplar, stikerlar, kabel, tugmalar, portlar olib tashlangan; palitra materiallari, ≤1.5k uchburchak, displey 5° qiya (models/devices/LICENSE.txt)"
+      }
+    ]
+  },
+  "base": "models/devices/",
+  "files": [
+    "models/devices/LICENSE.txt",
+    "models/devices/catalog.json",
+    "models/devices/computerScreen.glb"
+  ]
+}

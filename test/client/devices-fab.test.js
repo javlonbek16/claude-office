@@ -1,16 +1,18 @@
 // Ish joyi qurilmalari personaj paketiga bog'liq (decisions.md 2026-12-05, fix-fab-devices-back): OW paketi (pack.json "devices")
-// Fab monitor/klaviatura/sichqonchasini beradi — layout.js DEVICE_SETS.fab o'lchamlari va displeyi shu GLB katalogi bilan teng,
-// qurilmalar stol ustida, kod ekrani displeydan ≤ 2 mm / ≤ 1° (VIS-08). Sukut (kenney) — layout-devices.test.js.
+// Fab klaviatura/sichqonchasini beradi — layout.js DEVICE_SETS.fab o'lchamlari shu GLB katalogi bilan teng, monitor — barcha
+// to'plamlarda bitta (MONITOR, models/devices/), qurilmalar stol ustida, kod ekrani displeydan ≤ 2 mm / ≤ 1° (VIS-08).
+// Sukut (kenney) — layout-devices.test.js, monitor — devices-monitor.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { computeLayout, DEVICE_SETS, DEVICE_MODELS, DEVICES, DESK_H, stationAnchors } from "../../public/src/scene/world/layout.js";
+import { computeLayout, DEVICE_SETS, DEVICE_MODELS, PACK_DEVICE_MODELS, MONITOR, DEVICES, DESK_H, stationAnchors } from "../../public/src/scene/world/layout.js";
 
 const PUB = new URL("../../public/", import.meta.url).pathname;
 const readJSON = (f) => JSON.parse(fs.readFileSync(PUB + f, "utf8"));
 const ow = readJSON("packs/ow/pack.json");
 const fab = readJSON(`${ow.devices}catalog.json`);
 const kenney = readJSON("models/furniture/catalog.json").models;
+const monitor = readJSON("models/devices/catalog.json").models.computerScreen;
 const EPS = 1e-3;
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < EPS, `${m}: ${a} ≠ ${b}`);
 
@@ -18,19 +20,20 @@ test("OW paketi qurilmalari: manifestda devices, fayllar paketda va mavjud, to'p
   assert.equal(ow.devices, "models/ow/devices/");
   assert.equal(ow.license.commercial, false, "Fab qurilmalari faqat notijoriy paketda");
   assert.equal(fab.set, "fab");
-  for (const f of ["catalog.json", ...DEVICE_MODELS.map((n) => `${n}.glb`)]) {
+  for (const f of ["catalog.json", ...PACK_DEVICE_MODELS.map((n) => `${n}.glb`)]) {
     assert.ok(ow.files.includes(ow.devices + f), `pack.json files: ${f}`);
     assert.ok(fs.statSync(PUB + ow.devices + f).size > 0, `yo'q: ${f}`);
   }
+  assert.ok(!ow.files.includes(`${ow.devices}computerScreen.glb`) && !fab.models.computerScreen, "OW'da alohida monitor yo'q (MONITOR)");
   // kenney-furniture (tijoriy) paketida Fab qurilmalari yo'q
   assert.ok(!readJSON("packs/kenney-furniture/pack.json").files.some((f) => f.includes("/ow/")));
 });
 
-test("DEVICE_SETS o'lchamlari va displeyi o'z katalogi bilan teng (fab — OW, kenney — mebel)", () => {
+test("DEVICE_SETS klaviatura/sichqoncha o'z katalogi bilan teng (fab — OW, kenney — mebel), monitor hammasida MONITOR", () => {
   for (const [set, cat] of [[DEVICE_SETS.fab, fab.models], [DEVICE_SETS.kenney, kenney]]) {
-    for (const n of DEVICE_MODELS) assert.deepEqual(set[n].size, cat[n].size, n);
-    const d = cat.computerScreen.display, P = set.panel;
-    near(P.y, d.center[1], "panel y"); near(P.z, d.center[2], "panel z"); near(P.w, d.w, "panel w"); near(P.h, d.h, "panel h"); near(P.tilt, d.tilt, "panel tilt");
+    for (const n of PACK_DEVICE_MODELS) assert.deepEqual(set[n].size, cat[n].size, n);
+    assert.equal(set.computerScreen, MONITOR.computerScreen);
+    assert.equal(set.panel, MONITOR.panel);
   }
   for (const n of DEVICE_MODELS) assert.equal(DEVICES[n], DEVICE_SETS.kenney[n], "DEVICES — sukut to'plam");
 });
@@ -52,7 +55,7 @@ test("fab qurilmalari stol ustida, bir-biriga kirmaydi; anchors klaviatura/sichq
 });
 
 test("computeLayout(fab): monitor joylashuvi va kod ekrani displeydan ≤ 2 mm, burchak ≤ 1° (VIS-08)", () => {
-  const S = DEVICE_SETS.fab, a = stationAnchors(S), d = fab.models.computerScreen.display, deg = 180 / Math.PI;
+  const S = DEVICE_SETS.fab, a = stationAnchors(S), d = monitor.display, deg = 180 / Math.PI;
   for (const nPods of [1, 2, 4]) {
     const L = computeLayout(nPods, S);
     for (const st of L.stations.filter((s) => !s.lead)) {

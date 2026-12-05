@@ -30,7 +30,7 @@ test("tijoriy build (--commercial): OW fayllari, models/ow va packs/ow yo'q; qol
   const all = walk(pub).map((f) => path.relative(pub, f));
   assert.deepEqual(all.filter((f) => /(^|\/)ow\d|office.?worker/i.test(f)), [], "OW nomli fayl qoldi");
   const ix = readJSON(path.join(pub, "packs/index.json"));
-  assert.deepEqual(ix.packs, ["quaternius-ubc", "kenney-furniture"]);
+  assert.deepEqual(ix.packs, ["quaternius-ubc", "kenney-furniture", "dell-monitor"]);   // monitor (CC BY, tijoriy) qoladi
   assert.equal(ix.active, "quaternius-ubc");
   for (const id of ix.packs) for (const f of readJSON(path.join(pub, "packs", id, "pack.json")).files) assert.ok(fs.existsSync(path.join(pub, f)), `yo'q: ${f}`);
 });
@@ -58,7 +58,7 @@ test("oddiy build: barcha paketlar, faol — UBC; CO_CHARACTER_PACK=ow — faol 
 });
 
 test("repo public/ build'dan keyin o'zgarmagan (filtr faqat artefaktda ishlaydi)", () => {
-  assert.equal(readJSON(path.join(ROOT, "public/packs/index.json")).packs.length, 3);
+  assert.equal(readJSON(path.join(ROOT, "public/packs/index.json")).packs.length, 4);
   assert.ok(fs.existsSync(path.join(ROOT, "public", owFiles[0])));
   assert.equal(execFileSync("git", ["-C", ROOT, "status", "--porcelain", "--", "public/packs", "public/models"], { encoding: "utf8" }), "");
 });

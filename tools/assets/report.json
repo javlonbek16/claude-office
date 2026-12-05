@@ -533,5 +533,21 @@
     "clips": []
    }
   }
+ },
+ "devices": {
+  "count": 1,
+  "bytes": 13316,
+  "files": {
+   "computerScreen.glb": {
+    "bytes": 13316,
+    "tris": {
+     "computerScreen_aluminium": 314,
+     "computerScreen_graphite": 703,
+     "computerScreen_metalDark": 140,
+     "computerScreen_screen": 2
+    },
+    "clips": []
+   }
+  }
  }
 }

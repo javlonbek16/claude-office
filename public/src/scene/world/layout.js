@@ -18,28 +18,35 @@ const AISLE_X = 1.8, AISLE_Z = 2.0;
 const LEFT_W = 3.2, RIGHT_W = 3.7, GAP = 1.3, BACK = 1.8, FRONT = 1.8;
 export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 
-// Ish joyi qurilmalari. size = mebel catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
-// at = model markazining ish joyidagi lokal [x, z]. Monitor/klaviatura/sichqoncha to'plami personaj paketiga bog'liq (DEVICE_SETS):
-//   kenney — sukut, Kenney Furniture Pack (CC0, tijoriy build uchun toza): monitor 62 sm (27"), klaviatura 44×14 sm, sichqoncha 7×11 sm;
+// Ish joyi qurilmalari. size = catalog.json (test tenglikni tekshiradi; GLB pivot — pastki markaz),
+// at = model markazining ish joyidagi lokal [x, z].
+// MONITOR — barcha build va paketlarda bitta: Dell P2314H 23" (dub12, CC BY 4.0, o'zgartirilgan, logotipsiz —
+//   public/models/devices/, paket dell-monitor). panel — devices/catalog.json computerScreen.display (devices.mjs GLB'ning
+//   "screen" yuzasidan hisoblaydi; test tenglikni tekshiradi): markaz balandligi y va z (model lokal, old tomon −Z), eni,
+//   qiya balandligi, qiyaligi (tepa orqaga, rad).
+// Klaviatura/sichqoncha to'plami personaj paketiga bog'liq (DEVICE_SETS):
+//   kenney — sukut, Kenney Furniture Pack (CC0, tijoriy build uchun toza): klaviatura 44×14 sm, sichqoncha 7×11 sm;
 //   fab — OW paketi (pack.json "devices", public/models/ow/devices/catalog.json "set"): Fab Office Worker 2 (CC BY, notijoriy):
-//         monitor 58 sm (24"), klaviatura 46×16 sm, sichqoncha 7×9 sm.
-// panel — catalog.json computerScreen.display (furniture.mjs GLB'ning "screen" yuzasidan hisoblaydi; test tenglikni tekshiradi):
-//   markaz balandligi y va z (model lokal, old tomon −Z), eni, qiya balandligi, qiyaligi (tepa orqaga, rad).
+//         klaviatura 46×16 sm, sichqoncha 7×9 sm.
+export const MONITOR = Object.freeze({
+  computerScreen: { size: [0.554, 0.438, 0.175], at: [0, 1.0] },
+  panel: { y: 0.2695, z: -0.064, w: 0.5226, h: 0.3058, tilt: 0.0873 },
+});
 export const DEVICE_SETS = Object.freeze({
   kenney: {
-    computerScreen:   { size: [0.616, 0.461, 0.163], at: [0, 1.0] },
+    ...MONITOR,
     computerKeyboard: { size: [0.442, 0.032, 0.139], at: [0, 0.6] },
     computerMouse:    { size: [0.066, 0.031, 0.113], at: [-0.3, 0.6] },   // o'ng qo'l tomoni
-    panel: { y: 0.2686, z: 0.0001, w: 0.5945, h: 0.3664, tilt: 0.1396 },
   },
   fab: {
-    computerScreen:   { size: [0.583, 0.374, 0.1], at: [0, 1.0] },
+    ...MONITOR,
     computerKeyboard: { size: [0.459, 0.013, 0.157], at: [0, 0.6] },
     computerMouse:    { size: [0.071, 0.025, 0.093], at: [-0.29, 0.6] },
-    panel: { y: 0.2214, z: 0.0143, w: 0.5471, h: 0.2872, tilt: 0.1513 },
   },
 });
 export const DEVICE_MODELS = ["computerScreen", "computerKeyboard", "computerMouse"];
+// Personaj paketidan keladigan qurilmalar (monitor — MONITOR, hamma uchun umumiy)
+export const PACK_DEVICE_MODELS = ["computerKeyboard", "computerMouse"];
 // Sukut to'plam (kenney) bilan to'liq ish joyi — eski import'lar va testlar uchun
 export const DEVICES = {
   desk:             { size: [1.44, 0.753, 0.769], at: [0, 0.83] },
