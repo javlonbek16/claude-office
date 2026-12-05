@@ -140,6 +140,8 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     assert.equal((await ent("b")).seats, 3);                        // o'rin limiti sotib olingan seats'dan
     assert.equal(await apply("evt_b1s", new Date(), null, "sub_B", "team", "active", null, 7), "applied");
     assert.equal((await ent("b")).seats, 7);
+    assert.equal(await apply("evt_b1n", new Date(), null, "sub_B", "team", "active", null, null), "applied");
+    assert.equal((await ent("b")).seats, 3);                        // seats kelmasa — tarif qiymati (DB-arch m1)
     assert.deepEqual(await inv(ib).then((x) => [x.status, x.provider_subscription_id]), ["paid", "sub_B"]);
     // A invoice'i + B obunasi → rejected, ikkalasi o'zgarmaydi
     const ia = await createInvoice("a", "paddle", { currency: "USD" });
@@ -437,6 +439,29 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
         assert.equal((await txn("txn_create", "payme", "l3-co", open, 12000000, new Date())).o_result, "invoice_closed");
       }
     }
+
+    // DB-arch I1: renewal_begin → suspend → txn_perform → invoice_closed va ops_alert (pul yechilgan bo'lishi mumkin)
+    const listener = await env.client("co_billing");
+    const alerts = [];
+    listener.on("notification", (n) => { if (n.channel === "ops_alert") alerts.push(JSON.parse(n.payload)); });
+    await listener.query("LISTEN ops_alert");
+    await makeTenant("o");
+    await paymeSubscribe("o");
+    await saveCard("o");
+    await makeDue("o");
+    const [go] = await claim();
+    assert.equal((await txn("renewal_begin", go.o_invoice_id, "rcpt_o1")).o_result, "created");
+    await m("UPDATE app.workspaces SET status = 'suspended', status_reason = 'abuse', status_changed_by_kind = 'operator' WHERE id = $1", [T.o.tenant]);
+    const po = await txn("txn_perform", "payme", "rcpt_o1");
+    assert.deepEqual([po.o_result, po.o_state], ["invoice_closed", "created"]);
+    for (let i = 0; i < 50 && !alerts.some((a) => a.ext_id === "rcpt_o1"); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(alerts.find((a) => a.ext_id === "rcpt_o1"),
+      { kind: "billing.charged_closed", provider: "payme", ext_id: "rcpt_o1", tenant_id: T.o.tenant });
+    // revoke tirik tranzaksiyali processing renewal'ni void qilmaydi (pul yo'lda)
+    const pmO = (await m("SELECT id FROM billing.payment_methods WHERE tenant_id = $1 AND revoked_at IS NULL", [T.o.tenant]))[0].id;
+    await m("UPDATE app.workspaces SET status = 'active', status_reason = NULL WHERE id = $1", [T.o.tenant]);
+    await asUser("o", "SELECT billing.revoke_payment_method($1)", [pmO]);
+    assert.equal((await inv(go.o_invoice_id)).status, "processing");
 
     // DB-arch M4: birinchi bog'lanish faqat active/trial'da — canceled hodisa invoice'ni yopmaydi
     await makeTenant("n");

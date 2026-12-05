@@ -210,15 +210,22 @@ GRANT CREATE ON SCHEMA billing, app TO co_auth;
 SET ROLE co_auth;
 
 -- Tenantning kutilayotgan yangilashlari void: scheduled va tirik tranzaksiyasiz processing (worker claim qilgan, lekin hali
--- yechmagan — renewal_begin keyin invoice_closed oladi). Tirik tranzaksiyali processing'ga tegilmaydi (pul yo'lda)
+-- yechmagan — renewal_begin keyin invoice_closed oladi). Tirik tranzaksiyali processing'ga tegilmaydi (pul yo'lda).
+-- Ikki qadam (DB-arch I1): avval qatorlar FOR UPDATE bilan olinadi (renewal_begin tugashini kutadi), keyin ALOHIDA buyruq
+-- yangi snapshot bilan NOT EXISTS'ni tekshiradi — bitta UPDATE'da EPQ subquery'ni eski snapshot bilan o'qib, endigina
+-- yaratilgan tirik tranzaksiyani ko'rmay void qilishi mumkin edi
 CREATE FUNCTION billing._void_renewals(p_tenant uuid)
   RETURNS void
-  LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
+BEGIN
+  PERFORM 1 FROM billing.invoices i
+   WHERE i.tenant_id = p_tenant AND i.kind = 'renewal' AND i.status IN ('scheduled', 'processing')
+   ORDER BY i.id FOR UPDATE;
   UPDATE billing.invoices i SET status = 'void', locked_until = NULL
    WHERE i.tenant_id = p_tenant AND i.kind = 'renewal' AND i.status IN ('scheduled', 'processing')
-     AND NOT EXISTS (SELECT 1 FROM billing.transactions x WHERE x.invoice_id = i.id AND x.state IN ('created', 'performed'))
-$$;
+     AND NOT EXISTS (SELECT 1 FROM billing.transactions x WHERE x.invoice_id = i.id AND x.state IN ('created', 'performed'));
+END $$;
 
 -- Workspace tirik (qatori bor va o'chirilmagan) — MoR webhook uchun (suspended'da ham obuna qayd etiladi)
 CREATE FUNCTION billing._ws_live(p_tenant uuid)
@@ -258,7 +265,8 @@ DECLARE
   v_same    boolean;
   v_old_eff text;
   v_eff     text;
-  v_seats   integer := coalesce(p_seats, 1);
+  -- seats kelmasa (Paddle quantity yo'q) — tarif qiymati (Team 3), aks holda 1 (DB-arch m1)
+  v_seats   integer := coalesce(p_seats, (SELECT pl.value::integer FROM app.plan_limits pl WHERE pl.plan = p_plan AND pl.key = 'seats'), 1);
 BEGIN
   SELECT * INTO s FROM app.subscriptions x WHERE x.tenant_id = p_tenant FOR UPDATE;
   IF NOT FOUND THEN RETURN 'rejected'; END IF;              -- workspace purge qilingan
@@ -636,6 +644,12 @@ BEGIN
   END IF;
   -- invoice yopilgan yoki workspace o'chirilgan/suspended → bajarilmaydi (state 'created' qoladi); hub/provayder bekor qiladi
   IF inv.status NOT IN ('open', 'scheduled', 'processing') OR NOT billing._ws_payable(inv.tenant_id) THEN
+    -- renewal'da pul kartadan allaqachon yechilgan bo'lishi mumkin (receipts.pay → txn_perform) — hub refund yoki qo'lda
+    -- ko'rish navbatiga qo'yadi (DB-arch I1)
+    IF inv.kind = 'renewal' THEN
+      PERFORM pg_notify('ops_alert', jsonb_build_object('kind', 'billing.charged_closed', 'provider', p_provider,
+                                                        'ext_id', p_ext_id, 'tenant_id', inv.tenant_id)::text);
+    END IF;
     SELECT * INTO o_result, o_id, o_invoice_id, o_state, o_created_at, o_performed_at, o_canceled_at, o_reason
       FROM billing._txn_out('invoice_closed', t);
     RETURN;
