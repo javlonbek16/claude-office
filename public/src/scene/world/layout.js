@@ -26,7 +26,7 @@ export const ROOM_H = 3, WALL_T = 0.2, SILL = 0.9, WIN_TOP = 2.4;
 //   qiya balandligi, qiyaligi (tepa orqaga, rad).
 // Klaviatura/sichqoncha to'plami personaj paketiga bog'liq (DEVICE_SETS):
 //   kenney — sukut, Kenney Furniture Pack (CC0, tijoriy build uchun toza): klaviatura 44×14 sm, sichqoncha 7×11 sm;
-//   fab — OW paketi (pack.json "devices", public/models/ow/devices/catalog.json "set"): Fab Office Worker 2 (CC BY, notijoriy):
+//   fab — OW paketi (pack.json "devices", public/models/ow/devices/catalog.json "set"): paket mesh'idan ajratilgan (notijoriy, pack.json "license"):
 //         klaviatura 46×16 sm, sichqoncha 7×9 sm.
 export const MONITOR = Object.freeze({
   computerScreen: { size: [0.554, 0.438, 0.175], at: [0, 1.0] },

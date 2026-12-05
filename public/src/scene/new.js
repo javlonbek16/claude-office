@@ -264,7 +264,7 @@ export function createScene(container, opts = {}) {
   })();
 
   // Odamlar — personaj paketi (ADR-0029, public/packs/<id>/pack.json). Tanlov: opts.characters (URL ?chars=<id>) →
-  // packs/index.json "active" → sukut quaternius-ubc (Quaternius UBC, CC0). OW (Fab, shaxsiy, notijoriy) faqat aniq yoqilganda;
+  // packs/index.json "active" → sukut quaternius-ubc (Quaternius UBC, CC0). ixtiyoriy ow paketi (shaxsiy, notijoriy) faqat aniq yoqilganda;
   // paket topilmasa yoki yuklanmasa — UBC. Faol paket manifesti: "pack" hodisasi va stats().pack (credits oynasi uchun).
   // dev: opts.owUrl / opts.owFemaleUrl — "url,url" (OW paketida sukut ro'yxat o'rniga); opts.ow === false — doim UBC (eski ?ow=0)
   async function loadPeople() {
