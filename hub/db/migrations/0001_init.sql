@@ -337,7 +337,9 @@ CREATE TABLE billing.archive (
 
 -- ── Grant'lar (§1, §3). Hech qanday sukut grant'i yo'q — har biri shu yerda aniq ─────────────────────────────────────
 -- co_app: faqat app jadvallari; auth/billing jadvallariga huquq yo'q
-GRANT SELECT, UPDATE (name, deleted_at, purge_after) ON app.workspaces TO co_app;
+-- deleted_at/purge_after co_app'ga berilmaydi: o'chirish va tiklash faqat app.delete_workspace/restore_workspace orqali
+-- (vaqtni DB qo'yadi, 30 kunlik kutishni aylanib o'tib bo'lmaydi — security O'rta-2)
+GRANT SELECT, UPDATE (name) ON app.workspaces TO co_app;
 GRANT SELECT, UPDATE (role), DELETE ON app.memberships TO co_app;
 GRANT SELECT, INSERT, UPDATE (revoked_at) ON app.invitations TO co_app;
 GRANT SELECT (tenant_id, id, name, os, connector_version, scopes, write_enabled_local, paired_by, paired_at, last_seen_at,
@@ -357,13 +359,12 @@ GRANT SELECT ON app.plan_limits TO co_app, co_auth;
 -- co_auth: auth.* va billing.events — o'qish/yozish (DELETE yo'q); app — §3 ro'yxati, ustun darajasida
 GRANT SELECT, INSERT, UPDATE ON auth.users, auth.user_identities, auth.recovery_codes, auth.magic_links, auth.sessions,
       auth.device_pairings, auth.auth_events, auth.rate_limits, billing.events TO co_auth;
-GRANT SELECT (tenant_id, id, token_hash, scopes, revoked_at, frozen_at), INSERT, UPDATE (token_hash) ON app.devices TO co_auth;
-GRANT SELECT (tenant_id, id, token_hash, password_hash, expires_at, revoked_at), UPDATE (last_opened_at) ON app.guest_links TO co_auth;
-GRANT SELECT (tenant_id, id, email, role, token_hash, expires_at, accepted_at, revoked_at), UPDATE (accepted_at) ON app.invitations TO co_auth;
+GRANT SELECT (tenant_id, id, token_hash, scopes, revoked_at, frozen_at), INSERT, UPDATE (token_hash, revoked_at) ON app.devices TO co_auth;
+GRANT SELECT (tenant_id, id, token_hash, password_hash, expires_at, revoked_at), UPDATE (last_opened_at, revoked_at) ON app.guest_links TO co_auth;
+GRANT SELECT (tenant_id, id, email, role, token_hash, expires_at, accepted_at, revoked_at), UPDATE (accepted_at, revoked_at) ON app.invitations TO co_auth;
 GRANT SELECT, INSERT ON app.memberships TO co_auth;
--- workspaces UPDATE(name) faqat SELECT ... FOR UPDATE lock'i uchun (PG kamida bitta ustunda UPDATE talab qiladi);
--- haqiqiy UPDATE'ni RLS WITH CHECK (false) to'xtatadi
-GRANT SELECT (id, name, created_at, deleted_at), INSERT, UPDATE (name) ON app.workspaces TO co_auth;
+-- workspaces UPDATE(deleted_at, purge_after): delete/restore_workspace va limit tekshiruvlaridagi FOR UPDATE lock'i uchun
+GRANT SELECT (id, name, created_at, deleted_at, purge_after), INSERT, UPDATE (deleted_at, purge_after) ON app.workspaces TO co_auth;
 GRANT SELECT (tenant_id, provider, provider_subscription_id), INSERT ON app.subscriptions TO co_auth;
 GRANT SELECT (tenant_id, key, value, valid_until), INSERT ON app.entitlements TO co_auth;
 GRANT INSERT ON app.audit_log TO co_auth;
@@ -460,7 +461,7 @@ END $$;
 CREATE POLICY auth_update ON app.invitations FOR UPDATE TO co_auth USING (true) WITH CHECK (true);
 CREATE POLICY auth_update ON app.devices FOR UPDATE TO co_auth USING (true) WITH CHECK (true);
 CREATE POLICY auth_update ON app.guest_links FOR UPDATE TO co_auth USING (true) WITH CHECK (true);
-CREATE POLICY auth_lock ON app.workspaces FOR UPDATE TO co_auth USING (true) WITH CHECK (false);
+CREATE POLICY auth_update ON app.workspaces FOR UPDATE TO co_auth USING (true) WITH CHECK (true);
 
 -- co_maint: tenant ichidagi tozalash (joriy tenant bilan cheklangan) va auth jadvallarini muddat bo'yicha tozalash
 DO $$
@@ -871,6 +872,53 @@ BEGIN
   VALUES (v_tenant, 'guest', v_link, 'guest.open', 'guest_link', v_link::text, p_ip);
 END $$;
 
+-- Workspace'ni o'chirish / tiklash (US-7, §4, db-schema §5.1): faqat joriy tenantning Owner'i; vaqtni DB qo'yadi
+-- (purge — 30 kundan keyin). O'chirishda o'sha tranzaksiyada qurilma tokenlari, mehmon havolalari va sessiyalari, ochiq
+-- takliflar bekor qilinadi; tiklashda ular qaytmaydi.
+CREATE FUNCTION app.delete_workspace()
+  RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_tenant uuid := app.current_tenant();
+  v_user   uuid := app.current_user();
+BEGIN
+  IF v_tenant IS NULL OR v_user IS NULL OR NOT EXISTS (
+       SELECT 1 FROM app.memberships m WHERE m.tenant_id = v_tenant AND m.user_id = v_user AND m.role = 'owner') THEN
+    RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  UPDATE app.workspaces SET deleted_at = now(), purge_after = now() + interval '30 days'
+   WHERE id = v_tenant AND deleted_at IS NULL;
+  IF NOT FOUND THEN RETURN false; END IF;
+  UPDATE app.devices SET revoked_at = now() WHERE tenant_id = v_tenant AND revoked_at IS NULL;
+  UPDATE app.guest_links SET revoked_at = now() WHERE tenant_id = v_tenant AND revoked_at IS NULL;
+  UPDATE auth.sessions SET revoked_at = now() WHERE guest_tenant_id = v_tenant AND revoked_at IS NULL;
+  UPDATE app.invitations SET revoked_at = now() WHERE tenant_id = v_tenant AND accepted_at IS NULL AND revoked_at IS NULL;
+  INSERT INTO app.audit_log (tenant_id, actor_type, actor_id, action, object_type, object_id)
+  VALUES (v_tenant, 'user', v_user, 'workspace.delete', 'workspace', v_tenant::text);
+  RETURN true;
+END $$;
+
+CREATE FUNCTION app.restore_workspace()
+  RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_tenant uuid := app.current_tenant();
+  v_user   uuid := app.current_user();
+BEGIN
+  IF v_tenant IS NULL OR v_user IS NULL OR NOT EXISTS (
+       SELECT 1 FROM app.memberships m WHERE m.tenant_id = v_tenant AND m.user_id = v_user AND m.role = 'owner') THEN
+    RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  UPDATE app.workspaces SET deleted_at = NULL, purge_after = NULL
+   WHERE id = v_tenant AND deleted_at IS NOT NULL AND purge_after > now();
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO app.audit_log (tenant_id, actor_type, actor_id, action, object_type, object_id)
+  VALUES (v_tenant, 'user', v_user, 'workspace.restore', 'workspace', v_tenant::text);
+  RETURN true;
+END $$;
+
 -- Webhook idempotentligi: yangi hodisa → true
 CREATE FUNCTION billing.record_event(p_provider text, p_event_id text, p_type text)
   RETURNS boolean
@@ -882,9 +930,9 @@ BEGIN
 END $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA auth, billing FROM PUBLIC;
-REVOKE ALL ON FUNCTION app.log_guest_open(inet) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.log_guest_open(inet), app.delete_workspace(), app.restore_workspace() FROM PUBLIC;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth, billing TO co_app;
-GRANT EXECUTE ON FUNCTION app.log_guest_open(inet) TO co_app;
+GRANT EXECUTE ON FUNCTION app.log_guest_open(inet), app.delete_workspace(), app.restore_workspace() TO co_app;
 
 RESET ROLE;
 SET ROLE co_maint;

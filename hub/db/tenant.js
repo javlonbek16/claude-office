@@ -2,12 +2,14 @@
 // Bazaga yagona kirish yo'li (docs/saas/db-schema.md §1). Har chaqiruv — bitta tranzaksiya:
 // BEGIN → set_config('app.tenant_id' / 'app.user_id' / 'app.guest_link_id', …, true) → fn(tx) → COMMIT (xatoda ROLLBACK).
 // set_config(..., true) = SET LOCAL: sozlama tranzaksiya bilan tugaydi, pool'dagi keyingi so'rovga oqmaydi.
-// Sessiya darajasidagi SET/RESET va tranzaksiyani boshqarish fn ichida taqiqlanadi. tenant_id faqat sessiya, qurilma tokeni
+// Sessiya darajasidagi SET/RESET va tranzaksiyani boshqarish fn ichida taqiqlanadi.
+// Ko'p buyruqli matn taqiqlanadi: ';' bor har qanday matn (literal ichidagisi ham) rad etiladi — ';' kerak bo'lsa qiymat
+// parametr ($1) sifatida beriladi. Kontekst nomlari (app.tenant_id …) va set_config ham fn ichida taqiqlangan. tenant_id faqat sessiya, qurilma tokeni
 // yoki mehmon havolasidan (auth.* natijasi) olinadi — klient yuborgan qiymat bu yerga berilmaydi (security P0-2).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORBIDDEN_RE = /^\s*(begin|start|commit|end|rollback|abort|savepoint|release|prepare|set|reset|discard)\b/i;
 // fn ichida kontekstni almashtirish (SET LOCAL / set_config('app.…')) va ko'p buyruqli matn taqiqlanadi (security past-a)
-const CONTEXT_RE = /\bapp\.(tenant_id|user_id|guest_link_id)\b/i;
+const CONTEXT_RE = /\bapp\.(tenant_id|user_id|guest_link_id)\b|\bset_config\b/i;
 
 function uuidOrEmpty(v, what, required) {
   if (v === null || v === undefined) {

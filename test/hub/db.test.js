@@ -204,14 +204,14 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     // ruxsat berilmagan ustunlar: tenant_id ni co_app umuman o'zgartira olmaydi
     await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.devices SET tenant_id = $1 WHERE id = $2", [fx.B.tenant, fx.A.device], /permission denied/);
     await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.workspaces SET id = $1 WHERE id = $2", [fx.B.tenant, fx.A.tenant], /permission denied/);
-    // workspaces: co_app UPDATE faqat ustun darajasida (name, deleted_at, purge_after) — db-schema §9.6-1
-    for (const set of ["region = 'us'", "created_at = now()"]) {
+    // workspaces: co_app UPDATE faqat ustun darajasida, faqat name (db-schema §9.6-1; deleted_at/purge_after — security O'rta-2)
+    for (const set of ["region = 'us'", "created_at = now()", "deleted_at = '2000-01-01'", "purge_after = '2000-01-31'"]) {
       await expectReject(fx.A.tenant, fx.A.user, `UPDATE app.workspaces SET ${set} WHERE id = $1`, [fx.A.tenant], /permission denied/, set);
     }
     const { rows: [wp] } = await mig.query(`SELECT has_table_privilege('co_app', 'app.workspaces', 'UPDATE') AS tbl,
         array(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = 'app.workspaces'::regclass AND a.attnum > 0
                 AND NOT a.attisdropped AND has_column_privilege('co_app', 'app.workspaces', a.attname, 'UPDATE') ORDER BY 1) AS cols`);
-    assert.deepEqual(wp, { tbl: false, cols: ["deleted_at", "name", "purge_after"] });
+    assert.deepEqual(wp, { tbl: false, cols: ["name"] });
     const ok = await db.withTenant(fx.A.tenant, fx.A.user, (tx) => tx.query(...moves[3]));
     // tarif va limitlar co_app uchun faqat o'qish (security O'rta-3)
     for (const sql of ["UPDATE app.subscriptions SET plan = 'team' WHERE tenant_id = $1", "UPDATE app.entitlements SET value = 99 WHERE tenant_id = $1",
@@ -348,7 +348,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
       await assert.rejects(db1.withTenant(fx.A.tenant, null, (tx) => tx.query("COMMIT")), /taqiqlangan/);
       // fn ichida tenantni almashtirish va ko'p buyruqli matn taqiqlangan (security past-a)
       for (const sql of ["SET LOCAL app.tenant_id = '00000000-0000-0000-0000-000000000000'", `SELECT set_config('app.tenant_id', '${fx.B.tenant}', true)`,
-        "select 1 from app.offices; select 2"]) {
+        "select 1 from app.offices; select 2", "SELECT set_config($1, $2, true)"]) {
         await assert.rejects(db1.withTenant(fx.A.tenant, null, (tx) => tx.query(sql)), /taqiqlangan/, sql);
       }
     } finally {
@@ -536,10 +536,32 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await count("SELECT count(*) AS n FROM app.audit_log WHERE tenant_id = $1 AND ip IS NOT NULL", [fx.A.tenant]), 0);
     assert.ok(await count("SELECT count(*) AS n FROM app.audit_log WHERE tenant_id = $1 AND ip IS NOT NULL", [fx.B.tenant]) > 0);
 
-    // 30 kunlik kutishni co_app qisqartira olmaydi (security O'rta-2)
-    await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.workspaces SET deleted_at = now(), purge_after = now() - interval '1 second' WHERE id = $1", [fx.A.tenant], /violates check constraint/);
-    await db.withTenant(fx.A.tenant, fx.A.user, (tx) => tx.query("UPDATE app.workspaces SET deleted_at = now(), purge_after = now() + interval '30 days' WHERE id = $1", [fx.A.tenant]));
+    // 30 kunlik kutishni hech kim qisqartira olmaydi (security O'rta-2): co_app vaqt ustunlariga yoza olmaydi, CHECK ham bor
+    await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.workspaces SET deleted_at = '2000-01-01', purge_after = '2000-01-31' WHERE id = $1", [fx.A.tenant], /permission denied/);
+    await assert.rejects(mig.query("UPDATE app.workspaces SET deleted_at = now(), purge_after = now() WHERE id = $1", [fx.A.tenant]), /violates check constraint/);
+    // o'chirish faqat Owner; viewer (C) — rad
+    const viewerC = (await mig.query("SELECT user_id FROM app.memberships WHERE tenant_id = $1 AND role = 'viewer'", [fx.A.tenant])).rows[0].user_id;
+    await expectReject(fx.A.tenant, viewerC, "SELECT app.delete_workspace()", [], /not allowed/);
+    await expectReject(fx.B.tenant, fx.A.user, "SELECT app.delete_workspace()", [], /not allowed/);
+    const del = async () => db.withTenant(fx.A.tenant, fx.A.user, async (tx) => (await tx.query("SELECT app.delete_workspace() AS r")).rows[0].r);
+    assert.equal(await del(), true);
+    assert.equal(await count("SELECT count(*) AS n FROM app.workspaces WHERE id = $1 AND purge_after BETWEEN now() + interval '29 days 23 hours' AND now() + interval '30 days 1 minute'", [fx.A.tenant]), 1);
     assert.equal(await db.withTenant(fx.A.tenant, null, async (tx) => (await tx.query("SELECT app.purge_workspace() AS r")).rows[0].r), false);
+    // o'chirishda tokenlar va takliflar bekor qilinadi
+    for (const [sql, n] of [["SELECT count(*) AS n FROM app.devices WHERE tenant_id = $1 AND revoked_at IS NULL", 0],
+      ["SELECT count(*) AS n FROM app.guest_links WHERE tenant_id = $1 AND revoked_at IS NULL", 0],
+      ["SELECT count(*) AS n FROM auth.sessions WHERE guest_tenant_id = $1 AND revoked_at IS NULL", 0],
+      ["SELECT count(*) AS n FROM app.invitations WHERE tenant_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL", 0]]) {
+      assert.equal(await count(sql, [fx.A.tenant]), n, sql);
+    }
+    assert.equal(await db.withTenant(fx.A.tenant, fx.A.user, async (tx) => (await tx.query("SELECT app.restore_workspace() AS r")).rows[0].r), true);
+    assert.equal(await count("SELECT count(*) AS n FROM app.workspaces WHERE id = $1 AND deleted_at IS NULL", [fx.A.tenant]), 1);
+    // tiklashda bekor qilingan tokenlar qaytmaydi
+    assert.equal(await count("SELECT count(*) AS n FROM app.devices WHERE tenant_id = $1 AND revoked_at IS NULL", [fx.A.tenant]), 0);
+    assert.equal(await del(), true);
+    // purge_after o'tgach tiklash rad etiladi
+    await mig.query("UPDATE app.workspaces SET deleted_at = now() - interval '31 days', purge_after = now() - interval '1 day' WHERE id = $1", [fx.A.tenant]);
+    assert.equal(await db.withTenant(fx.A.tenant, fx.A.user, async (tx) => (await tx.query("SELECT app.restore_workspace() AS r")).rows[0].r), false);
     await mig.query("UPDATE app.workspaces SET deleted_at = now() - interval '31 days', purge_after = now() - interval '1 day' WHERE id = $1", [fx.A.tenant]);
     assert.equal(await db.withTenant(fx.A.tenant, null, async (tx) => (await tx.query("SELECT app.purge_workspace() AS r")).rows[0].r), true);
     const a1 = await counts(fx.A.tenant);
