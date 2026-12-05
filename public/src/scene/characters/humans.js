@@ -7,8 +7,6 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { loadGLB } from "../assets.js";
 import { addAccessories } from "./accessories.js";
-import { makeHumanOW } from "./humans-ow.js";
-import { owRoleLook } from "./ow-roles.js";
 
 // O'tirish animatsiyasida chanoq ildizdan 0.33 m orqada va stul o'rindig'i ~7 sm balandroq
 export const SIT_BACK = 0.331, SIT_LIFT = 0.07;
@@ -367,11 +365,12 @@ function bindTo(src, bones, material, parent) {
  * @param shirt ko'ylak rangi (xodimning shaxsiy rangi)
  */
 export function makeHuman(kit, look, shirt, seed = 0, role = "") {
-  // Office Worker (Fab): asos seed bo'yicha, kiyim ranglari rol jadvalidan (ow-roles.js, TA-2)
+  // Office Worker (Fab): asos seed bo'yicha, kiyim ranglari rol jadvalidan (ow-roles.js, TA-2). Quruvchi kit'da keladi
+  // (humans-ow.js loadOWKits → makeOW): OW kodi bu yerda statik import qilinmaydi, tijoriy build'da yo'q
   const female = look.style === "long" || look.style === "bun";
-  if (kit.ow && kit.ow.length) {
+  if (kit.ow && kit.ow.length && kit.makeOW) {
     const fb = female && kit.owF && kit.owF.length;    // ayol asosi bo'lmasa — erkak asosda (rol ranglari bilan)
-    return makeHumanOW(owBaseFor(fb ? kit.owF : kit.ow, seed), look, shirt, owRoleLook(role, seed), !!fb, seed);
+    return kit.makeOW(owBaseFor(fb ? kit.owF : kit.ow, seed), look, shirt, role, !!fb, seed);
   }
   const model = SkeletonUtils.clone(female ? kit.female : kit.male);
   const root = new THREE.Group();

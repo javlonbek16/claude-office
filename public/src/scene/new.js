@@ -19,7 +19,6 @@ import { logoTexture } from "./world/textures.js";
 import { normalizeBrand, brandVisible, checkLogoBlob, LOGO_MAX_PX } from "./world/brand.js";
 import { createFurnitureMaterials, loadFurniture, buildFurniture, bakeFloorAO } from "./props/furniture.js";
 import { loadHumanKit } from "./characters/humans.js";
-import { loadOWKits, OW_FILES } from "./characters/humans-ow.js";
 import { createAgents } from "./characters/agents.js";
 import { isLead } from "./characters/looks.js";
 import { createRings, createDiamonds, createSleepZ, createBlobs, createSelection, createScreens, createRackLeds, createHelpers, createEnvelopes } from "./fx/indicators.js";
@@ -274,6 +273,8 @@ export function createScene(container, opts = {}) {
       const base = opts.owBase ?? packRoot + m.base;
       const list = (v, names) => (v ? String(v).split(",").filter(Boolean) : names.map((n) => `${base}${n}.glb`));
       try {
+        // OW kodi dinamik: faqat shu paket faol bo'lganda yuklanadi, tijoriy build'da fayl yo'q (build.sh --commercial)
+        const { loadOWKits, OW_FILES } = await import("./characters/humans-ow.js");
         const kit = await loadOWKits(list(opts.owUrl, OW_FILES.male), list(opts.owFemaleUrl, OW_FILES.female), (l, t) => progress("humans", l, t));
         setPack(m);
         return kit;
