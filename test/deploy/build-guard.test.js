@@ -20,6 +20,8 @@ function sandbox(t) {
   for (const d of [src, home, bin]) fs.mkdirSync(d, { recursive: true });
   fs.copyFileSync(path.join(REPO, "build.sh"), path.join(src, "build.sh"));
   fs.chmodSync(path.join(src, "build.sh"), 0o755);
+  fs.mkdirSync(path.join(src, "tools"));
+  fs.copyFileSync(path.join(REPO, "tools", "build-values.sh"), path.join(src, "tools", "build-values.sh"));
   const marker = path.join(root, "rm-called");
   fs.writeFileSync(path.join(bin, "rm"), `#!/bin/sh\nprintf '%s\\n' "$*" >>"${marker}"\nexit 97\n`, { mode: 0o755 });
   const run = (args, { cwd = root, env = {} } = {}) => {
@@ -129,5 +131,29 @@ test("build.sh: mavjud papka — faqat bo'sh yoki .co-build belgili bo'lsa yozil
     try { r = sb.run([p("locked")]); } finally { fs.chmodSync(p("locked"), 0o755); }
     assert.equal(r.code, 2, r.stderr);
     assert.equal(r.rmCalled, false);
+  }
+});
+
+test("build.sh: build profili qiymatlari deploy.sh bilan bir xil tekshiriladi (CO_BRAND_NAME ≤ 32 kod nuqtasi), rm chaqirilmaydi", (t) => {
+  const sb = sandbox(t);
+  const bad = [
+    [{ CO_BRAND_NAME: "a".repeat(33) }, /CO_BRAND_NAME yaroqsiz — 32 belgidan uzun/],
+    [{ CO_BRAND_NAME: "Ж".repeat(33), LC_ALL: "C" }, /CO_BRAND_NAME yaroqsiz — 32 belgidan uzun/],
+    [{ CO_BRAND_NAME: "😀".repeat(33) }, /CO_BRAND_NAME yaroqsiz — 32 belgidan uzun/],
+    [{ CO_BRAND_NAME: "a\tb" }, /CO_BRAND_NAME yaroqsiz — boshqaruv belgisi bor/],
+    [{ CO_BRAND_ACCENT: "red" }, /CO_BRAND_ACCENT yaroqsiz/],
+    [{ CO_CHARACTER_PACK: "../x" }, /CO_CHARACTER_PACK yaroqsiz/],
+  ];
+  for (const [env, re] of bad) {
+    const r = sb.run([path.join(sb.root, "out")], { env });
+    assert.equal(r.code, 2, `${JSON.stringify(env)}: ${r.stderr}`);
+    assert.match(r.stderr, re);
+    assert.equal(r.rmCalled, false, JSON.stringify(env));
+  }
+  // Chegarada (32 kod nuqtasi, har locale) — qiymat o'tadi, keyingi tekshiruvga (chiqish papkasi himoyasi) yetib boradi
+  for (const env of [{ CO_BRAND_NAME: "Ж".repeat(32), LC_ALL: "C" }, { CO_BRAND_NAME: "😀".repeat(32) }]) {
+    const r = sb.run(["/"], { env });
+    assert.equal(r.code, 2, r.stderr);
+    assert.match(r.stderr, /xavfli, rad etildi/);
   }
 });
