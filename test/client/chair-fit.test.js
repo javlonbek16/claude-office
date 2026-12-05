@@ -25,13 +25,13 @@ test("chairScaleOf: bo'yga monoton, chegaradan chiqmaydi", () => {
   for (let h = 0.8; h <= 1.2; h += 0.01) { const k = chairScaleOf(true, h); assert.ok(k >= prev && k >= 0.8 && k <= 0.94); prev = k; }
 });
 
-test("layout: har ish joyida stul indeksi chairDesk placement'iga ishora qiladi (stul ish joyi orqasida)", () => {
+test("layout: har ish joyida stul indeksi chairOffice placement'iga ishora qiladi (stul ish joyi orqasida)", () => {
   for (const n of [1, 2, 3, 4]) {
     const L = computeLayout(n);
     const seen = new Set();
     for (const st of L.stations) {
       const p = L.placements[st.chair];
-      assert.ok(p && p[0] === "chairDesk", `pod ${n}: stul indeksi ${st.chair}`);
+      assert.ok(p && p[0] === "chairOffice", `pod ${n}: stul indeksi ${st.chair}`);
       assert.ok(Math.hypot(p[1] - st.x, p[2] - st.z) < 0.05, `stul ish joyida (${p[1]}, ${p[2]}) vs (${st.x}, ${st.z})`);
       assert.equal(p[5], 1, "layout'da masshtab sukut — moslash new.js'da");
       assert.ok(!seen.has(st.chair)); seen.add(st.chair);
