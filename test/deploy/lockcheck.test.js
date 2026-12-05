@@ -145,3 +145,37 @@ test("lockcheck: node_modules symlinked to a non-node_modules dir (e.g. /usr) di
   assert.equal(probs.length, 1);
   assert.match(probs[0], /^SYMLINK: @co\/server → /);
 });
+
+test("lockcheck (G.2): extra package present in the current (src) lock at the same version is a note, not an error", (t) => {
+  const dir = srcDir(t, { installed: {
+    "node_modules/ws": "8.23.1", "node_modules/three": "0.171.0", "node_modules/@xterm/xterm": "6.0.0",
+    "node_modules/pg": "8.23.1", "node_modules/pg/node_modules/pg-types": "2.2.0", "node_modules/dt-extra": "1.0.0", "node_modules/dt-old": "1.0.0",
+  } });
+  const src = lock({ ...LEGACY.packages, "node_modules/pg": { version: "8.23.1" }, "node_modules/pg/node_modules/pg-types": { version: "2.2.0" },
+    "node_modules/dt-old": { version: "2.0.0" } });
+  const probs = checkTagLock(LEGACY, dir, src);
+  assert.deepEqual([...probs], [
+    "ORTIQCHA: dt-extra o'rnatilgan, teg lock'ida yo'q",
+    "ORTIQCHA: dt-old o'rnatilgan, teg lock'ida yo'q",
+  ]);
+  assert.deepEqual(probs.notes, [
+    "ESLATMA: pg 8.23.1 — teg ishlatmaydi (joriy lock'da bor)",
+    "ESLATMA: pg/node_modules/pg-types 2.2.0 — teg ishlatmaydi (joriy lock'da bor)",
+  ]);
+  // src lock'siz — avvalgidek hammasi xato
+  assert.equal(checkTagLock(LEGACY, dir).length, 4);
+});
+
+test("lockcheck CLI (G.2): 3rd arg src lock — known extras exit 0 with ESLATMA; unreadable src lock keeps them errors", (t) => {
+  const dir = srcDir(t, { installed: { "node_modules/ws": "8.23.1", "node_modules/three": "0.171.0", "node_modules/@xterm/xterm": "6.0.0", "node_modules/pg": "8.23.1" } });
+  const tagLock = path.join(dir, "tag-lock.json"), srcLock = path.join(dir, "src-lock.json");
+  writeJson(tagLock, LEGACY);
+  writeJson(srcLock, lock({ ...LEGACY.packages, "node_modules/pg": { version: "8.23.1" } }));
+  let r = spawnSync(process.execPath, [LOCKCHECK, tagLock, dir, srcLock], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^ESLATMA: 1 ta ortiqcha paket .*: pg$/m);
+  r = spawnSync(process.execPath, [LOCKCHECK, tagLock, dir, path.join(dir, "nope.json")], { encoding: "utf8" });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /^OGOH: joriy lock o'qilmadi/m);
+  assert.match(r.stdout, /^ORTIQCHA: pg o'rnatilgan, teg lock'ida yo'q$/m);
+});

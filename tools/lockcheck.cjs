@@ -5,6 +5,10 @@
 // E'tiborsiz: workspace papka yozuvlari ("", "server", "public", ...), "link": true (node_modules/@co/*), o'rnatilganlardagi
 // node_modules/@co/* symlinklari (workspace link'lari) — agar manba ildizi ichiga yechilsa; boshqa har qanday symlink, ildizdan
 // tashqariga (yoki yechilmaydigan) @co/* — XATO (SYMLINK). dev yozuvlar versiyasi tekshirilmaydi; optional yo'q bo'lsa — mayli.
+// ORTIQCHA (G.2, 2026-12-05): teg lock'ida yo'q o'rnatilgan paket faqat <src>/package-lock.json (joriy main lock'i) da
+// aynan shu versiyada bo'lsa e'tiborsiz (ESLATMA) — masalan, tegdan keyin qo'shilgan hub workspace'ining pg paketlari.
+// build.sh jonliga faqat ws/xterm/three ni ko'chiradi, shuning uchun bunday paketlar jonliga tushmaydi. src lock'i
+// o'qilmasa yoki paket unda yo'q / boshqa versiyada bo'lsa — avvalgidek XATO (fail-closed: lock'dan tashqari kod kirmasin).
 // Chiqish kodi: 0 — mos, 1 — farq bor (MOS EMAS / YO'Q / ORTIQCHA), 2 — lock o'qilmadi.
 const fs = require("fs"), path = require("path");
 const { readLock } = require("./depcheck.cjs");
@@ -57,8 +61,9 @@ function wsRoot(root) {
 const isInside = (target, base) => target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
 const installedKeys = (root) => scanInstalled(root).keys;
 
-// teg lock'i ↔ <nmRoot>/node_modules; massiv (muammolar) + checked (tekshirilgan paketlar soni)
-function checkTagLock(lock, nmRoot) {
+// teg lock'i ↔ <nmRoot>/node_modules; massiv (muammolar) + checked (tekshirilgan paketlar soni) + notes (ESLATMA:
+// srcLock'da shu versiyada bo'lgan ORTIQCHA paketlar). srcLock — ixtiyoriy (null — har ORTIQCHA xato)
+function checkTagLock(lock, nmRoot, srcLock = null) {
   const probs = [], known = new Set();
   let checked = 0;
   for (const [key, e] of Object.entries(lock.packages)) {
@@ -79,21 +84,35 @@ function checkTagLock(lock, nmRoot) {
   const { keys, links, wsOut } = scanInstalled(nmRoot);
   for (const key of links) probs.push(`SYMLINK: ${key.slice(NM.length)} — faqat node_modules/@co/* workspace link'lariga ruxsat`);
   for (const { key, target, base } of wsOut) probs.push(`SYMLINK: ${key.slice(NM.length)} → ${target} — ${base ?? nmRoot} tashqarisida`);
-  for (const key of keys) if (!known.has(key)) probs.push(`ORTIQCHA: ${key.slice(NM.length)} o'rnatilgan, teg lock'ida yo'q`);
-  return Object.assign(probs, { checked });
+  const notes = [], srcPkgs = (srcLock && srcLock.packages) || {};
+  for (const key of keys) {
+    if (known.has(key)) continue;
+    const label = key.slice(NM.length), se = srcPkgs[key];
+    let v = null;
+    try { v = JSON.parse(fs.readFileSync(path.join(nmRoot, key, "package.json"), "utf8")).version; } catch { /* v = null */ }
+    if (se && !se.link && se.version && v === se.version) notes.push(`ESLATMA: ${label} ${v} — teg ishlatmaydi (joriy lock'da bor)`);
+    else probs.push(`ORTIQCHA: ${label} o'rnatilgan, teg lock'ida yo'q`);
+  }
+  return Object.assign(probs, { checked, notes });
 }
 
 module.exports = { checkTagLock, installedKeys, scanInstalled };
 
 if (require.main === module) {
-  const [lockFile, src] = [process.argv[2], path.resolve(process.argv[3] || ".")];
+  const [lockFile, src, srcLockFile] = [process.argv[2], path.resolve(process.argv[3] || "."), process.argv[4]];
   let lock;
   try { lock = readLock(path.resolve(lockFile || "package-lock.json")); } catch (err) {
     console.log(`XATO: o'qilmadi: ${err.message}`);
     process.exit(2);
   }
-  const probs = checkTagLock(lock, src);
+  // 3-argument — joriy (src) lock; berilmasa ORTIQCHA har doim xato. O'qilmasa — ogohlantirish, ORTIQCHA xato bo'lib qoladi
+  let srcLock = null;
+  if (srcLockFile) {
+    try { srcLock = readLock(path.resolve(srcLockFile)); } catch (err) { console.log(`OGOH: joriy lock o'qilmadi (${err.message}) — ORTIQCHA xato`); }
+  }
+  const probs = checkTagLock(lock, src, srcLock);
   for (const p of probs) console.log(p);
+  if (probs.notes.length) console.log(`ESLATMA: ${probs.notes.length} ta ortiqcha paket joriy lock'da bor, teg ishlatmaydi (jonliga ko'chirilmaydi): ${probs.notes.map((n) => n.split(" ")[1]).join(", ")}`);
   if (!probs.length) { console.log(`OK: teg lock'idagi ${probs.checked} ta runtime paket ${src}/node_modules dagidek`); process.exit(0); }
   console.log(`XATO: ${probs.length} ta farq`);
   process.exit(1);
