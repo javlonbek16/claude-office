@@ -296,3 +296,122 @@ Ko'rik tuzatishlari (database-architect, 05.12; 0002 merge'dan oldin):
 2. ~~O'z taklifini o'zi tasdiqlash~~ — hal (SA, 05.12, decisions.md): MVP'da mumkin, shart: `ops-admin`+ rol, step-up va `pending_actions.self_approved` + audit meta'da `self_approved` belgisi. Beta'da `suspended` va break-glass uchun ikkinchi operator talabi ko'rib chiqiladi.
 3. (devops, Q7) Audit checkpoint off-box joyi (object-lock bucket yoki alohida VM).
 4. (BA) `ops.audit` saqlash muddati (taklif 2 yil) — `operator.md` §10.3 bilan bir savol.
+
+## 10. Billing kengaytmasi — ko'p provayder (M-9d, migratsiya 0003)
+
+> 2026-12-05 · Asos: roadmap v1.4 M-9a–d (Q6: Paddle, Payme, Click — abstraksiya bilan; Lemon Squeezy chiqarildi, decisions.md 024c419), §2.2 billing, §5.1 oxirgi bandi. Iste'molchi: M-9a (yadro), M-9b (MoR adapterlari), M-9c (Payme/Click).
+
+### 10.1 Tamoyillar
+
+- **Bitta yozuvchi:** `app.subscriptions` va `app.entitlements` ga faqat `billing.apply_subscription` yozadi (webhook ham, Payme/Click to'lovi ham, yangilash ham shu orqali). Trial — mavjud `upsert_user` (Free).
+- **Provayder ikki turda:** MoR (`paddle`) — davr va yangilashni provayder boshqaradi, biz webhook'ni qo'llaymiz; to'g'ridan-to'g'ri (`payme`, `click`) — tranzaksiya, saqlangan karta tokeni va yangilash navbati bizda. Turi provayder nomidan kelib chiqadi (ustun emas). Yangi provayder = CHECK'larni almashtiruvchi migratsiya.
+- **Tenant webhook'dan emas, bizning yozuvdan:** birinchi bog'lanish faqat hub yaratgan `billing.invoices` id'si (checkout `custom_data`/`account` ga qo'yiladi, 122 bit tasodifiy) orqali; keyingi hodisalar `(provider, provider_subscription_id)` bo'yicha. Payload'dagi `tenant_id` ga ishonilmaydi.
+- **Karta ma'lumoti yo'q:** faqat provayder tokeni, hub shifrlagan (AES-256-GCM, kalit secret manager'da, `key_id` bilan rotatsiya). DB'da kalit yo'q — dump yoki backup tokenni ochmaydi. Ko'rsatish uchun faqat oxirgi 4 raqam va brend.
+- Moliyaviy yozuvlar (`invoices`, `transactions`) FK'siz `tenant_id` bilan — workspace purge'dan keyin ham buxgalteriya muddati (§8-5) saqlanadi; token (`payment_methods`) esa workspace bilan CASCADE o'chadi.
+
+### 10.2 Jadval o'zgarishlari
+
+`app.subscriptions` (mavjud ustunlar qoladi):
+- `provider` CHECK → `IN ('paddle', 'payme', 'click')` (NOT VALID + VALIDATE). `billing.events.provider` ham shunday.
+- Yangi: `provider_updated_at` (oxirgi qo'llangan hodisa vaqti — tartibsiz kelgan eski webhook e'tiborsiz), `cancel_at_period_end` (bool, sukut false), `payment_method_id` (Payme/Click; FK (tenant_id, payment_method_id) → `billing.payment_methods` ON DELETE SET NULL (payment_method_id)), `period` (`month`/`year`, NULL = free).
+- CHECK: `status IN ('active','grace') → provider IS NOT NULL`; `status = 'grace' → grace_until IS NOT NULL`; `status = 'trial' → trial_ends_at IS NOT NULL`.
+
+`billing.invoices` — buyurtma (checkout) va yangilash navbati bitta jadvalda:
+| Ustun | Izoh |
+|---|---|
+| id uuid PK, tenant_id (FK'siz) | id — Payme `account.invoice_id`, Click `merchant_trans_id`, MoR `custom_data` |
+| kind `checkout`/`renewal`, provider, plan (`pro`/`team`), seats, period, amount_minor (> 0), currency (`^[A-Z]{3}$`) | narx hub beradi (M-9a narx konfiguratsiyasi); renewal oldingi invoice narxini ko'chiradi (narx qulfi) |
+| status `open` → `paid` / `void`; `scheduled` → `processing` → `paid` / `scheduled` / `failed` / `void`; `paid` → `refunded` | `open` — checkout, `scheduled/processing` — faqat renewal; o'tishlar trigger bilan |
+| provider_subscription_id | MoR: birinchi bog'lanishda yoziladi, unikal — bitta invoice bitta obunani ochadi |
+| due_at, attempts (≤ 10), locked_until, last_error (kod, matn emas), created_at, paid_at | navbat: `due_at <= now()` va lease (`locked_until`) tugagan |
+
+Indekslar: navbat — qisman `(due_at) WHERE status IN ('scheduled','processing')` (lease'i tugagan processing ham); tenant tarixi `(tenant_id, created_at DESC)`; tenant'da bitta ochiq renewal — qisman unikal `(tenant_id) WHERE kind = 'renewal' AND status IN ('scheduled','processing')`.
+
+`billing.transactions` — Payme/Click tranzaksiyalari (holat mashinasi):
+| Ustun | Izoh |
+|---|---|
+| id uuid PK, tenant_id (FK'siz), invoice_id → invoices | |
+| provider `payme`/`click`, ext_id (`^[A-Za-z0-9_.:-]{1,100}$`) | **unikal (provider, ext_id)** — idempotentlik |
+| state `created` / `performed` / `canceled` / `canceled_after_perform` | Payme 1/2/-1/-2; Click prepare/complete/xato |
+| amount_minor, currency, provider_time, created_at, performed_at, canceled_at, cancel_reason (int) | CHECK: holat ↔ vaqtlar mosligi (masalan `canceled` → canceled_at va reason NOT NULL, performed_at NULL) |
+
+O'tishlar trigger bilan: `created → performed | canceled`, `performed → canceled_after_perform`; boshqa har o'tish va id/provider/ext_id/invoice_id/amount o'zgarishi → xato. Bitta invoice'da bir vaqtda bitta tirik tranzaksiya: qisman unikal `(invoice_id) WHERE state IN ('created','performed')`.
+
+`billing.payment_methods` — saqlangan to'lov usuli:
+| Ustun | Izoh |
+|---|---|
+| tenant_id FK → workspaces ON DELETE CASCADE, id; PK (tenant_id, id) | |
+| provider `payme`/`click`, token_enc bytea (29–2048 bayt), key_id (`^[a-z0-9-]{1,32}$`) | xom token yoki PAN yo'q |
+| last4 (`^[0-9]{4}$`), brand (`uzcard`/`humo`/`visa`/`mastercard`/`other`), expires_on (date) | ixtiyoriy, faqat ko'rsatish |
+| created_at, created_by, revoked_at | tenant'da bitta faol usul: qisman unikal `(tenant_id) WHERE revoked_at IS NULL` |
+
+### 10.3 Funksiyalar (SECURITY DEFINER, egasi `co_auth`, `search_path = pg_catalog, pg_temp`)
+
+EXECUTE ikki rolga bo'lingan (SA, 05.12): **tenant kontekstli** (withTenant + Owner/Admin) → `co_app`; **tenantsiz** (webhook, Payme/Click callback, yangilash worker'i) → faqat yangi login roli `co_billing` (`bootstrap.sql`, paroli secret manager'da). Sabab: `claim_renewals` barcha tenantlarning `token_enc` ini qaytaradi — hub so'rov yo'lidagi bitta xato/SQL-inj unga yetmasin. 0001 dagi `billing.record_event` ham `co_app` dan olinib `co_billing` ga berildi. `_` bilan boshlanadigan ichki funksiyalar hech kimga ochiq emas.
+
+Yagona yozuvchi `billing._apply(tenant, …)`: subscriptions qatorini `FOR UPDATE` bilan oladi, keyin stale tekshiruvi (webhook ⇄ txn_perform poygasi); boshqa tirik obuna (active/grace yoki provayderli trial) bo'lsa → `rejected`; entitlements qayta hisob (`override` tegilmaydi, Team seats = max(tarif, obuna)); obuna active/grace emas, `cancel_at_period_end` yoki MoR bo'lsa — `scheduled` renewal `void`; plan/holat o'zgarsa `audit_log` `billing.plan` (actor `system`).
+
+`co_app` (tenant kontekstli):
+- `create_invoice(provider, plan, seats, period, currency)` → id. Summa = faol narx × seats (`billing.prices`, so'rovdan emas — SA 38a914c); seats narx qatoridagi min_seats..max_seats (Pro 1..1, Team 3..500); narx yo'q → xato `no_price`. Workspace `active`; tirik obuna bo'lsa rad (`subscription_conflict`), istisno — o'sha Payme/Click obunasini qo'lda uzaytirish (kartasiz mijoz).
+- `list_prices()` → faol narxlar (plan, period, currency, unit_amount_minor); tenant/foydalanuvchi shart emas (tarif sahifasi).
+- `save_payment_method(provider, token_enc, key_id, last4, brand, expires_on)` — eski faol usul bekor, obunaga bog'lanadi, kerak bo'lsa yangilash rejalashtiriladi. `revoke_payment_method(id)` — ochiq renewal `void`.
+- `cancel_subscription(bool)` — Payme/Click davr oxirida to'xtatish/qaytarish (MoR'da → `provider_managed`, bekor qilish provayder API + webhook orqali).
+- `app.delete_workspace()` endi kartalarni bekor qiladi, kutilayotgan renewal'lar (scheduled va tirik tranzaksiyasiz processing) va ochiq checkout'larni `void` qiladi (MoR obunasini provayderda bekor qilish — hub, M-9a).
+
+O'chirilgan yoki suspended workspace (SA fbd91e7, DB-arch H3): `txn_check`/`txn_create`/`txn_perform` → `invoice_closed` (perform qilinmaydi, `created` qoladi — hub/provayder bekor qiladi); `renewal_begin` va `claim_renewals` → `void`. MoR `apply_subscription` o'chirilgan tenant uchun → event yoziladi, `rejected`, `pg_notify('ops_alert')` (suspended'da obuna qayd etiladi). Suspended'dagi ochiq checkout void qilinmaydi (0002 ga tegilmaydi), lekin to'lanmaydi.
+
+Narx katalogi `billing.prices` (plan, period, currency, unit_amount_minor, min_seats, max_seats, active); o'rin entitlement'i sotib olingan `subscriptions.seats` dan (free/trial'da `plan_limits`): global, RLS'siz (`plan_limits` kabi), yozish faqat `co_migrator`, `co_auth` SELECT, `co_app` faqat `list_prices()` orqali. Eski narx o'chirilmaydi — `active = false`; faol narxga qisman unikal (plan, period, currency). 0003 seed'i: Pro $12, Team $20·o'rin, oylik USD. UZS va yillik narxlar — hal bo'lgach alohida migratsiya. Renewal narxni oldingi to'langan invoice'dan oladi (narx qulfi).
+
+`co_billing` (tenantsiz):
+- `apply_subscription(provider, event_id, event_type, event_at, invoice_id, customer_id, subscription_id, plan, status, seats, period, current_period_end, trial_ends_at, grace_until, cancel_at_period_end)` → `applied`/`duplicate`/`stale`/`rejected`. Faqat MoR. Idempotent (`billing.events`); `event_at > now() + 5 daq` → xato. Tenant: avval `(provider, subscription_id)`; topilmasa faqat **ochiq** checkout invoice — birinchi bog'lanishda (faqat status active/trial bo'lsa) invoice `paid` va `provider_subscription_id` yoziladi; to'langan invoice boshqa subscription_id bilan, boshqa tenant/provayder invoice'i → `rejected` (hub alert + refund). `events.result`: ok / ignored (stale) / error (rejected).
+- `txn_check(provider, invoice_id, amount)` — faqat `open` checkout (processing renewal'ni Merchant API orqali to'lab bo'lmaydi). `txn_create(provider, ext_id, invoice_id, amount, provider_time)` → created / exists / mismatch / busy / invoice_closed / amount_mismatch / invoice_not_found. `txn_perform(provider, ext_id)` → performed / already / canceled / not_found / performed_unapplied (pul olindi, obunaga qo'llanmadi — alert + refund); invoice `paid`, davr `greatest(current_period_end, now()) + period`, keyingi renewal (oxirgi to'langan invoice narxi bilan). `txn_cancel(provider, ext_id, reason)` — `created` → `canceled` (invoice ochiq qoladi); `performed` → `canceled_after_perform` (refund): invoice `refunded`, davr `current_period_end − period`, `cancel_at_period_end = true` va kutilayotgan renewal `void` — refund'dan keyin avtomatik yechish yo'q (SA fbd91e7); yangi oxir o'tgan bo'lsa obuna `canceled` (Free limitlari). `txn_get`, `txn_statement(provider, from, to ≤ 31 kun)` (Payme CheckTransaction/GetStatement). Natija shakli: `o_result` + tranzaksiya maydonlari. Lock tartibi: invoice → transaction → subscription.
+- Yangilash: `claim_renewals(limit ≤ 100, lease 1–30 daq)` — muddati kelgan `scheduled` va lease'i tugagan `processing`, `FOR UPDATE SKIP LOCKED`. Yaroqsiz (faol karta yo'q, workspace o'chirilgan/suspended, obuna active/grace emas yoki `cancel_at_period_end`) → `void`; xuddi shu shart `renewal_begin` da invoice lock ostida qayta tekshiriladi (lease ichida o'zgargan bo'lsa yechilmaydi, DB-arch H2); `attempts ≥ 10` → `failed` (oshirilmaydi — zaharli qator partiyani to'xtatmaydi). `renewal_begin(invoice_id, ext_id)` — **kartadan yechishdan OLDIN** `created` tranzaksiya (ext_id = Payme receipt id / Click merchant_trans_id, chaqiruvdan oldin ma'lum). Worker yiqilsa keyingi claim `o_pending_ext_id` ni qaytaradi (karta qaytmaydi, urinish sanalmaydi): hub yangi to'lov qilmaydi, provayderdan holatni tekshirib (Payme `receipts.check`) `txn_perform` yoki `txn_cancel` chaqiradi. Muvaffaqiyat — `txn_perform`; xato — `txn_cancel` + `renewal_failed(invoice_id, error_code, retry_at)` → retry / failed / pending (tirik tranzaksiya bor) ; birinchi xatoda obuna `grace` (`grace_until = current_period_end + 7 kun`). Grace tugagach Free va muzlatish — M-9a (`billing.expire_due`).
+
+Hub (M-9a/b/c) uchun majburiy talablar (security M-9d ko'rigi, 05.12 — DB ularni tekshira olmaydi):
+- Summa DB'da hisoblanadi (`billing.prices` × seats); hub faqat plan/seats/period/currency beradi.
+- Paddle: plan/seats webhook'dagi `price_id` dan aniqlanadi (custom_data'dan emas); `invoice_id` custom_data'ga server tomonida (Paddle API'da transaction yaratib) qo'yiladi — Paddle.js'da mijoz uni o'zgartira oladi.
+- Worker kartadan faqat `renewal_begin` = `created` (yoki o'z ext_id'si bilan `exists`) bo'lganda yechadi; `busy`/`invoice_closed` → yechmaydi.
+- `ops_alert` (`pg_notify`) hodisalarini hub tinglaydi: `billing.charged_closed` (renewal'da pul yechilgan, lekin workspace o'chirilgan/suspended — `txn_perform` = `invoice_closed`) → refund (Payme `receipts.cancel`) yoki qo'lda ko'rish navbati; `billing.performed_unapplied` va `billing.rejected` → alert + refund/ko'rish (DB-arch I1).
+- Paddle webhook'da `quantity` (seats) yuborilsin; kelmasa DB tarif qiymatini oladi (Team 3).
+- Billing funksiyalarida `40P01` (deadlock) va `40001` bo'lsa hub tranzaksiyani qayta urinadi (2–3 marta, kichik jitter): bir tenantga Payme perform va webhook/cancel parallel kelganda lock tartibi (invoice ↔ subscription) to'qnashishi mumkin; PG bittasini bekor qiladi, ma'lumot buzilmaydi (DB-arch, 05.12).
+- `co_app`/`co_billing` uchun `log_parameter_max_length*` = 0 (bootstrap.sql) — xato loglarida shifrlangan token chiqmaydi.
+
+### 10.4 Siyosatlar va grant'lar
+
+- `co_app`, `co_billing`: yangi jadvallarga huquq yo'q, faqat §10.3 bo'yicha EXECUTE.
+- `co_auth` (§5.1 oxirgi bandi): `subscriptions` — SELECT barcha ustunlar, UPDATE (provider, provider_customer_id, provider_subscription_id, plan, status, trial_ends_at, grace_until, current_period_end, seats, period, cancel_at_period_end, payment_method_id, provider_updated_at, updated_at); `entitlements` — UPDATE (value, source, valid_until); ikkalasida `auth_update FOR UPDATE TO co_auth`. Tenant_id UPDATE yo'q. Yangi billing jadvallarida SELECT/INSERT/UPDATE (DELETE yo'q). DELETE hech kimda yo'q (payment_methods faqat workspace CASCADE bilan).
+- `co_maint`: `invoices`/`transactions` ga huquq yo'q (purge ularga tegmaydi). `purge_workspace` → `payment_methods` CASCADE.
+- RLS + FORCE hamma yangi jadvalda, `migrator_all`, `co_auth` buyruq bo'yicha. Katalog testi (§6-5) avtomatik qamraydi.
+
+### 10.5 Migratsiya va rollback
+
+0003 bitta tranzaksiyada: CHECK'lar `NOT VALID` + `VALIDATE`, yangi ustunlar NULL yoki doimiy DEFAULT (PG16 qayta yozishsiz), backfill yo'q (prod'da ma'lumot yo'q; mavjud qatorlar `free`). Rollback: prod ma'lumotidan oldin — oldinga tuzatish yoki yangi jadvallarni DROP; keyin faqat oldinga tuzatish, `invoices`/`transactions` o'chirilmaydi.
+
+### 10.6 Testlar (§6 ga qo'shimcha)
+
+24. Kesishma (§6-11): B obuna id'si bilan `apply_subscription` A ning `subscriptions`/`entitlements` iga tegmaydi; A invoice id'si + B subscription id'si → `rejected`; boshqa provayderdagi invoice → `rejected`.
+25. Idempotentlik: bir event ikki marta → `duplicate`, bitta audit qatori; eski `event_at` → `stale`; `txn_create`/`txn_perform`/`txn_cancel` takrori bir xil natija; ikki parallel `txn_perform` → bitta davr uzayishi; refund davrni qaytaradi.
+26. Holat mashinasi: `canceled → performed`, `created → canceled_after_perform`, ext_id/amount UPDATE → xato; bitta invoice'da ikkinchi tirik tranzaksiya → rad.
+27. Navbat: ikki parallel `claim_renewals` bir invoice'ni olmaydi; `renewal_begin` dan keyin worker yiqilsa qayta claim `o_pending_ext_id` qaytaradi, karta va yangi urinish yo'q; `attempts = 10` → `failed`, partiya to'xtamaydi; suspended / o'chirilgan / `cancel_at_period_end` → `void`.
+28. Huquq: `co_app`/`co_billing` `billing.*` jadvallarini o'qiy olmaydi; tenantsiz funksiyalar faqat `co_billing`, tenant kontekstlilari faqat `co_app`; `co_auth` `subscriptions.tenant_id` ni UPDATE qila olmaydi; `payment_methods` da DELETE hech kimda yo'q; A kontekstida `save_payment_method` faqat A ga yozadi, Member → rad.
+
+### 10.7 Ochiq savollar
+
+1. ~~Narx katalogi~~ — hal (SA, decisions.md 38a914c): DB'da `billing.prices`, summa `create_invoice` ichida hisoblanadi; Paddle price_id — hub konfiguratsiyasida. Ochiq: UZS va yillik narx qiymatlari (BA/foydalanuvchi).
+6. (mahsulot) `paused` workspace'da yangilash davom etadi (hozirgi xatti-harakat) yoki to'xtaydimi?
+2. (BA, Q11) Payme/Click fiskal chek (OFD) id'si — `transactions` ga ustun M-9c da qo'shiladi.
+3. ~~Bir tenant'da MoR va Payme bir vaqtda~~ — hal (SA, 05.12): rad; almashtirish eski obuna active/grace'dan chiqqach.
+4. (M-9c) Payme Subscribe API (`receipts.pay`) Merchant API callback'larini ham chaqiradimi? Chaqirsa, `txn_check`/`txn_create` processing renewal'ni rad etadi — M-9c'da aniqlanib, kerak bo'lsa 0004 bilan moslanadi.
+5. 0003 merge'dan oldin security-engineer ko'rigi (billing token va to'lov yuzasi, SA talabi).
+
+## 11. Juftlash tasdiq oynasi maydonlari (M-3, keyingi bo'sh migratsiya)
+
+> 2026-12-05 · database-architect, backend-developer so'rovi bilan. Asos: decisions.md (SA, 05.12, juftlash), product QM-2.9, roadmap M-3/M-17 qabul mezoni (1)–(3). §10 (M-9d, 0003) bilan bog'liq emas; raqam ketma-ketligi uchun §11.
+
+- `auth.device_pairings` ga ikkita ustun: `requested_device_name` text NULL (1–64 belgi, `[[:cntrl:]]` yo'q va bidi/ko'rinmas belgilar U+200B–U+200F, U+202A–U+202E, U+2066–U+2069 yo'q — `‮` bilan nomni teskari ko'rsatib adashtirishga qarshi) va `requested_os` text NULL (`devices.os` bilan bir xil CHECK: `^[A-Za-z0-9._ -]{1,32}$`). Ikkalasi ham NULL bo'lishi mumkin (eski connector yoki yubormagan holat — UI "noma'lum" deydi). Hub 64 belgigacha qisqartiradi va noto'g'ri belgini olib tashlaydi, DB CHECK — oxirgi to'siq. Qiymatlar connector bildirgani, ishonchli emas (QM-2.9: UI'da "qurilma bildirgan").
+- `auth.pairing_start(device_code_hash, user_code_hash, ip, device_name, os)` — imzo o'zgaradi: migratsiyada eski 3 parametrli funksiya DROP qilinadi, yangisi yaratiladi, `REVOKE … FROM PUBLIC` va `GRANT EXECUTE … TO co_app` qayta yoziladi (overload qoldirilmaydi).
+- Yangi `auth.pairing_preview(user_code_hash, tenant_id)` → requested_device_name, requested_os, requested_ip, created_at, expires_at. Hozir tasdiq oynasi ma'lumotni o'qiydigan yo'l yo'q (`pairing_approve` darhol tasdiqlaydi). Shartlar `pairing_approve` bilan bir xil: joriy foydalanuvchi shu `tenant_id` da Owner/Admin, workspace `active` (§9.7a-2), status `pending`, `expires_at > now()`; aks holda bo'sh (sabab ochilmaydi). "Biror tenantda Owner/Admin" sharti himoya bermaydi — `upsert_user` har yangi foydalanuvchiga Free workspace va Owner rolini beradi; asosiy himoya — rate limit. Tenant, IP joylashuvi va workspace nomini hub o'zi qo'shadi. Kodni sanab chiqishga qarshi hub `pairing_preview` dan oldin approve bilan bir xil `auth.rate_hit` kalitini (foydalanuvchi + IP) chaqiradi (M-17 (2)).
+- `pairing_approve` yaratilgan `devices` qatoriga `name`/`os` ni shu ustunlardan boshlang'ich qiymat sifatida ko'chiradi; connector `hello` keyin yangilaydi.
+- Migratsiya: ikkita NULL ustun (PG16 qayta yozishsiz, jadval kichik), backfill yo'q. Rollback: oldinga tuzatish; ustunlar ma'lumot yo'qotmasdan qoldirilishi mumkin.
+- PII (§4): hostname — "Mashina va ofis nomi" qatori; pairing qatori muddati tugagach 24 soatda `auth.purge_expired` bilan o'chadi, qo'shimcha muddat kerak emas.
+- Testlar: CHECK (65 belgi, boshqaruv belgisi, U+202E, `os` da `;` → xato); preview — boshqa holat/muddati o'tgan/login'siz → bo'sh; eski 3 parametrli `pairing_start` mavjud emas (katalog testi); approve'dan keyin `devices.name/os` to'ldirilgan.
