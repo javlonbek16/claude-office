@@ -88,6 +88,21 @@ for name, o in objs.items():
     while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
     print(f"PART {name:10s} {slot:10s} {tris(me)}")
 
+# Sharnir bloki orqa qopqoq ichiga kirib turadi (asl modelda ham); soddalashtirilgan qopqoq ichidagi uchlari uning sirtidan
+# ~6 mm uzoqda — kontakt tekshiruvi (tools/qa/scene-contact.js D, ≤ 2 mm) buni tirqish deb ko'radi. Qopqoq ichidagi uchlar
+# orqaga (−X) qopqoq sirtiga suriladi: blok qopqoqqa zich tegadi, tashqaridan ko'rinish o'zgarmaydi.
+from mathutils.bvhtree import BVHTree
+SNAP = ("Object_54", "Object_4", Vector((-1, 0, 0)), 0.15)   # blok, qopqoq, yo'nalish, max masofa (asl birlik ≈ 18 mm)
+blk, cov = objs[SNAP[0]].data, objs[SNAP[1]].data
+bvh = BVHTree.FromPolygons([v.co.copy() for v in cov.vertices], [tuple(p.vertices) for p in cov.polygons])
+moved = 0
+for v in blk.vertices:
+    hit, nrm, _, d = bvh.ray_cast(v.co, SNAP[2], SNAP[3])
+    if hit is not None and nrm.dot(SNAP[2]) > 0:   # chiqish yuzi — uch qopqoq ichida
+        v.co = hit; moved += 1
+blk.update()
+print(f"SNAP {SNAP[0]} → {SNAP[1]}: {moved} uch")
+
 # Metr va orientatsiya: eni bezel bo'yicha, old +X → +Y (OBJ eksportida −Z)
 bez = objs["Object_6"]
 ys = [v.co.y for v in bez.data.vertices]

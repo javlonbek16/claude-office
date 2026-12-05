@@ -127,28 +127,6 @@
    ],
    "tris": 1456
   },
-  "computerScreen": {
-   "size": [
-    0.616,
-    0.461,
-    0.163
-   ],
-   "slots": [
-    "graphite",
-    "screen"
-   ],
-   "tris": 72,
-   "display": {
-    "center": [
-     0,
-     0.2686,
-     0.0001
-    ],
-    "w": 0.5945,
-    "h": 0.3664,
-    "tilt": 0.1396
-   }
-  },
   "computerKeyboard": {
    "size": [
     0.442,

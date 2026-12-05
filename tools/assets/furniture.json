@@ -36,7 +36,6 @@
     "desk": { "metal": "graphite" },
     "_comment_chair": "ofis stuli (barcha xodimlar; o'zimiz yasagan, CC0): blender/office_chair.py → src/claude-chairs; metrda, pivot = model kelib chiqishi (Kenney chairDesk pivoti bilan bir xil, o'rindiq 0.458)",
     "chairOffice": { "_src": "claude-chairs", "_unit": 1, "_pivot": "origin" },
-    "computerScreen": { "metalDark": "graphite", "metal": "screen", "_scale": 0.8 },
     "computerKeyboard": { "_scale": [0.8, 0.6, 0.6] },
     "computerMouse": { "_scale": 0.68 },
     "laptop": { "_scale": 0.7 },

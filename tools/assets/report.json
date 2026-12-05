@@ -133,8 +133,8 @@
   }
  },
  "furniture": {
-  "count": 38,
-  "bytes": 151140,
+  "count": 37,
+  "bytes": 147788,
   "files": {
    "desk.glb": {
     "bytes": 4268,
@@ -150,14 +150,6 @@
      "chairOffice_aluminium": 424,
      "chairOffice_fabric": 800,
      "chairOffice_graphite": 232
-    },
-    "clips": []
-   },
-   "computerScreen.glb": {
-    "bytes": 3352,
-    "tris": {
-     "computerScreen_graphite": 70,
-     "computerScreen_screen": 2
     },
     "clips": []
    },
@@ -537,10 +529,10 @@
  },
  "devices": {
   "count": 2,
-  "bytes": 27724,
+  "bytes": 27648,
   "files": {
    "computerScreen.glb": {
-    "bytes": 13256,
+    "bytes": 13180,
     "tris": {
      "computerScreen_aluminium": 169,
      "computerScreen_graphite": 848,
