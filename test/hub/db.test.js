@@ -205,7 +205,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
 
   // ── §6 5 ──
   await t.test("5. catalog: RLS ENABLE+FORCE+policy everywhere; tenant policy USING+WITH CHECK; definer functions locked down", async () => {
-    const ALLOW_NO_RLS = ["app.plan_limits", "meta.schema_migrations"];
+    const ALLOW_NO_RLS = ["app.plan_limits", "meta.schema_migrations", "billing.prices"];
     const { rows: tables } = await mig.query(`
       SELECT c.oid::regclass::text AS t, c.relrowsecurity AS rls, c.relforcerowsecurity AS force,
              (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid)::int AS policies,
@@ -277,12 +277,13 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
   await t.test("6. roles: co_app NOSUPERUSER NOBYPASSRLS owns nothing; co_auth/co_maint NOLOGIN; PUBLIC cannot CREATE", async () => {
     const { rows } = await mig.query("SELECT rolname, rolsuper, rolbypassrls, rolcanlogin, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname LIKE 'co\\_%' ORDER BY 1");
     const r = Object.fromEntries(rows.map((x) => [x.rolname, x]));
-    assert.deepEqual(Object.keys(r), ["co_app", "co_auth", "co_maint", "co_migrator", "co_ops", "co_opsdef"]);
+    assert.deepEqual(Object.keys(r), ["co_app", "co_auth", "co_billing", "co_maint", "co_migrator", "co_ops", "co_opsdef"]);
     for (const x of rows) assert.ok(!x.rolsuper && !x.rolbypassrls && !x.rolcreaterole && !x.rolcreatedb, x.rolname);
     assert.equal(r.co_app.rolcanlogin, true);
     assert.equal(r.co_auth.rolcanlogin, false);
     assert.equal(r.co_maint.rolcanlogin, false);
     assert.equal(r.co_ops.rolcanlogin, true);
+    assert.equal(r.co_billing.rolcanlogin, true);
     assert.equal(r.co_opsdef.rolcanlogin, false);
     const { rows: [own] } = await mig.query(`SELECT
         (SELECT count(*) FROM pg_class WHERE relowner = 'co_app'::regrole)::int
@@ -375,9 +376,11 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     assert.deepEqual(g.map((x) => [x.kind, x.user_id, x.tenant_id, x.guest_link_id]), [["guest", null, fx.A.tenant, fx.A.link]]);
     const gl = await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_guest_link($1)", [h("guest-b")])).rows);
     assert.deepEqual(gl, [{ tenant_id: fx.B.tenant, link_id: fx.B.link, password_hash: null, workspace_status: "active" }]);
-    // webhook idempotentligi
-    assert.equal(await anon(async (tx) => (await tx.query("SELECT billing.record_event('paddle', 'evt_1', 'subscription.updated') AS r")).rows[0].r), true);
-    assert.equal(await anon(async (tx) => (await tx.query("SELECT billing.record_event('paddle', 'evt_1', 'subscription.updated') AS r")).rows[0].r), false);
+    // webhook idempotentligi (0003 dan faqat co_billing; co_app — permission denied)
+    const bill = await env.client("co_billing");
+    assert.equal((await bill.query("SELECT billing.record_event('paddle', 'evt_1', 'subscription.updated') AS r")).rows[0].r, true);
+    assert.equal((await bill.query("SELECT billing.record_event('paddle', 'evt_1', 'subscription.updated') AS r")).rows[0].r, false);
+    await expectReject(null, null, "SELECT billing.record_event('paddle', 'evt_2', 'x')", [], /permission denied/);
     // rate limit hisoblagichi atomik o'sadi
     const hits = [];
     for (let i = 0; i < 3; i++) hits.push(await anon(async (tx) => (await tx.query("SELECT auth.rate_hit('ip:1', 900) AS n")).rows[0].n));

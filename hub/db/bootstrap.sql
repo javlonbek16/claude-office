@@ -58,3 +58,21 @@ ALTER ROLE co_ops SET log_parameter_max_length_on_error = 0;
 ALTER ROLE co_ops SET log_min_duration_statement = -1;
 ALTER ROLE co_ops SET log_statement = 'none';
 ALTER ROLE co_ops SET auto_explain.log_parameter_max_length = 0;
+
+-- ── billing (db-schema §10, M-9d) ────────────────────────────────────────────────────────────────────────────────────
+-- co_billing: faqat billing worker (yangilash navbati) va provayder webhook/callback endpoint'lari. Tenantsiz billing.*
+-- funksiyalariga EXECUTE faqat shu rolda — hub so'rov yo'lidagi xato (co_app) barcha tenantlarning tokenlariga yetmaydi.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'co_billing') THEN
+    CREATE ROLE co_billing LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+  END IF;
+  ALTER ROLE co_billing LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO co_billing', current_database());
+END $$;
+-- Xato loglarida parametrlar (shifrlangan karta tokeni — save_payment_method co_app'da, claim natijasi co_billing'da) chiqmasin
+-- (security M-9d past-ii). SUSET: admin qo'yadi
+ALTER ROLE co_billing SET log_parameter_max_length = 0;
+ALTER ROLE co_billing SET log_parameter_max_length_on_error = 0;
+ALTER ROLE co_app SET log_parameter_max_length = 0;
+ALTER ROLE co_app SET log_parameter_max_length_on_error = 0;
