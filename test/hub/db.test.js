@@ -10,21 +10,14 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const ADMIN_URL = process.env.CO_TEST_PG_ADMIN_URL;
-const SKIP = ADMIN_URL ? false : "CO_TEST_PG_ADMIN_URL berilmagan (npm run test:hub-db)";
+const { SKIP, createTestDb } = require("./pg-env.js");
 const DB = "co_m1b_test";
 
-const { migrate, bootstrap, readMigrations, plan, MIGRATIONS_DIR } = require("../../hub/db/migrate.js");
+const { migrate, readMigrations, plan, MIGRATIONS_DIR } = require("../../hub/db/migrate.js");
 const { createDb } = require("../../hub/db/tenant.js");
 
 const h = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const rnd = () => crypto.randomBytes(32);
-
-function urlFor(user, password, db = DB) {
-  const u = new URL(ADMIN_URL);
-  u.username = user; u.password = password; u.pathname = `/${db}`;
-  return u.toString();
-}
 
 // ── runner: DB'siz birlik testlari ───────────────────────────────────────────────────────────────────────────────────
 test("plan: applied file changed / missing / out-of-order → error; otherwise pending list", () => {
@@ -50,37 +43,17 @@ test("withTenant: rejects non-uuid tenant/user and missing tenant before touchin
 
 // ── DB testlari ──────────────────────────────────────────────────────────────────────────────────────────────────────
 test("hub DB (postgres)", { skip: SKIP }, async (t) => {
-  const { Client, Pool } = require("pg");
-  const admin = new Client({ connectionString: ADMIN_URL });
-  await admin.connect();
-  await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
-  await admin.query(`CREATE DATABASE ${DB}`);
-  await admin.end();
-
-  const adminDb = new Client({ connectionString: urlFor(new URL(ADMIN_URL).username, decodeURIComponent(new URL(ADMIN_URL).password)) });
-  await adminDb.connect();
-  const migPw = crypto.randomBytes(12).toString("hex"), appPw = crypto.randomBytes(12).toString("hex");
-  await bootstrap({ client: adminDb });
-  await bootstrap({ client: adminDb }); // qayta yuritish xavfsiz
-  await adminDb.query(`ALTER ROLE co_migrator PASSWORD '${migPw}'; ALTER ROLE co_app PASSWORD '${appPw}'`);
-
-  const mig = new Client({ connectionString: urlFor("co_migrator", migPw) });
-  await mig.connect();
-  const appPool = new Pool({ connectionString: urlFor("co_app", appPw), max: 6 });
-  const db = createDb(appPool);
-  const clients = [];
-  const rawApp = async () => { const c = new Client({ connectionString: urlFor("co_app", appPw) }); await c.connect(); clients.push(c); return c; };
-  t.after(async () => {
-    for (const c of clients) await c.end().catch(() => {});
-    await appPool.end(); await mig.end(); await adminDb.end();
-  });
+  const { Pool } = require("pg");
+  const env = await createTestDb(t, DB);
+  const { adminDb, mig, db } = env;
+  const rawApp = () => env.client("co_app");
 
   // ── 0. Migratsiya: toza o'tadi, ikkinchi marta hech narsa qilmaydi ──
   await t.test("migrate: applies on empty DB, second run is a no-op; superuser refused; changed file stops runner", async () => {
-    assert.deepEqual(await migrate({ client: mig }), ["0001_init.sql"]);
+    assert.deepEqual(await migrate({ client: mig }), readMigrations().map((f) => f.file));
     assert.deepEqual(await migrate({ client: mig }), []);
     const { rows } = await mig.query("SELECT version, name, length(sha256) AS l FROM meta.schema_migrations");
-    assert.deepEqual(rows, [{ version: 1, name: "init", l: 64 }]);
+    assert.deepEqual(rows.slice(0, 2), [{ version: 1, name: "init", l: 64 }, { version: 2, name: "ops", l: 64 }]);
     await assert.rejects(migrate({ client: adminDb }), /superuser/);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "co-mig-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -266,14 +239,18 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     await pc.query("ROLLBACK");
     assert.match(plan1, /Index Cond: \(tenant_id = \(NULLIF\(current_setting\('app\.tenant_id'::text, true\), ''::text\)\)::uuid\)/, plan1);
     assert.doesNotMatch(plan1, /current_tenant/, plan1);
-    // Mehmon RESTRICTIVE siyosatlari ro'yxat bo'yicha emas: tenant_id'li har app jadvalida (va workspaces'da) to'rttasi bor
+    // Mehmon va holat (0002) RESTRICTIVE siyosatlari ro'yxat bo'yicha emas: tenant_id'li har app jadvalida (va workspaces'da) hammasi bor
     const { rows: gp } = await mig.query(`
       SELECT c.relname AS t, array(SELECT p.polname::text FROM pg_policy p WHERE p.polrelid = c.oid AND NOT p.polpermissive
                                     AND 'co_app'::regrole = ANY (p.polroles) ORDER BY 1) AS pols
         FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace AND c.relkind = 'r'
          AND (c.relname = 'workspaces' OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id'))`);
     assert.ok(gp.length >= APP_TABLES.length);
-    for (const r of gp) assert.deepEqual(r.pols, ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read"], r.t);
+    for (const r of gp) {
+      const guest = ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read"];
+      // audit_log holat bo'yicha hech qachon bloklanmaydi (0002, architect delta)
+      assert.deepEqual(r.pols, r.t === "audit_log" ? guest : [...guest, "status_no_delete", "status_no_insert", "status_no_update"], r.t);
+    }
     // Ko'rinishlar (view) RLS'ni chetlab o'tadi — bizning sxemalarda bo'lmasin
     const { rows: views } = await mig.query("SELECT c.oid::regclass::text AS v FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') AND n.nspname IN ('app', 'auth', 'billing', 'meta')");
     assert.deepEqual(views, []);
@@ -300,11 +277,13 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
   await t.test("6. roles: co_app NOSUPERUSER NOBYPASSRLS owns nothing; co_auth/co_maint NOLOGIN; PUBLIC cannot CREATE", async () => {
     const { rows } = await mig.query("SELECT rolname, rolsuper, rolbypassrls, rolcanlogin, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname LIKE 'co\\_%' ORDER BY 1");
     const r = Object.fromEntries(rows.map((x) => [x.rolname, x]));
-    assert.deepEqual(Object.keys(r), ["co_app", "co_auth", "co_maint", "co_migrator"]);
+    assert.deepEqual(Object.keys(r), ["co_app", "co_auth", "co_maint", "co_migrator", "co_ops", "co_opsdef"]);
     for (const x of rows) assert.ok(!x.rolsuper && !x.rolbypassrls && !x.rolcreaterole && !x.rolcreatedb, x.rolname);
     assert.equal(r.co_app.rolcanlogin, true);
     assert.equal(r.co_auth.rolcanlogin, false);
     assert.equal(r.co_maint.rolcanlogin, false);
+    assert.equal(r.co_ops.rolcanlogin, true);
+    assert.equal(r.co_opsdef.rolcanlogin, false);
     const { rows: [own] } = await mig.query(`SELECT
         (SELECT count(*) FROM pg_class WHERE relowner = 'co_app'::regrole)::int
       + (SELECT count(*) FROM pg_proc WHERE proowner = 'co_app'::regrole)::int
@@ -325,7 +304,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
 
   // ── §6 7 ──
   await t.test("7. pool leak: after a tenant-A transaction the same connection without settings sees 0 rows", async () => {
-    const pool1 = new Pool({ connectionString: urlFor("co_app", appPw), max: 1 });
+    const pool1 = new Pool({ connectionString: env.url("co_app"), max: 1 });
     const db1 = createDb(pool1);
     try {
       const pids = [];
@@ -359,7 +338,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
   // ── §6 8 ──
   await t.test("8. functions: resolve_device per tenant, revoked → empty; no direct auth/billing access; cross-tenant approve rejected", async () => {
     const dev = await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_device($1)", [h("tok-b")])).rows);
-    assert.deepEqual(dev, [{ tenant_id: fx.B.tenant, device_id: fx.B.device, scopes: ["read"] }]);
+    assert.deepEqual(dev, [{ tenant_id: fx.B.tenant, device_id: fx.B.device, scopes: ["read"], workspace_status: "active" }]);
     await db.withTenant(fx.B.tenant, fx.B.user, (tx) => tx.query("UPDATE app.devices SET revoked_at = now() WHERE id = $1", [fx.B.device]));
     assert.deepEqual(await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_device($1)", [h("tok-b")])).rows), []);
     await db.withTenant(fx.B.tenant, fx.B.user, (tx) => tx.query("UPDATE app.devices SET revoked_at = NULL WHERE id = $1", [fx.B.device]));
@@ -395,7 +374,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     const g = await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_session($1)", [h("gsess-a")])).rows);
     assert.deepEqual(g.map((x) => [x.kind, x.user_id, x.tenant_id, x.guest_link_id]), [["guest", null, fx.A.tenant, fx.A.link]]);
     const gl = await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_guest_link($1)", [h("guest-b")])).rows);
-    assert.deepEqual(gl, [{ tenant_id: fx.B.tenant, link_id: fx.B.link, password_hash: null }]);
+    assert.deepEqual(gl, [{ tenant_id: fx.B.tenant, link_id: fx.B.link, password_hash: null, workspace_status: "active" }]);
     // webhook idempotentligi
     assert.equal(await anon(async (tx) => (await tx.query("SELECT billing.record_event('paddle', 'evt_1', 'subscription.updated') AS r")).rows[0].r), true);
     assert.equal(await anon(async (tx) => (await tx.query("SELECT billing.record_event('paddle', 'evt_1', 'subscription.updated') AS r")).rows[0].r), false);

@@ -20,4 +20,4 @@ done
 docker exec "$name" pg_isready -h 127.0.0.1 -U postgres -q || { echo "postgres ishga tushmadi" >&2; exit 1; }
 cd "$(dirname "$0")/.."
 CO_TEST_PG_ADMIN_URL="postgres://postgres:$pw@127.0.0.1:$port/postgres" \
-  timeout 120 node --require ./test/setup.js --test "test/hub/*.test.js"
+  timeout 300 node --require ./test/setup.js --test --test-concurrency=1 "test/hub/*.test.js"
