@@ -306,7 +306,7 @@ function fingerSnap(H, sd) {
   return out;
 }
 // Silliq sirt tekisligi: x atrofidagi r radiusdagi cho'qqilar (og'irlik (1 − d/r)²) — o'rtacha nuqta p va o'rtacha normal n.
-// Og'irlik chegarada nolga tushadi. Qaytadi: ishonch 0..1 — og'irliklar yig'indisi kam (radius chetida 1–2 cho'qqi) yoki
+// Og'irlik chegarada nolga tushadi. Qaytadi: sirt ulushi 0..1 — og'irliklar yig'indisi kam (radius chetida 1–2 cho'qqi) yoki
 // normallar bir-birini yo'qqa chiqarsa (yupqa soch tutami) silliq kamayadi; kirish chuqurligi shunga ko'paytiriladi —
 // tekislik paydo bo'lganda/yo'qolganda surish sakramaydi (QA BUG-K2-3).
 function surfPlane(S, x, r, p, n) {
@@ -350,7 +350,7 @@ const COLLAR_PAD = { blazer: 0.022, shirt: 0.012, hoodie: 0.025 };
 // Sirt bo'yicha: barmoq sirti cho'qqidan kamida SURF_PAD tashqarida; SURF_NEAR dan uzoq cho'qqi normali hisobga olinmaydi
 const SURF_PAD = 0.004, SURF_NEAR = 0.05;
 // Silliq sirt tekisligi radiusi (m): bilak probi (ARM_R + SURF_PAD) dan katta — undan uzoq nuqta kirmaydi
-const SURF_R = 0.035, SURF_W = 1.5;   // SURF_W — to'liq ishonch uchun og'irliklar yig'indisi (~1.5 yaqin cho'qqi)
+const SURF_R = 0.035, SURF_W = 1.5;   // SURF_W — to'liq ulush uchun og'irliklar yig'indisi (~1.5 yaqin cho'qqi)
 const _sp = new THREE.Vector3(), _sn = new THREE.Vector3();
 // Bilak nuqtalari (lowerarm → hand ulushi) va bilak radiusi (m)
 const _hq = new THREE.Quaternion(), ARM_PROBE = [0.5, 0.75], ARM_R = 0.026;
