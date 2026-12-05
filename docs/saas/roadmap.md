@@ -22,7 +22,7 @@ Kalendar taxminiy: start 2026-12-07 deb olindi. Hozirgi jamoa (5–6 dasturchi) 
 | Bosqich | Maqsad | Chiqish mezoni | Hajm | Taxminiy muddat |
 |---|---|---|---|---|
 | **Faza 0** | Kod SaaS'ga tayyor: runtime porti, panel CLI repoda, protokol v3, tijoriy asset'lar | Lokal mahsulot regressiyasiz ishlaydi; connector toza mashinaga o'rnatila oladi; OW tijoriy build'da yo'q | ≈ 21.5 kishi-kun | ~2 hafta: 07.12 – 18.12.2026 |
-| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 99 kishi-kun (73 + M-16 13 + M-9 multi-provider +8.5 + M-17 4.5) | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan; M-16, M-9, M-17 parallel, kritik yo'lga kirmaydi — SA tasdig'i kutilmoqda) |
+| **MVP** | Pul to'laydigan birinchi mijoz | Ikki tenant kesishma testi yashil; 1 000 soxta connector, holat p95 ≤ 3 s; security ko'rigi o'tgan; to'lov ishlaydi | ≈ 99.5 kishi-kun (73 + M-16 13 + M-9 multi-provider +8.5 + M-17 5) | ~5–7 hafta: 21.12.2026 – ~05.02.2027 (Yangi yil hisobga olingan; M-16, M-9, M-17 parallel, kritik yo'lga kirmaydi — SA tasdig'i kutilmoqda) |
 | **Beta** | Ochiq beta | E2E terminal ko'zgusi, push, 2FA hammaga, macOS, 2 hub instansiyasi, tashqi pentest o'tgan | ≈ 52 kishi-kun (37 + B-10 15) + pentest | ~6–7 hafta: ~mart 2027 o'rtasi–oxiri |
 | **1.0** | Jamoa va kompaniyalarga sotish | SSO/SAML, Windows connector, data residency, SOC 2 tayyorgarligi | ≈ 18+ kishi-kun | 2027 Q2 |
 
@@ -68,7 +68,7 @@ Kritik yo'l: R2 runtime porti → protokol v3 → hub va connector → yuk testi
 | M-16c | Operator: `co-ops` CLI (device-code + TOTP, o'qish, amallar, approve) | backend-2 | 2 | M-16b | past |
 | M-16d | Operator ofisi: VM, xususiy tarmoq, `ops` rol paketi, runbook | devops + SA | 2 | M-11, M-12 | o'rta: devops kechiksa zaxira — minimum (bitta VM, tailnet, imzosiz connector, runbook) SA + be-2 tomonidan 1 kunda; devops kelgach koddan qayta quriladi |
 | M-16e | Operator: security ko'rigi + QA (rol chegarasi, audit append-only, kill-switch, WS uzilishi) | security + QA | 2 | M-16a…d | — |
-| M-17 | Assisted onboarding: o'rnatish skripti (tekshiruvlar: Node, Claude Code login; connector o'rnatish, juftlash kodi, servis sifatida yoqish, o'chirish, log) + macOS smoke (launchd servisi) + sotuv operatori qo'llanmasi (Windows — WSL2 orqali) + mijozga 1 sahifa; toza mashinada QA | backend-2 + BA (qo'llanma) + QA | 2 + 1 (macOS) + 1 + 0.5 = 4.5 | M-3, F-4 | o'rta: mijoz noutbuki; skript security ko'rigiga (M-15) kiradi; X-11 |
+| M-17 | Assisted onboarding: o'rnatish skripti (tekshiruvlar: Node, Claude Code login; connector o'rnatish, juftlash kodi, servis sifatida yoqish, o'chirish, log) + macOS smoke (launchd servisi) + Windows WSL2 avtostart (Task Scheduler + systemd) + sotuv operatori qo'llanmasi + mijozga 1 sahifa; device-code: kodni skript chiqaradi, faqat mijoz panelda kiritadi (SA, decisions.md); birinchi ofis skript oxirida tasdiq bilan lokal ochiladi; toza mashinada QA | backend-2 + BA (qo'llanma) + QA | 2.5 + 1 (macOS) + 1 + 0.5 = 5 | M-3, F-4 | o'rta: mijoz noutbuki; skript security ko'rigiga (M-15) kiradi; X-11 |
 
 M-9 (05.12, Q6; baho 6 → ≈ 14.5, SA tasdiqladi; LS qolsa +1): MVP chiqish mezonidagi "to'lov ishlaydi" = M-9a + M-9b (kamida bitta MoR prod'da). M-9c (Payme/Click) Q11 yuridik shaxs va merchant shartnomasiga bog'liq — MVP ichida tayyor bo'lsa kiradi, aks holda birinchi pullik mijozni ushlab turmaydi. M-9d darhol boshlanadi (bog'liqliklari merge bo'lgan).
 
@@ -156,6 +156,7 @@ Kritik yo'l rahbari — system-architect. Reja sanalari PM'niki; surish faqat te
 | F-6 | technical-artist + frontend-developer-2 | f6-commercial-assets (+ f6-credits) | 05.12 | 09.12 | QA'da (05.12, @ 5510d21; manifest sxemasi, litsenziya majburiy, fe-2 credits ichida) |
 | TA-1 | technical-artist | ta-brand-wall | 10.12 | 10.12 | F-6 merge'idan keyin; devordagi "ISHONCH IT" logotipi brend config'idan olinadi (SaaS), ~0.5 kun |
 | M-9d | database-engineer (SA bilan) | m9d-db-billing | 06.12 | 08.12 | karta berildi 05.12; avval db-schema delta (SA ko'radi), keyin 0003 migratsiyasi |
+| M-17 | backend-2 (skript) + BA (qo'llanma) | — | 05.12 | M-3 dan keyin | BA qo'llanma qoralamasi main'da (4ee08ed: onboarding-operator.md, onboarding-customer.md, QM-17.1–17.9); juftlash va WSL2 qarorlari SA'da hal (5de00b2, aaee753); skript M-3 ga bog'liq |
 
 Baho: BA V1–V6 qo'shimchalari bilan +2.5 (F-1, F-2, F-5 +0.5; F-6 +1, manifestda litsenziya majburiy — ADR-0029). Faza 0 ≈ 24 kishi-kun (+0.5 TA-1, +0.5–1 F-3 qo'shimcha mezoni). Merge tartibi (SA): F-1 → F-6 → F-3, har biri QA o'tishi bilan.
 
