@@ -168,6 +168,13 @@ test("runtimeDeps: workspace lock — union of root and workspace deps; legacy l
   assert.deepEqual(runtimeDeps(lockOf(undefined, PACKAGES)), []);
 });
 
+test("runtimeDeps: hub workspace (SaaS hub, not shipped by build.sh) deps are excluded", () => {
+  const lock = wsLockOf();
+  lock.packages[""].workspaces = [...lock.packages[""].workspaces, "hub"];
+  lock.packages.hub = { name: "@co/hub", dependencies: { pg: "^8.23.1" } };
+  assert.deepEqual(runtimeDeps(lock), ["three", "ws"]);
+});
+
 test("checkInstalled({ only }): only listed top-level names, unknown name is a problem", (t) => {
   const dir = srcDir(t, { installed: { "node_modules/ws": "8.23.1" } });
   const lock = lockOf(DEPS, PACKAGES);

@@ -61,10 +61,17 @@ function checkLockSync(lock, pkg, wsPkgs = {}) {
   return probs;
 }
 
-// Runtime paket nomlari: lock packages[""] + har workspace (packages["<ws>"]) dependencies birlashmasi (buildcheck uchun)
+// Lokal mahsulot build'iga kirmaydigan workspace'lar (build.sh ularni ko'chirmaydi): hub — SaaS hub, M-1b (pg)
+const NOT_SHIPPED = new Set(["hub"]);
+
+// Runtime paket nomlari: lock packages[""] + har workspace (packages["<ws>"]) dependencies birlashmasi (buildcheck uchun);
+// NOT_SHIPPED workspace'lar hisobga olinmaydi — ularning paketlari lokal build'da bo'lishi shart emas
 function runtimeDeps(lock) {
   const root = lock.packages[""] || {}, names = new Set(Object.keys(root.dependencies || {}));
-  for (const d of workspacesOf(root)) for (const n of Object.keys((lock.packages[d] || {}).dependencies || {})) names.add(n);
+  for (const d of workspacesOf(root)) {
+    if (NOT_SHIPPED.has(d)) continue;
+    for (const n of Object.keys((lock.packages[d] || {}).dependencies || {})) names.add(n);
+  }
   return [...names].sort();
 }
 
