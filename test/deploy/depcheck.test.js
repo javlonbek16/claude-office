@@ -175,6 +175,19 @@ test("runtimeDeps: hub workspace (SaaS hub, not shipped by build.sh) deps are ex
   assert.deepEqual(runtimeDeps(lock), ["three", "ws"]);
 });
 
+test("NOT_SHIPPED covers the repo's real @co/hub workspace path (moving hub must update NOT_SHIPPED)", () => {
+  const { NOT_SHIPPED, workspacesOf } = require(DEPCHECK);
+  const repo = path.resolve(__dirname, "../..");
+  const ws = workspacesOf(JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")));
+  const hub = ws.filter((d) => {
+    try { return JSON.parse(fs.readFileSync(path.join(repo, d, "package.json"), "utf8")).name === "@co/hub"; } catch { return false; }
+  });
+  assert.equal(hub.length, 1, `@co/hub workspace: ${hub}`);
+  assert.ok(NOT_SHIPPED.has(hub[0]), `NOT_SHIPPED da yo'q: ${hub[0]}`);
+  const lock = JSON.parse(fs.readFileSync(path.join(repo, "package-lock.json"), "utf8"));
+  assert.ok(!runtimeDeps(lock).includes("pg"), "pg runtimeDeps'ga tushmasligi kerak");
+});
+
 test("checkInstalled({ only }): only listed top-level names, unknown name is a problem", (t) => {
   const dir = srcDir(t, { installed: { "node_modules/ws": "8.23.1" } });
   const lock = lockOf(DEPS, PACKAGES);
