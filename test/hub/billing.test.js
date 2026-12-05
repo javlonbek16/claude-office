@@ -30,16 +30,16 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     T[key] = { user, tenant };
   }
   const asUser = (k, sql, params, user) => db.withTenant(T[k].tenant, user || T[k].user, async (tx) => (await tx.query(sql, params)).rows);
-  const createInvoice = async (k, provider, { amount = 12000000, currency = "UZS", plan = "pro" } = {}) =>
-    (await asUser(k, "SELECT billing.create_invoice($1, $2, 1, 'month', $3, $4) AS id", [provider, plan, amount, currency]))[0].id;
+  const createInvoice = async (k, provider, { currency = "UZS", plan = "pro", seats = 1 } = {}) =>
+    (await asUser(k, "SELECT billing.create_invoice($1, $2, $3, 'month', $4) AS id", [provider, plan, seats, currency]))[0].id;
   const sub = async (k) => (await m("SELECT * FROM app.subscriptions WHERE tenant_id = $1", [T[k].tenant]))[0];
   const ent = async (k) => Object.fromEntries((await m("SELECT key, value FROM app.entitlements WHERE tenant_id = $1", [T[k].tenant]))
     .map((r) => [r.key, r.value === null ? null : Number(r.value)]));
   const inv = async (id) => (await m("SELECT * FROM billing.invoices WHERE id = $1", [id]))[0];
   const renewals = (k) => m("SELECT * FROM billing.invoices WHERE tenant_id = $1 AND kind = 'renewal' ORDER BY created_at", [T[k].tenant]);
-  const apply = (ev, at, invoiceId, subId, plan, status, grace = null) => one(
-    `SELECT billing.apply_subscription('paddle', $1, 'subscription.updated', $2, $3, 'ctm_1', $4, $5, $6, 1, 'month',
-                                       now() + interval '30 days', NULL, $7, false) AS r`, [ev, at, invoiceId, subId, plan, status, grace]);
+  const apply = (ev, at, invoiceId, subId, plan, status, grace = null, seats = plan === "team" ? 3 : 1) => one(
+    `SELECT billing.apply_subscription('paddle', $1, 'subscription.updated', $2, $3, 'ctm_1', $4, $5, $6, $8, 'month',
+                                       now() + interval '30 days', NULL, $7, false) AS r`, [ev, at, invoiceId, subId, plan, status, grace, seats]);
   const txn = async (fn, ...args) => (await rows(bill, `SELECT * FROM billing.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")})`, args))[0];
   const saveCard = (k, provider = "payme") => asUser(k, "SELECT billing.save_payment_method($1, $2, 'k1', '1234', 'uzcard', NULL) AS id",
     [provider, crypto.randomBytes(40)]).then((r) => r[0].id);
@@ -56,6 +56,9 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
   await t.test("fixture: tenants A, B, D, E; viewer C in A", async () => {
     for (const k of ["a", "b", "c", "d", "e"]) await makeTenant(k);
     await m("INSERT INTO app.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'viewer')", [T.a.tenant, T.c.user]);
+    // UZS narx (Payme/Click) 0003 seed'ida yo'q — test qo'shadi (co_migrator)
+    await m("INSERT INTO billing.prices (plan, period, currency, unit_amount_minor) VALUES ('pro', 'month', 'UZS', 12000000), ('team', 'month', 'UZS', 20000000)");
+    await m("UPDATE billing.prices SET min_seats = 3, max_seats = 500 WHERE plan = 'team' AND currency = 'UZS'");
     assert.deepEqual(await ent("a"), { max_devices: 1, max_offices: 1, max_agents: 5, max_guest_links: 0, history_days: 1, seats: 1, audit_export: 0 });
   });
 
@@ -80,7 +83,7 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
       "billing.txn_perform(text,text)", "billing.txn_cancel(text,text,integer)", "billing.txn_get(text,text)",
       "billing.txn_statement(text,timestamptz,timestamptz)", "billing.claim_renewals(integer,interval)",
       "billing.renewal_failed(uuid,text,timestamptz)", "billing.record_event(text,text,text)"];
-    const TENANT = ["billing.create_invoice(text,text,integer,text,bigint,text)", "billing.save_payment_method(text,bytea,text,text,text,date)",
+    const TENANT = ["billing.create_invoice(text,text,integer,text,text)", "billing.list_prices()", "billing.save_payment_method(text,bytea,text,text,text,date)",
       "billing.revoke_payment_method(uuid)", "billing.cancel_subscription(boolean)"];
     for (const f of TENANTLESS) { assert.equal(await ex("co_app", f), false, `co_app ${f}`); assert.equal(await ex("co_billing", f), true, `co_billing ${f}`); }
     for (const f of TENANT) { assert.equal(await ex("co_app", f), true, `co_app ${f}`); assert.equal(await ex("co_billing", f), false, `co_billing ${f}`); }
@@ -100,21 +103,46 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(own.n, 0);
     await assert.rejects(bill.query("SELECT 1 FROM app.subscriptions"), /permission denied/);
     // viewer → rad; A da saqlangan karta faqat A ga
-    await assert.rejects(asUser("a", "SELECT billing.create_invoice('payme', 'pro', 1, 'month', 1, 'UZS')", [], T.c.user), /not allowed/);
+    await assert.rejects(asUser("a", "SELECT billing.create_invoice('payme', 'pro', 1, 'month', 'UZS')", [], T.c.user), /not allowed/);
     await assert.rejects(asUser("a", "SELECT billing.save_payment_method('payme', $1, 'k1', NULL, NULL, NULL)", [crypto.randomBytes(40)], T.c.user), /not allowed/);
-    await assert.rejects(db.withTenant(T.b.tenant, T.a.user, (tx) => tx.query("SELECT billing.create_invoice('payme', 'pro', 1, 'month', 1, 'UZS')")), /not allowed/);
+    await assert.rejects(db.withTenant(T.b.tenant, T.a.user, (tx) => tx.query("SELECT billing.create_invoice('payme', 'pro', 1, 'month', 'UZS')")), /not allowed/);
+  });
+
+  await t.test("prices: amount from billing.prices × seats; no price / bad seats rejected; list_prices only active; no direct access", async () => {
+    const lp = await asUser("a", "SELECT * FROM billing.list_prices()");
+    assert.deepEqual(lp.map((r) => [r.plan, r.period, r.currency, Number(r.unit_amount_minor)]),
+      [["pro", "month", "USD", 1200], ["pro", "month", "UZS", 12000000], ["team", "month", "USD", 2000], ["team", "month", "UZS", 20000000]]);
+    await m("UPDATE billing.prices SET active = false WHERE plan = 'team' AND currency = 'UZS'");
+    await m("INSERT INTO billing.prices (plan, period, currency, unit_amount_minor, min_seats, max_seats) VALUES ('team', 'month', 'UZS', 25000000, 3, 500)");
+    assert.equal(Number((await asUser("a", "SELECT * FROM billing.list_prices() WHERE plan = 'team' AND currency = 'UZS'"))[0].unit_amount_minor), 25000000);
+    await assert.rejects(m("INSERT INTO billing.prices (plan, period, currency, unit_amount_minor, min_seats, max_seats) VALUES ('team', 'month', 'UZS', 1, 3, 500)"), /prices_active_idx/);
+    await assert.rejects(m("INSERT INTO billing.prices (plan, period, currency, unit_amount_minor, min_seats, max_seats) VALUES ('team', 'year', 'UZS', 1, 5, 3)"), /prices_seats_check/);
+    assert.deepEqual((await asUser("a", "SELECT min_seats, max_seats FROM billing.list_prices() WHERE plan = 'team' AND currency = 'USD'"))[0], { min_seats: 3, max_seats: 500 });
+    for (const role of ["co_app", "co_billing"]) {
+      assert.equal((await m("SELECT has_table_privilege($1, 'billing.prices', 'SELECT') AS p", [role]))[0].p, false, role);
+    }
+    await assert.rejects(createInvoice("a", "payme", { plan: "pro", seats: 2 }), /invalid seats/);   // pro: seats ≤ 1
+    await assert.rejects(createInvoice("a", "payme", { plan: "team", seats: 2 }), /invalid seats/);  // team: min 3 o'rin
+    await assert.rejects(createInvoice("a", "payme", { plan: "team", seats: 501 }), /invalid seats/);
+    await assert.rejects(asUser("a", "SELECT billing.create_invoice('payme', 'pro', 1, 'year', 'UZS')"), /no price/);
+    const it = await createInvoice("a", "payme", { plan: "team", seats: 3 });
+    assert.equal(Number((await inv(it)).amount_minor), 75000000);
+    await m("UPDATE billing.invoices SET status = 'void' WHERE id = $1", [it]);
   });
 
   // ── §10.6 24 ──
   await t.test("24. cross-tenant: B's subscription id never touches A; foreign / other-provider / reused invoice → rejected", async () => {
-    const ib = await createInvoice("b", "paddle", { amount: 2000, currency: "USD", plan: "team" });
+    const ib = await createInvoice("b", "paddle", { currency: "USD", plan: "team", seats: 3 });
     const a0 = await ent("a");
     assert.equal(await apply("evt_b1", new Date(), ib, "sub_B", "team", "active"), "applied");
     assert.equal((await sub("b")).plan, "team");
     assert.equal((await ent("b")).max_devices, 50);
+    assert.equal((await ent("b")).seats, 3);                        // o'rin limiti sotib olingan seats'dan
+    assert.equal(await apply("evt_b1s", new Date(), null, "sub_B", "team", "active", null, 7), "applied");
+    assert.equal((await ent("b")).seats, 7);
     assert.deepEqual(await inv(ib).then((x) => [x.status, x.provider_subscription_id]), ["paid", "sub_B"]);
     // A invoice'i + B obunasi → rejected, ikkalasi o'zgarmaydi
-    const ia = await createInvoice("a", "paddle", { amount: 1200, currency: "USD" });
+    const ia = await createInvoice("a", "paddle", { currency: "USD" });
     assert.equal(await apply("evt_x1", new Date(), ia, "sub_B", "pro", "active"), "rejected");
     assert.deepEqual(await ent("a"), a0);
     assert.equal((await sub("b")).plan, "team");
@@ -189,6 +217,10 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     assert.equal((await txn("txn_cancel", "payme", "p4", 5)).o_result, "already");
     assert.equal((await inv(i2)).status, "refunded");
     assert.equal((await sub("a")).current_period_end.getTime(), s1.current_period_end.getTime());
+    // refund'dan keyin avtomatik yechish yo'q (SA fbd91e7); Owner qayta yoqadi
+    assert.equal((await sub("a")).cancel_at_period_end, true);
+    assert.equal((await asUser("a", "SELECT billing.cancel_subscription(false) AS r"))[0].r, "applied");
+    assert.equal((await sub("a")).cancel_at_period_end, false);
   });
 
   // ── §10.6 26 ──
@@ -304,6 +336,113 @@ test("billing (postgres)", { skip: SKIP }, async (t) => {
     assert.deepEqual((await renewals("e")).map((x) => x.status), ["void"]);
     assert.equal((await m("SELECT count(*)::int AS n FROM billing.payment_methods WHERE tenant_id = $1 AND revoked_at IS NULL", [T.e.tenant]))[0].n, 0);
     assert.equal((await sub("e")).payment_method_id, null);
+
+    // QA BUG-2: o'chirilgan workspace — ochiq checkout void, Merchant check/perform rad, renewal'da olingan pul obunaga qo'llanmaydi
+    await makeTenant("f");
+    const fi = await createInvoice("f", "payme");
+    assert.equal((await txn("txn_create", "payme", "f-1", fi, 12000000, new Date())).o_result, "created");
+    assert.equal((await asUser("f", "SELECT app.delete_workspace() AS r"))[0].r, true);
+    assert.equal((await inv(fi)).status, "void");
+    assert.equal(await one("SELECT billing.txn_check('payme', $1, 12000000) AS r", [fi]), "invoice_closed");
+    assert.equal((await txn("txn_create", "payme", "f-2", fi, 12000000, new Date())).o_result, "invoice_closed");
+    const fp = await txn("txn_perform", "payme", "f-1");
+    assert.deepEqual([fp.o_result, fp.o_state], ["invoice_closed", "created"]);
+    assert.equal((await txn("txn_cancel", "payme", "f-1", 3)).o_result, "canceled");
+    assert.deepEqual(await sub("f").then((x) => [x.status, x.plan]), ["free", "free"]);
+    // renewal: begin'dan keyin workspace o'chirildi → perform qilinmaydi (invoice_closed), hub bekor qiladi
+    await makeTenant("g");
+    await paymeSubscribe("g");
+    await saveCard("g");
+    await makeDue("g");
+    const [gg] = await claim();
+    assert.equal((await txn("renewal_begin", gg.o_invoice_id, "rcpt_g1")).o_result, "created");
+    const gEnd = (await sub("g")).current_period_end;
+    assert.equal((await asUser("g", "SELECT app.delete_workspace() AS r"))[0].r, true);
+    const gp = await txn("txn_perform", "payme", "rcpt_g1");
+    assert.deepEqual([gp.o_result, gp.o_state], ["invoice_closed", "created"]);
+    assert.equal((await sub("g")).current_period_end.getTime(), gEnd.getTime());
+    assert.equal((await txn("txn_cancel", "payme", "rcpt_g1", 3)).o_result, "canceled");
+    // claim'dan keyin o'chirildi → renewal_begin void qiladi, tranzaksiya yaratilmaydi
+    await makeTenant("i");
+    await paymeSubscribe("i");
+    await saveCard("i");
+    await makeDue("i");
+    const [gi] = await claim();
+    assert.equal((await asUser("i", "SELECT app.delete_workspace() AS r"))[0].r, true);
+    assert.equal((await txn("renewal_begin", gi.o_invoice_id, "rcpt_i1")).o_result, "invoice_closed");
+    assert.equal((await inv(gi.o_invoice_id)).status, "void");
+    assert.equal((await txn("txn_get", "payme", "rcpt_i1")).o_result, "not_found");
+    // MoR: o'chirilgan tenant obunasi hodisasi → event yoziladi, rejected
+    await makeTenant("j");
+    const ji = await createInvoice("j", "paddle", { currency: "USD" });
+    assert.equal(await apply("evt_j1", new Date(), ji, "sub_J", "pro", "active"), "applied");
+    assert.equal((await asUser("j", "SELECT app.delete_workspace() AS r"))[0].r, true);
+    assert.equal(await apply("evt_j2", new Date(), null, "sub_J", "team", "active"), "rejected");
+    assert.deepEqual((await m("SELECT tenant_id, result FROM billing.events WHERE event_id = 'evt_j2'"))[0], { tenant_id: T.j.tenant, result: "error" });
+    assert.equal((await sub("j")).plan, "pro");
+
+    // QA BUG-1: renewal refund'i — davr orqaga, scheduled renewal void, cancel_at_period_end (avtomatik yechish yo'q)
+    await makeTenant("h");
+    await paymeSubscribe("h");
+    await saveCard("h");
+    const hEnd0 = (await sub("h")).current_period_end;
+    await makeDue("h");
+    const [gh] = await claim();
+    assert.equal((await txn("renewal_begin", gh.o_invoice_id, "rcpt_h1")).o_result, "created");
+    assert.equal((await txn("txn_perform", "payme", "rcpt_h1")).o_result, "performed");
+    assert.equal((await txn("txn_cancel", "payme", "rcpt_h1", 5)).o_result, "canceled");
+    const sh = await sub("h");
+    assert.equal(sh.status, "active");
+    assert.equal(sh.current_period_end.getTime(), hEnd0.getTime());
+    assert.equal(sh.cancel_at_period_end, true);
+    assert.deepEqual((await renewals("h")).map((x) => x.status), ["refunded", "void"]);
+
+    // DB-arch H1: retry kutib turganda qo'lda checkout to'landi → eski renewal void, yangi oxirga yangisi
+    await makeTenant("k");
+    await paymeSubscribe("k");
+    await saveCard("k");
+    await makeDue("k");
+    const [gk] = await claim();
+    await txn("renewal_begin", gk.o_invoice_id, "rcpt_k1");
+    await txn("txn_cancel", "payme", "rcpt_k1", -1);
+    assert.equal(await one("SELECT billing.renewal_failed($1, 'card_declined', now() + interval '1 hour') AS r", [gk.o_invoice_id]), "retry");
+    assert.equal((await sub("k")).status, "grace");
+    const km = await createInvoice("k", "payme");
+    await txn("txn_create", "payme", "k-manual", km, 12000000, new Date());
+    assert.equal((await txn("txn_perform", "payme", "k-manual")).o_result, "performed");
+    const sk = await sub("k");
+    assert.equal(sk.status, "active");
+    const rk = await renewals("k");
+    assert.deepEqual(rk.map((x) => x.status), ["void", "scheduled"]);
+    assert.equal(rk[1].due_at.getTime(), sk.current_period_end.getTime());
+
+    // DB-arch H2: claim'dan keyin karta bekor / obuna to'xtatildi / suspend → renewal_begin invoice_closed, void
+    for (const [key, act] of [["l1", null],                             // karta bekor (pmId bilan, pastda)
+      ["l2", (k) => asUser(k, "SELECT billing.cancel_subscription(true)")],
+      ["l3", (k) => m("UPDATE app.workspaces SET status = 'suspended', status_reason = 'abuse', status_changed_by_kind = 'operator' WHERE id = $1", [T[k].tenant])]]) {
+      await makeTenant(key);
+      await paymeSubscribe(key);
+      const pmId = await saveCard(key);
+      const open = await createInvoice(key, "payme");                  // H3: suspended'da ochiq checkout to'lanmaydi
+      await makeDue(key);
+      const [gl] = await claim();
+      if (key === "l1") await asUser(key, "SELECT billing.revoke_payment_method($1)", [pmId]);
+      else await act(key);
+      const rb = await txn("renewal_begin", gl.o_invoice_id, `rcpt_${key}`);
+      assert.equal(rb.o_result, "invoice_closed", key);
+      assert.equal((await inv(gl.o_invoice_id)).status, "void", key);
+      assert.equal((await txn("txn_get", "payme", `rcpt_${key}`)).o_result, "not_found", key);
+      if (key === "l3") {
+        assert.equal(await one("SELECT billing.txn_check('payme', $1, 12000000) AS r", [open]), "invoice_closed");
+        assert.equal((await txn("txn_create", "payme", "l3-co", open, 12000000, new Date())).o_result, "invoice_closed");
+      }
+    }
+
+    // DB-arch M4: birinchi bog'lanish faqat active/trial'da — canceled hodisa invoice'ni yopmaydi
+    await makeTenant("n");
+    const ni = await createInvoice("n", "paddle", { currency: "USD" });
+    assert.equal(await apply("evt_n1", new Date(), ni, "sub_N", "pro", "canceled"), "applied");
+    assert.equal((await inv(ni)).status, "open");
 
     // karta faqat A ga yozilgan; revoke → renewal void
     assert.equal((await m("SELECT count(*)::int AS n FROM billing.payment_methods WHERE tenant_id = $1", [T.b.tenant]))[0].n, 0);

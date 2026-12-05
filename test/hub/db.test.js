@@ -205,7 +205,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
 
   // ── §6 5 ──
   await t.test("5. catalog: RLS ENABLE+FORCE+policy everywhere; tenant policy USING+WITH CHECK; definer functions locked down", async () => {
-    const ALLOW_NO_RLS = ["app.plan_limits", "meta.schema_migrations"];
+    const ALLOW_NO_RLS = ["app.plan_limits", "meta.schema_migrations", "billing.prices"];
     const { rows: tables } = await mig.query(`
       SELECT c.oid::regclass::text AS t, c.relrowsecurity AS rls, c.relforcerowsecurity AS force,
              (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid)::int AS policies,

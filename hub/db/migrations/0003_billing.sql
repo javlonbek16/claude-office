@@ -47,6 +47,25 @@ CREATE UNIQUE INDEX payment_methods_one_active_idx ON billing.payment_methods (t
 ALTER TABLE app.subscriptions ADD CONSTRAINT subscriptions_payment_method_fk
   FOREIGN KEY (tenant_id, payment_method_id) REFERENCES billing.payment_methods (tenant_id, id) ON DELETE SET NULL (payment_method_id);
 
+-- ── Narx katalogi (SA, decisions.md 38a914c): global ma'lumotnoma, plan_limits kabi RLS'siz, tenant ustuni yo'q. Yozish
+-- faqat co_migrator (migratsiya); eski narx o'chirilmaydi, active = false. Checkout summasi = unit × seats (create_invoice) ──
+CREATE TABLE billing.prices (
+  id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  plan              text NOT NULL CHECK (plan IN ('pro', 'team')),
+  period            text NOT NULL CHECK (period IN ('month', 'year')),
+  currency          text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  unit_amount_minor bigint NOT NULL CHECK (unit_amount_minor > 0),
+  min_seats         integer NOT NULL DEFAULT 1,
+  max_seats         integer NOT NULL DEFAULT 1,              -- xato/overflow'ga qarshi to'siq; ko'proq kerak bo'lsa ops narx qatorini almashtiradi
+  active            boolean NOT NULL DEFAULT true,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT prices_seats_check CHECK (min_seats >= 1 AND min_seats <= max_seats AND max_seats <= 10000)
+);
+CREATE UNIQUE INDEX prices_active_idx ON billing.prices (plan, period, currency) WHERE active;
+-- MVP narxlari (Q6, product.md: Pro $12; Team $20/o'rin/oy, min 3 o'rin). Yillik va UZS narxlar hal bo'lgach alohida migratsiya bilan
+INSERT INTO billing.prices (plan, period, currency, unit_amount_minor, min_seats, max_seats) VALUES
+  ('pro', 'month', 'USD', 1200, 1, 1), ('team', 'month', 'USD', 2000, 3, 500);
+
 -- ── Invoice: checkout buyurtmasi va yangilash navbati (§10.2). FK'siz tenant_id — purge'dan keyin ham buxgalteriya ───
 CREATE TABLE billing.invoices (
   id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -159,6 +178,7 @@ CREATE TRIGGER payment_methods_keys_immutable BEFORE UPDATE OF tenant_id, id, pr
 
 -- ── Grant'lar (§10.4). co_app / co_billing / co_maint'ga yangi jadvallarda huquq yo'q — faqat funksiyalar ──────────────
 GRANT USAGE ON SCHEMA billing TO co_billing;
+GRANT SELECT ON billing.prices TO co_auth;                 -- co_app'ga to'g'ridan-to'g'ri emas: billing.list_prices()
 GRANT SELECT, INSERT, UPDATE (status, provider_subscription_id, due_at, attempts, locked_until, last_error, paid_at)
   ON billing.invoices TO co_auth;
 GRANT SELECT, INSERT, UPDATE (state, performed_at, canceled_at, cancel_reason) ON billing.transactions TO co_auth;
@@ -188,6 +208,41 @@ CREATE POLICY auth_update ON app.entitlements FOR UPDATE TO co_auth USING (true)
 -- ── Funksiyalar (§10.3). Egasi co_auth, search_path = pg_catalog, pg_temp, nomlar sxema bilan to'liq ─────────────────
 GRANT CREATE ON SCHEMA billing, app TO co_auth;
 SET ROLE co_auth;
+
+-- Tenantning kutilayotgan yangilashlari void: scheduled va tirik tranzaksiyasiz processing (worker claim qilgan, lekin hali
+-- yechmagan — renewal_begin keyin invoice_closed oladi). Tirik tranzaksiyali processing'ga tegilmaydi (pul yo'lda)
+CREATE FUNCTION billing._void_renewals(p_tenant uuid)
+  RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  UPDATE billing.invoices i SET status = 'void', locked_until = NULL
+   WHERE i.tenant_id = p_tenant AND i.kind = 'renewal' AND i.status IN ('scheduled', 'processing')
+     AND NOT EXISTS (SELECT 1 FROM billing.transactions x WHERE x.invoice_id = i.id AND x.state IN ('created', 'performed'))
+$$;
+
+-- Workspace tirik (qatori bor va o'chirilmagan) — MoR webhook uchun (suspended'da ham obuna qayd etiladi)
+CREATE FUNCTION billing._ws_live(p_tenant uuid)
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT EXISTS (SELECT 1 FROM app.workspaces w WHERE w.id = p_tenant AND w.deleted_at IS NULL) $$;
+
+-- To'lov qabul qilinadimi: workspace tirik va suspended emas (SA fbd91e7, DB-arch H3). Payme/Click yo'llari shu bilan
+CREATE FUNCTION billing._ws_payable(p_tenant uuid)
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT EXISTS (SELECT 1 FROM app.workspaces w WHERE w.id = p_tenant AND w.deleted_at IS NULL AND w.status <> 'suspended') $$;
+
+-- Yangilashdan pul yechish mumkinmi (claim va renewal_begin'da, invoice lock ostida — DB-arch H2): faol karta shu provayderda,
+-- workspace to'lov qabul qiladi, obuna shu provayderda active/grace va cancel_at_period_end yo'q
+CREATE FUNCTION billing._renewal_ok(p_tenant uuid, p_provider text)
+  RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT billing._ws_payable(p_tenant)
+     AND EXISTS (SELECT 1 FROM billing.payment_methods m WHERE m.tenant_id = p_tenant AND m.provider = p_provider AND m.revoked_at IS NULL)
+     AND EXISTS (SELECT 1 FROM app.subscriptions s WHERE s.tenant_id = p_tenant AND s.provider = p_provider
+                    AND s.status IN ('active', 'grace') AND NOT s.cancel_at_period_end)
+$$;
 
 -- Yagona yozuvchi: subscriptions + entitlements + audit. Tenantni chaqiruvchi aniqlaydi (apply_subscription / txn_perform /
 -- renewal_failed / cancel_subscription). Qatorni FOR UPDATE bilan oladi, keyin stale tekshiruvi (webhook ⇄ txn_perform poygasi).
@@ -236,18 +291,18 @@ BEGIN
     updated_at               = now()
    WHERE x.tenant_id = p_tenant;
 
-  -- limitlar tarifdan; override qatorlari tegilmaydi; Team'da seats = max(tarif, obuna)
+  -- limitlar tarifdan; override qatorlari tegilmaydi; o'rin limiti — sotib olingan seats (active/grace), free/trial'da tarif
+  -- qiymati (SA, 05.12)
   INSERT INTO app.entitlements AS e (tenant_id, key, value, source)
   SELECT p_tenant, pl.key,
-         CASE WHEN pl.key = 'seats' AND v_eff <> 'free' THEN greatest(pl.value, v_seats) ELSE pl.value END, 'plan'
+         CASE WHEN pl.key = 'seats' AND p_status IN ('active', 'grace') THEN v_seats ELSE pl.value END, 'plan'
     FROM app.plan_limits pl WHERE pl.plan = v_eff
   ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value, source = 'plan', valid_until = NULL
    WHERE e.source <> 'override';
 
   -- o'z-o'zidan boshqariladigan obuna to'xtasa yoki provayder almashsa — kutilayotgan yangilash bekor
   IF p_status NOT IN ('active', 'grace') OR coalesce(p_cancel_at_period_end, false) OR p_provider NOT IN ('payme', 'click') THEN
-    UPDATE billing.invoices i SET status = 'void', locked_until = NULL
-     WHERE i.tenant_id = p_tenant AND i.kind = 'renewal' AND i.status = 'scheduled';
+    PERFORM billing._void_renewals(p_tenant);
   END IF;
 
   IF v_old_eff <> v_eff OR s.status <> p_status THEN
@@ -259,7 +314,8 @@ BEGIN
 END $$;
 
 -- Payme/Click: oxirgi to'langan invoice narxi bilan keyingi yangilashni rejalashtiradi (narx qulfi). Shartlar: obuna active,
--- shu provayder, cancel_at_period_end yo'q, faol karta bor, workspace o'chirilmagan va suspended emas.
+-- shu provayder, cancel_at_period_end yo'q, faol karta bor, workspace o'chirilmagan va suspended emas. Eski kutilayotgan
+-- yangilash (retry yoki eski sana) avval void — qo'lda to'lovdan keyin eski due_at bilan qayta yechilmaydi (DB-arch H1).
 CREATE FUNCTION billing._schedule_next(p_tenant uuid)
   RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -281,6 +337,7 @@ BEGIN
   SELECT * INTO i FROM billing.invoices x
    WHERE x.tenant_id = p_tenant AND x.provider = s.provider AND x.status = 'paid' ORDER BY x.paid_at DESC LIMIT 1;
   IF NOT FOUND THEN RETURN NULL; END IF;
+  PERFORM billing._void_renewals(p_tenant);
   INSERT INTO billing.invoices (tenant_id, kind, provider, plan, seats, period, amount_minor, currency, status, due_at)
   VALUES (p_tenant, 'renewal', i.provider, i.plan, i.seats, i.period, i.amount_minor, i.currency, 'scheduled', s.current_period_end)
   ON CONFLICT DO NOTHING
@@ -303,18 +360,27 @@ BEGIN
 END $$;
 
 -- ── Tenant kontekstli (co_app, withTenant + foydalanuvchi) ───────────────────────────────────────────────────────────
--- Checkout buyurtmasi. Narxni hub beradi (konfiguratsiya, SA 05.12), invoice uni qotiradi. Yangi kirish: workspace active.
+-- Checkout buyurtmasi. Summa = faol narx (billing.prices) × seats, so'rovdan kelmaydi (SA 38a914c); invoice uni qotiradi.
+-- seats narx qatoridagi min_seats..max_seats oralig'ida (HINT invalid_seats); narx yo'q → xato (HINT no_price).
+-- Yangi kirish: workspace active.
 -- Tirik obuna bor bo'lsa rad; istisno — o'sha Payme/Click obunasini qo'lda uzaytirish (kartasiz mijoz).
-CREATE FUNCTION billing.create_invoice(p_provider text, p_plan text, p_seats integer, p_period text, p_amount_minor bigint,
-                                       p_currency text)
+CREATE FUNCTION billing.create_invoice(p_provider text, p_plan text, p_seats integer, p_period text, p_currency text)
   RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   v_tenant uuid := billing._require_admin();
   s        app.subscriptions%ROWTYPE;
+  v_seats  integer := p_seats;
+  pr       billing.prices%ROWTYPE;
   v_id     uuid;
 BEGIN
+  SELECT * INTO pr FROM billing.prices x
+   WHERE x.plan = p_plan AND x.period = p_period AND x.currency = p_currency AND x.active;
+  IF NOT FOUND THEN RAISE EXCEPTION 'no price' USING ERRCODE = 'invalid_parameter_value', HINT = 'no_price'; END IF;
+  IF v_seats IS NULL OR v_seats < pr.min_seats OR v_seats > pr.max_seats THEN
+    RAISE EXCEPTION 'invalid seats' USING ERRCODE = 'invalid_parameter_value', HINT = 'invalid_seats';
+  END IF;
   PERFORM 1 FROM app.workspaces w WHERE w.id = v_tenant AND w.deleted_at IS NULL AND w.status = 'active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege'; END IF;
   SELECT * INTO s FROM app.subscriptions x WHERE x.tenant_id = v_tenant FOR UPDATE;
@@ -324,10 +390,19 @@ BEGIN
     RAISE EXCEPTION 'subscription already active' USING ERRCODE = 'check_violation', HINT = 'subscription_conflict';
   END IF;
   INSERT INTO billing.invoices (tenant_id, kind, provider, plan, seats, period, amount_minor, currency, status)
-  VALUES (v_tenant, 'checkout', p_provider, p_plan, coalesce(p_seats, 1), p_period, p_amount_minor, p_currency, 'open')
+  VALUES (v_tenant, 'checkout', p_provider, p_plan, v_seats, p_period, pr.unit_amount_minor * v_seats, p_currency, 'open')
   RETURNING id INTO v_id;
   RETURN v_id;
 END $$;
+
+-- Ommaviy narxlar (tarif sahifasi login'siz ochiladi, SA): faqat faol qatorlar
+CREATE FUNCTION billing.list_prices()
+  RETURNS TABLE (plan text, period text, currency text, unit_amount_minor bigint, min_seats integer, max_seats integer)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT pr.plan, pr.period, pr.currency, pr.unit_amount_minor, pr.min_seats, pr.max_seats FROM billing.prices pr WHERE pr.active
+   ORDER BY pr.plan, pr.period, pr.currency
+$$;
 
 -- Karta tokeni (hub shifrlagan). Eski faol usul bekor qilinadi, obunaga bog'lanadi, kerak bo'lsa yangilash rejalashtiriladi
 CREATE FUNCTION billing.save_payment_method(p_provider text, p_token_enc bytea, p_key_id text, p_last4 text, p_brand text,
@@ -346,9 +421,11 @@ BEGIN
   VALUES (v_tenant, p_provider, p_token_enc, p_key_id, p_last4, p_brand, p_expires_on, app.current_user())
   RETURNING id INTO v_id;
   UPDATE app.subscriptions x SET payment_method_id = v_id, updated_at = now() WHERE x.tenant_id = v_tenant;
-  -- eski kartaga rejalashtirilgan yangilash boshqa provayderniki bo'lishi mumkin — bekor, keyin qayta reja
-  UPDATE billing.invoices i SET status = 'void', locked_until = NULL
-   WHERE i.tenant_id = v_tenant AND i.kind = 'renewal' AND i.status = 'scheduled' AND i.provider <> p_provider;
+  -- boshqa provayderdagi kutilayotgan yangilash eski kartaga tegishli — void; keyin qayta reja
+  IF EXISTS (SELECT 1 FROM billing.invoices i WHERE i.tenant_id = v_tenant AND i.kind = 'renewal'
+                AND i.status IN ('scheduled', 'processing') AND i.provider <> p_provider) THEN
+    PERFORM billing._void_renewals(v_tenant);
+  END IF;
   PERFORM billing._schedule_next(v_tenant);
   RETURN v_id;
 END $$;
@@ -362,8 +439,7 @@ BEGIN
   UPDATE billing.payment_methods m SET revoked_at = now() WHERE m.tenant_id = v_tenant AND m.id = p_id AND m.revoked_at IS NULL;
   IF NOT FOUND THEN RETURN false; END IF;
   UPDATE app.subscriptions x SET payment_method_id = NULL, updated_at = now() WHERE x.tenant_id = v_tenant AND x.payment_method_id = p_id;
-  UPDATE billing.invoices i SET status = 'void', locked_until = NULL
-   WHERE i.tenant_id = v_tenant AND i.kind = 'renewal' AND i.status = 'scheduled';
+  PERFORM billing._void_renewals(v_tenant);
   RETURN true;
 END $$;
 
@@ -425,12 +501,13 @@ BEGIN
     v_tenant := NULL;                      -- boshqa tenantning invoice'i bilan kelgan obuna
   END IF;
 
-  IF v_tenant IS NULL THEN
+  IF v_tenant IS NULL OR NOT billing._ws_live(v_tenant) THEN
     v_r := 'rejected';
   ELSE
     v_r := billing._apply(v_tenant, p_provider, p_event_at, p_customer_id, p_subscription_id, p_plan, p_status, p_seats,
                           p_period, p_current_period_end, p_trial_ends_at, p_grace_until, p_cancel_at_period_end);
-    IF v_r = 'applied' AND inv.id IS NOT NULL AND inv.status = 'open' THEN
+    -- birinchi bog'lanish faqat obuna active/trial bo'lganda (DB-arch M4)
+    IF v_r = 'applied' AND inv.id IS NOT NULL AND inv.status = 'open' AND p_status IN ('active', 'trial') THEN
       UPDATE billing.invoices i SET status = 'paid', paid_at = now(), provider_subscription_id = p_subscription_id
        WHERE i.id = inv.id;
     END IF;
@@ -438,6 +515,10 @@ BEGIN
   UPDATE billing.events e SET tenant_id = v_tenant, processed_at = now(),
          result = CASE v_r WHEN 'applied' THEN 'ok' WHEN 'stale' THEN 'ignored' ELSE 'error' END
    WHERE e.provider = p_provider AND e.event_id = p_event_id;
+  IF v_r = 'rejected' THEN
+    PERFORM pg_notify('ops_alert', jsonb_build_object('kind', 'billing.rejected', 'provider', p_provider,
+                                                      'event_id', p_event_id, 'tenant_id', v_tenant)::text);
+  END IF;
   RETURN v_r;
 END $$;
 
@@ -451,7 +532,7 @@ DECLARE inv billing.invoices%ROWTYPE;
 BEGIN
   SELECT * INTO inv FROM billing.invoices i WHERE i.id = p_invoice_id AND i.provider = p_provider;
   IF NOT FOUND THEN RETURN 'invoice_not_found'; END IF;
-  IF inv.status <> 'open' THEN RETURN 'invoice_closed'; END IF;
+  IF inv.status <> 'open' OR NOT billing._ws_payable(inv.tenant_id) THEN RETURN 'invoice_closed'; END IF;
   IF inv.amount_minor <> p_amount_minor THEN RETURN 'amount_mismatch'; END IF;
   RETURN 'ok';
 END $$;
@@ -484,7 +565,7 @@ BEGIN
     RETURN;
   END IF;
   IF (p_renewal AND (inv.kind <> 'renewal' OR inv.status <> 'processing'))
-     OR (NOT p_renewal AND inv.status <> 'open') THEN
+     OR (NOT p_renewal AND inv.status <> 'open') OR NOT billing._ws_payable(inv.tenant_id) THEN
     o_result := 'invoice_closed'; RETURN;
   END IF;
   IF inv.amount_minor <> p_amount_minor THEN o_result := 'amount_mismatch'; RETURN; END IF;
@@ -515,8 +596,15 @@ CREATE FUNCTION billing.renewal_begin(p_invoice_id uuid, p_ext_id text,
 AS $$
 DECLARE inv billing.invoices%ROWTYPE;
 BEGIN
-  SELECT * INTO inv FROM billing.invoices i WHERE i.id = p_invoice_id;
+  SELECT * INTO inv FROM billing.invoices i WHERE i.id = p_invoice_id FOR UPDATE;
   IF NOT FOUND THEN o_result := 'invoice_not_found'; RETURN; END IF;
+  -- claim'dan keyin (lease ichida) o'chirildi/suspend/karta bekor/obuna to'xtatildi → yechilmaydi (DB-arch H2)
+  IF inv.kind <> 'renewal' OR NOT billing._renewal_ok(inv.tenant_id, inv.provider) THEN
+    UPDATE billing.invoices i SET status = 'void', locked_until = NULL
+     WHERE i.id = inv.id AND i.kind = 'renewal' AND i.status IN ('scheduled', 'processing')
+       AND NOT EXISTS (SELECT 1 FROM billing.transactions x WHERE x.invoice_id = i.id AND x.state IN ('created', 'performed'));
+    o_result := 'invoice_closed'; RETURN;
+  END IF;
   SELECT * INTO o_result, o_id, o_invoice_id, o_state, o_created_at, o_performed_at, o_canceled_at, o_reason
     FROM billing._txn_create(inv.provider, p_ext_id, inv.id, inv.amount_minor, now(), true);
 END $$;
@@ -546,6 +634,12 @@ BEGIN
       FROM billing._txn_out(CASE WHEN t.state = 'performed' THEN 'already' ELSE 'canceled' END, t);
     RETURN;
   END IF;
+  -- invoice yopilgan yoki workspace o'chirilgan/suspended → bajarilmaydi (state 'created' qoladi); hub/provayder bekor qiladi
+  IF inv.status NOT IN ('open', 'scheduled', 'processing') OR NOT billing._ws_payable(inv.tenant_id) THEN
+    SELECT * INTO o_result, o_id, o_invoice_id, o_state, o_created_at, o_performed_at, o_canceled_at, o_reason
+      FROM billing._txn_out('invoice_closed', t);
+    RETURN;
+  END IF;
   UPDATE billing.transactions x SET state = 'performed', performed_at = now() WHERE x.id = t.id RETURNING * INTO t;
   UPDATE billing.invoices i SET status = 'paid', paid_at = now(), locked_until = NULL WHERE i.id = inv.id;
 
@@ -555,14 +649,20 @@ BEGIN
   -- mijoz yangilash paytida bekor qilgan bo'lsa (cancel_at_period_end) — saqlanadi, keyingi yangilash rejalashtirilmaydi
   v_r := billing._apply(inv.tenant_id, inv.provider, now(), NULL, NULL, inv.plan, 'active', inv.seats, inv.period, v_end,
                         NULL, NULL, s.provider = inv.provider AND s.cancel_at_period_end);
-  IF v_r = 'applied' THEN PERFORM billing._schedule_next(inv.tenant_id); END IF;
+  IF v_r = 'applied' THEN
+    PERFORM billing._schedule_next(inv.tenant_id);
+  ELSE
+    PERFORM pg_notify('ops_alert', jsonb_build_object('kind', 'billing.performed_unapplied', 'provider', p_provider,
+                                                      'ext_id', p_ext_id, 'tenant_id', inv.tenant_id)::text);
+  END IF;
   SELECT * INTO o_result, o_id, o_invoice_id, o_state, o_created_at, o_performed_at, o_canceled_at, o_reason
     FROM billing._txn_out(CASE WHEN v_r = 'applied' THEN 'performed' ELSE 'performed_unapplied' END, t);
 END $$;
 
 -- Payme CancelTransaction / Click xato. Idempotent. created → canceled (invoice ochiq qoladi, yangi urinish mumkin);
--- performed → canceled_after_perform (refund): invoice 'refunded', davr orqaga (current_period_end − period); yangi oxir
--- o'tib ketgan bo'lsa obuna 'canceled' (Free limitlari). Natija: canceled | already | not_found
+-- performed → canceled_after_perform (refund): invoice 'refunded', davr orqaga (current_period_end − period),
+-- cancel_at_period_end = true (keyin avtomatik yechish yo'q); yangi oxir o'tib ketgan bo'lsa obuna 'canceled'.
+-- Natija: canceled | already | not_found
 CREATE FUNCTION billing.txn_cancel(p_provider text, p_ext_id text, p_reason integer,
   OUT o_result text, OUT o_id uuid, OUT o_invoice_id uuid, OUT o_state text, OUT o_created_at timestamptz,
   OUT o_performed_at timestamptz, OUT o_canceled_at timestamptz, OUT o_reason integer)
@@ -596,7 +696,9 @@ BEGIN
       v_end := s.current_period_end - CASE inv.period WHEN 'month' THEN interval '1 month' ELSE interval '1 year' END;
       PERFORM billing._apply(inv.tenant_id, inv.provider, now(), s.provider_customer_id, s.provider_subscription_id, s.plan,
                              CASE WHEN v_end > now() THEN s.status ELSE 'canceled' END, s.seats, s.period, v_end,
-                             s.trial_ends_at, CASE WHEN v_end > now() THEN s.grace_until END, s.cancel_at_period_end);
+                             s.trial_ends_at, CASE WHEN v_end > now() THEN s.grace_until END, true);
+      -- refund'dan keyin avtomatik yechish yo'q: cancel_at_period_end = true, _apply scheduled renewal'ni void qiladi
+      -- (SA, decisions.md fbd91e7; QA BUG-1)
     END IF;
   END IF;
   SELECT * INTO o_result, o_id, o_invoice_id, o_state, o_created_at, o_performed_at, o_canceled_at, o_reason
@@ -648,7 +750,6 @@ AS $$
 DECLARE
   inv billing.invoices%ROWTYPE;
   pm  billing.payment_methods%ROWTYPE;
-  v_ok boolean;
 BEGIN
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 OR p_lease IS NULL
      OR p_lease < interval '1 minute' OR p_lease > interval '30 minutes' THEN
@@ -664,13 +765,7 @@ BEGIN
   LOOP
     o_pending_ext_id := (SELECT x.ext_id FROM billing.transactions x WHERE x.invoice_id = inv.id AND x.state = 'created');
     IF o_pending_ext_id IS NULL THEN
-      SELECT * INTO pm FROM billing.payment_methods m
-       WHERE m.tenant_id = inv.tenant_id AND m.provider = inv.provider AND m.revoked_at IS NULL;
-      v_ok := FOUND
-        AND EXISTS (SELECT 1 FROM app.workspaces w WHERE w.id = inv.tenant_id AND w.deleted_at IS NULL AND w.status <> 'suspended')
-        AND EXISTS (SELECT 1 FROM app.subscriptions s WHERE s.tenant_id = inv.tenant_id AND s.provider = inv.provider
-                       AND s.status IN ('active', 'grace') AND NOT s.cancel_at_period_end);
-      IF NOT v_ok THEN
+      IF NOT billing._renewal_ok(inv.tenant_id, inv.provider) THEN
         UPDATE billing.invoices i SET status = 'void', locked_until = NULL WHERE i.id = inv.id;
         CONTINUE;
       END IF;
@@ -680,6 +775,8 @@ BEGIN
       END IF;
       UPDATE billing.invoices i SET status = 'processing', attempts = i.attempts + 1, locked_until = now() + p_lease
        WHERE i.id = inv.id RETURNING * INTO inv;
+      SELECT * INTO pm FROM billing.payment_methods m
+       WHERE m.tenant_id = inv.tenant_id AND m.provider = inv.provider AND m.revoked_at IS NULL;
       o_token_enc := pm.token_enc; o_key_id := pm.key_id;
     ELSE
       -- tekshiruv uchun: urinish sanalmaydi, karta kerak emas
@@ -751,8 +848,9 @@ BEGIN
   UPDATE app.invitations SET revoked_at = now() WHERE tenant_id = v_tenant AND accepted_at IS NULL AND revoked_at IS NULL;
   UPDATE billing.payment_methods SET revoked_at = now() WHERE tenant_id = v_tenant AND revoked_at IS NULL;
   UPDATE app.subscriptions SET payment_method_id = NULL WHERE tenant_id = v_tenant AND payment_method_id IS NOT NULL;
-  UPDATE billing.invoices SET status = 'void', locked_until = NULL
-   WHERE tenant_id = v_tenant AND kind = 'renewal' AND status = 'scheduled';
+  -- kutilayotgan yangilash va ochiq checkout'lar void — o'chirilgan workspace'ga to'lov qabul qilinmaydi (QA BUG-2)
+  PERFORM billing._void_renewals(v_tenant);
+  UPDATE billing.invoices SET status = 'void' WHERE tenant_id = v_tenant AND kind = 'checkout' AND status = 'open';
   INSERT INTO app.audit_log (tenant_id, actor_type, actor_id, action, object_type, object_id)
   VALUES (v_tenant, 'user', v_user, 'workspace.delete', 'workspace', v_tenant::text);
   RETURN true;
@@ -770,7 +868,8 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION app.delete_workspace() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.delete_workspace() TO co_app;
-GRANT EXECUTE ON FUNCTION billing.create_invoice(text, text, integer, text, bigint, text),
+GRANT EXECUTE ON FUNCTION billing.create_invoice(text, text, integer, text, text),
+                          billing.list_prices(),
                           billing.save_payment_method(text, bytea, text, text, text, date),
                           billing.revoke_payment_method(uuid),
                           billing.cancel_subscription(boolean) TO co_app;
