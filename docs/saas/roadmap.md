@@ -74,6 +74,8 @@ M-9 (05.12, Q6; baho 6 → ≈ 14.5, SA tasdiqladi; LS qolsa +1): MVP chiqish me
 
 M-16 (≈ 13, [operator.md](operator.md) §7, ADR-0030 tasdiqlangan 05.12): birinchi pullik mijozdan oldin. Joyi — MVP oxiri, M-9 va M-11 bilan parallel, M-15 dan oldin. Kritik yo'lni uzaytirmaydi. M-16a–c devops'ga bog'liq emas — M-9 bilan birga oldinroq bajariladi; M-16d uchun zaxira bor (jadvalda), shuning uchun devops kechikishi (X-3) birinchi pullik mijozni ushlab turmaydi.
 
+M-3 / M-17 qo'shimcha qabul mezoni (security, juftlash qarori, 05.12; baho o'zgarmaydi): (1) tasdiq oynasida phishing ogohlantirishi, device_name/OS escape qilinadi; (2) user_code ≥ 8 belgi, TTL ≤ 15 daqiqa, approve rate-limit; (3) device_code ≥ 128 bit, `slow_down`, pairing_start'da IP limit; (4) faqat Owner/Admin tasdiqlaydi, audit va revoke; (5) Windows vazifasi admin huquqisiz, token 0600, `/mnt/c` da emas.
+
 M-11 / M-16d qo'shimcha qabul mezoni (decisions.md, 05.12, SA): `co_ops` DB'ga faqat ops-server xostidan `hostssl` + mijoz sertifikati (`verify-full`) bilan ulanadi; parol va sertifikat secret manager'da, rotatsiya bilan; `login.approve` va `approve_action` da barcha operatorlarga alert boradi. Baho o'zgarmaydi (~0.5 kun, M-16d ichida).
 
 
