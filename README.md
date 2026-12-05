@@ -148,7 +148,7 @@ Browser                                  Node.js server (no framework)          
 
 - **Server** (`server/`): small modules, only dependency is `ws`. One state poll per watched office (1 s when busy, 2 s when idle, stops when no visible client). State is sent only when it changes. Terminal mirroring uses `tmux capture-pane` with an adaptive interval; input goes through `tmux send-keys` and only to panes of the current office.
 - **Client** (`public/src/`): native ES modules + import map, no bundler. One-way data flow: WebSocket → store → UI and scene. The 3D scene is a black box behind a small API contract.
-- **Protocol:** versioned WebSocket protocol (v2), backward compatible; every message is validated by a schema. Reference: [docs/protocol-v2.md](docs/protocol-v2.md).
+- **Protocol:** versioned WebSocket protocol (v3 since release G.2: opaque `agentId`/`serviceId` and capabilities; v2 and v1 clients still work). The version is fixed once per connection and every message is validated by a schema and a capability policy. Reference: [docs/protocol-v3.md](docs/protocol-v3.md), [docs/protocol-v2.md](docs/protocol-v2.md).
 - Details and decisions: [docs/architecture.md](docs/architecture.md). The docs are currently in Uzbek; English versions are planned.
 
 ## Security

@@ -78,7 +78,7 @@ Har bir javob urinishi audit logiga yoziladi (ekran matnisiz).
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI, akkauntga kirilgan.
 - **Panel CLI** (`cpanel`, `cpanel-state`, `cpanel-office` va uxlatish/uyg'otish/ishga olish yordamchilari) hamda agentlarning rol ta'riflari.
 
-> **Muhim:** hozir bu repoda **faqat ofis UI'si va uning serveri** bor. Jamoani tmux'da ishga tushiradigan, holatni beradigan, xodimlarni uxlatib-uyg'otadigan panel CLI va rol ko'rsatmalari **hali e'lon qilinmagan**. Ularni shu repoga (yoki yonidagi repoga) olib kirish — open source bosqichining birinchi qadami, [ROADMAP.md](ROADMAP.md#4-open-source-release) ga qarang. Ungacha server ishga tushadi, lekin ofislar ko'rinmaydi.
+> Panel CLI endi shu repoda: [`runner/cpanel/`](runner/cpanel). O'rnatish — `tools/install-cpanel.sh` (sukut bo'yicha dry-run: faqat `~/.local/bin` dan nimasi farqini ko'rsatadi; `--apply` fayllarni ko'chiradi va almashtirilgan har faylning sanali `.bak` nusxasini qoldiradi). Rol ko'rsatmalari **hali e'lon qilinmagan** — [ROADMAP.md](ROADMAP.md#4-open-source-release) ga qarang.
 
 ## O'rnatish va ishga tushirish
 
@@ -148,7 +148,7 @@ Brauzer                                  Node.js server (frameworksiz)          
 
 - **Server** (`server/`): kichik modullar, yagona bog'liqlik — `ws`. Kuzatilayotgan har ofis uchun bitta holat poll'i (band bo'lsa 1 s, bo'sh bo'lsa 2 s, ko'rinadigan klient bo'lmasa to'xtaydi). Holat faqat o'zgarganda yuboriladi. Terminal ko'zgusi `tmux capture-pane` orqali moslashuvchan interval bilan ishlaydi. Kiritish `tmux send-keys` bilan va faqat joriy ofis pane'lariga boradi.
 - **Klient** (`public/src/`): native ES modullar + importmap, bundlersiz. Bir yo'nalishli oqim: WebSocket → store → UI va sahna. 3D sahna kichik API kontrakti ortidagi "qora quti".
-- **Protokol:** versiyali WebSocket protokoli (v2), orqaga mos; har xabar sxema bilan tekshiriladi. Ma'lumotnoma: [docs/protocol-v2.md](docs/protocol-v2.md).
+- **Protokol:** versiyali WebSocket protokoli (G.2 relizidan v3: shaffof `agentId`/`serviceId` va capabilities; v2 va v1 klientlar ishlayveradi). Versiya ulanishda bir marta qotadi, har xabar sxema va capabilities siyosati bilan tekshiriladi. Ma'lumotnoma: [docs/protocol-v3.md](docs/protocol-v3.md), [docs/protocol-v2.md](docs/protocol-v2.md).
 - Batafsil va qarorlar: [docs/architecture.md](docs/architecture.md).
 
 ## Xavfsizlik
@@ -156,7 +156,7 @@ Brauzer                                  Node.js server (frameworksiz)          
 Ofis kompyuteringizga kirish huquqi bor AI agent ishlayotgan terminallarga yoza oladi. Unga shell kabi munosabatda bo'ling.
 
 - **Egasi rejimi faqat lokal.** Server `127.0.0.1` da ishlaydi va proxy sarlavhalari, begona `Host` yoki begona `Origin` bilan kelgan so'rovlarni rad etadi. **Egasi serverining oldiga hech qachon proxy, tunnel yoki port forward qo'ymang.**
-- **Egasi tokeni (hozircha ixtiyoriy, standart yoqilgan bo'lishi rejalashtirilgan):** `OFFICE_OWNER_TOKEN=on` bo'lsa, brauzerga bir martalik kod orqali olinadigan cookie kerak — localhost'dagi boshqa sayt yoki jarayon ulana olmaydi.
+- **Egasi tokeni (F.1 relizidan sukut bo'yicha yoqilgan):** brauzerga `cpanel-office` bergan bir martalik kod orqali olinadigan cookie kerak — localhost'dagi boshqa sayt yoki jarayon ulana olmaydi. `OFFICE_OWNER_TOKEN=off` faqat dev/QA uchun.
 - **Mehmon rejimi** — alohida, faqat ko'rish uchun server: limitli parol bilan kirish, faqat siz ulashgan ofislar, terminal, yo'llar, buyruqlar va ruxsat dialoglari yo'q; har kirish va rad etish audit qilinadi.
 - **Ruxsat javoblari** biror tugma yuborilishidan oldin serverda qayta tekshiriladi; ishonch dialoglari faqat terminal orqali.
 - **Loglarga** token, cookie, parol, terminal matni, topshiriq matni va ruxsat prompt'i yozilmaydi.
