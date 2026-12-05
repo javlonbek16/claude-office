@@ -6,10 +6,10 @@ import { C } from "../world/palette.js";
 import { canvasTex } from "../world/textures.js";
 import { mat } from "../world/room.js";
 import { loadGLB } from "../assets.js";
-import { DEVICE_MODELS, DEVICE_SETS } from "../world/layout.js";
+import { DEVICE_MODELS, DEVICE_SETS, PACK_DEVICE_MODELS } from "../world/layout.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export const MODELS = ["desk", "chairOffice", "computerScreen", "computerKeyboard", "computerMouse", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
+export const MODELS = ["desk", "chairOffice", "computerScreen", "computerKeyboard", "computerMouse", "keyboardWhite", "laptop", "pottedPlant", "plantSmall1", "plantSmall2", "plantSmall3",
   "bookcaseOpen", "bookcaseClosedWide", "loungeSofa", "loungeChair", "tableCoffee", "kitchenCoffeeMachine", "kitchenFridge", "lampRoundFloor", "trashcan",
   "cardboardBoxClosed", "coatRackStanding", "books", "stoolBar", "tableRound", "kitchenCabinet", "kitchenBar", "lampRoundTable",
   // props/decor.js (zonalarni bezash, stol bezaklari)
@@ -62,33 +62,37 @@ async function loadParts(url) {
   return parts;
 }
 
+const COMMON = ["computerScreen", "keyboardWhite"];   // barcha paketlarda umumiy qurilmalar (commonBase)
+
 /**
  * Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi).
  * devicesBase — personaj paketining ish joyi qurilmalari papkasi (pack.json "devices"; string, null yoki Promise — paket hali
- * aniqlanayotgan bo'lsa qolgan mebel parallel yuklanadi): monitor/klaviatura/sichqoncha shu yerdan, hammasi yoki hech biri —
+ * aniqlanayotgan bo'lsa qolgan mebel parallel yuklanadi): klaviatura/sichqoncha shu yerdan, ikkalasi yoki hech biri —
  * catalog.json "set" (layout.js DEVICE_SETS kaliti) noma'lum yoki biror GLB yuklanmasa, sukut (Kenney) qurilmalari olinadi
- * (aralash to'plam qo'l/ekran kontaktini buzadi). Natija: lib.__devices — ishlatilgan to'plam kaliti.
+ * (aralash to'plam qo'l kontaktini buzadi). Natija: lib.__devices — ishlatilgan to'plam kaliti.
+ * commonBase — barcha paketlarda umumiy qurilmalar papkasi (COMMON: monitor — layout.js MONITOR, oq klaviatura — KEYBOARD_WHITE);
+ * yuklanmasa boshqa mebel kabi o'tkaziladi.
  */
-export async function loadFurniture(base, onError, onProgress, devicesBase = null) {
+export async function loadFurniture(base, onError, onProgress, devicesBase = null, commonBase = `${base}../devices/`) {
   let done = 0;
   const lib = { __devices: "kenney" };
   const tick = (k = 1) => { done += k; onProgress && onProgress(done, MODELS.length); };
-  const load = (names) => Promise.all(names.map(async (n) => {
-    try { lib[n] = await loadParts(`${base}${n}.glb`); } catch (err) { onError && onError(n, err); }
+  const load = (names, from = base) => Promise.all(names.map(async (n) => {
+    try { lib[n] = await loadParts(`${from}${n}.glb`); } catch (err) { onError && onError(n, err); }
     tick();
   }));
   const devices = Promise.resolve(devicesBase).catch(() => null)
     .then((b) => (b ? loadDeviceSet(b, onError) : null))
-    .then((set) => { if (!set) return load(DEVICE_MODELS); Object.assign(lib, set.parts); lib.__devices = set.id; tick(DEVICE_MODELS.length); });
+    .then((set) => { if (!set) return load(PACK_DEVICE_MODELS); Object.assign(lib, set.parts); lib.__devices = set.id; tick(PACK_DEVICE_MODELS.length); });
   try { const r = await fetch(`${base}catalog.json`); if (r.ok) lib.__catalog = await r.json(); } catch (err) { onError && onError("catalog.json", err); }
   lib.__catalog ??= null;
   onProgress && onProgress(done, MODELS.length);
-  await Promise.all([load(MODELS.filter((n) => !DEVICE_MODELS.includes(n))), devices]);
+  await Promise.all([load(MODELS.filter((n) => !DEVICE_MODELS.includes(n) && !COMMON.includes(n))), load(COMMON, commonBase), devices]);
   lib.wallSconce = wallSconceParts();
   return lib;
 }
 
-/** Paket qurilmalari: {id, parts: {computerScreen, …}} yoki null (to'plam noma'lum / fayl yetishmaydi). */
+/** Paket qurilmalari: {id, parts: {computerKeyboard, computerMouse}} yoki null (to'plam noma'lum / fayl yetishmaydi). */
 async function loadDeviceSet(base, onError) {
   try {
     const r = await fetch(`${base}catalog.json`, { credentials: "same-origin" });
@@ -96,7 +100,7 @@ async function loadDeviceSet(base, onError) {
     const id = cat && cat.set;
     if (!id || !Object.hasOwn(DEVICE_SETS, id)) throw new Error(`qurilmalar to'plami noma'lum: ${id}`);
     const parts = {};
-    await Promise.all(DEVICE_MODELS.map(async (n) => { parts[n] = await loadParts(`${base}${n}.glb`); }));
+    await Promise.all(PACK_DEVICE_MODELS.map(async (n) => { parts[n] = await loadParts(`${base}${n}.glb`); }));
     return { id, parts };
   } catch (err) { onError && onError(`qurilmalar (${base})`, err); return null; }
 }

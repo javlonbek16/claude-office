@@ -16,7 +16,7 @@ const REL = /^(?!\/)(?!.*\.\.)[A-Za-z0-9_./-]+$/;      // public/ ga nisbatan yo
  * license {spdx, commercial: boolean, file, attribution: [{title, author, url, license, changes?}] (≥1)}, files (≥1).
  * kind=character qo'shimcha: loader (ubc|ow), base, looks (yo'l yoki "builtin:<nom>").
  * Ixtiyoriy: license.notes, signature (keyinroq), base (props uchun), devices (personaj: ish joyi qurilmalari papkasi —
- * catalog.json + computerScreen/Keyboard/Mouse.glb; sahna Kenney qurilmalari o'rniga shularni yuklaydi, fayllari files[] da).
+ * catalog.json + computerKeyboard/Mouse.glb; sahna Kenney klaviatura/sichqonchasi o'rniga shularni yuklaydi, monitor — umumiy, fayllari files[] da).
  */
 export function validatePack(p) {
   const e = [];

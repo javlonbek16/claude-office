@@ -1,0 +1,41 @@
+{
+ "_doc": "Ish joyi umumiy qurilmalari — barcha build va paketlarda (layout.js MONITOR, KEYBOARD_WHITE; test tenglikni tekshiradi). tools/assets/build.mjs devices. size — [x, y, z] metr, pivot pastki markazda, old tomon −Z, slots — palitra slotlari (models/furniture/catalog.json palette), display — displey tekisligi.",
+ "models": {
+  "computerScreen": {
+   "size": [
+    0.554,
+    0.438,
+    0.175
+   ],
+   "slots": [
+    "aluminium",
+    "graphite",
+    "metalDark",
+    "screen"
+   ],
+   "tris": 1159,
+   "display": {
+    "center": [
+     0.0001,
+     0.2695,
+     -0.064
+    ],
+    "w": 0.5226,
+    "h": 0.3058,
+    "tilt": 0.0873
+   }
+  },
+  "keyboardWhite": {
+   "size": [
+    0.4,
+    0.028,
+    0.124
+   ],
+   "slots": [
+    "metalLight",
+    "white"
+   ],
+   "tris": 900
+  }
+ }
+}

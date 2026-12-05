@@ -3,9 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, laptopAnchors, stationAnchors } from "../../public/src/scene/world/layout.js";
+import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, laptopAnchors, stationAnchors, DEVICE_SETS, whiteKeyboardAt, withWhiteKeyboard } from "../../public/src/scene/world/layout.js";
 
 const catalog = JSON.parse(readFileSync(new URL("../../public/models/furniture/catalog.json", import.meta.url), "utf8")).models;
+// monitor — barcha to'plamlarda bitta (layout.js MONITOR, models/devices/)
+catalog.computerScreen = JSON.parse(readFileSync(new URL("../../public/models/devices/catalog.json", import.meta.url), "utf8")).models.computerScreen;
 const EPS = 1e-3;
 
 /** Ish joyi lokal tizimidagi AABB (hamma qurilma ish joyi bilan bir xil burilgan; stul π — simmetrik bbox). */
@@ -57,8 +59,9 @@ test("kontakt nuqtalari: qo'llar klaviaturada, sichqoncha o'ng tomonda, ko'z mon
 test("har ish joyi anchors oladi; st.screen dunyoda anchor bilan mos (burilgan ish joyida ham)", () => {
   for (const nPods of [1, 2, 4]) {
     const L = computeLayout(nPods);
-    for (const st of L.stations.filter((s) => !s.lead)) {
-      assert.deepEqual(st.anchors, stationAnchors());
+    for (const [i, st] of L.stations.entries()) {
+      if (st.lead) continue;
+      assert.deepEqual(st.anchors, stationAnchors(whiteKeyboardAt(i) ? withWhiteKeyboard(DEVICE_SETS.kenney) : DEVICE_SETS.kenney));
       const a = st.anchors.screen, n = st.anchors.screenN, gap = 0.0015, lz = a.z + n.z * gap;
       near(st.screen.x, st.x + a.x * Math.cos(st.ry) + lz * Math.sin(st.ry), "screen.x");
       near(st.screen.z, st.z - a.x * Math.sin(st.ry) + lz * Math.cos(st.ry), "screen.z");
@@ -74,7 +77,7 @@ test("har ish joyi anchors oladi; st.screen dunyoda anchor bilan mos (burilgan i
 
 test("monitor displeyi GLB'dan (catalog display): kod ekrani displey tekisligida ≤ 2 mm, burchak ≤ 1°, displey ichida", () => {
   const d = catalog.computerScreen.display, sc = DEVICES.computerScreen, a = stationAnchors(), deg = 180 / Math.PI;
-  assert.ok(d, "catalog.json computerScreen.display yo'q (furniture.mjs)");
+  assert.ok(d, "devices/catalog.json computerScreen.display yo'q (devices.mjs)");
   // anchor = displey markazi (GLB lokal markazi + qurilma joyi), normal = displey normali (old tomon −Z, tepa orqaga qiya)
   near(a.screen.x, sc.at[0] + d.center[0], "displey x"); near(a.screen.y, DESK_H + d.center[1], "displey y"); near(a.screen.z, sc.at[1] + d.center[2], "displey z");
   near(Math.atan2(a.screenN.y, -a.screenN.z), d.tilt, "displey qiyaligi");
@@ -116,7 +119,7 @@ test("team-lead laptopi to'liq stol ustida, xodim qarshisida; monitor/klaviatura
     const onDesk = L.placements.filter((p) => { const [lx, lz] = local(p); return Math.abs(lx) < 0.75 && lz > 0.4 && lz < 1.25 && p[4] === DESK_H; });
     const p = onDesk.find((q) => q[0] === "laptop"), [lx, lz] = local(p);
     near(lx, x, "laptop lokal x"); near(lz, z, "laptop lokal z"); near(p[3], st.ry + ry, "laptop burilishi"); near(p[4], DESK_H, "laptop balandligi");
-    for (const n of ["computerScreen", "computerKeyboard", "computerMouse"]) assert.ok(!onDesk.some((q) => q[0] === n), `team-lead stolida ${n} qolgan`);
+    for (const n of ["computerScreen", "computerKeyboard", "keyboardWhite", "computerMouse"]) assert.ok(!onDesk.some((q) => q[0] === n), `team-lead stolida ${n} qolgan`);
   }
 });
 

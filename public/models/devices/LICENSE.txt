@@ -1,0 +1,16 @@
+Monitor: "Dell P2314H 23\" LED Monitor" — muallif dub (dub12), Sketchfab:
+https://sketchfab.com/3d-models/dell-p2314h-23-led-monitor-bb9d6552c2604ef19fa3d879ca6642e7
+Litsenziya: Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+Bu O'ZGARTIRILGAN versiya (tools/assets/blender/monitor_dell.py, tools/assets/devices.mjs): teksturalar va "DELL"
+logotiplari, stikerlar, kabel, tugmalar, portlar, oyoqchalar olib tashlangan; materiallar palitra slotlariga almashtirilgan;
+geometriya soddalashtirilgan (≤ 1.5k uchburchak); displey 5° orqaga qiyalangan; metrga keltirilgan; gltfpack -cc (meshopt).
+"Dell" — Dell Inc. savdo belgisi; bu model Dell bilan bog'liq emas va undan homiylik yoki ma'qullash anglatmaydi.
+Fayl: computerScreen.glb.
+
+Oq klaviatura: "Keyboard" — muallif Scarecrow_original (https://sketchfab.com/Scarecrow_original), Sketchfab:
+https://sketchfab.com/3d-models/keyboard-a36310c1988c4b7abaa63443fcf73b81
+Litsenziya: Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+Bu O'ZGARTIRILGAN versiya (tools/assets/blender/keyboard_white.py, tools/assets/devices.mjs): teksturalar (tugma yozuvlari)
+va orqa ulagich olib tashlangan; har bir tugma kesik piramidaga, korpus qavariq qobiqqa soddalashtirilgan (≤ 1k uchburchak);
+materiallar palitra slotlariga almashtirilgan; eni 0.40 m ga keltirilgan; gltfpack -cc (meshopt).
+Fayl: keyboardWhite.glb.

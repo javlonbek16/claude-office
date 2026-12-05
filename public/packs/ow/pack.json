@@ -27,7 +27,7 @@
         "author": "Tony Flanagan",
         "url": "https://www.fab.com/listings/b6377a19-a0aa-413e-bb58-32c679e1f839",
         "license": "CC-BY-4.0",
-        "changes": "bitta atlas, kiyim neytral rangda, dekimatsiya va LOD1, skelet normallashtirilgan (models/ow/LICENSE.txt); ish joyi monitor/klaviatura/sichqoncha OW2 'Table' mesh'idan ajratilgan (models/ow/devices/)"
+        "changes": "bitta atlas, kiyim neytral rangda, dekimatsiya va LOD1, skelet normallashtirilgan (models/ow/LICENSE.txt); ish joyi klaviatura/sichqoncha OW2 'Table' mesh'idan ajratilgan (models/ow/devices/)"
       },
       {
         "title": "Office Worker 3 - Animated",
@@ -54,7 +54,6 @@
     "models/ow/devices/catalog.json",
     "models/ow/devices/computerKeyboard.glb",
     "models/ow/devices/computerMouse.glb",
-    "models/ow/devices/computerScreen.glb",
     "models/ow/ow1-lod1.glb",
     "models/ow/ow1.glb",
     "models/ow/ow2-lod1.glb",
