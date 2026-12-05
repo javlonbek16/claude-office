@@ -101,12 +101,12 @@ Men, yangi foydalanuvchi sifatida, email yoki GitHub bilan ro'yxatdan o'tib, dar
 
 ### US-2 Mashina va ofisni ulash
 Men, Owner/Admin sifatida, o'z mashinamni workspace'ga ulab, undagi ofislarni panelda ko'rmoqchiman.
-- QM-2.1: Panelda "Mashina qo'shish" bir martalik juftlash kodi (10 daqiqa amal qiladi) va o'rnatish ko'rsatmasini beradi.
-- QM-2.2: Connector kodni kiritgach mashina 30 soniya ichida panelda "online" bo'ladi; kod ikkinchi marta ishlatilmaydi.
+- QM-2.1: Panelda "Mashina qo'shish" o'rnatish ko'rsatmasini va kod kiritish maydonini beradi. Connector (o'rnatish skripti) ishga tushganda mashinada bir martalik juftlash kodi chiqadi (10 daqiqa amal qiladi, RFC 8628 device-code). Owner/Admin shu kodni panelda kiritadi va mashina nomi/OS/IP'ni ko'rib tasdiqlaydi (SA, 05.12).
+- QM-2.2: Panelda kod tasdiqlangach mashina 30 soniya ichida panelda "online" bo'ladi; kod ikkinchi marta ishlatilmaydi.
 - QM-2.3: Mashinadagi faol ofislar (tmux sessiyalari) 5 soniya ichida ro'yxatda chiqadi; yangi ofis ochilsa/yopilsa ro'yxat o'zi yangilanadi.
 - QM-2.4: Connector uzilsa mashina 60 soniyada "offline" deb belgilanadi, ofislar oxirgi holat + "oxirgi aloqa: HH:MM" bilan kulrang ko'rinadi; ruxsat/task tugmalari o'chadi.
 - QM-2.5: Mashinani panelda o'chirish qurilma tokenini darhol bekor qiladi; connector qayta ulana olmaydi (yangi juftlash kerak).
-- QM-2.6: Tarif limitidan ortiq mashina ulashga urinishda juftlash kodi berilmaydi va "Tarifni oshiring" xabari chiqadi.
+- QM-2.6: Tarif limitidan ortiq mashina ulashga urinishda panel kodni tasdiqlamaydi (limit tasdiqlash paytida tekshiriladi) va "Tarifni oshiring" xabari chiqadi; connector'dagi kod muddati tugaguncha kutadi.
 - QM-2.7: Mashinada tashqaridan kiruvchi port ochilmaydi (faqat chiquvchi ulanish) — security tekshiradi.
 - QM-2.8: Yangi o'rnatilgan connector'da masofadan yozish o'chiq: paneldan ruxsat javobi/task yuborilsa connector rad etadi va panel "yozish bu mashinada o'chiq" deb ko'rsatadi. Yoqish faqat mashinaning o'zida (lokal buyruq) mumkin; paneldan yoqib bo'lmaydi.
 
