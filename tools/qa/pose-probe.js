@@ -80,7 +80,7 @@ const TOL = 0.004;
       }
       return out;
     });
-    console.log(`\n# poza ${k} (${["son ustida", "qo'llar ensada", "iyak kaftda"][k]})`);
+    console.log(`\n# poza ${k} (${["son ustida", "qo'llar ensada", "iyak kaftda", "cho'zilish", "ekrandan o'qish"][k]})`);
     for (const r of rows) {
       const bad = r.worst != null && r.worst < -TOL * 1000; if (bad) flags++;
       console.log(`${bad ? "FLAG" : "ok  "} ${r.role.padEnd(22)} ${r.female ? "ayol" : "erk "} ${String(r.outfit).padEnd(8)} ichkarilik ${r.worst == null ? "—" : r.worst + " mm"} ${r.side} · iyak Head'dan y${r.chin ? r.chin.y : "?"} z${r.chin ? r.chin.z : "?"} mm (n=${r.n})`);

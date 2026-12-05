@@ -2,7 +2,7 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — o'z stulida tik o'tirib uxlaydi (orqa to'g'ri, bosh egilmagan, ko'z yumuq, juda sekin nafas). Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { lookFor, personaOf, chairScaleOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
@@ -31,7 +31,7 @@ export function idleDue(now, seed, n, pose) {
   return Math.ceil((now + hold) / IDLE_SLOT) * IDLE_SLOT + IDLE_STAGGER * frac(seed, 0, 0x2b9d);
 }
 /**
- * Keyingi idle poza (hozirgisidan farqli). chin — "iyak kaftda" ruxsatmi (faqat Office Worker: UBC'da bosh barmoq tomoqqa
+ * Keyingi idle poza (hozirgisidan farqli). chin — "iyak kaftda" ruxsatmi (faqat OW paketi (Mixamo rig): UBC'da bosh barmoq tomoqqa
  * kiradi, VIS-08). Cho'zilish kamroq (~15 %) va ketma-ket ikki marta bo'lmaydi.
  */
 export function nextIdlePose(seed, n, cur, chin) {
@@ -41,6 +41,44 @@ export function nextIdlePose(seed, n, cur, chin) {
   let r = frac(seed, n, 0x7a3c) * sum;
   for (const [p, w] of ok) if ((r -= w) < 0) return p;
   return ok[ok.length - 1][0];
+}
+
+// Mikro-harakatlar (K2): idle xodim poza almashmaydigan slot chegaralarida ham ba'zan qimirlaydi — stulda ozgina siljiydi
+// (tana burilishi/yonga og'ishi yangi qiymatga o'tib qoladi) yoki yelkasini rostlaydi (ko'tarib tushiradi). Davomiyligi
+// IDLE_BLEND, vaqti poza almashinuvi bilan bir xil slot chegarasi + o'sha seed siljishi — kadr oynasi K1 dagidan uzaymaydi
+// (30 s da ≤ 1 oyna, o'rtacha ≤ 1 fps). Reduced motion — yo'q. Busy: vaqti-vaqti bilan ekrandan klaviaturaga qarab oladi
+// (busy baribir 30 fps chiziladi).
+export const MICRO = { NONE: 0, SHIFT: 1, SHRUG: 2 };
+export const MICRO_DUR = IDLE_BLEND;
+const SHIFT_YAW = 0.07, SHIFT_ROLL = 0.045, SHRUG = 0.13;
+/** Keyingi mikro-harakat imkoniyati: `now` dan keyingi slot chegarasi + seed siljishi (idleDue bilan bir xil to'r). */
+export function microDue(now, seed) {
+  return (Math.floor((now - IDLE_STAGGER * frac(seed, 0, 0x2b9d)) / IDLE_SLOT) + 1) * IDLE_SLOT + IDLE_STAGGER * frac(seed, 0, 0x2b9d);
+}
+/** Slot raqami bo'yicha mikro-harakat turi (~30 % siljish, ~30 % yelka, qolgani — hech narsa) */
+export function microKind(seed, slot) {
+  const r = frac(seed, slot, 0x3c11);
+  return r < 0.3 ? MICRO.SHIFT : r < 0.6 ? MICRO.SHRUG : MICRO.NONE;
+}
+/** Siljishdan keyingi tana holati: burilish ±SHIFT_YAW, yonga og'ish ±SHIFT_ROLL (rad) */
+export function microShift(seed, slot) {
+  return { yaw: (2 * frac(seed, slot, 0x1a7f) - 1) * SHIFT_YAW, roll: (2 * frac(seed, slot, 0x2b8e) - 1) * SHIFT_ROLL };
+}
+/** Yelka rostlash egri chizig'i (k 0..1 → ko'tarilish 0..1..0, uchlarida tezlik 0) */
+export const shrugCurve = (k) => Math.sin(Math.PI * Math.min(1, Math.max(0, k))) ** 2;
+/**
+ * Busy: klaviaturaga qarash ulushi 0..1 (t — s). Har 7–12 s da (seed bo'yicha) ~1.1 s pastga qaraydi, 0.25 s o'tish.
+ */
+export function glanceWeight(t, seed) {
+  const period = 7 + 5 * frac(seed, 0, 0x6d21), u = (t + period * frac(seed, 1, 0x6d21)) % period;
+  const ss = THREE.MathUtils.smoothstep;
+  return u < 1.1 ? ss(u, 0, 0.25) * (1 - ss(u, 0.85, 1.1)) : 0;
+}
+// Idle mikro holatini qo'llash (qo'l IK'sidan oldin): siljish (eski → yangi, smootherstep) va yelka ko'tarilishi
+function microPose(H, c) {
+  const k = THREE.MathUtils.smootherstep(c.mk, 0, 1), sh = c.mKind === MICRO.SHIFT && c.mk < 1;
+  const yaw = sh ? THREE.MathUtils.lerp(c.shFrom.yaw, c.sh.yaw, k) : c.sh.yaw, roll = sh ? THREE.MathUtils.lerp(c.shFrom.roll, c.sh.roll, k) : c.sh.roll;
+  shiftTorso(H, yaw, roll, c.mKind === MICRO.SHRUG && c.mk < 1 ? SHRUG * shrugCurve(c.mk) : 0);
 }
 
 // Suyaklar lokal holati (blend uchun): har suyak [quaternion, position]
@@ -74,6 +112,9 @@ const SEAT_FWD = 0.1;
 const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
 // Laptop ish joyi: qo'shimcha engashish (rad) va nigohning boshga ulushi (monitorda 0.55) — ekran past, bosh egiladi
 const LAPTOP_LEAN = 0.14, LAPTOP_GAZE = 0.85;
+// Klaviaturaga qaraganda nigohning boshga ulushi (bosh ko'proq egiladi)
+const KB_GAZE = 0.9;
+const _g = new THREE.Vector3();
 const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _d2 = new THREE.Vector3();
 
 // Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
@@ -155,13 +196,17 @@ function sleepSeated(H, e, t, motion, dirW) {
 // suyak bilan yuradi. Cho'qqi → Head lokal: boneInverse × bindMatrix × pos (gltfpack kvantlashida dekvantlash IBM ichida,
 // shuning uchun "bind space" metr bo'lmasligi mumkin — faqat suyak lokal tizimiga ishonamiz).
 // Iyak: root tizimida o'rta chiziq (|x − markaz| < 2 sm), yuz old qismi (z > markaz + 4 sm), eng pastki cho'qqi.
+// Barmoqlar uchun bosh sirti alohida (headSurfAtBind): OW'da soch (dumcha, turmak) tana mesh'ida, ellipsoid uning orqa
+// burchagini qamramaydi.
 const HEAD_SHAPE = new WeakMap();
+const SURF_VOXEL = 0.012;
 function headShapeAtBind(H) {
   const m = H.body;
   if (!m || !m.skeleton) return null;
   const hi = m.skeleton.bones.findIndex((b) => b.name === "Head");
   if (hi < 0) return null;
   const bone = m.skeleton.bones[hi];
+  H.headSurf = headSurfAtBind(H, bone);
   let sh = HEAD_SHAPE.get(m.geometry);
   if (!sh) {
     H.root.updateMatrixWorld(true);
@@ -181,15 +226,45 @@ function headShapeAtBind(H) {
     c.divideScalar(rl.length);
     let ci = -1;
     for (let i = 0; i < rl.length; i++) if (Math.abs(rl[i].x - c.x) < 0.02 && rl[i].z > c.z + 0.04 && (ci < 0 || rl[i].y < rl[ci].y)) ci = i;
-    if (ci < 0) return null;
-    sh = { chin: loc[ci], c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
+    // iyak topilmasa ham (OW ayol yuzi o'rta chiziqda emas) bosh shakli qoladi — barmoqlar boshga kirmasin
+    sh = { chin: ci < 0 ? null : loc[ci], c: box.getCenter(new THREE.Vector3()), r: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
     HEAD_SHAPE.set(m.geometry, sh);
   }
   return sh;
 }
+// Bosh sirti: odamning barcha skinned mesh'laridagi (tana, soch, aksessuar) Head'ga bog'langan cho'qqilar, Head lokal
+// tizimida, SURF_VOXEL katakda bittadan (normal bilan). Kesh — mesh geometriyalari to'plami bo'yicha (UBC'da soch alohida).
+const HEAD_SURF = new Map();
+function headSurfAtBind(H, bone) {
+  const ms = [];
+  H.root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.normal && o.geometry.attributes.skinIndex) ms.push(o); });
+  const key = ms.map((o) => o.geometry.uuid).join();
+  let surf = HEAD_SURF.get(key);
+  if (surf) return surf;
+  const vox = SURF_VOXEL / bone.getWorldScale(new THREE.Vector3()).x, cells = new Map();
+  for (const o of ms) {
+    const hi = o.skeleton.bones.indexOf(bone);
+    if (hi < 0) continue;
+    const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const toBone = new THREE.Matrix4().multiplyMatrices(o.skeleton.boneInverses[hi], o.bindMatrix), toBoneN = new THREE.Matrix3().getNormalMatrix(toBone);
+    for (let i = 0; i < pos.count; i++) {
+      let bi = -1, bw = 0;
+      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
+      if (bi !== hi) continue;
+      const v = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toBone);
+      const c = `${Math.round(v.x / vox)},${Math.round(v.y / vox)},${Math.round(v.z / vox)}`;
+      if (!cells.has(c)) cells.set(c, [v, new THREE.Vector3().fromBufferAttribute(nrm, i).applyMatrix3(toBoneN).normalize()]);
+    }
+  }
+  surf = new Float32Array(cells.size * 6);
+  let j = 0;
+  for (const [v, n] of cells.values()) { surf.set([v.x, v.y, v.z, n.x, n.y, n.z], j); j += 6; }
+  HEAD_SURF.set(key, surf);
+  return surf;
+}
 function headShapeOf(H) {
   const m = H.body, sh = m && HEAD_SHAPE.get(m.geometry);
-  return sh ? { bone: m.skeleton.bones.find((b) => b.name === "Head"), ...sh } : null;
+  return sh ? { bone: m.skeleton.bones.find((b) => b.name === "Head"), ...sh, surf: H.headSurf } : null;
 }
 
 // Barmoqlar bosh/soch va bo'yin ichiga kirmasin: bo'g'in bosh ellipsoidi (+ soch qalinligi) yoki bo'yin kapsulasi
@@ -201,7 +276,11 @@ const NECK_R = 0.058, NECK_PAD = 0.018;
 const FINGER_R = 0.009;
 // Yoqa/kapyushon bo'yin atrofida qalinroq (m): blazer va ko'ylak yoqasi, xudi kapyushoni
 const COLLAR_PAD = { blazer: 0.022, shirt: 0.012, hoodie: 0.025 };
-const PROBE_BONES = ["thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand",
+// Sirt bo'yicha: barmoq sirti cho'qqidan kamida SURF_PAD tashqarida; SURF_NEAR dan uzoq cho'qqi normali hisobga olinmaydi
+const SURF_PAD = 0.004, SURF_NEAR = 0.05;
+// Bilak nuqtalari (lowerarm → hand ulushi) va bilak radiusi (m)
+const _hq = new THREE.Quaternion(), ARM_PROBE = [0.5, 0.75], ARM_R = 0.026;
+const PROBE_BONES = ["index_01", "middle_01", "ring_01", "pinky_01", "thumb_01", "index_02", "index_03", "middle_02", "middle_03", "ring_02", "ring_03", "pinky_02", "pinky_03", "thumb_02", "thumb_03", "hand",
   "index_04_leaf", "middle_04_leaf", "ring_04_leaf", "pinky_04_leaf", "thumb_04_leaf"];
 const _hl = new THREE.Vector3(), _hc = new THREE.Vector3(), _hp = new THREE.Vector3(), _n0 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _ns = new THREE.Line3();
 function headPush(H, sd, sh, pad, collar, out) {
@@ -210,18 +289,33 @@ function headPush(H, sd, sh, pad, collar, out) {
   _ns.set(H.bones.neck_01.getWorldPosition(_n0), sh.bone.getWorldPosition(_n1));
   out.set(0, 0, 0);
   let worst = 0;
-  for (const n of PROBE_BONES) {
-    const b = H.bones[`${n}_${sd}`];
-    if (!b) continue;
-    const w = b.getWorldPosition(new THREE.Vector3());
+  const la = H.bones["lowerarm_" + sd].getWorldPosition(new THREE.Vector3()), ha = H.bones["hand_" + sd].getWorldPosition(new THREE.Vector3());
+  const pts = PROBE_BONES.map((n) => H.bones[`${n}_${sd}`]).filter(Boolean).map((b) => [b.getWorldPosition(new THREE.Vector3()), FINGER_R]);
+  for (const k of ARM_PROBE) pts.push([la.clone().lerp(ha, k), ARM_R]);      // bilak (uzun soch orqada osilib turadi)
+  for (const [w, R] of pts) {
     sh.bone.worldToLocal(_hl.copy(w)).sub(sh.c);
-    const pr = (pad + FINGER_R) / s;
+    const pr = (pad + R) / s;
     const q = Math.hypot(_hl.x / (sh.r.x + pr), _hl.y / (sh.r.y + pr), _hl.z / (sh.r.z + pr));
     if (q < 1) {
       const depth = (1 - q) * _hl.length() * s;
       if (depth > worst) { worst = depth; out.copy(w).sub(_hc).normalize().multiplyScalar(depth); }
     }
-    const c = _ns.closestPointToPoint(w, true, _hp), d = w.distanceTo(c), depth = (NECK_R + NECK_PAD + collar + FINGER_R) * s - d;
+    // sirt nuqtalari: eng yaqin cho'qqi normali bo'yicha ishorali masofa (ellipsoiddan chiqib turgan turmak/dumcha)
+    if (sh.surf) {
+      _hl.add(sh.c);
+      const S = sh.surf;
+      let bi = -1, bd = Infinity;
+      for (let i = 0; i < S.length; i += 6) {
+        const dx = _hl.x - S[i], dy = _hl.y - S[i + 1], dz = _hl.z - S[i + 2], d = dx * dx + dy * dy + dz * dz;
+        if (d < bd) { bd = d; bi = i; }
+      }
+      if (bi >= 0 && Math.sqrt(bd) * s < SURF_NEAR) {
+        const dist = ((_hl.x - S[bi]) * S[bi + 3] + (_hl.y - S[bi + 1]) * S[bi + 4] + (_hl.z - S[bi + 2]) * S[bi + 5]) * s;
+        const depth = R + SURF_PAD - dist;
+        if (depth > worst) { worst = depth; out.set(S[bi + 3], S[bi + 4], S[bi + 5]).applyQuaternion(sh.bone.getWorldQuaternion(_hq)).normalize().multiplyScalar(depth); }
+      }
+    }
+    const c = _ns.closestPointToPoint(w, true, _hp), d = w.distanceTo(c), depth = (NECK_R + NECK_PAD + collar + R) * s - d;
     if (depth > worst && d > 1e-5) { worst = depth; out.copy(w).sub(c).normalize().multiplyScalar(depth); }
   }
   return worst;
@@ -233,7 +327,7 @@ const FIST = 3.4, CHIN_GAP = 0.016, CHIN_FWD = 0.012;
 const _c = new THREE.Vector3(), _k = new THREE.Vector3();
 function chinOnFist(H, dirW, sd = "r") {
   const ch = headShapeOf(H);
-  if (!ch) return false;
+  if (!ch || !ch.chin) return false;
   const chin = ch.bone.localToWorld(_c.copy(ch.chin));
   const up = dirW(0, 1, 0), fwdW = dirW(0, 0, 1);
   const goal = chin.clone().addScaledVector(up, -CHIN_GAP * H.model.scale.y).addScaledVector(fwdW, CHIN_FWD);
@@ -267,12 +361,17 @@ function idlePose(H, e, pose, t, A, L, dirW) {
     const sh = headShapeOf(H), pad = HAIR_PAD[e.look.hairStyle] ?? 0.015, collar = COLLAR_PAD[e.look.outfit] || 0;
     for (const sd of ["l", "r"]) {
       const sg = sd === "l" ? 1 : -1;
-      const w = hd.clone().add(dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1), fwd = dirW(-sg, 0.3, 0), palm = dirW(0, 0, 1);
+      // OW ayoli: dumcha boshning o'rta-orqasidan osilib turadi — barmoqlar bir-biriga kirishmaydi, kaftlar ensaning ikki
+      // yonida (dumchadan chetda), barmoqlar tepaga-ichkariga
+      const tail = H.kind === "ow" && H.female;
+      const w = hd.clone().add(tail ? dirW(0.1 * sg, -0.01, -0.05) : dirW(0.085 * sg, 0.03, -0.1)), pole = dirW(sg, 0.9, 0.1);
+      const fwd = tail ? dirW(-0.25 * sg, 0.45, -0.85) : dirW(-sg, 0.3, 0), palm = tail ? dirW(-sg, 0, 0.2) : dirW(0, 0, 1);
       for (let i = 0; ; i++) {
         armIK(H, sd, w, pole);
         orientHand(H, sd, fwd, palm);
         resetFingers(H, sd); curlFingers(H, sd, () => 0.5, 0.2);
-        if (i === 4 || !sh || headPush(H, sd, sh, pad, collar, _d2) < 0.002) break;
+        const depth = sh ? headPush(H, sd, sh, pad, collar, _d2) : 0;
+        if (i === 8 || depth < 0.002) break;
         w.add(_d2.multiplyScalar(1.1));
       }
     }
@@ -310,7 +409,7 @@ function idlePose(H, e, pose, t, A, L, dirW) {
   }
 }
 
-// O'tirish: UBC klipi chanoqni ildizdan SIT_BACK orqada, SIT_LIFT pastda qo'yadi. Boshqa rig (Office Worker) o'z
+// O'tirish: UBC klipi chanoqni ildizdan SIT_BACK orqada, SIT_LIFT pastda qo'yadi. Boshqa rig (OW paketi) o'z
 // kalibrlashini beradi (H.sit: klipdagi chanoq joyi) — chanoq o'rindiq tepasida, markazidan biroz oldinda bo'ladi.
 // k — stul masshtabi (pivot — pol, o'rindiq tepasi seat.y·k): OW chanoqni o'rindiqqa qo'yadi, UBC klipi sukut stulga
 // (o'rindiq 0.458) kalibrlangan — o'rindiq qancha pastlasa shuncha tushadi.
@@ -353,7 +452,7 @@ function playState(H, state, fade) {
 
 export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
   const ents = new Map();
-  let kit = null, stations = [], shadows = false, selected = null;
+  let kit = null, stations = [], shadows = false, selected = null, motionOn = 1;
   const placeholderGeo = new THREE.CapsuleGeometry(0.2, 0.55, 3, 10);
   const _v = new THREE.Vector3(), _d = new THREE.Vector3();
 
@@ -406,7 +505,10 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     }
     e.settle = SETTLE;
     // idle'ga kirdi: joriy poza yana bir muddat turadi (holat almashinuvi klip fade bilan — poza blend kerak emas)
-    if (e.state === "idle" && prev !== "idle") { e.idle.k = 1; e.idle.next = idleDue(performance.now() / 1000, e.seed, e.idle.n, e.idle.pose); }
+    if (e.state === "idle" && prev !== "idle") {
+      const now = performance.now() / 1000;
+      Object.assign(e.idle, { k: 1, mk: 1, next: idleDue(now, e.seed, e.idle.n, e.idle.pose), mNext: microDue(now, e.seed) });
+    }
     if (prev !== e.state) emitActivity(e);
   }
 
@@ -462,7 +564,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       if (!e) {
         e = { role: a.role, seat, st: stations[seat], state: a.state, color, look: lookFor(alias[a.role] || a.role), seed: hashStr(a.role), persona: personaOf(hashStr(a.role)), phase: (hashStr(a.role) % 1000) / 160,
           helpers: [], lastMsg: "", anchorOff: a.state === "waiting" ? 1.3 : 0.45, talkUntil: 0 };
-        e.idle = { pose: e.persona.idle, from: e.persona.idle, k: 1, n: 0, next: Infinity };   // idle poza almashinuvi (K1)
+        e.idle = { pose: e.persona.idle, from: e.persona.idle, k: 1, n: 0, next: Infinity,   // idle poza almashinuvi (K1)
+          mNext: Infinity, mKind: MICRO.NONE, mk: 1, sh: { yaw: 0, roll: 0 }, shFrom: { yaw: 0, roll: 0 } };   // mikro-harakat (K2)
         ents.set(a.role, e);
         buildBody(e);
         applyState(e, null);
@@ -507,7 +610,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     /** Keyingi idle poza almashinuvi vaqti (performance.now()/1000 s) yoki Infinity — 0 fps'da new.js shu paytga bitta kadr uyg'otadi */
     nextWake() {
       let at = Infinity;
-      for (const e of ents.values()) if (e.state === "idle" && e.H) at = Math.min(at, e.idle.next);
+      for (const e of ents.values()) if (e.state === "idle" && e.H) at = Math.min(at, e.idle.next, motionOn ? e.idle.mNext : Infinity);
       return at;
     },
     /** Yorliq anchor'i: bosh + offset (waiting'da romb ustida) yoki stol */
@@ -531,6 +634,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       let animating = false;
       const diamonds = [], zzz = [], helpers = [];
       const now = performance.now() / 1000;
+      motionOn = motion;
       for (const e of ents.values()) {
         const s = e.state;
         if (e.settle > 0) { e.settle -= dt; animating = true; }
@@ -547,6 +651,16 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             c.k = motion ? 0 : 1; c.next = idleDue(now, e.seed, c.n, c.pose);
           }
           if (c.k < 1) { c.k = Math.min(1, c.k + dt / IDLE_BLEND); animating = true; }
+          if (now >= c.mNext) {   // mikro-harakat: shu slotda poza almashmayotgan bo'lsa (blend yo'q) va harakat yoqilgan bo'lsa
+            const slot = Math.round((c.mNext - IDLE_STAGGER * frac(e.seed, 0, 0x2b9d)) / IDLE_SLOT);
+            c.mNext = microDue(now, e.seed);
+            const kind = motion && c.k >= 1 ? microKind(e.seed, slot) : MICRO.NONE;
+            if (kind !== MICRO.NONE) {
+              c.mKind = kind; c.mk = 0;
+              if (kind === MICRO.SHIFT) { c.shFrom = c.sh; c.sh = microShift(e.seed, slot); }
+            }
+          }
+          if (c.mk < 1) { c.mk = motion ? Math.min(1, c.mk + dt / MICRO_DUR) : 1; animating = true; }
         }
         if (H) {
           H.setLod(lod);
@@ -582,7 +696,11 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             const rt = tgt[1];
             reachAssist(H, "r", wristGuess(rt.key, rt.top, rt.fwd));
             for (const g of tgt) placeHand(H, g.sd, g.key, g.top, g.fwd, g.down, g.pole, g.tp);
-            lookAt(H, L(A.screen.x + P.gaze, A.screen.y, A.screen.z), lap ? LAPTOP_GAZE : 0.55);
+            // vaqti-vaqti bilan klaviaturaga qarab oladi (sichqonchada emas paytda); reduced motion — yo'q
+            const gw = motion ? glanceWeight(t, e.seed) * (1 - mw) : 0;
+            const kb = _g.set((A.kbL.x + A.kbR.x) / 2, A.kbL.y, (A.kbL.z + A.kbR.z) / 2);
+            lookAt(H, L(THREE.MathUtils.lerp(A.screen.x + P.gaze, kb.x, gw), THREE.MathUtils.lerp(A.screen.y, kb.y, gw), THREE.MathUtils.lerp(A.screen.z, kb.z, gw)),
+              THREE.MathUtils.lerp(lap ? LAPTOP_GAZE : 0.55, KB_GAZE, gw));
           } else if (s === "waiting") {
             const kl = L(A.kbL.x, A.kbL.y, A.kbL.z), fl = dirW(-0.18, 0.22, 1);
             reachAssist(H, "l", wristGuess(kl, A.kbL.y, fl));
@@ -595,6 +713,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             sleepSeated(H, e, t, motion, dirW);
           } else {
             const c = e.idle;
+            microPose(H, c);
             if (c.k < 1) {   // poza almashinuvi: eski poza → yangi poza, suyaklar bo'yicha blend (ikkalasi ham IK bilan hisoblanadi)
               const base = snapBones(H, e.snapBase ||= []);
               idlePose(H, e, c.from, t, A, L, dirW);
