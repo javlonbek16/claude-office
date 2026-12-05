@@ -96,7 +96,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
   const anon = (fn) => db.withUser(null, fn);
   async function makeTenant(key) {
     const email = `${key}@x.test`;
-    const user = await anon(async (tx) => (await tx.query("SELECT auth.upsert_user($1, 'email', $1) AS id", [email])).rows[0].id);
+    const user = await anon(async (tx) => (await tx.query("SELECT auth.upsert_user($1, true, 'email', $1) AS id", [email])).rows[0].id);
     const ws = await db.withUser(user, async (tx) => (await tx.query("SELECT * FROM auth.user_workspaces()")).rows);
     assert.equal(ws.length, 1);
     assert.equal(ws[0].role, "owner");
@@ -138,7 +138,6 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     ["notifications", "INSERT INTO app.notifications (tenant_id, office_id, kind) VALUES ($1, $2, 'done')", [X.tenant, X.office]],
     ["guest_links", "INSERT INTO app.guest_links (tenant_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day')", [X.tenant, rnd()]],
     ["guest_link_offices", "INSERT INTO app.guest_link_offices (tenant_id, guest_link_id, office_id) VALUES ($1, $2, $3)", [X.tenant, X.link, X.office2]],
-    ["entitlements", "INSERT INTO app.entitlements (tenant_id, key, value, source) VALUES ($1, 'max_agents', 9, 'override')", [X.tenant]],
     ["audit_log", "INSERT INTO app.audit_log (tenant_id, actor_type, action) VALUES ($1, 'system', 'workspace.rename')", [X.tenant]],
   ];
   const RLS_ERR = /row-level security/;
@@ -170,14 +169,14 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
       ["notifications", "office_id = $1", [B.office], null],
       ["guest_links", "id = $1", [B.link], "revoked_at = now()"],
       ["guest_link_offices", "guest_link_id = $1", [B.link], "office_id = office_id"],
-      ["subscriptions", "tenant_id = $1", [B.tenant], "seats = 9"],
-      ["entitlements", "tenant_id = $1", [B.tenant], "value = 99"],
+      ["subscriptions", "tenant_id = $1", [B.tenant], null],
+      ["entitlements", "tenant_id = $1", [B.tenant], null],
       ["audit_log", "tenant_id = $1", [B.tenant], null],
     ];
     const before = {};
     for (const [tbl] of cases) before[tbl] = (await mig.query(`SELECT * FROM app.${tbl} WHERE ${tbl === "workspaces" ? "id" : "tenant_id"} = $1 ORDER BY 1, 2`, [B.tenant])).rows;
     const canDelete = new Set((await mig.query("SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace AND c.relkind = 'r' AND has_table_privilege('co_app', c.oid, 'DELETE')")).rows.map((r) => r.relname));
-    assert.deepEqual([...canDelete].sort(), ["agents", "devices", "entitlements", "guest_link_offices", "guest_links", "memberships", "offices"]);
+    assert.deepEqual([...canDelete].sort(), ["agents", "devices", "guest_link_offices", "guest_links", "memberships", "offices"]);
     await db.withTenant(fx.A.tenant, fx.A.user, async (tx) => {
       for (const [tbl, where, params, set] of cases) {
         assert.equal((await tx.query(`SELECT 1 FROM app.${tbl} WHERE ${where}`, params)).rowCount, 0, `SELECT ${tbl}`);
@@ -199,10 +198,9 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
       ["UPDATE app.offices SET tenant_id = $1 WHERE id = $2", [fx.B.tenant, fx.A.office]],
       ["UPDATE app.agents SET tenant_id = $1 WHERE office_id = $2", [fx.B.tenant, fx.A.office]],
       ["UPDATE app.guest_link_offices SET tenant_id = $1 WHERE guest_link_id = $2", [fx.B.tenant, fx.A.link]],
-      ["UPDATE app.entitlements SET tenant_id = $1 WHERE tenant_id = $2 AND key = 'seats'", [fx.B.tenant, fx.A.tenant]],
       ["UPDATE app.workspaces SET name = name WHERE id = $1 AND $2::uuid IS NOT NULL", [fx.A.tenant, fx.B.tenant]], // nazorat: o'zgarmaydi
     ];
-    for (const [sql, params] of moves.slice(0, 4)) await expectReject(fx.A.tenant, fx.A.user, sql, params, RLS_ERR);
+    for (const [sql, params] of moves.slice(0, 3)) await expectReject(fx.A.tenant, fx.A.user, sql, params, RLS_ERR);
     // ruxsat berilmagan ustunlar: tenant_id ni co_app umuman o'zgartira olmaydi
     await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.devices SET tenant_id = $1 WHERE id = $2", [fx.B.tenant, fx.A.device], /permission denied/);
     await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.workspaces SET id = $1 WHERE id = $2", [fx.B.tenant, fx.A.tenant], /permission denied/);
@@ -214,7 +212,12 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
         array(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = 'app.workspaces'::regclass AND a.attnum > 0
                 AND NOT a.attisdropped AND has_column_privilege('co_app', 'app.workspaces', a.attname, 'UPDATE') ORDER BY 1) AS cols`);
     assert.deepEqual(wp, { tbl: false, cols: ["deleted_at", "name", "purge_after"] });
-    const ok = await db.withTenant(fx.A.tenant, fx.A.user, (tx) => tx.query(...moves[4]));
+    const ok = await db.withTenant(fx.A.tenant, fx.A.user, (tx) => tx.query(...moves[3]));
+    // tarif va limitlar co_app uchun faqat o'qish (security O'rta-3)
+    for (const sql of ["UPDATE app.subscriptions SET plan = 'team' WHERE tenant_id = $1", "UPDATE app.entitlements SET value = 99 WHERE tenant_id = $1",
+      "DELETE FROM app.entitlements WHERE tenant_id = $1", "INSERT INTO app.entitlements (tenant_id, key, value, source) VALUES ($1, 'max_agents', 9, 'override')"]) {
+      await expectReject(fx.A.tenant, fx.A.user, sql, [fx.A.tenant], /permission denied/, sql);
+    }
     assert.equal(ok.rowCount, 1);
   });
 
@@ -255,12 +258,22 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
       assert.equal(p[0].w, `(${col} = app.current_tenant())`, tbl);
     }
     // Siyosatdagi app.current_tenant() inline bo'ladi (har qatorda funksiya chaqiruvi emas, indeks shartiga tushadi)
-    const plan1 = await db.withTenant(fx.A.tenant, null, async (tx) => {
-      await tx.query("SET LOCAL enable_seqscan = off");
-      return (await tx.query("EXPLAIN SELECT 1 FROM app.audit_log")).rows.map((r) => r["QUERY PLAN"]).join("\n");
-    });
+    const pc = await rawApp();
+    await pc.query("BEGIN");
+    await pc.query("SELECT set_config('app.tenant_id', $1, true)", [fx.A.tenant]);
+    await pc.query("SET LOCAL enable_seqscan = off");
+    const plan1 = (await pc.query("EXPLAIN SELECT 1 FROM app.audit_log")).rows.map((r) => r["QUERY PLAN"]).join("\n");
+    await pc.query("ROLLBACK");
     assert.match(plan1, /Index Cond: \(tenant_id = \(NULLIF\(current_setting\('app\.tenant_id'::text, true\), ''::text\)\)::uuid\)/, plan1);
     assert.doesNotMatch(plan1, /current_tenant/, plan1);
+    // Mehmon RESTRICTIVE siyosatlari ro'yxat bo'yicha emas: tenant_id'li har app jadvalida (va workspaces'da) to'rttasi bor
+    const { rows: gp } = await mig.query(`
+      SELECT c.relname AS t, array(SELECT p.polname::text FROM pg_policy p WHERE p.polrelid = c.oid AND NOT p.polpermissive
+                                    AND 'co_app'::regrole = ANY (p.polroles) ORDER BY 1) AS pols
+        FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace AND c.relkind = 'r'
+         AND (c.relname = 'workspaces' OR EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id'))`);
+    assert.ok(gp.length >= APP_TABLES.length);
+    for (const r of gp) assert.deepEqual(r.pols, ["guest_no_delete", "guest_no_insert", "guest_no_update", "guest_read"], r.t);
     // Ko'rinishlar (view) RLS'ni chetlab o'tadi — bizning sxemalarda bo'lmasin
     const { rows: views } = await mig.query("SELECT c.oid::regclass::text AS v FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') AND n.nspname IN ('app', 'auth', 'billing', 'meta')");
     assert.deepEqual(views, []);
@@ -323,16 +336,21 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
       assert.equal(a, 2);
       const after = await db1.withUser(null, async (tx) => {
         pids.push((await tx.query("SELECT pg_backend_pid() AS p")).rows[0].p);
-        return (await tx.query("SELECT (SELECT count(*) FROM app.offices)::int AS n, current_setting('app.tenant_id', true) AS t, current_setting('app.user_id', true) AS u")).rows[0];
+        return (await tx.query("SELECT (SELECT count(*) FROM app.offices)::int AS n, app.current_tenant() AS t, app.current_user() AS u")).rows[0];
       });
       assert.equal(pids[0], pids[1], "bitta ulanish");
-      assert.deepEqual(after, { n: 0, t: "", u: "" });
+      assert.deepEqual(after, { n: 0, t: null, u: null });
       // xato bilan tugagan tranzaksiyadan keyin ham
       await assert.rejects(db1.withTenant(fx.A.tenant, null, async (tx) => { await tx.query("SELECT 1"); throw new Error("x"); }), /x/);
       assert.equal(await db1.withUser(null, async (tx) => (await tx.query("SELECT count(*)::int AS n FROM app.agents")).rows[0].n), 0);
       // sessiya darajasidagi SET va tranzaksiya buyruqlari taqiqlangan
       await assert.rejects(db1.withTenant(fx.A.tenant, null, (tx) => tx.query("SET app.tenant_id = 'x'")), /taqiqlangan/);
       await assert.rejects(db1.withTenant(fx.A.tenant, null, (tx) => tx.query("COMMIT")), /taqiqlangan/);
+      // fn ichida tenantni almashtirish va ko'p buyruqli matn taqiqlangan (security past-a)
+      for (const sql of ["SET LOCAL app.tenant_id = '00000000-0000-0000-0000-000000000000'", `SELECT set_config('app.tenant_id', '${fx.B.tenant}', true)`,
+        "select 1 from app.offices; select 2"]) {
+        await assert.rejects(db1.withTenant(fx.A.tenant, null, (tx) => tx.query(sql)), /taqiqlangan/, sql);
+      }
     } finally {
       await pool1.end();
     }
@@ -366,7 +384,14 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await db.withUser(fx.B.user, async (tx) => (await tx.query("SELECT auth.revoke_session($1) AS r", [sid])).rows[0].r), false);
     assert.equal(await db.withUser(fx.A.user, async (tx) => (await tx.query("SELECT auth.revoke_session($1) AS r", [sid])).rows[0].r), true);
     assert.equal(await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_session($1)", [h("sess-a")])).rowCount), 0);
-    await anon((tx) => tx.query("SELECT auth.create_guest_session($1, $2, NULL, NULL)", [fx.A.link, h("gsess-a")]));
+    // mehmon sessiyasi havola id'si bilan emas, havola tokeni bilan ochiladi
+    assert.equal(await anon(async (tx) => (await tx.query("SELECT auth.create_guest_session($1, $2, NULL, NULL) AS s", [h("no-such-link"), h("gsess-x")])).rows[0].s), null);
+    await anon((tx) => tx.query("SELECT auth.create_guest_session($1, $2, NULL, NULL)", [h("guest-a"), h("gsess-a")]));
+    // tasdiqlanmagan email: mavjud identity topiladi, email bo'yicha bog'lash va yangi user — rad (security O'rta-1)
+    assert.equal(await anon(async (tx) => (await tx.query("SELECT auth.upsert_user('a@x.test', false, 'email', 'a@x.test') AS id")).rows[0].id), fx.A.user);
+    await expectReject(null, null, "SELECT auth.upsert_user('a@x.test', false, 'github', '12345')", [], /email not verified/);
+    await expectReject(null, null, "SELECT auth.upsert_user('new@x.test', false, 'github', '777')", [], /email not verified/);
+    assert.equal(await count("SELECT count(*) AS n FROM auth.user_identities WHERE provider = 'github'"), 0);
     const g = await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_session($1)", [h("gsess-a")])).rows);
     assert.deepEqual(g.map((x) => [x.kind, x.user_id, x.tenant_id, x.guest_link_id]), [["guest", null, fx.A.tenant, fx.A.link]]);
     const gl = await anon(async (tx) => (await tx.query("SELECT * FROM auth.resolve_guest_link($1)", [h("guest-b")])).rows);
@@ -401,9 +426,9 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(r2.ok.rows[0].e, null);
 
     // Taklif: o'rin limiti (Free 1) oshiriladi; C ikki parallel tranzaksiyada qabul qiladi
-    const userC = await anon(async (tx) => (await tx.query("SELECT auth.upsert_user('c@x.test', 'email', 'c@x.test') AS id")).rows[0].id);
+    const userC = await anon(async (tx) => (await tx.query("SELECT auth.upsert_user('c@x.test', true, 'email', 'c@x.test') AS id")).rows[0].id);
+    await mig.query("UPDATE app.entitlements SET value = 10, source = 'override' WHERE tenant_id = $1 AND key IN ('seats', 'max_devices')", [fx.A.tenant]);
     await db.withTenant(fx.A.tenant, fx.A.user, async (tx) => {
-      await tx.query("UPDATE app.entitlements SET value = 10, source = 'override' WHERE tenant_id = $1 AND key IN ('seats', 'max_devices')", [fx.A.tenant]);
       await tx.query("INSERT INTO app.invitations (tenant_id, email, role, token_hash) VALUES ($1, 'C@x.test', 'viewer', $2), ($1, 'd@x.test', 'admin', $3)", [fx.A.tenant, h("inv-c"), h("inv-d")]);
     });
     ({ r1, r2 } = await race(asUser(userC), "SELECT auth.accept_invitation($1) AS t", [h("inv-c")]));
@@ -460,7 +485,7 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
 
   // ── §6 8c ──
   await t.test("8c. last owner: two parallel demotions → exactly one rejected; single last-owner delete rejected", async () => {
-    const userE = await anon(async (tx) => (await tx.query("SELECT auth.upsert_user('e@x.test', 'email', 'e@x.test') AS id")).rows[0].id);
+    const userE = await anon(async (tx) => (await tx.query("SELECT auth.upsert_user('e@x.test', true, 'email', 'e@x.test') AS id")).rows[0].id);
     await mig.query("INSERT INTO app.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [fx.A.tenant, userE]);
     const ctx = { sql: "SELECT set_config('app.tenant_id', $1, true)", params: [fx.A.tenant] };
     const c1 = await rawApp(), c2 = await rawApp();
@@ -511,7 +536,11 @@ test("hub DB (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await count("SELECT count(*) AS n FROM app.audit_log WHERE tenant_id = $1 AND ip IS NOT NULL", [fx.A.tenant]), 0);
     assert.ok(await count("SELECT count(*) AS n FROM app.audit_log WHERE tenant_id = $1 AND ip IS NOT NULL", [fx.B.tenant]) > 0);
 
-    await db.withTenant(fx.A.tenant, fx.A.user, (tx) => tx.query("UPDATE app.workspaces SET deleted_at = now(), purge_after = now() - interval '1 second' WHERE id = $1", [fx.A.tenant]));
+    // 30 kunlik kutishni co_app qisqartira olmaydi (security O'rta-2)
+    await expectReject(fx.A.tenant, fx.A.user, "UPDATE app.workspaces SET deleted_at = now(), purge_after = now() - interval '1 second' WHERE id = $1", [fx.A.tenant], /violates check constraint/);
+    await db.withTenant(fx.A.tenant, fx.A.user, (tx) => tx.query("UPDATE app.workspaces SET deleted_at = now(), purge_after = now() + interval '30 days' WHERE id = $1", [fx.A.tenant]));
+    assert.equal(await db.withTenant(fx.A.tenant, null, async (tx) => (await tx.query("SELECT app.purge_workspace() AS r")).rows[0].r), false);
+    await mig.query("UPDATE app.workspaces SET deleted_at = now() - interval '31 days', purge_after = now() - interval '1 day' WHERE id = $1", [fx.A.tenant]);
     assert.equal(await db.withTenant(fx.A.tenant, null, async (tx) => (await tx.query("SELECT app.purge_workspace() AS r")).rows[0].r), true);
     const a1 = await counts(fx.A.tenant);
     for (const [tbl, n] of Object.entries(a1)) assert.equal(n, 0, `A ${tbl}`);

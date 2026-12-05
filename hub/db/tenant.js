@@ -5,7 +5,9 @@
 // Sessiya darajasidagi SET/RESET va tranzaksiyani boshqarish fn ichida taqiqlanadi. tenant_id faqat sessiya, qurilma tokeni
 // yoki mehmon havolasidan (auth.* natijasi) olinadi — klient yuborgan qiymat bu yerga berilmaydi (security P0-2).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FORBIDDEN_RE = /^\s*(begin|start|commit|end|rollback|abort|savepoint|release|prepare|set(?!\s+local\b)|reset|discard)\b/i;
+const FORBIDDEN_RE = /^\s*(begin|start|commit|end|rollback|abort|savepoint|release|prepare|set|reset|discard)\b/i;
+// fn ichida kontekstni almashtirish (SET LOCAL / set_config('app.…')) va ko'p buyruqli matn taqiqlanadi (security past-a)
+const CONTEXT_RE = /\bapp\.(tenant_id|user_id|guest_link_id)\b/i;
 
 function uuidOrEmpty(v, what, required) {
   if (v === null || v === undefined) {
@@ -25,7 +27,7 @@ function createDb(pool) {
       query(text, params) {
         if (!open) return Promise.reject(new Error("tranzaksiya yopilgan: tx fn tashqarisida ishlatildi"));
         const sql = typeof text === "string" ? text : text && text.text;
-        if (typeof sql !== "string" || FORBIDDEN_RE.test(sql)) {
+        if (typeof sql !== "string" || FORBIDDEN_RE.test(sql) || CONTEXT_RE.test(sql) || sql.includes(";")) {
           return Promise.reject(new Error("withTenant ichida tranzaksiya/sessiya buyrug'i taqiqlangan"));
         }
         return client.query(text, params);

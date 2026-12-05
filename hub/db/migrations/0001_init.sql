@@ -70,7 +70,9 @@ CREATE TABLE app.workspaces (
   created_at  timestamptz NOT NULL DEFAULT now(),
   deleted_at  timestamptz,
   purge_after timestamptz,
-  CHECK (purge_after IS NULL OR deleted_at IS NOT NULL)
+  CHECK (purge_after IS NULL OR deleted_at IS NOT NULL),
+  -- US-7: 30 kunlik kutish DB darajasida — hub bug'i yoki o'g'irlangan sessiya workspace'ni darhol o'chira olmaydi
+  CHECK (purge_after IS NULL OR purge_after >= deleted_at + interval '30 days')
 );
 
 CREATE TABLE app.memberships (
@@ -347,8 +349,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON app.offices, app.agents, app.guest_link_
 GRANT SELECT, INSERT ON app.notifications TO co_app;
 GRANT SELECT (tenant_id, id, created_by, created_at, expires_at, revoked_at, last_opened_at), INSERT,
       UPDATE (revoked_at), DELETE ON app.guest_links TO co_app;
-GRANT SELECT, UPDATE ON app.subscriptions TO co_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.entitlements TO co_app;
+-- Tarif va limitlar co_app uchun faqat o'qish: yozish M-9 da billing definer funksiyalari orqali (security O'rta-3)
+GRANT SELECT ON app.subscriptions, app.entitlements TO co_app;
 GRANT SELECT, INSERT ON app.audit_log TO co_app;          -- append-only: UPDATE/DELETE yo'q (§6 9)
 GRANT SELECT ON app.plan_limits TO co_app, co_auth;
 
@@ -596,8 +598,10 @@ AS $$
   RETURNING email
 $$;
 
--- Identity → user; bo'lmasa email bo'yicha bog'lash (QM-1.2); bo'lmasa yangi user + Free workspace + Owner (QM-1.3)
-CREATE FUNCTION auth.upsert_user(p_email text, p_provider text, p_subject text)
+-- Identity → user; bo'lmasa email bo'yicha bog'lash (QM-1.2); bo'lmasa yangi user + Free workspace + Owner (QM-1.3).
+-- p_email_verified = false (masalan GitHub'da tasdiqlanmagan email): faqat mavjud identity topiladi — email bo'yicha
+-- bog'lash va yangi user yaratish rad etiladi (begona akkauntni egallab olish yo'q, security O'rta-1)
+CREATE FUNCTION auth.upsert_user(p_email text, p_email_verified boolean, p_provider text, p_subject text)
   RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
@@ -609,6 +613,9 @@ BEGIN
   SELECT i.user_id INTO v_user FROM auth.user_identities i JOIN auth.users u ON u.id = i.user_id
    WHERE i.provider = p_provider AND i.provider_subject = p_subject AND u.deleted_at IS NULL;
   IF FOUND THEN RETURN v_user; END IF;
+  IF p_email_verified IS NOT TRUE THEN
+    RAISE EXCEPTION 'email not verified' USING ERRCODE = 'insufficient_privilege';
+  END IF;
 
   SELECT u.id INTO v_user FROM auth.users u WHERE lower(u.email) = v_email AND u.deleted_at IS NULL;
   IF NOT FOUND THEN
@@ -643,22 +650,24 @@ BEGIN
   RETURN v_id;
 END $$;
 
--- Mehmon sessiyasi: havola amal qilsa; muddati havoladan va 24 soatdan oshmaydi
-CREATE FUNCTION auth.create_guest_session(p_link_id uuid, p_token_hash bytea, p_ip inet, p_user_agent text)
+-- Mehmon sessiyasi: havola tokeni (xeshi) bo'yicha, havola amal qilsa; muddati havoladan va 24 soatdan oshmaydi.
+-- Havola id emas, token — sessiyani faqat havolani bilgan ochadi (parolni hub resolve_guest_link'dan keyin tekshiradi)
+CREATE FUNCTION auth.create_guest_session(p_link_token_hash bytea, p_token_hash bytea, p_ip inet, p_user_agent text)
   RETURNS uuid
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   v_id      uuid := gen_random_uuid();
   v_tenant  uuid;
+  v_link    uuid;
   v_expires timestamptz;
 BEGIN
-  SELECT gl.tenant_id, gl.expires_at INTO v_tenant, v_expires
+  SELECT gl.tenant_id, gl.id, gl.expires_at INTO v_tenant, v_link, v_expires
     FROM app.guest_links gl JOIN app.workspaces w ON w.id = gl.tenant_id
-   WHERE gl.id = p_link_id AND gl.revoked_at IS NULL AND gl.expires_at > now() AND w.deleted_at IS NULL;
+   WHERE gl.token_hash = p_link_token_hash AND gl.revoked_at IS NULL AND gl.expires_at > now() AND w.deleted_at IS NULL;
   IF NOT FOUND THEN RETURN NULL; END IF;
   INSERT INTO auth.sessions (id, token_hash, kind, guest_tenant_id, guest_link_id, expires_at, ip, user_agent)
-  VALUES (v_id, p_token_hash, 'guest', v_tenant, p_link_id, least(v_expires, now() + interval '24 hours'), p_ip,
+  VALUES (v_id, p_token_hash, 'guest', v_tenant, v_link, least(v_expires, now() + interval '24 hours'), p_ip,
           left(p_user_agent, 200));
   RETURN v_id;
 END $$;

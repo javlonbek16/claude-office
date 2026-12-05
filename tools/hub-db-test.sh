@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SaaS hub DB testlari (test/hub, M-1b): vaqtinchalik postgres:16-alpine konteyneri, test tugagach o'chiriladi.
 # Image oldindan bo'lishi shart (pull qilinmaydi). Port 7840+ (7788/7799 va 7811–7830 band).
+# pg (hub workspace) M-1b dan keyin kerak: yangi checkout yoki main merge'dan keyin ildizda `npm ci` yurgizing.
 #   CO_PG_PORT (sukut 7845), CO_PG_NAME (sukut co-hub-db-test), CO_PG_IMAGE (sukut postgres:16-alpine)
 set -eu
 port="${CO_PG_PORT:-7845}"
