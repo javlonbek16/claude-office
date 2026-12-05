@@ -1,8 +1,8 @@
 // Xodimlar: o'rin (ish joyi), odam modeli (yoki yuklanguncha placeholder), holat pozasi va indikatorlari.
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
-// off — stul yonida tik turib mudraydi (ko'z yumuq, sekin chayqaladi). Indikatorlar fx/indicators.js da (instanced).
+// off — o'z stulida tik o'tirib uxlaydi (orqa to'g'ri, bosh egilmagan, ko'z yumuq, juda sekin nafas). Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, bowHead, reachAssist, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { lookFor, personaOf, chairScaleOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
@@ -72,48 +72,32 @@ function restOnLap(H, dirW, only) {
   }
 }
 
-// Uxlash (off): xodim o'z stuli yonida oyoqda tik turadi — ko'zlar yumuq, bosh biroz egilgan, juda sekin chayqalish va
-// nafas (~0.2–0.3 Hz, boshda ~1 sm). Joy ish joyi lokal tizimida: stul (x ±0.33 m) yonida, stol old chetidan (z 0.45)
-// orqada; tomoni — sukut kamera (azimut 45°) tarafi, stul uni to'smaydi; gavda tashqariga biroz burilgan.
-const STAND_X = 0.7, STAND_Z = 0.02, STAND_TURN = 0.35, HOME_AZ = Math.PI / 4;
-/** Tik turish joyi (ish joyi dunyo tizimida) va yo'nalishi; side +1 — xodimning chap tomoni (lokal +x). Test qilinadi. */
-export function standPlacement(st) {
-  const side = Math.sin(HOME_AZ - st.ry) >= 0 ? 1 : -1, c = Math.cos(st.ry), s = Math.sin(st.ry), lx = side * STAND_X;
-  return { x: st.x + lx * c + STAND_Z * s, z: st.z - lx * s + STAND_Z * c, ry: st.ry + side * STAND_TURN, side, lx, lz: STAND_Z };
-}
+// Uxlash (off): xodim o'z stulida tik o'tiradi — orqasi to'g'ri (klip engashishi tekislanadi), bosh egilmagan (oldinga,
+// gorizontal), ko'zlar yumuq, kaftlar son ustida. Harakat juda yengil: nafas 0.25 Hz × tempo (0.8…1.2 → 0.2–0.3 Hz) —
+// ko'krak (shader) va tananing ≤ 0.006 rad oldinga-orqaga tebranishi; o'tirish klipi qotirilgan (UBC idle klipidagi
+// qimirlashlar uxlayotgan odamga to'g'ri kelmaydi). Holatga kirganda klip 0-kadrda — kontakt (VIS-08) barqaror.
+const SLEEP_LEAN = 0.02;     // tik o'tirish: tana vertikaldan shuncha oldinda (rad) — orqaga yiqilib ketgandek ko'rinmasin
 /**
- * Mudrash harakati (t — s, motion 0|1): chayqalish (rad, model to'piq atrofida), nafas b 0..1, bosh egilishi va
- * engashish (rad). Chastota 0.25 Hz × tempo (0.8…1.2) → 0.2–0.3 Hz; motion 0 — qotgan o'rta poza. Test qilinadi.
+ * Mudrash harakati (t — s, motion 0|1): nafas b 0..1, tana engashishi (rad, vertikalga nisbatan) va boshning yonga juda
+ * sekin burilishi (rad). motion 0 — qotgan o'rta poza. Test qilinadi.
  */
 export function dozeMotion(t, tempo, phase, motion) {
   const w = 2 * Math.PI * 0.25 * tempo, ph = phase * 5;
   const b = motion ? 0.5 + 0.5 * Math.sin(t * w + ph) : 0.5;
-  return { swayX: 0.004 * Math.sin(t * w * 0.55 + ph + 1.3) * motion, swayZ: 0.006 * Math.sin(t * w * 0.8 + ph) * motion,
-    breath: b, bow: 0.36 - 0.04 * b, lean: 0.05 - 0.025 * b };
+  return { breath: b, lean: SLEEP_LEAN + 0.006 * (0.5 - b), drift: motion ? 0.006 * Math.sin(t * w * 0.45 + ph + 1.3) : 0 };
 }
-function standSpot(e) {
-  const H = e.H, p = standPlacement(e.st);
-  H.root.position.set(p.x, 0, p.z);
-  H.root.rotation.y = p.ry;
-  H.model.position.set(0, 0, 0);
+// Tananing hozirgi engashishi (rad, + oldinga): chanoq → bo'yin vektori root'ning sagittal tekisligida
+const _q = new THREE.Quaternion();
+function spineLean(H) {
+  const v = H.bones.neck_01.getWorldPosition(_p).sub(H.bones.pelvis.getWorldPosition(_t)).applyQuaternion(_q.copy(H.root.quaternion).invert());
+  return Math.atan2(v.z, v.y);
 }
-function standDoze(H, e, t, motion, dirW) {
+function sleepSeated(H, e, t, motion, dirW) {
   const m = dozeMotion(t, e.persona.tempo, e.phase, motion);
-  H.model.rotation.set(m.swayX, 0, m.swayZ);   // butun gavda to'piq atrofida (taglik plantFeet bilan polda qoladi)
-  leanForward(H, m.lean);                      // nafas olganda ko'krak biroz ko'tariladi, bosh ham
-  bowHead(H, m.bow);
+  for (let i = 0; i < 2; i++) leanForward(H, m.lean - spineLean(H));   // klip qanday engashgan bo'lmasin — tik
   H.setBreath(0.003 * m.breath);
-  // bind poza (T/A-poza) → qo'llar yon tomonda pastga osilib turadi, kaft songa qaragan, barmoqlar bo'shashgan
-  const B = H.bones;
-  for (const sd of ["l", "r"]) {
-    const sg = sd === "l" ? 1 : -1;
-    const sh = B["upperarm_" + sd].getWorldPosition(new THREE.Vector3()), el = B["lowerarm_" + sd].getWorldPosition(_p), wr = B["hand_" + sd].getWorldPosition(_t);
-    const len = sh.distanceTo(el) + el.distanceTo(wr);
-    armIK(H, sd, sh.add(dirW(0.1 * sg, -0.97, 0.06).normalize().multiplyScalar(len * 0.97)), dirW(0.35 * sg, 0, -1));
-    orientHand(H, sd, dirW(0.05 * sg, -1, 0.12), dirW(-sg, 0, -0.25));
-    resetFingers(H, sd);
-    curlFingers(H, sd, () => 0.35, 0.25);
-  }
+  restOnLap(H, dirW);
+  levelHead(H, 0, m.drift);                                              // bosh to'g'ri (egilmaydi), juda sekin og'adi
 }
 
 // Bosh shakli (Head suyagi lokal tizimida): iyak nuqtasi va bosh ellipsoidi (markaz + yarim o'qlar). Odam yaratilganda
@@ -256,6 +240,13 @@ function disposeHuman(H) {
   H.materials().forEach((m) => { if (!m.userData.shared) m.dispose(); });   // aksessuar materiallari umumiy (kesh)
 }
 
+// Holat → o'tirish klipi; uxlash (off) — idle klipi 0-kadrda qotgan
+function playState(H, state, fade) {
+  if (state === "waiting") play(H, "Sitting_Talking_Loop", fade);
+  else if (state === "off") { play(H, "Sitting_Idle_Loop", fade, 0); H.cur.time = 0; }
+  else play(H, "Sitting_Idle_Loop", fade);
+}
+
 export function createAgents(root, fx, { onActivity, alias = {}, helperColors = {} } = {}) {
   const ents = new Map();
   let kit = null, stations = [], shadows = false, selected = null;
@@ -275,7 +266,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       headShapeAtBind(H);                         // bind pozada (tik) — idle pozalar uchun iyak/bosh shakli
       H.model.position.z = sitBack(H); H.model.position.y = sitLift(H, null);
       H.setShadow(shadows);
-      play(H, "Sitting_Idle_Loop", 0);
+      playState(H, e.state, 0);
       H.root.userData.role = e.role;
       e.H = H;
       root.add(H.root);
@@ -301,26 +292,13 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
     e.settle = SETTLE;
   }
 
-  // kontakt soyasi: o'tirgan — stul ostida, uxlayotgan (tik turgan) — oyoqlari ostida, kichikroq
-  function syncBlobs() {
-    fx.blobs.set([...ents.values()].map((e) => {
-      if (e.state !== "off") return { x: e.st.x, z: e.st.z, ry: e.st.ry, w: 0.8, d: 0.9 };
-      const p = standPlacement(e.st);
-      return { x: p.x, z: p.z, ry: p.ry, w: 0.55, d: 0.4 };
-    }));
-  }
+  function syncBlobs() { fx.blobs.set([...ents.values()].map((e) => ({ x: e.st.x, z: e.st.z, ry: e.st.ry, w: 0.8, d: 0.9 }))); }
 
   function applyState(e, prev) {
     fx.rings.set(e.role, { state: e.state });
     fx.screens.set(e.seat, e.state, e.color, e.seed);
     if (e.H) {
-      // off ↔ o'tirish: joy va poza birdan almashadi (aralash kadrlarda yarim o'tirgan odam stul ichida qolardi)
-      const stand = e.state === "off", was = prev === "off";
-      if (stand) play(e.H, "Standing", 0, 0);
-      else if (e.state === "waiting") play(e.H, "Sitting_Talking_Loop", was ? 0 : 0.35);
-      else play(e.H, "Sitting_Idle_Loop", was ? 0 : 0.35);
-      if (was && !stand) { e.H.model.rotation.set(0, 0, 0); place(e); }
-      if (was !== stand && prev !== null) syncBlobs();
+      playState(e.H, e.state, 0.35);
     }
     e.settle = SETTLE;
     if (prev !== e.state) emitActivity(e);
@@ -451,8 +429,6 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
         const H = e.H;
         if (H) {
           H.setLod(lod);
-          // place()/setStations yoki setKit (buildBody o'tirish klipini qo'yadi) xodimni stulga qaytarsa ham — har kadr tik, stul yonida
-          if (s === "off") { if (H.curName !== "Standing") play(H, "Standing", 0, 0); standSpot(e); }
           updateAnim(H, dt);
           H.root.updateMatrixWorld(true);
           plantFeet(H);          // OW: bo'y farqi — taglik polda (UBC'da ankleH yo'q, o'zgarmaydi)
@@ -462,7 +438,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const A = e.st.anchors || ANCHOR_STUB;
           const fc = FACE[s] || FACE.idle, P = e.persona;
           H.setFace(s === "off" ? 1 : Math.max(Math.max(0, fc[0] + P.lid), motion ? blink(t, e.phase) : 0), fc[1] + P.brow, fc[2]);
-          // nafas: ko'krak qafasi (shader, normal bo'yicha) — faqat kadr baribir chizilganda (off — standDoze ichida)
+          // nafas: ko'krak qafasi (shader, normal bo'yicha) — faqat kadr baribir chizilganda (off — sleepSeated ichida)
           if (s !== "off") H.setBreath(motion ? 0.0025 * (0.5 + 0.5 * Math.sin(t * 2.4 * P.tempo + e.phase * 5)) : 0.0012);
           if (s === "busy") {
             // laptop (touchpad anchor'i bor): ekran past — ko'proq engashadi, bosh pastga egiladi; sichqoncha o'rniga touchpad
@@ -495,7 +471,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             orientHand(H, "r", new THREE.Vector3(0, 1, 0), dirW(0, 0, 1));
             curlFingers(H, "r", () => 0.1, 0.1);
           } else if (s === "off") {
-            standDoze(H, e, t, motion, dirW);
+            sleepSeated(H, e, t, motion, dirW);
           } else {
             // idle pozasi (seed bo'yicha): son ustida / qo'llar ensada (orqaga suyangan) / iyak kaftda — sukut kamerada siluet farqi
             if (P.idle === 1) {
@@ -543,7 +519,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       return animating;
     },
     /** Kadrdagi barcha odam obyektlari (raycast proksisi uchun pozitsiyalar) */
-    pickTargets() { return [...ents.values()].map((e) => (e.H && e.state === "off" ? { role: e.role, x: e.H.root.position.x, z: e.H.root.position.z } : { role: e.role, x: e.st.x, z: e.st.z })); },
+    pickTargets() { return [...ents.values()].map((e) => ({ role: e.role, x: e.st.x, z: e.st.z })); },
     dispose() {
       for (const role of [...ents.keys()]) this.remove(role);
       placeholderGeo.dispose();

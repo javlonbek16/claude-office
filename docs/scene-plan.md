@@ -105,7 +105,7 @@ Zanjir: `RenderPass (HalfFloat) → UnrealBloomPass → OutputPass (ACES + sRGB)
 | busy `#3FD08A` | opacity 0.75, nafas 2.4 s | kod qatorlari (xodim rangi + sintaksis ranglari), 4 Hz | yozadi (IK qo'llar klaviaturada, barmoqlar) | — |
 | waiting `#FFB84D` | opacity 1, puls 1 s, ±6% kattalashadi | amber dialog "?" | qo'l ko'taradi | boshdan +0.85 m yuqorida suzuvchi emissive romb (r 0.22, to'q kontur — inverted hull, 0.8 s tebranish) |
 | idle `#6CB6FF` | opacity 0.4, statik | sekin gradient screensaver (1 Hz) | o'tiradi, atrofga qaraydi | — |
-| off `#868EA1` | yo'q | o'chiq (qora) | stul yonida tik turib mudraydi (ko'z yumuq, ~0.25 Hz chayqalish) | "z z" sprite'lar (40% opacity) |
+| off `#868EA1` | yo'q | o'chiq (qora) | o'z stulida tik o'tirib uxlaydi (orqa to'g'ri, bosh egilmagan, ko'z yumuq, ~0.25 Hz nafas) | "z z" sprite'lar (40% opacity) |
 | error `#FF6B6B` | puls (rack uchun) | qizil tint | — | rack LED |
 
 Yorliq anchor'i (`attachLabel` / `projectToScreen`): boshdan +0.45 m, **waiting holatida +1.3 m** — yorliq rombdan yuqorida turishi uchun (art-direction §11).
