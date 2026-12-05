@@ -8,7 +8,7 @@ const { createDb } = require("../../hub/db/tenant.js");
 
 const ADMIN_URL = process.env.CO_TEST_PG_ADMIN_URL;
 const SKIP = ADMIN_URL ? false : "CO_TEST_PG_ADMIN_URL berilmagan (npm run test:hub-db)";
-const LOGIN_ROLES = ["co_migrator", "co_app", "co_ops"];
+const LOGIN_ROLES = ["co_migrator", "co_app", "co_ops", "co_billing"];
 
 function urlFor(user, password, db) {
   const u = new URL(ADMIN_URL);
