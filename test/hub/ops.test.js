@@ -30,7 +30,7 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
   // har chaqiruv uchun toza step: oyna ±1 bo'lgani uchun test oldingi step'ni tozalaydi (faqat test fiksturasi)
   const freshStep = async (op) => { await mig.query("UPDATE ops.operators SET totp_last_step = NULL, locked_until = NULL WHERE id = $1", [O[op].id]); return curStep(); };
   async function addOperator(key, role) {
-    const id = await migOne("INSERT INTO ops.operators (email, role, totp_secret_enc) VALUES ($1, $2, $3) RETURNING id", [`${key}@ops.test`, role, crypto.randomBytes(32)]);
+    const id = await migOne("INSERT INTO ops.operators (email, role, totp_secret_enc) VALUES ($1, $2, $3) RETURNING id", [`${key}@ops.test`, role, crypto.randomBytes(48)]);
     O[key] = { id, email: `${key}@ops.test` };
   }
   async function directSession(key) {   // login oqimi alohida testda; qolganlarga sessiya to'g'ridan-to'g'ri (step-up bilan)
@@ -51,8 +51,12 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     T[key] = { email, user, tenant, device };
   }
 
-  await t.test("fixture: operators (owner/admin×2/viewer), tenants A/B", async () => {
-    await addOperator("owner", "ops-owner");
+  await t.test("fixture: first owner via ops.bootstrap_owner (co_migrator, once); admin×2/viewer; tenants A/B", async () => {
+    const ownerId = await migOne("SELECT ops.bootstrap_owner('Owner@ops.test', 'Bosh', $1) AS id", [crypto.randomBytes(48)]);
+    O.owner = { id: ownerId, email: "owner@ops.test" };
+    await assert.rejects(mig.query("SELECT ops.bootstrap_owner('x@ops.test', NULL, $1)", [crypto.randomBytes(48)]), /operators already exist/);
+    const a = await lastAudit();
+    assert.deepEqual([a.action, a.actor_kind, a.target_ref, a.meta.role], ["operator.add", "db", ownerId, "ops-owner"]);
     await addOperator("admin", "ops-admin");
     await addOperator("admin2", "ops-admin");
     await addOperator("viewer", "ops-viewer");
@@ -65,8 +69,15 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     const dev = tok("dev"), uc = "ABCD-1234", sess = tok("sess-owner");
     assert.ok(await one("SELECT ops.login_start($1, $2, '100.64.0.1', 'laptop') AS id", [dev, uc]));
     assert.deepEqual(await q("SELECT * FROM ops.login_poll($1, $2, 'cli')", [dev, sess]), [{ status: "pending", operator_role: null }]);
-    assert.ok(Buffer.isBuffer(await one("SELECT ops.login_totp_material($1, $2) AS m", [uc, O.owner.email])));
-    assert.equal(await one("SELECT ops.login_totp_material('WRONG-0000', $1) AS m", [O.owner.email]), null);
+    const real = await one("SELECT ops.login_totp_material($1, $2) AS m", [uc, O.owner.email]);
+    assert.ok(Buffer.isBuffer(real) && real.length === 48);
+    // noma'lum email yoki kod — bir xil shakldagi soxta ciphertext (email borligini aniqlab bo'lmaydi), barqaror
+    const fakes = [];
+    for (const [c, e] of [["WRONG-0000", O.owner.email], [uc, "nobody@ops.test"], [uc, "nobody@ops.test"]]) {
+      fakes.push(await one("SELECT ops.login_totp_material($1, $2) AS m", [c, e]));
+    }
+    for (const f of fakes) assert.ok(Buffer.isBuffer(f) && f.length === real.length && !f.equals(real));
+    assert.ok(fakes[1].equals(fakes[2]));
     const step = await freshStep("owner");
     assert.equal(await one("SELECT ops.login_approve($1, $2, $3, '100.64.0.1') AS r", [uc, O.owner.email, step + 2]), "denied");
     assert.equal(await one("SELECT ops.login_approve($1, $2, $3, '100.64.0.1') AS r", [uc, O.owner.email, step]), "ok");
@@ -80,7 +91,9 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     await one("SELECT ops.login_start($1, $2, NULL, NULL) AS id", [dev2, uc2]);
     for (let i = 0; i < 5; i++) assert.equal(await one("SELECT ops.login_fail($1, $2) AS r", [uc2, O.viewer.email]), "ok");
     assert.ok(await migOne("SELECT locked_until > now() AS l FROM ops.operators WHERE id = $1", [O.viewer.id]));
-    assert.equal(await one("SELECT ops.login_totp_material($1, $2) AS m", [uc2, O.viewer.email]), null);
+    const lockedM = await one("SELECT ops.login_totp_material($1, $2) AS m", [uc2, O.viewer.email]);
+    assert.ok(Buffer.isBuffer(lockedM) && lockedM.length === 48);
+    assert.equal(await migOne("SELECT totp_secret_enc = $2 AS same FROM ops.operators WHERE id = $1", [O.viewer.id, lockedM]), false);
     assert.equal(await one("SELECT ops.login_approve($1, $2, $3, NULL) AS r", [uc2, O.viewer.email, await curStep()]), "denied");
     await mig.query("UPDATE ops.operators SET locked_until = NULL WHERE id = $1", [O.viewer.id]);
   });
@@ -92,7 +105,8 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
              p.proconfig AS cfg,
              EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0) AS public_exec,
              has_function_privilege('co_app', p.oid, 'EXECUTE') AS app_exec, has_function_privilege('co_auth', p.oid, 'EXECUTE') AS auth_exec,
-             has_function_privilege('co_ops', p.oid, 'EXECUTE') AS ops_exec, has_function_privilege('co_maint', p.oid, 'EXECUTE') AS maint_exec
+             has_function_privilege('co_ops', p.oid, 'EXECUTE') AS ops_exec, has_function_privilege('co_maint', p.oid, 'EXECUTE') AS maint_exec,
+             has_function_privilege('co_migrator', p.oid, 'EXECUTE') AS mig_exec
         FROM pg_proc p WHERE p.pronamespace = 'ops'::regnamespace`);
     assert.ok(fns.length >= 40, `ops funksiyalari: ${fns.length}`);
     for (const f of fns) {
@@ -103,7 +117,8 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
       assert.equal(f.auth_exec, false, f.f);
       assert.equal(f.app_exec, f.name === "hub_settings", f.f);
       // co_ops: faqat ommaviy funksiyalar (ichki _*, audit_append va hub_settings — yo'q)
-      assert.equal(f.ops_exec, !f.name.startsWith("_") && !["audit_append", "hub_settings", "note_purge_skipped"].includes(f.name), f.f);
+      assert.equal(f.ops_exec, !f.name.startsWith("_") && !["audit_append", "hub_settings", "note_purge_skipped", "bootstrap_owner"].includes(f.name), f.f);
+      assert.equal(f.mig_exec, f.name === "bootstrap_owner", f.f);
       // co_maint: faqat legal hold qaydi (audit_append emas)
       assert.equal(f.maint_exec, f.name === "note_purge_skipped", f.f);
     }
@@ -115,7 +130,7 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
         FROM pg_roles WHERE rolname = 'co_opsdef'`);
     assert.deepEqual(r, { rolsuper: false, rolbypassrls: false, rolcanlogin: false, owns: 0, ops_owns: 0, ops_member: false, app_member: false, mig_inherits: false });
     const { rows: tbl } = await mig.query("SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity AS rls FROM pg_class c WHERE c.relnamespace = 'ops'::regnamespace AND c.relkind = 'r'");
-    assert.equal(tbl.length, 12);
+    assert.equal(tbl.length, 13);
     for (const x of tbl) assert.equal(x.rls, true, x.relname);
     // Default privileges: co_opsdef keyin yaratgan funksiya ham PUBLIC'ga ochilmaydi
     assert.equal(await migOne(`SELECT count(*)::int AS n FROM pg_default_acl d WHERE d.defaclrole = 'co_opsdef'::regrole AND d.defaclobjtype = 'f'
@@ -269,6 +284,11 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     await mig.query("UPDATE ops.pending_actions SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1", [old]);
     assert.equal(await approve("admin", await shownHash(old), await freshStep("admin"), old), "denied");
 
+    // suspended'dan oldin: tasdiqlangan (iste'mol qilinmagan) juftlash va ochiq taklif — suspended ularni bekor qiladi
+    await mig.query("UPDATE app.entitlements SET value = 5 WHERE tenant_id = $1 AND key IN ('max_devices', 'seats')", [T.a.tenant]);
+    await db.withUser(null, (tx) => tx.query("SELECT auth.pairing_start($1, $2, NULL)", [sha("dev-a2"), sha("uc-a2")]));
+    assert.ok(await db.withUser(T.a.user, async (tx) => (await tx.query("SELECT auth.pairing_approve($1, $2) AS d", [sha("uc-a2"), T.a.tenant])).rows[0].d));
+    await db.withTenant(T.a.tenant, T.a.user, (tx) => tx.query("INSERT INTO app.invitations (tenant_id, email, role, token_hash) VALUES ($1, 'inv@cust.test', 'viewer', $2)", [T.a.tenant, sha("inv-a")]));
     // SA 7: suspended → NOTIFY ops_tenant_status (commit'dan keyin)
     const listener = await env.client("co_app");
     const notes = [];
@@ -297,6 +317,15 @@ test("ops schema (postgres)", { skip: SKIP }, async (t) => {
     assert.equal(await migOne("SELECT count(*)::int AS n FROM app.devices WHERE tenant_id = $1 AND revoked_at IS NULL", [T.a.tenant]), 0);
     assert.equal(await migOne("SELECT count(*)::int AS n FROM app.audit_log WHERE tenant_id = $1 AND actor_type = 'operator' AND action = 'workspace.status' AND meta->>'status' = 'suspended'", [T.a.tenant]), 1);
     assert.equal(await anon("SELECT auth.create_guest_session($1, $2, NULL, NULL) AS s", [sha("guest-a"), sha("gs-a2")]).then((r) => r[0].s), null);
+    // suspended yangi kirishni ham bloklaydi: tasdiqlangan juftlash bekor (token berilmaydi), taklif bekor, yangi juftlash/qabul — rad
+    assert.deepEqual(await anon("SELECT status, device_id FROM auth.pairing_poll($1, $2)", [sha("dev-a2"), sha("tok-a2")]), [{ status: "denied", device_id: null }]);
+    assert.equal(await migOne("SELECT count(*)::int AS n FROM app.invitations WHERE tenant_id = $1 AND revoked_at IS NULL AND accepted_at IS NULL", [T.a.tenant]), 0);
+    await anon("SELECT auth.pairing_start($1, $2, NULL)", [sha("dev-a3"), sha("uc-a3")]);
+    await assert.rejects(db.withUser(T.a.user, (tx) => tx.query("SELECT auth.pairing_approve($1, $2)", [sha("uc-a3"), T.a.tenant])), /not allowed/);
+    const invUser = await anon("SELECT auth.upsert_user('inv@cust.test', true, 'email', 'inv@cust.test') AS id").then((r) => r[0].id);
+    await mig.query("UPDATE app.invitations SET revoked_at = NULL WHERE token_hash = $1", [sha("inv-a")]);   // taklif ochiq bo'lsa ham
+    assert.equal(await db.withUser(invUser, async (tx) => (await tx.query("SELECT auth.accept_invitation($1) AS t", [sha("inv-a")])).rows[0].t), null);
+    assert.equal(await migOne("SELECT count(*)::int AS n FROM app.memberships WHERE tenant_id = $1 AND user_id = $2", [T.a.tenant, invUser]), 0);
     // foydalanuvchi workspace'ni holat bilan ko'radi
     const ws = await db.withUser(T.a.user, async (tx) => (await tx.query("SELECT id, status FROM auth.user_workspaces()")).rows);
     assert.deepEqual(ws, [{ id: T.a.tenant, status: "suspended" }]);

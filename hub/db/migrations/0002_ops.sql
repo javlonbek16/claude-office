@@ -222,6 +222,12 @@ CREATE UNLOGGED TABLE ops.rate_limits (
 );
 
 INSERT INTO ops.settings (id) VALUES (true);
+-- login_totp_material noma'lum email / kod uchun soxta ciphertext hosil qiladigan maxfiy urug' (co_ops o'qiy olmaydi)
+CREATE TABLE ops.secrets (
+  id        boolean PRIMARY KEY DEFAULT true CHECK (id),
+  fake_seed bytea NOT NULL CHECK (octet_length(fake_seed) = 32)
+);
+INSERT INTO ops.secrets (fake_seed) VALUES (sha256(convert_to(gen_random_uuid()::text || clock_timestamp()::text || gen_random_uuid()::text, 'UTF8')));
 INSERT INTO ops.connector_policy (channel, min_version, warn_below) VALUES ('stable', '0.0.0', '0.0.0'), ('beta', '0.0.0', '0.0.0');
 
 -- ── Grant'lar (§9.4). co_ops'ga jadval huquqi umuman yo'q — faqat funksiyalar ────────────────────────────────────────
@@ -237,6 +243,7 @@ GRANT SELECT, UPDATE (remote_write_off, remote_write_reason, signup_off, version
 GRANT SELECT, UPDATE (min_version, warn_below, enforce_at, security_urgent, updated_at, updated_by) ON ops.connector_policy TO co_opsdef;
 GRANT SELECT, INSERT, UPDATE (cleared_at) ON ops.banners TO co_opsdef;
 GRANT SELECT, INSERT, UPDATE ON ops.rate_limits TO co_opsdef;
+GRANT SELECT ON ops.secrets TO co_opsdef;
 
 -- app: faqat metadata ustunlari (ofis/agent nomlari, email, IP, device name/last_ip YO'Q)
 GRANT SELECT (id, name, status, status_reason, status_changed_at, status_changed_by_kind, status_changed_by, created_at, deleted_at),
@@ -368,6 +375,91 @@ BEGIN
   RETURN v_id;
 END $$;
 
+-- Yangi kirish faqat faol (active) workspace'ga: juftlash va taklif qabuli workspace lock'i ostida holatni tekshiradi
+-- (db-schema §9.7a-2). Tana 0001 dagidek, faqat workspace sharti o'zgargan
+CREATE OR REPLACE FUNCTION auth.pairing_approve(p_user_code_hash bytea, p_tenant_id uuid)
+  RETURNS uuid
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_user    uuid := app.current_user();
+  v_pairing uuid;
+  v_device  uuid := gen_random_uuid();
+  v_limit   bigint;
+  v_count   bigint;
+BEGIN
+  IF v_user IS NULL OR NOT EXISTS (
+       SELECT 1 FROM app.memberships m
+        WHERE m.tenant_id = p_tenant_id AND m.user_id = v_user AND m.role IN ('owner', 'admin')) THEN
+    RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  PERFORM 1 FROM app.workspaces w WHERE w.id = p_tenant_id AND w.deleted_at IS NULL AND w.status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege'; END IF;
+
+  SELECT p.id INTO v_pairing FROM auth.device_pairings p
+   WHERE p.user_code_hash = p_user_code_hash AND p.status = 'pending' AND p.expires_at > now()
+   FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  SELECT e.value INTO v_limit FROM app.entitlements e
+   WHERE e.tenant_id = p_tenant_id AND e.key = 'max_devices' AND (e.valid_until IS NULL OR e.valid_until > now());
+  IF NOT FOUND THEN v_limit := 0; END IF;      -- entitlement yo'q → fail-closed
+  SELECT count(*) INTO v_count FROM app.devices d WHERE d.tenant_id = p_tenant_id AND d.revoked_at IS NULL;
+  IF v_limit IS NOT NULL AND v_count >= v_limit THEN
+    RAISE EXCEPTION 'device limit reached' USING ERRCODE = 'check_violation', HINT = 'plan_limit';
+  END IF;
+
+  INSERT INTO app.devices (tenant_id, id, paired_by) VALUES (p_tenant_id, v_device, v_user);
+  UPDATE auth.device_pairings SET status = 'approved', approved_tenant_id = p_tenant_id, approved_by = v_user, device_id = v_device
+   WHERE id = v_pairing;
+  RETURN v_device;
+END $$;
+
+CREATE OR REPLACE FUNCTION auth.accept_invitation(p_token_hash bytea)
+  RETURNS uuid
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_user   uuid := app.current_user();
+  v_email  text;
+  v_inv    record;
+  v_role   text;
+  v_limit  bigint;
+  v_count  bigint;
+BEGIN
+  SELECT lower(u.email) INTO v_email FROM auth.users u WHERE u.id = v_user AND u.deleted_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'not allowed' USING ERRCODE = 'insufficient_privilege'; END IF;
+
+  SELECT i.tenant_id, i.id, lower(i.email) AS email INTO v_inv FROM app.invitations i
+   WHERE i.token_hash = p_token_hash AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now();
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  IF v_inv.email <> v_email THEN RAISE EXCEPTION 'invitation is for another account' USING ERRCODE = 'insufficient_privilege'; END IF;
+
+  PERFORM 1 FROM app.workspaces w WHERE w.id = v_inv.tenant_id AND w.deleted_at IS NULL AND w.status = 'active' FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  -- Atomik: parallel qabuldan faqat bittasi o'tadi (ikkinchisi qator lock'idan keyin 0 qator ko'radi)
+  UPDATE app.invitations i SET accepted_at = now()
+   WHERE i.tenant_id = v_inv.tenant_id AND i.id = v_inv.id AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+     AND i.expires_at > now()
+  RETURNING i.role INTO v_role;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM app.memberships m WHERE m.tenant_id = v_inv.tenant_id AND m.user_id = v_user) THEN
+    SELECT e.value INTO v_limit FROM app.entitlements e
+     WHERE e.tenant_id = v_inv.tenant_id AND e.key = 'seats' AND (e.valid_until IS NULL OR e.valid_until > now());
+    IF NOT FOUND THEN v_limit := 0; END IF;
+    SELECT count(*) INTO v_count FROM app.memberships m WHERE m.tenant_id = v_inv.tenant_id;
+    IF v_limit IS NOT NULL AND v_count >= v_limit THEN
+      RAISE EXCEPTION 'seat limit reached' USING ERRCODE = 'check_violation', HINT = 'plan_limit';
+    END IF;
+    INSERT INTO app.memberships (tenant_id, user_id, role) VALUES (v_inv.tenant_id, v_user, v_role);
+    INSERT INTO app.audit_log (tenant_id, actor_type, actor_id, action, object_type, object_id, meta)
+    VALUES (v_inv.tenant_id, 'user', v_user, 'member.join', 'invitation', v_inv.id::text, jsonb_build_object('role', v_role));
+  END IF;
+  RETURN v_inv.tenant_id;
+END $$;
+
 -- Operator (co_opsdef) uchun tor auth funksiyalari: EXECUTE faqat co_opsdef
 -- Email bo'yicha workspace'lar (faqat id) — ops.tenant_find_by_email ichida
 CREATE FUNCTION auth.ops_workspaces_by_email(p_email text)
@@ -379,19 +471,23 @@ AS $$
    ORDER BY m.tenant_id
 $$;
 
--- Tenantning qurilma tokenlari va mehmon sessiyalarini bekor qilish (suspended / tenant.revoke_tokens).
--- Foydalanuvchi sessiyalari tenantga bog'liq emas — ular qoladi, resolve/user_workspaces holatni ko'rsatadi.
+-- Tenantning qurilma tokenlari, mehmon sessiyalari, tasdiqlangan (iste'mol qilinmagan) juftlashlari va ochiq takliflarini
+-- bekor qilish (suspended / tenant.revoke_tokens). Foydalanuvchi sessiyalari tenantga bog'liq emas — ular qoladi.
 CREATE FUNCTION auth.revoke_tenant_tokens(p_tenant_id uuid)
   RETURNS integer
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE n1 integer; n2 integer;
+DECLARE n1 integer; n2 integer; n3 integer; n4 integer;
 BEGIN
   UPDATE app.devices SET revoked_at = now() WHERE tenant_id = p_tenant_id AND revoked_at IS NULL;
   GET DIAGNOSTICS n1 = ROW_COUNT;
   UPDATE auth.sessions SET revoked_at = now() WHERE guest_tenant_id = p_tenant_id AND revoked_at IS NULL;
   GET DIAGNOSTICS n2 = ROW_COUNT;
-  RETURN n1 + n2;
+  UPDATE auth.device_pairings SET status = 'denied' WHERE approved_tenant_id = p_tenant_id AND status = 'approved';
+  GET DIAGNOSTICS n3 = ROW_COUNT;
+  UPDATE app.invitations SET revoked_at = now() WHERE tenant_id = p_tenant_id AND accepted_at IS NULL AND revoked_at IS NULL;
+  GET DIAGNOSTICS n4 = ROW_COUNT;
+  RETURN n1 + n2 + n3 + n4;
 END $$;
 
 -- Owner o'zi pauza qiladi / ochadi (O-3). suspended bo'lsa rad
@@ -706,18 +802,25 @@ BEGIN
   RETURN v_id;
 END $$;
 
--- Ochiq login kodi bo'lsagina shifrlangan TOTP siri beriladi (kalit ops-server'da)
+-- Ochiq login kodi bo'lsagina shifrlangan TOTP siri beriladi (kalit ops-server'da). Aks holda (noma'lum email, kod yo'q,
+-- blok) — bir xil shakldagi soxta ciphertext: email (seed'ga bog'liq, barqaror) va uzunligi bo'yicha farqlab bo'lmaydi
+-- (db-schema §9.7a-1). Soxta qiymat ops-server'da shifrdan ochilmaydi → login baribir o'tmaydi.
 CREATE FUNCTION ops.login_totp_material(p_user_code text, p_email text) RETURNS bytea
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, ops, pg_temp
 AS $$
-DECLARE v_op uuid; v_secret bytea;
+DECLARE v_op uuid; v_secret bytea; v_seed bytea; v_len integer; v_fake bytea := '';
 BEGIN
   SELECT o.id, o.totp_secret_enc INTO v_op, v_secret FROM ops.operators o
    WHERE lower(o.email) = lower(p_email) AND o.disabled_at IS NULL AND (o.locked_until IS NULL OR o.locked_until <= now());
   IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM ops.login_codes c WHERE c.user_code_hash = ops._hash(p_user_code)
                                 AND c.status = 'pending' AND c.expires_at > now()) THEN
     PERFORM ops.audit_append('system', v_op, NULL, 'totp.material', NULL, NULL, NULL, NULL, 'denied', NULL);
-    RETURN NULL;
+    SELECT fake_seed INTO v_seed FROM ops.secrets;
+    SELECT coalesce(mode() WITHIN GROUP (ORDER BY octet_length(o.totp_secret_enc)), 48) INTO v_len FROM ops.operators o;
+    FOR i IN 0 .. (v_len - 1) / 32 LOOP
+      v_fake := v_fake || sha256(v_seed || convert_to(lower(coalesce(p_email, '')) || ':' || i, 'UTF8'));
+    END LOOP;
+    RETURN substring(v_fake FROM 1 FOR v_len);
   END IF;
   PERFORM ops.audit_append('operator', v_op, NULL, 'totp.material', NULL, NULL, NULL, NULL, 'ok', NULL);
   RETURN v_secret;
@@ -1368,6 +1471,23 @@ BEGIN
   RETURN v_id;
 END $$;
 
+-- Birinchi ops-owner (runbook, db-schema §9.7a-4): EXECUTE faqat co_migrator; operator mavjud bo'lsa rad (exception)
+CREATE FUNCTION ops.bootstrap_owner(p_email text, p_display_name text, p_totp_secret_enc bytea) RETURNS uuid
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, ops, pg_temp
+AS $$
+DECLARE v_id uuid := gen_random_uuid();
+BEGIN
+  PERFORM 1 FROM ops.settings WHERE id FOR UPDATE;
+  IF EXISTS (SELECT 1 FROM ops.operators) THEN
+    RAISE EXCEPTION 'operators already exist' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  INSERT INTO ops.operators (id, email, display_name, role, totp_secret_enc)
+  VALUES (v_id, lower(p_email), p_display_name, 'ops-owner', p_totp_secret_enc);
+  PERFORM ops.audit_append('db', NULL, NULL, 'operator.add', NULL, v_id::text, NULL, NULL, 'ok', inet_client_addr(),
+                           jsonb_build_object('role', 'ops-owner'));
+  RETURN v_id;
+END $$;
+
 -- Legal hold (SA qarori 7f549ab): purge_workspace (co_maint) suspended workspace'ni o'chirmaydi va shu funksiya bilan
 -- qayd etadi. Tor: faqat tenant id, matn yo'q; EXECUTE faqat co_maint (audit_append co_maint'ga ochilmaydi)
 CREATE FUNCTION ops.note_purge_skipped(p_tenant uuid) RETURNS void
@@ -1403,12 +1523,13 @@ DO $$
 DECLARE f regprocedure;
 BEGIN
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'ops'::regnamespace
-             AND p.proname !~ '^_' AND p.proname NOT IN ('audit_append', 'hub_settings', 'note_purge_skipped') LOOP
+             AND p.proname !~ '^_' AND p.proname NOT IN ('audit_append', 'hub_settings', 'note_purge_skipped', 'bootstrap_owner') LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO co_ops', f);
   END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION ops.hub_settings() TO co_app;
 GRANT EXECUTE ON FUNCTION ops.note_purge_skipped(uuid) TO co_maint;
+GRANT EXECUTE ON FUNCTION ops.bootstrap_owner(text, text, bytea) TO co_migrator;
 
 RESET ROLE;
 REVOKE CREATE ON SCHEMA ops FROM co_opsdef;
