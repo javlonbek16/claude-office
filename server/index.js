@@ -129,7 +129,7 @@ if (!GUEST) {
   notifs.start();
 }
 
-// Fleet hub'ga chiquvchi ulanish (CO_FLEET_HUB_URL + token fayli bo'lsagina; mehmon serverida hech qachon)
+// Fleet hub'ga chiquvchi ulanish (CO_FLEET_HUB_URL bo'lsa; token fayli yo'q bo'lsa juftlashni kutadi; mehmon serverida hech qachon)
 if (!GUEST && config.FLEET.hubUrl) {
   const fleet = createFleetLink({
     hubUrl: config.FLEET.hubUrl, tokenFile: config.FLEET.tokenFile, enter: config.FLEET.enter,

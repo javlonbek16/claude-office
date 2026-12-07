@@ -98,14 +98,17 @@ function createFleetLink({
     return null;
   }
   const loadToken = () => readToken(tokenFile, TOKEN_RE).token;
+  // Fayl yo'q — juftlash kutiladi (npm run fleet:pair yozsa ≤ tokenCheck da ulanadi); buzuq fayl — fleet o'chiq
   try { loadToken(); } catch (e) {
-    if (e.code === "ENOENT") info(`fleet: ${tokenFile} yo'q — fleet o'chiq`);
-    else warn(`fleet: token: ${e.message} — fleet o'chiq`);
-    return null;
+    if (e.code !== "ENOENT") {
+      warn(`fleet: token: ${e.message} — fleet o'chiq`);
+      return null;
+    }
   }
 
   let ws = null, stopped = false, attempt = 0, openedAt = 0;
   let authWarned = false;  // 401/403/4401 warn'i faqat birinchi marta (muvaffaqiyatli ulanishgacha)
+  let missingTold = false; // "token fayli yo'q" xabari faqat birinchi marta
   let reconnectT = null, heartbeatT = null, pingT = null, debounceT = null, pumpT = null, alive = true;
   let queue = [];          // {kind, frame?} — "state" kadri yuborilish paytida quriladi (eng yangisi)
   let sentAt = [];         // oxirgi yuborilgan kadrlar vaqti (chiquvchi limit)
@@ -269,7 +272,12 @@ function createFleetLink({
     if (stopped) return;
     let token;
     try { token = loadToken(); } catch (e) {
-      warn(`fleet: token: ${e.code === "ENOENT" ? "fayl yo'q" : e.message} — keyinroq qayta urinish`);
+      if (e.code === "ENOENT") {
+        if (!missingTold) info(`fleet: ${tokenFile} yo'q — juftlash kutilmoqda (npm run fleet:pair), fayl paydo bo'lsa ulanadi`);
+        missingTold = true;
+        return waitNewToken(null);  // tarmoqsiz: faylni tokenCheck da o'qiydi
+      }
+      warn(`fleet: token: ${e.message} — keyinroq qayta urinish`);
       return schedule();
     }
     let sock;
@@ -287,6 +295,7 @@ function createFleetLink({
       openedAt = now();
       alive = true;
       authWarned = false;
+      missingTold = false;
       queue = [];
       sentAt = [];
       lastSent = null;
