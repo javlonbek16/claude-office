@@ -92,6 +92,12 @@ Noma'lum `t` e'tiborsiz qoldiriladi va logga yoziladi. Hub har 10 s da ping yubo
 | 4401 | token bekor qilindi (registry qayta o'qilganda) |
 | 4409 | shu qurilmadan yangi ulanish keldi |
 
+## Demo
+
+`tools/fleet-demo.sh` — prod'siz lokal sinov: hub `127.0.0.1:7861` va ikkita QA sandbox runner'i (`laptop-a` 7862, "Kirish" yoqilgan; `laptop-b` 7863, o'chiq), xodim holatlari har ~4 s o'zgaradi. Hammasi `/tmp/co-fleet-demo*` da, haqiqiy `~/.config` ga tegilmaydi.
+Oxirida panel manzili va bir martalik kod chiqadi. Kod 60 s amal qiladi; eskirsa, chiqarilgan `( . /tmp/co-fleet-demo/fleet.env && node …/cli.js login )` buyrug'ini qayta ishga tushiring.
+`tools/fleet-demo.sh --status` — pid'lar, portlar va shu buyruq; `--stop` — hammasini o'chiradi.
+
 ## Testlar
 
 ```sh
