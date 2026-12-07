@@ -89,6 +89,8 @@
 
 ## 6a. Security talablari §4a (FL-H)
 
+Hammasi sandbox'da, Tailscale header'lari curl/soxta so'rov bilan qo'lda qo'yiladi; haqiqiy `tailscale serve`ga tegilmaydi. FL-H7 da "bitta token bilan 2 ulanish": kutilgan xulq — eski ulanish uziladi (yoki yangisi rad), qaysi biri bo'lsa ham hub'da device uchun faqat 1 jonli ulanish qoladi va panel holati sakramaydi.
+
 | ID | Holat | Kutilgan natija |
 |---|---|---|
 | FL-H1 [S] | `cli.js add --enter-url` ga `javascript:`, `http://evil.com`, `https://user@x.ts.net`, `http://10.0.0.5:7846` | rad; faqat `https://*.ts.net[:port]` yoki `http://127.0.0.1\|localhost:port` |
@@ -99,7 +101,10 @@
 | FL-H6 [S] | M2: fleet kodi bilan olingan cookie | Max-Age 12 soat; egasi tokeni almashtirilsa cookie yaroqsiz |
 | FL-H7 [S] | M3: `login` kadri boshqa device'ning reqId'si bilan; bitta token bilan 2 ulanish; auth'siz upgrade (401 + destroy, WS ochilmaydi); 70 KB kadr; ko'p auth'siz ulanishlar | rad / eski ulanish uziladi / limit; hub tirik |
 | FL-H8 [S] | Admin: logout'dan keyin eski cookie; login xatolari ketma-ket 20 marta; begona Host; CORS so'rovi | rad / rate-limit / 403 / `Access-Control-Allow-Origin` yo'q |
+| FL-H10 [S] | `POST /fleet/api/enter` 1 daqiqada 11 marta (bitta admin sessiyasi) | 11-chi rad (429), hub tirik; daqiqadan keyin yana ishlaydi |
 | FL-H9 [S] | Runner → hub `ws://` ni loopback bo'lmagan manzilga | rad (faqat `wss://` yoki loopback) |
+
+**FL-H11 (prod oldidan, alohida band):** haqiqiy `tailscale serve` orqali `Tailscale-User-Login`/`Tailscale-Funnel-Request` header xulqini tasdiqlash — foydalanuvchi "ha"si bilan, jonli 7788/7799 ga tegmasdan. Fleet v0 QA'siga kirmaydi.
 
 ## 7. Panel UI (FL-U)
 
