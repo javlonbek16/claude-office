@@ -133,8 +133,8 @@
   }
  },
  "furniture": {
-  "count": 37,
-  "bytes": 147788,
+  "count": 36,
+  "bytes": 143896,
   "files": {
    "desk.glb": {
     "bytes": 4268,
@@ -165,15 +165,6 @@
     "bytes": 2476,
     "tris": {
      "computerMouse_metalDark": 71
-    },
-    "clips": []
-   },
-   "laptop.glb": {
-    "bytes": 3892,
-    "tris": {
-     "laptop_aluminium": 2,
-     "laptop_graphite": 6,
-     "laptop_metalDark": 60
     },
     "clips": []
    },
@@ -528,8 +519,8 @@
   }
  },
  "devices": {
-  "count": 2,
-  "bytes": 27648,
+  "count": 3,
+  "bytes": 33924,
   "files": {
    "computerScreen.glb": {
     "bytes": 13180,
@@ -546,6 +537,15 @@
     "tris": {
      "keyboardWhite_metalLight": 220,
      "keyboardWhite_white": 680
+    },
+    "clips": []
+   },
+   "laptop.glb": {
+    "bytes": 6276,
+    "tris": {
+     "laptop_macbookSilver": 192,
+     "laptop_metalDark": 236,
+     "laptop_screen": 4
     },
     "clips": []
    }

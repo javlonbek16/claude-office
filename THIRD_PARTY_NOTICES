@@ -232,8 +232,8 @@ Kenney — Furniture Pack 1.0 (www.kenney.nl)
   palitra slotlariga, meshopt bilan siqilgan.
 
 ==============================================================================
-5a. Ish joyi monitori va oq klaviatura (barcha build'lar, tijoriy ham) /
-    Desk monitor and white keyboard (all builds)
+5a. Ish joyi monitori, oq klaviatura va noutbuk (barcha build'lar, tijoriy ham) /
+    Desk monitor, white keyboard and laptop (all builds)
 ==============================================================================
 
 "Dell P2314H 23" LED Monitor" — muallif dub (dub12), Sketchfab:
@@ -256,6 +256,18 @@ Litsenziya: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
   (tools/assets/blender/keyboard_white.py): teksturalar (tugma yozuvlari) va
   ulagich olib tashlangan; tugmalar kesik piramidaga, korpus qavariq qobiqqa
   soddalashtirilgan (≤ 1k uchburchak); palitra materiallari; eni 0.40 m.
+
+"macbook pro M3 16 inch 2024" — muallif jackbaeten (https://sketchfab.com/jackbaeten),
+Sketchfab: https://sketchfab.com/3d-models/macbook-pro-m3-16-inch-2024-8e34fc2b303144f78490007d91ff57c4
+Litsenziya: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  Paket: desk-devices (laptop.glb — team-lead noutbuki va yig'ilish stoli bezagi).
+  O'ZGARTIRILGAN versiya (tools/assets/blender/laptop_macbook.py): teksturalar,
+  Apple logotipi, kamera, portlar, vintlar, oyoqchalar olib tashlangan; korpus,
+  qopqoq va sharnir asl o'lchamlarida soddalashtirilgan plitalar, tugmalar asl
+  joylashuvida tekis to'rtburchaklar (≤ 1.5k uchburchak); palitra materiallari;
+  eni 0.3557 m; meshopt.
+  "Apple", "MacBook" — Apple Inc. savdo belgilari; model Apple bilan bog'liq emas
+  va undan homiylik yoki ma'qullash anglatmaydi.
 
 ==============================================================================
 5b. Real mocap: yozish va sichqoncha (barcha build'lar, tijoriy ham) /

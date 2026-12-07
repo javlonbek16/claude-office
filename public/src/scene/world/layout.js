@@ -72,15 +72,17 @@ export const DESK_H = DEVICES.desk.size[1];
 // Stol ostidagi tizza bo'shlig'i (ish joyi lokalida, desk.glb geometriyasidan o'lchangan): front — stol old cheti z, tortma
 // xodimning chap tomonida (+x) osilgan: ichki devori x = drawerX, pastki yuzasi y = drawerY, old yuzasi (tutqich bilan) z ≈ 0.446.
 export const DESK_KNEE = Object.freeze({ front: DEVICES.desk.at[1] - DEVICES.desk.size[2] / 2, drawerX: 0.177, drawerY: 0.479 });
-// Team-lead ish joyi: monitor/klaviatura/sichqoncha o'rniga laptop — xodim qarshisida, klaviatura qo'l ostida
-// (laptop klaviaturasi markazi = oddiy klaviatura joyi z 0.6, x 0). Laptop old tomoni (klaviatura) −Z, qopqoq +Z.
-// Ichki nuqtalar laptop lokal tizimida (tools/assets/src/kenney-furniture/laptop.obj × furniture.json scale·_scale, metr):
-//   deck — klaviatura paneli tepasi, keys — asosiy tugmalar bloki home row markazi, pad — touchpad markazi,
-//   panel — displey markazi (y, z), kengligi, qiya balandligi, qiyalik (vertikaldan orqaga, rad).
+// Team-lead ish joyi: monitor/klaviatura/sichqoncha o'rniga noutbuk — MacBook Pro 16" (jackbaeten, CC BY 4.0, o'zgartirilgan,
+// logotipsiz; public/models/devices/laptop.glb, barcha build'larda). Xodim qarshisida, klaviaturasi o'rindiq o'qida; old cheti
+// stol chetidan ~1.5 sm ichkarida. Noutbuk old tomoni (klaviatura) −Z, qopqoq +Z.
+// Ichki nuqtalar noutbuk lokal tizimida (tools/assets/blender/laptop_macbook.py o'lchovlari, metr):
+//   deck — tugmalar tepasi, keys — home row (ASDF qatori) markazi, pad — touchpad markazi,
+//   panel — devices/catalog.json laptop.display (displey markazi y, z, eni, qiya balandligi, qiyalik — vertikaldan orqaga, rad;
+//   test tenglikni tekshiradi).
 export const LEAD_LAPTOP = {
-  size: [0.362, 0.222, 0.329], at: [-0.042, 0.627], ry: 0,
-  deck: 0.0181, keys: { x: 0.042, z: -0.027 }, pad: { x: 0.038, z: -0.1205 },
-  panel: { y: 0.1201, z: 0.1025, w: 0.3136, h: 0.1747, tilt: Math.atan2(0.0713, 0.1595) },
+  size: [0.356, 0.239, 0.338], at: [0, 0.63], ry: 0,
+  deck: 0.0125, keys: { x: 0, z: -0.0125 }, pad: { x: 0, z: -0.1135 },
+  panel: { y: 0.1291, z: 0.1184, w: 0.3447, h: 0.2231, tilt: 0.3487 },
 };
 // SEAT_TOP — o'rindiq yostig'i tepasi. SCREEN_GAP — fx kod ekrani displeydan shuncha oldinda (normal bo'ylab, QA VIS-08: ≤ 2 mm).
 const SEAT_TOP = 0.458, SCREEN_GAP = 0.0015;
