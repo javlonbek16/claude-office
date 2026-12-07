@@ -28,10 +28,11 @@ MIN_KEY = 0.6           # bundan kichik to'plamlar (asl birlik — sm) tugma ema
 EPS = 0.02              # ustma-ust yuzalar orasidagi masofa (sm): z-fighting bo'lmasin, kontakt ≤ 2 mm
 NOTCH = (3.2, 0.75)     # kamera chuqurchasi eni va balandligi (sm, MacBook Pro 16" ~32 × 7.5 mm)
 FRAME = 0.12            # touchpad ramkasi eni (sm)
-# Rang: Space Black (MacBook Pro M3 ranglaridan biri). Kumush (aluminium sloti, metalness 0.6) sukut kadrda qopqoq orqasida oq
-# yaltiroq dog' beradi — ekran yonib turgandek ko'rinadi; yangi slot esa draw call qo'shadi. Korpus — graphite, tugmalar — metalDark,
-# o'yiq — screen (eng to'q, tugmalar orasidagi chiziqlar ko'rinadi).
-BODY, KEYS_SLOT, WELL, TRIM = "graphite", "metalDark", "screen", "metalDark"
+# Rang: kumush (foydalanuvchi qarori 2026-12-07). Umumiy aluminium sloti (metalness 0.6, stul oyoqlari, monitor tirgagi) sukut
+# kadrda qopqoq orqasida oq yaltiroq dog' beradi — ekran yonib turgandek; shuning uchun noutbukka alohida macbookSilver sloti
+# (furniture.json palette: xiraroq kulrang, roughness yuqori, metalness past — bead-blast aluminium). Tugmalar — metalDark,
+# o'yiq — screen (eng to'q, tugmalar orasidagi chiziqlar ko'rinadi), touchpad ramkasi va sharnir — metalDark.
+BODY, KEYS_SLOT, WELL, TRIM = "macbookSilver", "metalDark", "screen", "metalDark"
 NEED = ["Object_68", "Object_42", "Object_36", "Object_32", "Object_84", "Object_90", "Object_103", "Object_131", "Object_129", "Object_123"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

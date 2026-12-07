@@ -3,7 +3,7 @@
 // Harness prototype/scene-dev.html (repo ildizidan `python3 -m http.server <port>`), jonli serverga ulanmaydi.
 //   node tools/qa/scene-contact.js <port> <papka> [--only=D,L,S,T,I] [--no-sheet]
 //
-//   L  laptop modeli (MacBook: korpus graphite + ramka/tugmalar metalDark, displey "screen"): bo'laklar bir-biriga tegadi (bo'lak uchidan qolganlari
+//   L  laptop modeli (MacBook: korpus macbookSilver + ramka/tugmalar metalDark, displey "screen"): bo'laklar bir-biriga tegadi (bo'lak uchidan qolganlari
 //      yuzasigacha ≤ 1 mm); displey yuzasi korpusdan ≤ 3 mm;
 //      sahnadagi har laptop o'z sirtida (stol/yig'ilish stoli balandligi ± 2 mm).
 //   D  stol qurilmalari (DEV_MODELS: monitor, klaviatura, sichqoncha, laptop): (a) model bo'laklari (har material, har bog'langan
@@ -197,9 +197,9 @@ const HELPERS = async () => {
   const tris = (P, I) => { const out = []; for (let i = 0; i < I.length; i += 3) out.push(new T.Triangle(P[I[i]], P[I[i + 1]], P[I[i + 2]])); return out; };
   const distToTris = (v, TR) => { let d = Infinity; const c = new T.Vector3(); for (const t of TR) { t.closestPointToPoint(v, c); d = Math.min(d, c.distanceTo(v)); } return d; };
   const placeM = (pl) => { const [, x, z, ry, y = 0, s = 1] = pl; return new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(s, s, s)); };
-  // MacBook (desk-devices, tools/assets/blender/laptop_macbook.py): korpus va qopqoq — graphite, ramka/tugmalar/sharnir — metalDark,
+  // MacBook (desk-devices, tools/assets/blender/laptop_macbook.py): korpus va qopqoq — macbookSilver, ramka/tugmalar/sharnir — metalDark,
   // displey — "screen" sloti (displey to'rtburchagi + klaviatura o'yig'i; displey — eng katta uchburchak). Model lokal tizimida.
-  const LAP_BODY = ["graphite", "metalDark"], LAP_DISPLAY = "screen";
+  const LAP_BODY = ["macbookSilver", "metalDark"], LAP_DISPLAY = "screen";
   const disp = parts[LAP_DISPLAY];
 
   const ROLE_COLORS = ["#F0916B", "#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff", "#f7768e", "#73daca"];

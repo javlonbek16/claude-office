@@ -22,6 +22,7 @@ const DEFAULT_PALETTE = {
   deskTop: { color: C.deskTop, roughness: 0.55 }, woodDark: { color: "#8A6A4F", roughness: 0.6 }, walnut: { color: "#A07E5E", roughness: 0.6 },
   aluminium: { color: "#B9BEC6", roughness: 0.35, metalness: 0.6 }, graphite: { color: C.graphite, roughness: 0.5, metalness: 0.2 },
   metalDark: { color: "#1A1D23", roughness: 0.45, metalness: 0.2 }, metalLight: { color: "#E4E2DE", roughness: 0.4, metalness: 0.1 },
+  macbookSilver: { color: "#A9ADB3", roughness: 0.62, metalness: 0.25 },
   screen: { color: "#0E1116", roughness: 0.2, metalness: 0.1 }, fabric: { color: C.fabric, roughness: 0.95 }, fabricDark: { color: "#3B3F48", roughness: 0.9 },
   sofa: { color: "#56706C", roughness: 0.95 }, white: { color: C.wall, roughness: 0.75 }, accent: { color: C.accent, roughness: 0.85 },
   plant: { color: C.plant, roughness: 0.8 }, plantDark: { color: C.plantDark, roughness: 0.8 }, pot: { color: C.pot, roughness: 0.8 }, soil: { color: "#3C2F26", roughness: 0.95 },

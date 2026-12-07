@@ -28,6 +28,11 @@
    "roughness": 0.45,
    "metalness": 0.2
   },
+  "macbookSilver": {
+   "color": "#A9ADB3",
+   "roughness": 0.62,
+   "metalness": 0.25
+  },
   "metalLight": {
    "color": "#E4E2DE",
    "roughness": 0.4,

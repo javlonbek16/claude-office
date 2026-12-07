@@ -520,7 +520,7 @@
  },
  "devices": {
   "count": 3,
-  "bytes": 33916,
+  "bytes": 33924,
   "files": {
    "computerScreen.glb": {
     "bytes": 13180,
@@ -541,9 +541,9 @@
     "clips": []
    },
    "laptop.glb": {
-    "bytes": 6268,
+    "bytes": 6276,
     "tris": {
-     "laptop_graphite": 192,
+     "laptop_macbookSilver": 192,
      "laptop_metalDark": 236,
      "laptop_screen": 4
     },

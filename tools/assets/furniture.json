@@ -8,6 +8,7 @@
     "aluminium":     { "color": "#B9BEC6", "roughness": 0.35, "metalness": 0.6 },
     "graphite":      { "color": "#22262E", "roughness": 0.5, "metalness": 0.2 },
     "metalDark":     { "color": "#1A1D23", "roughness": 0.45, "metalness": 0.2 },
+    "macbookSilver": { "color": "#A9ADB3", "roughness": 0.62, "metalness": 0.25 },
     "metalLight":    { "color": "#E4E2DE", "roughness": 0.4, "metalness": 0.1 },
     "screen":        { "color": "#0E1116", "roughness": 0.2, "metalness": 0.1 },
     "fabric":        { "color": "#2E333D", "roughness": 0.95 },
