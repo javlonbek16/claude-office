@@ -1,15 +1,40 @@
-// Ortografik izometrik kamera (art-direction §6): elevation 35.26°, azimuth 45°, faqat gorizontal aylanadi.
+// Ortografik izometrik kamera (art-direction §6): uy kadri — elevation 35.26°, azimuth 45°.
+// Erkin kamera (feat-free-camera): o'ng sudrash 360° aylantiradi va balandlik burchagini ELEV_MIN…ELEV_MAX oralig'ida o'zgartiradi;
+// zoom MAX_ZOOM gacha (bitta xodimning yuzi/klaviaturasi ekranni to'ldiradi). "Uy" har doim izometrik kadrga qaytaradi.
 // UI panellari (insets) setViewOffset bilan hisobga olinadi: kamera nishoni bo'sh maydon markazida turadi.
 // Tween'lar (focus, home, 90° burish, zoom) easeOutCubic. Nishon xona chegarasida ushlanadi.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { applyControlsMap, groundPan, easeZoom } from "./controls-map.js";
 
-export const EL = Math.atan(1 / Math.SQRT2);           // haqiqiy izometrik balandlik 35.26°
+export const EL = Math.atan(1 / Math.SQRT2);           // haqiqiy izometrik balandlik 35.26° (uy kadri)
+export const ELEV_MIN = (10 * Math.PI) / 180;           // pastroq — pol tekisligiga yotib qoladi
+export const ELEV_MAX = (85 * Math.PI) / 180;           // 90° da azimut aniqlanmay qoladi (surish/devor yashirish)
+export const MAX_ZOOM = 32;                              // 8× eski: ~2300 px/m (900 px kanvas) — yuz/klaviatura ekranni to'ldiradi
 const VIEW = 12.4;                                       // zoom=1 da kanvas balandligiga sig'adigan dunyo birligi
-const DIST = 60;
+const DIST = 60;                                         // kichik xonada kamera masofasi (ortografik: kadrga ta'sir qilmaydi)
 export const PX_PER_M_REF = 900 / VIEW;                  // 72.6 px/m — "zoom 1" (prototip umumiy kadri, 900 px balandlik)
 const ease = (t) => 1 - Math.pow(1 - t, 3);
+
+/** Balandlik burchagini ruxsat etilgan oraliqqa qisadi. Sof funksiya. */
+export const clampElevation = (el) => Math.min(ELEV_MAX, Math.max(ELEV_MIN, el));
+
+/**
+ * Kamera masofasi va kesish tekisliklari: nishon xona ichida istalgan joyda, kamera istalgan burchakda bo'lsa ham
+ * xonaning hech bir nuqtasi near/far bilan kesilmasin (keng xona — 20+ xodim — 90 m dan uzun). Sof funksiya.
+ * @returns {{dist: number, near: number, far: number}}
+ */
+export function cameraDepth(room) {
+  const diag = room ? Math.hypot(room.x1 - room.x0, room.z1 - room.z0, 6) : 0;   // nishondan xonaning eng uzoq nuqtasigacha ≤ diag
+  const dist = Math.max(DIST, diag + 10);
+  return { dist, near: Math.min(20, dist - diag - 5), far: Math.max(110, dist + diag + 5) };
+}
+
+/**
+ * Sichqoncha/sensor surishining vertikal ko'paytuvchisi (OrbitControls _panUp): izometrik burchakda 1 (eski his saqlanadi),
+ * boshqa burchakda pol shunga yarasha tezroq/sekinroq suriladi — ekranda kontent bir xil tezlikda qimirlaydi. Sof funksiya.
+ */
+export const panUpScale = (el) => Math.sin(EL) / Math.sin(clampElevation(el));
 
 // "Uy" kadrida odamlar o'qiladigan bo'lsin: butun xona sig'adigan kadrda px/m shundan past bo'lsa (katta xona,
 // kichik ekran), kadr pod'lar zonasiga yaqinlashadi. Xona chetlari kadrdan chiqishi mumkin — surish chegarasi xona bo'lib qoladi.
@@ -124,23 +149,33 @@ export function createCameraRig(canvas) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 20, 110);
   const controls = new OrbitControls(camera, canvas);
   applyControlsMap(controls, THREE);                    // eski ofis xaritasi: chap — surish, o'ng — aylantirish
-  controls.minPolarAngle = controls.maxPolarAngle = Math.PI / 2 - EL;
-  controls.minZoom = 0.5; controls.maxZoom = 4;
+  // polar = 90° − balandlik: o'ng sudrash 360° aylantiradi va balandlikni ELEV_MIN…ELEV_MAX da o'zgartiradi
+  controls.minPolarAngle = Math.PI / 2 - ELEV_MAX; controls.maxPolarAngle = Math.PI / 2 - ELEV_MIN;
+  controls.minZoom = 0.5; controls.maxZoom = MAX_ZOOM;
+  // OrbitControls ortografik surishi vertikalda balandlikni hisobga olmaydi: pastki burchakda pol juda sekin surilardi
+  const panUp = controls._panUp;
+  if (typeof panUp === "function") controls._panUp = function (d, m) { return panUp.call(this, d * panUpScale(elevation()), m); };
+  let dist = DIST;
 
   let W = 1, H = 1, insets = { top: 0, left: 0, right: 0, bottom: 0 };
   let bounds = { x0: -6, x1: 6, z0: -5, z1: 5 }, podZone = null, rack = null, stations = null, homeZoom = 1, fullZoom = 1, homeTarget = new THREE.Vector3(0, 0.6, 0);
   let tween = null, saved = null, overlay = {};
   let wz = null;                                        // g'ildirak/chimdish zoom'i: {goal, x, y} — x,y kanvasdagi kursor (px)
 
-  function place(target, az, zoom) {
-    const r = DIST * Math.cos(EL);
-    camera.position.set(target.x + Math.sin(az) * r, target.y + Math.sin(EL) * DIST, target.z + Math.cos(az) * r);
+  function place(target, az, zoom, el = EL) {
+    const r = dist * Math.cos(el);
+    camera.position.set(target.x + Math.sin(az) * r, target.y + Math.sin(el) * dist, target.z + Math.cos(az) * r);
     controls.target.copy(target);
     camera.zoom = zoom;
     camera.lookAt(target);
     camera.updateProjectionMatrix();
   }
   const azimuth = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+  /** Joriy balandlik burchagi (rad) */
+  function elevation() {
+    const dx = camera.position.x - controls.target.x, dy = camera.position.y - controls.target.y, dz = camera.position.z - controls.target.z;
+    return Math.atan2(dy, Math.hypot(dx, dz));
+  }
 
   function applyFrustum() {
     const asp = W / H;
@@ -167,19 +202,27 @@ export function createCameraRig(canvas) {
     }
   }
 
+  /** OrbitControls inersiyasining qoldig'i (aylantirish/surish) — tween tugagach kamerani uy kadridan siljitmasin */
+  function stopInertia() {
+    controls._sphericalDelta?.set(0, 0, 0);
+    controls._panOffset?.set(0, 0, 0);
+  }
+
   function startTween(to, dur = 0.6) {
     wz = null;                                           // animatsiya g'ildirak zoom'ini bosib ketadi
-    tween = { t: 0, dur, from: { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom }, to };
-    // eng qisqa yo'l bilan aylanish
-    let d = to.az - tween.from.az;
+    stopInertia();
+    const from = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom, el: elevation() };
+    tween = { t: 0, dur, from, to };
+    // eng qisqa yo'l bilan aylanish; balandlik berilmasa — joriysi
+    let d = to.az - from.az;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    tween.to = { ...to, az: tween.from.az + d };
+    tween.to = { ...to, az: from.az + d, el: to.el ?? from.el };
   }
 
   /** Ekran piksellarida pol tekisligida surish (tween tekshiruvisiz): dx > 0 — kontent o'ngga */
   function movePx(dx, dy) {
     const upp = (camera.right - camera.left) / camera.zoom / Math.max(1, W);
-    const d = groundPan(dx, dy, azimuth(), upp, EL);
+    const d = groundPan(dx, dy, azimuth(), upp, elevation());
     const to = controls.target.clone();
     to.x = THREE.MathUtils.clamp(to.x + d.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z + d.z, bounds.z0, bounds.z1);
     camera.position.add(to.clone().sub(controls.target));
@@ -205,7 +248,7 @@ export function createCameraRig(canvas) {
     if (tween) {
       tween.t = Math.min(1, tween.t + dt / tween.dur);
       const k = ease(tween.t), f = tween.from, to = tween.to;
-      place(f.target.clone().lerp(to.target, k), THREE.MathUtils.lerp(f.az, to.az, k), THREE.MathUtils.lerp(f.zoom, to.zoom, k));
+      place(f.target.clone().lerp(to.target, k), THREE.MathUtils.lerp(f.az, to.az, k), THREE.MathUtils.lerp(f.zoom, to.zoom, k), THREE.MathUtils.lerp(f.el, to.el, k));
       if (tween.t >= 1) tween = null;
       return true;
     }
@@ -217,7 +260,7 @@ export function createCameraRig(canvas) {
   return {
     camera, controls,
     get tweening() { return !!tween; },
-    azimuth, update,
+    azimuth, elevation, update,
     /** px/m hozirgi kadrda (yorliq LOD va odam LOD uchun) */
     pxPerMeter: () => (H / VIEW) * camera.zoom,
     /** "uy" kadridagi px/m (joriy o'lcham va xona uchun) */
@@ -235,21 +278,28 @@ export function createCameraRig(canvas) {
       podZone = layout.podZone || null;
       rack = layout.rack || null;
       stations = layout.stations || null;
+      const dep = cameraDepth(bounds);
+      if (dep.dist !== dist) {                           // kamerani nishondan yangi masofaga (yo'nalish o'zgarmaydi)
+        const off = camera.position.clone().sub(controls.target);
+        if (off.lengthSq() > 1e-9) camera.position.copy(controls.target).addScaledVector(off.normalize(), dep.dist);
+        dist = dep.dist;
+      }
+      camera.near = dep.near; camera.far = dep.far; camera.updateProjectionMatrix();
       homeZoom = fitZoom(Math.PI / 4);
       controls.minZoom = Math.min(0.5, fullZoom * 0.8);     // butun xona har doim sig'adigan darajada uzoqlashadi
       if (!first) return;
       saved = null;
       // Uyga ketayotgan tween (fokus yopildi, sheet yopilib sahna kattalashyapti) — to'xtatilmaydi, nishoni yangi uy kadriga
       // suriladi: aks holda har resize kadri tween'ni o'ldirib kamerani uy kadriga sakratadi. Boshqa tween eski kadrni bosib ketmasin.
-      if (tween && tween.home) tween.to = { target: homeTarget.clone(), az: tween.to.az, zoom: homeZoom };
+      if (tween && tween.home) tween.to = { target: homeTarget.clone(), az: tween.to.az, zoom: homeZoom, el: EL };
       else { tween = null; place(homeTarget, Math.PI / 4, homeZoom); }
     },
     /** Kanvas ustida suzuvchi UI (px; markazni siljitmaydi, faqat uy kadri chegarasi): {left?, right?, top?, bottom?} */
     setOverlay(o) { overlay = { ...overlay, ...o }; },
-    home(dur = 0.6) { saved = null; homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom }, dur); tween.home = true; },
+    home(dur = 0.6) { saved = null; homeZoom = fitZoom(Math.PI / 4); startTween({ target: homeTarget.clone(), az: Math.PI / 4, zoom: homeZoom, el: EL }, dur); tween.home = true; },
     /** Xodimga yaqinlashish: bo'sh maydonda ~4 m balandlik ko'rinadi (px/m 94…160 oralig'ida), kamera uzoqlashmaydi */
     focusOn(pos, zoom) {
-      if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom };
+      if (!saved) saved = { target: controls.target.clone(), az: azimuth(), zoom: camera.zoom, el: elevation() };
       const fh = Math.max(80, H - insets.top - insets.bottom);
       const ppm = THREE.MathUtils.clamp(fh / 4.2, PX_PER_M_REF * 1.3, PX_PER_M_REF * 2.2);
       const z = zoom ?? THREE.MathUtils.clamp(ppm / (H / VIEW), controls.minZoom, controls.maxZoom);
@@ -263,18 +313,18 @@ export function createCameraRig(canvas) {
     rotate(dir, dur = 0.6) {
       const cur = tween ? tween.to.az : azimuth();
       const snapped = Math.round((cur - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4;
-      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom }, dur);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: snapped + dir * (Math.PI / 2), zoom: tween ? tween.to.zoom : camera.zoom, el: tween ? tween.to.el : undefined }, dur);
     },
     zoomBy(f, dur = 0.3) {
       const z = THREE.MathUtils.clamp((tween ? tween.to.zoom : camera.zoom) * f, controls.minZoom, controls.maxZoom);
-      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z }, dur);
+      startTween({ target: (tween ? tween.to.target : controls.target).clone(), az: tween ? tween.to.az : azimuth(), zoom: z, el: tween ? tween.to.el : undefined }, dur);
     },
     /** Ekran piksellarida surish (pol tekisligida, eski ofis bilan bir xil): dx > 0 — kontent o'ngga. dur 0 — darhol */
     pan(dx, dy, dur = 0) {
       if (tween) return;                                 // eski ofisdagidek: animatsiya paytida surish e'tiborsiz
       const zoom = camera.zoom;
       const upp = (camera.right - camera.left) / zoom / Math.max(1, W);
-      const d = groundPan(dx, dy, tween ? tween.to.az : azimuth(), upp, EL);
+      const d = groundPan(dx, dy, azimuth(), upp, elevation());
       const from = (tween ? tween.to.target : controls.target).clone();
       const to = from.clone();
       to.x = THREE.MathUtils.clamp(to.x + d.x, bounds.x0, bounds.x1); to.z = THREE.MathUtils.clamp(to.z + d.z, bounds.z0, bounds.z1);
