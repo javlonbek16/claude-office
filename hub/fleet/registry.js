@@ -1,8 +1,9 @@
 "use strict";
 // Qurilmalar ikki faylda, har birining yagona yozuvchisi bor (revoke hech qachon yo'qolmasin):
-//  registry.json — id, name, token_hash, enter_url, created_at, revoked_at; FAQAT CLI yozadi (add/revoke/setEnterUrl).
+//  registry.json — id, name, token_hash, enter_url, created_at, revoked_at; FAQAT hub yozadi (server.js writer: admin API va
+//                  juftlash). add/revoke/setEnterUrl — fayl funksiyalari, ularni faqat hub chaqiradi; CLI admin API orqali so'raydi.
 //  state.json    — runner_version, last_seen_at; FAQAT hub yozadi (touch, ≤ 1 marta / 10 s).
-// Hub registry'ni faqat o'qiydi va mtime o'zgarsa qayta yuklaydi. Keyin ikkalasi Postgres app.devices'ga birlashadi.
+// Hub o'quvchisi (createRegistryReader) mtime o'zgarsa qayta yuklaydi (qo'lda tahrir ham). Keyin ikkalasi Postgres app.devices'ga birlashadi.
 const crypto = require("crypto");
 const { readJson, writeJsonAtomic, fileSig } = require("./files");
 
@@ -20,7 +21,7 @@ function checkName(name) {
   return name;
 }
 
-// "Kirish" manzili faqat CLI orqali (runner hello'sidan olinmaydi): https + *.ts.net yoki http + 127.0.0.1/localhost,
+// "Kirish" manzili faqat admin (CLI/juftlash tasdig'i) orqali (runner hello'sidan olinmaydi): https + *.ts.net yoki http + 127.0.0.1/localhost,
 // login/parol, yo'l, query va fragment yo'q. Qaytaradi origin satri, aks holda throw
 function validateEnterUrl(s) {
   let u;
@@ -54,7 +55,7 @@ function findActive(reg, name) {
   return row;
 }
 
-// ── CLI tomoni (registry.json'ning yagona yozuvchisi) ──
+// ── Yozuvchi: faqat hub chaqiradi (registry.json'ning yagona yozuvchisi) ──
 
 // Token = 32 bayt base64url (43 belgi); faqat sha256 saqlanadi. Nom faol qurilmalar orasida yagona
 function add(file, name, { enterUrl = null, now = Date.now } = {}) {
@@ -89,20 +90,21 @@ function setEnterUrl(file, name, enterUrl) {
 // Token xeshisiz qatorlar (bekor qilinganlar ham)
 const list = (file) => load(file).devices.filter(validRow).map(publicRow);
 
-// ── Hub tomoni: faqat o'qiydi ──
+// ── Hub o'quvchisi (xotiradagi nusxa) ──
 
-// check() — fayl imzosi o'zgarsa qayta yuklaydi va onChange() chaqiradi. Fayl buzilgan bo'lsa — bo'sh (hamma rad etiladi)
+// check() — fayl imzosi o'zgarsa qayta yuklaydi, onChange() chaqiradi va true qaytaradi. Fayl buzilgan bo'lsa — bo'sh (hamma rad etiladi)
 function createRegistryReader({ file, onChange = () => {}, warn = () => {} }) {
   let sig, devices = [];
   function check() {
     const s = fileSig(file);
-    if (s === sig) return;
+    if (s === sig) return false;
     sig = s;
     try { devices = load(file).devices.filter(validRow); } catch (e) {
       devices = [];
       warn(`fleet registry: ${e.message} — barcha qurilmalar rad etiladi`);
     }
     onChange();
+    return true;
   }
   check();
 

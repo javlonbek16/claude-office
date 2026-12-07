@@ -1,12 +1,14 @@
 "use strict";
-// Fleet hub HTTP: statik panel (public/), panel API (cookie + Origin + Host allowlist), admin kod (faqat lokal CLI),
-// runner WS (runner.js). Registry'ni faqat o'qiydi; state.json va audit — hub yozadi.
+// Fleet hub HTTP: statik panel (public/), panel API (cookie + Origin + Host allowlist), admin API (faqat lokal CLI),
+// qurilma juftlash (pairing.js), runner WS (runner.js). registry.json'ning yagona yozuvchisi — hub (writer); state.json va audit ham.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { ensureToken, readToken, createCodes, createLimiter } = require("./admin");
-const { createRegistryReader, createState, validateEnterUrl } = require("./registry");
+const registryLib = require("./registry");
+const { createRegistryReader, createState, validateEnterUrl, checkName } = registryLib;
+const { createPairing } = require("./pairing");
 const { createRunnerLink } = require("./runner");
 const { createAudit } = require("./audit");
 const { LIVE_PORTS } = require("./config");
@@ -28,6 +30,8 @@ const MIME = {
 const PROXY_HEADERS = new Set(["origin", "forwarded", "x-real-ip", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"]);
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const IP_RE = /^[0-9A-Fa-f:.]{1,45}$/;
+const isJson = (req) => String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase() === "application/json";
 
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest("hex");
 const okStr = (v, max = 128) => typeof v === "string" && v.length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/.test(v);
@@ -51,7 +55,7 @@ function normOrigin(o) {
 
 function createHub({
   port = 7841, host = "127.0.0.1", registryFile, stateFile, adminTokenFile, auditFile, origins = null, secure = false,
-  now = Date.now, timeouts = {}, maxPending, publicDir = PUBLIC_DIR, log = (m) => process.stderr.write(m + "\n"),
+  now = Date.now, timeouts = {}, maxPending, publicDir = PUBLIC_DIR, log = (m) => process.stderr.write(m + "\n"), pair = {},
 }) {
   if (LIVE_PORTS.includes(Number(port))) throw new Error(`port ${port} — jonli ofis porti, hub uchun ishlatilmaydi`);
   for (const [k, v] of Object.entries({ registryFile, stateFile, adminTokenFile, auditFile })) if (!v) throw new Error(`createHub: ${k} kerak`);
@@ -77,6 +81,19 @@ function createHub({
   };
 
   link = createRunnerLink({ registry, state, audit, hostOk, now, log, timeouts, maxPending });
+
+  // registry.json'ning yagona yozuvchisi. Yozgandan keyin darhol qayta o'qiladi va ulanishlar tekshiriladi —
+  // bekor qilingan qurilmaning tirik WS'i sweep'ni kutmay 4401 bilan yopiladi
+  const synced = (r) => {
+    if (!registry.check()) link.onRegistryChange(); // fayl imzosi o'zgarmagan bo'lsa ham (mtime aniqligi) — baribir
+    return r;
+  };
+  const writer = {
+    add: (name, { enterUrl = null } = {}) => synced(registryLib.add(registryFile, name, { enterUrl, now })),
+    revoke: (name) => synced(registryLib.revoke(registryFile, name, { now })),
+    setEnterUrl: (name, enterUrl) => synced(registryLib.setEnterUrl(registryFile, name, enterUrl)),
+  };
+  const pairing = createPairing({ now, writer, registry, audit, verificationUri: () => `${allowedOrigins()[0]}/fleet/`, opts: pair });
 
   // https rejimi faqat konfiguratsiyadan (CO_FLEET_SECURE yoki https origin) — klient X-Forwarded-Proto'siga ishonilmaydi
   const secureMode = !!secure || !!(fixedOrigins && fixedOrigins.some((o) => o.startsWith("https:")));
@@ -128,6 +145,10 @@ function createHub({
     });
   }
 
+  const sendResult = (res, r) => sendJson(res, r.status, r.body);
+  const pairApprove = (data, via) => pairing.approve({ userCode: data.user_code, name: data.name, enterUrl: data.enterUrl, via });
+  const pairDeny = (data, via) => pairing.deny({ userCode: data.user_code, via });
+
   // ── Panel API ──
 
   function apiLogin(req, res, data) {
@@ -178,12 +199,29 @@ function createHub({
     done(200, "ok", { url: url.href });
   }
 
+  // Paneldan bekor qilish (id bo'yicha): o'sha hub writer — tirik WS darhol 4401 bilan yopiladi
+  function apiRevoke(req, res, data) {
+    const deviceId = typeof data.deviceId === "string" && UUID_RE.test(data.deviceId) ? data.deviceId : null;
+    if (!deviceId) return sendJson(res, 400, { error: "invalid" });
+    registry.check();
+    const dev = registry.get(deviceId);
+    if (!dev) return sendJson(res, 404, { error: "not-found" });
+    const row = writer.revoke(dev.name);
+    audit("revoke", { deviceId: row.id, name: row.name, via: "panel" });
+    sendJson(res, 200, { id: row.id, name: row.name, revoked_at: row.revoked_at });
+  }
+
   const ROUTES = {
     "/fleet/api/me": { method: "GET", fn: (req, res) => sendJson(res, 200, { ok: true }) },
     "/fleet/api/devices": { method: "GET", fn: (req, res) => sendJson(res, 200, { devices: link.devices() }) },
     "/fleet/api/login": { method: "POST", fn: apiLogin, open: true },
     "/fleet/api/logout": { method: "POST", fn: apiLogout },
     "/fleet/api/enter": { method: "POST", fn: apiEnter },
+    "/fleet/api/devices/revoke": { method: "POST", fn: apiRevoke },
+    // "Qurilma qo'shish" ekrani: admin API bilan bir xil yadro va javoblar
+    "/fleet/api/pair": { method: "GET", fn: (req, res) => sendResult(res, pairing.pending()) },
+    "/fleet/api/pair/approve": { method: "POST", fn: (req, res, data) => sendResult(res, pairApprove(data, "panel")) },
+    "/fleet/api/pair/deny": { method: "POST", fn: (req, res, data) => sendResult(res, pairDeny(data, "panel")) },
   };
 
   function api(req, res, p) {
@@ -194,7 +232,7 @@ function createHub({
     if (route.method === "POST") {
       if (!originOk(req.headers.origin)) { req.resume(); return send(res, 403); }
       // faqat JSON: boshqa saytdan "oddiy" (preflight'siz) so'rov bu yerga yetmaydi
-      if (String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase() !== "application/json") { req.resume(); return send(res, 415); }
+      if (!isJson(req)) { req.resume(); return send(res, 415); }
     }
     const sid = route.open ? null : sessionOf(req);
     if (!route.open && !sid) { req.resume(); return sendJson(res, 401, { error: "unauthorized" }); }
@@ -207,7 +245,7 @@ function createHub({
     });
   }
 
-  // ── Admin kod (cli.js login): faqat loopback, proxy/tailscale sarlavhasisiz, Origin'siz ──
+  // ── Admin API (cli.js): faqat loopback, proxy/tailscale sarlavhasisiz, Origin'siz, admin token bilan ──
 
   function trulyLocal(req) {
     if (!LOOPBACK.has(req.socket.remoteAddress)) return false;
@@ -217,22 +255,122 @@ function createHub({
     return !Object.keys(req.headers).some((h) => PROXY_HEADERS.has(h) || h.startsWith("x-forwarded-") || h.startsWith("tailscale-"));
   }
 
-  function adminCode(req, res) {
-    req.resume();
-    if (req.method !== "POST") return send(res, 405, { Allow: "POST" });
-    if (!trulyLocal(req)) return send(res, 403);
+  // Har /fleet/admin/* uchun: trulyLocal + Bearer admin token (timingSafeEqual) + xato urinishlar limiter'i.
+  // Rad etsa javobni o'zi yuboradi va false qaytaradi
+  function adminAuth(req, res, event) {
+    if (!trulyLocal(req)) { req.resume(); send(res, 403); return false; }
     let tok = null;
     try { tok = readToken(adminTokenFile); } catch (e) { log(`fleet admin token: ${e.code === "ENOENT" ? "fayl yo'q" : e.message}`); }
     const m = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.authorization || "");
     // To'g'ri token limiter'dan o'tadi (boshqa lokal foydalanuvchi adminni 429 bilan to'sa olmasin)
     if (!tok || !m || !crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(tok))) {
-      if (adminFails.limited()) return send(res, 429);
+      req.resume();
+      if (adminFails.limited()) { send(res, 429); return false; }
       adminFails.fail();
-      audit("admin-code", { result: "fail" });
-      return send(res, 401);
+      audit(event, { result: "fail" });
+      send(res, 401);
+      return false;
     }
+    return true;
+  }
+
+  function adminCode(req, res) {
+    req.resume();
+    if (req.method !== "POST") return send(res, 405, { Allow: "POST" });
+    if (!adminAuth(req, res, "admin-code")) return;
     audit("admin-code", { result: "ok" });
     sendJson(res, 200, { code: codes.issue(), ttlSec: 60 });
+  }
+
+  const activeName = (name) => {
+    registry.check();
+    return registry.list().some((d) => d.name === name);
+  };
+  const invalid = (res, e) => sendJson(res, 400, { error: "invalid", message: e.message });
+  const notFound = (res, name) => sendJson(res, 404, { error: "not-found", message: `"${name}" nomli faol qurilma yo'q` });
+
+  function adminAdd(res, { name, enterUrl = null }) {
+    let url = null;
+    try {
+      checkName(name);
+      url = enterUrl == null ? null : validateEnterUrl(enterUrl);
+    } catch (e) { return invalid(res, e); }
+    if (activeName(name) || pairing.reserved(name)) {
+      return sendJson(res, 409, { error: "exists", message: `"${name}" nomli qurilma allaqachon bor yoki tasdiqlangan juftlashda band` });
+    }
+    const { id, token } = writer.add(name, { enterUrl: url });
+    audit("add", { deviceId: id, name, via: "admin-api" });
+    sendJson(res, 200, { id, name, enter_url: url, token });
+  }
+
+  function adminRevoke(res, { name }) {
+    if (!okStr(name)) return invalid(res, new Error("name kerak"));
+    if (!activeName(name)) return notFound(res, name);
+    const row = writer.revoke(name);
+    audit("revoke", { deviceId: row.id, name: row.name, via: "admin-api" });
+    sendJson(res, 200, row);
+  }
+
+  function adminEnterUrl(res, { name, enterUrl }) {
+    if (!okStr(name)) return invalid(res, new Error("name kerak"));
+    try { validateEnterUrl(enterUrl); } catch (e) { return invalid(res, e); }
+    if (!activeName(name)) return notFound(res, name);
+    const row = writer.setEnterUrl(name, enterUrl);
+    audit("set-enter-url", { deviceId: row.id, name: row.name, via: "admin-api" });
+    sendJson(res, 200, row);
+  }
+
+  const ADMIN_ROUTES = {
+    "/fleet/admin/devices": { method: "POST", fn: adminAdd },
+    "/fleet/admin/devices/revoke": { method: "POST", fn: adminRevoke },
+    "/fleet/admin/devices/enter-url": { method: "POST", fn: adminEnterUrl },
+    "/fleet/admin/pair": { method: "GET", fn: (res) => sendResult(res, pairing.pending()) },
+    "/fleet/admin/pair/approve": { method: "POST", fn: (res, data) => sendResult(res, pairApprove(data, "admin")) },
+    "/fleet/admin/pair/deny": { method: "POST", fn: (res, data) => sendResult(res, pairDeny(data, "admin")) },
+  };
+
+  function admin(req, res, p) {
+    if (p === "/fleet/admin/code") return adminCode(req, res);
+    const route = ADMIN_ROUTES[p];
+    if (!route) { req.resume(); return send(res, 404); }
+    if (req.method !== route.method) { req.resume(); return send(res, 405, { Allow: route.method }); }
+    if (!adminAuth(req, res, "admin-api")) return;
+    if (route.method === "GET") { req.resume(); return route.fn(res); }
+    if (!isJson(req)) { req.resume(); return send(res, 415); }
+    readBody(req, res, (data) => {
+      try { route.fn(res, data); } catch (e) {
+        log(`fleet: ${p}: ${e.message}`);
+        if (!res.headersSent) sendJson(res, 500, { error: "failed", message: e.message });
+      }
+    });
+  }
+
+  // ── Juftlash (runner'dagi fleet-pair, auth'siz): brauzer API emas — Origin bo'lsa 403 ──
+
+  // tailscale serve loopback'dan X-Forwarded-For bilan keladi: haqiqiy IP — oxirgi yozuv. Boshqa holatda socket manzili
+  function clientIp(req) {
+    const remote = req.socket.remoteAddress || null;
+    const xff = req.headers["x-forwarded-for"];
+    if (LOOPBACK.has(remote) && typeof xff === "string") {
+      const last = xff.split(",").pop().trim();
+      if (IP_RE.test(last)) return last;
+    }
+    return remote;
+  }
+
+  const PAIR_ROUTES = {
+    "/fleet/v0/pair/start": (data, ip) => pairing.start({ ip, name: data.name }),
+    "/fleet/v0/pair/poll": (data, ip) => pairing.poll({ ip, deviceCode: data.device_code }),
+  };
+
+  function pairPublic(req, res, p) {
+    const fn = PAIR_ROUTES[p];
+    if (!fn) { req.resume(); return send(res, 404); }
+    if (!hostOk(req)) { req.resume(); return send(res, 421); }
+    if (req.method !== "POST") { req.resume(); return send(res, 405, { Allow: "POST" }); }
+    if (req.headers.origin !== undefined) { req.resume(); return send(res, 403); }
+    if (!isJson(req)) { req.resume(); return send(res, 415); }
+    readBody(req, res, (data) => sendResult(res, fn(data, clientIp(req))));
   }
 
   // ── Statik panel: /fleet/<fayl>, faqat ruxsat etilgan kengaytmalar, papkadan tashqariga chiqib bo'lmaydi ──
@@ -260,9 +398,9 @@ function createHub({
     try { p = new URL(req.url, "http://x").pathname; } catch { req.resume(); return send(res, 400); }
     if (req.method === "OPTIONS") { req.resume(); return send(res, 405, { Allow: "GET, HEAD, POST" }); } // CORS yo'q
     if (p === "/" || p === "/fleet") { req.resume(); return send(res, 302, { Location: "/fleet/" }); }
-    if (p === "/fleet/admin/code") return adminCode(req, res);
+    if (p.startsWith("/fleet/admin/")) return admin(req, res, p);
     if (p.startsWith("/fleet/api/")) return api(req, res, p);
-    if (p.startsWith("/fleet/v0/") || p.startsWith("/fleet/admin/")) { req.resume(); return send(res, 404); }
+    if (p.startsWith("/fleet/v0/")) return pairPublic(req, res, p);
     if (p.startsWith("/fleet/")) return serveStatic(req, res, p);
     req.resume();
     send(res, 404);
@@ -277,7 +415,7 @@ function createHub({
   server.on("clientError", (err, socket) => socket.destroy());
 
   const hub = {
-    server, link, registry, state,
+    server, link, registry, state, pairing,
     port: null,
     ready: new Promise((resolve, reject) => {
       server.once("error", reject);

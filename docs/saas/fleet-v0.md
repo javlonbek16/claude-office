@@ -43,3 +43,10 @@ JSON registry → Postgres `app.devices` (RLS, v0 = bitta tenant); qo'lda token 
 
 ## 7. Qabul (QA)
 2 runner + hub: ro'yxatda 2 qurilma, versiyalar to'g'ri; runner to'xtatilsa ≤ 20 s da oflayn, qayta yoqilsa avtomatik onlayn; holat o'zgarishi ≤ 5 s da panelda; "Kirish" `CO_FLEET_ENTER=1` da ofisni ochadi, sukutda rad; noto'g'ri/bekor qilingan token, cookie'siz API, begona Origin — rad; kadrlarda `pane`/terminal matni yo'q; `CO_FLEET_HUB_URL` siz server bugungidek (mavjud testlar yashil).
+
+## 8. Device-code juftlash (M-3 birinchi bo'lagi, 2026-12-07)
+Yangi noutbuk token faylini qo'lda nusxalamasdan ulanadi (RFC 8628 andozasi). Batafsil kadrlar va holatlar — `hub/fleet/README.md`.
+- Runner: `npm run fleet:pair -- [hubUrl] [--name <n>]` (`server/fleet-pair.js`) — hub'dan kod so'raydi, `XXXX-XXXX` ni ko'rsatadi, `interval` bilan poll qiladi, token kelganda `~/.config/claude-office/fleet.token` ga atomik yozadi (0600, oddiy fayl). Ishlab turgan fleet-link uni ≤ 5 s da sezib ulanadi.
+- Hub: `POST /fleet/v0/pair/start` (auth'siz; IP boshiga ≤ 5/daq, tirik juftlash ≤ 16; 10 daq amal qiladi) va `POST /fleet/v0/pair/poll` (`authorization_pending | slow_down | expired_token | access_denied | invalid_grant | {token}`). Xotirada faqat xeshlar; token BIR marta beriladi (approved → consumed bitta sinxron qadamda), registry qatori shu paytda yaratiladi.
+- Tasdiq hozircha CLI'dan: `cli.js pending` (to'liq kod emas, faqat `AB**-**YZ` ishorasi, IP, nom, yosh), `cli.js approve <kod> --name <n> [--enter-url <u>]`, `cli.js deny <kod>`. Admin kodni noutbuk ekranidan o'zi teradi — ro'yxatdan ko'r-ko'rona tasdiqlab bo'lmaydi (phishing'ga qarshi). Noto'g'ri kod ≤ 5/daq. Panel API (`/fleet/api/pair*`, cookie sessiya) keyingi kartadagi "Qurilma qo'shish" ekrani uchun tayyor.
+- Arxitektura (SA qarori, qaytarish mumkin): `registry.json` ning yagona yozuvchisi endi hub. CLI `add/revoke/set-enter-url/approve/deny` hub'ning loopback admin API'si orqali ishlaydi (trulyLocal + admin token, `login` kabi); hub ishlamasa CLI aniq xato beradi. Bulutda shu hub `app.devices` ning egasi bo'ladi.
