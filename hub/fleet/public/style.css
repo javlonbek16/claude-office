@@ -42,6 +42,10 @@ main { padding: var(--co-space-8); max-width: 1280px; margin: 0 auto; }
 .fl-btn--ghost { background: transparent; color: var(--co-text); border-color: var(--co-border-strong); }
 .fl-btn--ghost:hover { background: var(--co-surface-hover); }
 .fl-btn--sm { font: var(--co-text-caption); padding: var(--co-space-2) var(--co-space-5); }
+.fl-btn--danger { background: var(--co-error); color: var(--co-text-on-signal); }
+.fl-btn--danger:hover:not(:disabled) { filter: brightness(1.08); }
+.fl-btn--danger-ghost { background: transparent; color: var(--co-error); border-color: var(--co-error-line); }
+.fl-btn--danger-ghost:hover:not(:disabled) { background: var(--co-error-soft); }
 .fl-btn:disabled { background: var(--co-surface-3); color: var(--co-text-disabled); cursor: not-allowed; }
 
 /* ── Login ── */
@@ -115,7 +119,53 @@ main { padding: var(--co-space-8); max-width: 1280px; margin: 0 auto; }
 .fl-agent--idle .fl-dot    { color: var(--co-idle); }
 .fl-agent--off .fl-dot     { color: var(--co-off); }
 
+/* ── Dialoglar (juftlash, o'chirish) ── */
+.fl-dialog {
+  width: min(560px, calc(100vw - 2 * var(--co-space-5)));
+  max-height: calc(100vh - 2 * var(--co-space-8));
+  padding: var(--co-space-8);
+  background: var(--co-surface-2); color: var(--co-text);
+  border: 1px solid var(--co-border-strong); border-radius: var(--co-radius-lg);
+}
+.fl-dialog--sm { width: min(420px, calc(100vw - 2 * var(--co-space-5))); }
+.fl-dialog::backdrop { background: var(--co-scrim); }
+.fl-dialog form { display: flex; flex-direction: column; gap: var(--co-space-3); }
+.fl-dialog p { margin: 0 0 var(--co-space-4); }
+.fl-dialog__title { margin: 0 0 var(--co-space-4); font: var(--co-text-title); color: var(--co-text-strong); }
+.fl-dialog__sub { margin: var(--co-space-6) 0 0; font: var(--co-text-micro); letter-spacing: 0.06em; text-transform: uppercase; color: var(--co-text-muted); }
+.fl-dialog__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--co-space-4); margin-top: var(--co-space-4); }
+.fl-steps { margin: 0 0 var(--co-space-4); padding-left: var(--co-space-7); color: var(--co-text-muted); font: var(--co-text-small); }
+.fl-steps li + li { margin-top: var(--co-space-2); }
+.fl-help { margin: 0; font: var(--co-text-caption); color: var(--co-text-muted); }
+.fl-dialog .fl-label { margin-top: var(--co-space-4); }
+.fl-dialog .fl-input { font: var(--co-text-body); }
+.fl-dialog .fl-input.fl-input--code { font: var(--co-text-mono); font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
+.fl-adv { margin-top: var(--co-space-4); }
+.fl-adv summary { cursor: pointer; font: var(--co-text-caption); color: var(--co-accent-text); border-radius: var(--co-radius-xs); }
+.fl-adv summary:focus-visible { outline: none; box-shadow: var(--co-focus-ring); }
+.fl-adv[open] { display: flex; flex-direction: column; gap: var(--co-space-3); }
+
+.fl-result { margin: var(--co-space-4) 0 0; padding: var(--co-space-4) var(--co-space-5); border-radius: var(--co-radius-sm); border: 1px solid; font: var(--co-text-small); color: var(--co-text-strong); }
+.fl-result--ok    { background: var(--co-busy-soft); border-color: var(--co-busy-line); }
+.fl-result--warn  { background: var(--co-waiting-soft); border-color: var(--co-waiting-line); }
+.fl-result--error { background: var(--co-error-soft); border-color: var(--co-error-line); }
+
+.fl-reqs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--co-space-3); }
+.fl-req { background: var(--co-surface-1); border: 1px solid var(--co-border); border-radius: var(--co-radius-sm); padding: var(--co-space-4) var(--co-space-5); }
+.fl-req__head { display: flex; align-items: center; gap: var(--co-space-4); }
+.fl-req__name { font: var(--co-text-body-strong); color: var(--co-text-strong); overflow-wrap: anywhere; }
+.fl-dialog .fl-req__meta, .fl-dialog .fl-req__st { margin: var(--co-space-1) 0 0; font: var(--co-text-caption); color: var(--co-text-muted); }
+.fl-dialog .fl-req__st--approved { color: var(--co-busy); }
+.fl-dialog .fl-req__st--denied { color: var(--co-error); }
+.fl-dialog .fl-req__st--pending { color: var(--co-waiting); }
+
 @media (max-width: 560px) {
   main, .fl-top { padding-left: var(--co-space-5); padding-right: var(--co-space-5); }
   .fl-grid { grid-template-columns: 1fr; }
+  .fl-dialog { padding: var(--co-space-6); }
+}
+@media (max-width: 440px) {
+  .fl-sync { display: none; }
+  .fl-top { gap: var(--co-space-3); }
+  .fl-top .fl-btn { padding-left: var(--co-space-4); padding-right: var(--co-space-4); }
 }

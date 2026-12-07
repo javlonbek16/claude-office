@@ -9,12 +9,13 @@
   <link rel="icon" href="/fleet/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/fleet/tokens.css">
   <link rel="stylesheet" href="/fleet/style.css">
-  <script src="/fleet/app.js" defer></script>
+  <script type="module" src="/fleet/app.js"></script>
 </head>
 <body>
   <header class="fl-top">
     <h1 class="fl-title">Fleet</h1>
     <span class="fl-sync" id="sync" hidden></span>
+    <button type="button" class="fl-btn fl-btn--primary" id="pair-open" aria-haspopup="dialog" hidden>Noutbuk qo'shish</button>
     <button type="button" class="fl-btn fl-btn--ghost" id="logout" hidden>Chiqish</button>
   </header>
 
@@ -34,9 +35,56 @@
 
     <section id="panel" hidden>
       <p class="fl-banner" id="notice" role="status" hidden></p>
-      <p class="fl-muted" id="empty" hidden>Hali qurilma qo'shilmagan. <code>node hub/fleet/cli.js add &lt;nom&gt;</code> bilan qo'shing.</p>
+      <p class="fl-muted" id="empty" hidden>Hali qurilma qo'shilmagan. Yuqoridagi "Noutbuk qo'shish" tugmasini bosing.</p>
       <div class="fl-grid" id="devices"></div>
     </section>
   </main>
+
+  <dialog class="fl-dialog" id="pair-dialog" aria-labelledby="pair-title">
+    <form id="pair-form" autocomplete="off" novalidate>
+      <h2 class="fl-dialog__title" id="pair-title">Noutbuk qo'shish</h2>
+      <ol class="fl-steps">
+        <li>Noutbukda (claude-office papkasida) <code>npm run fleet:pair -- &lt;hub manzili&gt;</code> ni ishga tushiring.</li>
+        <li>Noutbuk ekranidagi 8 belgili kodni shu yerga o'zingiz tering — ro'yxatdan nusxa olinmaydi.</li>
+      </ol>
+
+      <label class="fl-label" for="pair-code">Kod</label>
+      <input class="fl-input fl-input--code" id="pair-code" type="text" inputmode="text" autocapitalize="characters" spellcheck="false"
+             maxlength="9" placeholder="XXXX-XXXX" aria-describedby="pair-code-help" required>
+      <p class="fl-help" id="pair-code-help">Kod 10 daqiqa amal qiladi. 0, O, 1, I, L, U harflari ishlatilmaydi.</p>
+
+      <label class="fl-label" for="pair-name">Qurilma nomi</label>
+      <input class="fl-input" id="pair-name" type="text" maxlength="64" spellcheck="false" placeholder="masalan, mac" required>
+
+      <details class="fl-adv">
+        <summary>Qo'shimcha: Kirish manzili</summary>
+        <label class="fl-label" for="pair-url">Kirish manzili (ixtiyoriy)</label>
+        <input class="fl-input" id="pair-url" type="url" spellcheck="false" placeholder="https://mac.tail-abc.ts.net:8444" aria-describedby="pair-url-help">
+        <p class="fl-help" id="pair-url-help">Faqat https://&lt;host&gt;.ts.net[:port] yoki http://127.0.0.1[:port]. Bo'sh qolsa "Kirish" o'chiq bo'ladi.</p>
+      </details>
+
+      <p class="fl-result" id="pair-result" role="status" aria-live="polite" hidden></p>
+
+      <div class="fl-dialog__actions">
+        <button type="button" class="fl-btn fl-btn--ghost" id="pair-close">Yopish</button>
+        <button type="button" class="fl-btn fl-btn--danger-ghost" id="pair-deny">Rad etish</button>
+        <button type="submit" class="fl-btn fl-btn--primary" id="pair-approve">Tasdiqlash</button>
+      </div>
+
+      <h3 class="fl-dialog__sub">Kutilayotgan so'rovlar</h3>
+      <p class="fl-muted fl-help" id="pair-empty" hidden>Hozir so'rov yo'q.</p>
+      <ul class="fl-reqs" id="pair-pending" aria-label="Kutilayotgan juftlash so'rovlari"></ul>
+    </form>
+  </dialog>
+
+  <dialog class="fl-dialog fl-dialog--sm" id="revoke-dialog" role="alertdialog" aria-labelledby="revoke-title" aria-describedby="revoke-desc">
+    <h2 class="fl-dialog__title" id="revoke-title">Qurilmani o'chirish</h2>
+    <p id="revoke-desc"><strong id="revoke-name"></strong> o'chirilsinmi? Token bekor qilinadi, runner darhol uziladi. Qayta ulash uchun yangi juftlash kerak bo'ladi.</p>
+    <p class="fl-error" id="revoke-error" role="alert" hidden></p>
+    <div class="fl-dialog__actions">
+      <button type="button" class="fl-btn fl-btn--ghost" id="revoke-cancel">Bekor qilish</button>
+      <button type="button" class="fl-btn fl-btn--danger" id="revoke-ok">O'chirish</button>
+    </div>
+  </dialog>
 </body>
 </html>
