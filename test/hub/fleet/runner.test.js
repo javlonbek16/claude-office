@@ -50,6 +50,35 @@ test("wrong/missing/query token, foreign Host, Origin, other path → rejected b
   assert.ok(!fs.readFileSync(h.files.auditFile, "utf8").includes(token));
 });
 
+test("fail-soft fields: model/role \"\" or control chars -> null, office name \"\" -> office id, bad agentId/status -> agent dropped; connection stays open", async (t) => {
+  const h = await startHub(t);
+  const { id, token } = h.add("mac");
+  const cookie = await login(h);
+  const ws = runner(t, h.port, token);
+  await ws.opened;
+  ws.hello();
+  ws.sendJson({ t: "fleet-state", offices: [
+    { office: "cp-qa-two", name: "", agents: [
+      { agentId: "cp-qa-two:backend-developer", role: "backend-developer", status: "idle", model: "" },
+      { agentId: "cp-qa-two:qa", role: "", status: "busy", model: "op\x1bus" },
+      { agentId: "cp-qa-two:x", role: "r", status: "hacked" },
+      { agentId: "", role: "r", status: "idle" },
+      { agentId: "a\x00b", role: "r", status: "idle" },
+      null,
+    ] },
+    { office: "", name: "bo'sh", agents: [] },
+  ] });
+  const mac = await until(async () => (await devices(h, cookie)).find((x) => x.id === id && x.online && x.offices.length));
+  assert.deepEqual(mac.offices, [{ office: "cp-qa-two", name: "cp-qa-two", agents: [
+    { agentId: `${id}/cp-qa-two:backend-developer`, role: "backend-developer", status: "idle", model: null },
+    { agentId: `${id}/cp-qa-two:qa`, role: null, status: "busy", model: null },
+  ] }]);
+  await sleep(1100);                                   // tezlik oynasi (2 kadr/s) o'tsin
+  ws.sendJson({ t: "heartbeat" });
+  await sleep(100);
+  assert.equal(ws.readyState, 1, "ulanish uzilmasin");
+});
+
 test("revoked: new connect 401 and the live connection is closed 4401 after reload", async (t) => {
   const h = await startHub(t);
   const { token } = h.add("mac");
@@ -78,7 +107,7 @@ test("a second connection replaces the first with 4409", async (t) => {
   await until(async () => (await devices(h, cookie))[0].online);
 });
 
-test("frame limits: oversize 1009, rate 1008, bad status 1008, too many offices 1008, first frame not hello 1008, hello timeout 1008", async (t) => {
+test("frame limits: oversize 1009, rate 1008, offices not array 1008, too many offices 1008, first frame not hello 1008, hello timeout 1008", async (t) => {
   const h = await startHub(t, { timeouts: { helloMs: 150 } });
   const { token } = h.add("mac");
   const conn = async () => { const ws = runner(t, h.port, token); await ws.opened; return ws; };
@@ -96,7 +125,7 @@ test("frame limits: oversize 1009, rate 1008, bad status 1008, too many offices 
 
   ws = await conn();
   ws.hello();
-  ws.sendJson({ t: "fleet-state", offices: [{ office: "main", agents: [{ agentId: "a", role: "r", status: "hacked" }] }] });
+  ws.sendJson({ t: "fleet-state", offices: { main: [] } });   // tuzilma buzilgan — fail-soft emas
   assert.equal(await ws.closed, 1008);
 
   ws = await conn();
