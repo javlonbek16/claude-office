@@ -24,11 +24,16 @@ const MAX_PENDING = 16;                    // hello'gacha bo'lgan ulanishlar; or
 
 class FrameError extends Error {}
 
-// Satr: 1..max belgi, boshqaruv belgisisiz; optional bo'lsa null/undefined -> null
+// Satr: 1..max belgi, boshqaruv belgisisiz; optional bo'lsa null/undefined/"" -> null (modelsiz xodim model:"" keladi)
 function str(v, { max = MAX_STR, optional = false } = {}) {
-  if (v == null && optional) return null;
+  if (optional && (v == null || v === "")) return null;
   if (typeof v !== "string" || !v.length || v.length > max || /[\x00-\x1f\x7f]/.test(v)) throw new FrameError("bad field");
   return v;
+}
+
+// Ixtiyoriy maydon: yaroqsiz qiymat (bo'sh, uzun, boshqaruv belgili, satr emas) -> null; kadr yiqilmaydi
+function soft(v, max = MAX_STR) {
+  try { return str(v, { max, optional: true }); } catch { return null; }
 }
 
 function parseHello(m) {
@@ -37,21 +42,26 @@ function parseHello(m) {
   return { runnerVersion: str(m.runnerVersion, { max: 64 }), enter: m.enter };
 }
 
-// Faqat allowlist maydonlar nusxalanadi; ortiqcha maydonlar (pane, text, ...) tashlab yuboriladi
+// Faqat allowlist maydonlar nusxalanadi; ortiqcha maydonlar (pane, text, ...) tashlab yuboriladi.
+// Tuzilma buzilsa (massiv emas, chegaradan oshdi) — 1008. Bitta yomon yozuv esa butun kadrni yiqitmaydi (fail-soft):
+// ixtiyoriy maydon (name, role, model) -> null, kalit maydoni (office, agentId) yoki status yaroqsiz -> faqat shu yozuv tashlanadi.
 function parseState(m) {
   if (!Array.isArray(m.offices) || m.offices.length > MAX_OFFICES) throw new FrameError("bad offices");
-  return m.offices.map((o) => {
+  const out = [];
+  for (const o of m.offices) {
     if (!o || typeof o !== "object" || !Array.isArray(o.agents) || o.agents.length > MAX_AGENTS) throw new FrameError("bad office");
-    const office = str(o.office);
-    return {
-      office,
-      name: str(o.name, { optional: true }) ?? office,
-      agents: o.agents.map((a) => {
-        if (!a || typeof a !== "object" || !STATUSES.has(a.status)) throw new FrameError("bad agent");
-        return { agentId: str(a.agentId), role: str(a.role), status: a.status, model: str(a.model, { optional: true }) };
-      }),
-    };
-  });
+    const office = soft(o.office);
+    if (!office) continue;
+    const agents = [];
+    for (const a of o.agents) {
+      if (!a || typeof a !== "object") continue;
+      const agentId = soft(a.agentId);
+      if (!agentId || !STATUSES.has(a.status)) continue;
+      agents.push({ agentId, role: soft(a.role), status: a.status, model: soft(a.model) });
+    }
+    out.push({ office, name: soft(o.name) ?? office, agents });
+  }
+  return out;
 }
 
 function reject(socket, status, text) {

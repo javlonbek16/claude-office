@@ -68,7 +68,7 @@ Auth upgrade'da, `handleUpgrade` dan oldin bajariladi: `Authorization: Bearer <t
 | Yo'nalish | `t` | Maydonlar |
 |---|---|---|
 | runner → hub | `hello` | `v:3, proto:"fleet/0", runnerVersion, enter:bool` (birinchi kadr, ≤ 10 s; `enterUrl` e'tiborsiz) |
-| runner → hub | `fleet-state` | `offices:[{office, name, agents:[{agentId, role, status, model}]}]` — ≤ 50 ofis × 64 xodim, satrlar ≤ 128, `status` ∈ busy/waiting/idle/off. Ortiqcha maydonlar (pane, text) tashlab yuboriladi |
+| runner → hub | `fleet-state` | `offices:[{office, name, agents:[{agentId, role, status, model}]}]` — ≤ 50 ofis × 64 xodim, satrlar ≤ 128, `status` ∈ busy/waiting/idle/off. Ortiqcha maydonlar (pane, text) tashlab yuboriladi. Fail-soft: yaroqsiz `name`/`role`/`model` → null (`name` → office), yaroqsiz `office`/`agentId`/`status` → faqat shu yozuv tashlanadi; tuzilma buzilsa (massiv emas, chegaradan oshdi) — 1008 |
 | runner → hub | `heartbeat` | — |
 | runner → hub | `login` | `reqId, code` yoki `reqId, err` — faqat shu ulanishda kutilayotgan reqId; noma'lum yoki takror reqId tashlanadi |
 | hub → runner | `mint_login` | `reqId` (randomUUID), `office` |
