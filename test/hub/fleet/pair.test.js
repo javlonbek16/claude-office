@@ -120,7 +120,7 @@ test("deny → {ok:true}; poll gets access_denied once; approving a denied code 
 });
 
 test("limits: 6th start per IP → 429; live cap → 503; 6th wrong user_code → 429; unknown device_code > 10/min → 429", async (t) => {
-  const h = await startHub(t);
+  const h = await startHub(t, { pair: { maxLivePerIp: 100 } });   // bu yerda faqat start tezligi tekshiriladi
   for (let i = 0; i < 5; i++) await begin(h);
   let r = await start(h);
   assert.equal(r.status, 429);
@@ -141,6 +141,14 @@ test("limits: 6th start per IP → 429; live cap → 503; 6th wrong user_code �
   r = await poll(h, "A".repeat(43));
   assert.equal(r.status, 429);
   assert.deepEqual(r.json(), { error: "rate" });
+
+  // bitta IP'dan tirik juftlash ≤ 3 (security Low-1); boshqa IP (tailscale serve XFF) — alohida
+  const ipc = await startHub(t);
+  for (let i = 0; i < 3; i++) assert.equal((await start(ipc)).status, 200);
+  r = await start(ipc);
+  assert.equal(r.status, 429);
+  assert.deepEqual(r.json(), { error: "rate" });
+  assert.equal((await start(ipc, {}, { "X-Forwarded-For": "100.64.0.7" })).status, 200);
 
   const small = await startHub(t, { pair: { maxLive: 2 } });
   await begin(small);

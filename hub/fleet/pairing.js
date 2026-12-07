@@ -16,6 +16,7 @@ const DEFAULTS = {
   expiresIn: 600,         // juftlash umri (s)
   perIpPerMin: 5,         // start: IP boshiga minutiga
   maxLive: 16,            // tirik (pending | approved) juftlashlar
+  maxLivePerIp: 3,        // bitta IP'dan tirik juftlashlar (16 slotni bir necha IP band qilolmasin)
   pollFailsPerMin: 10,    // noma'lum device_code: IP boshiga minutiga
   wrongCodePerMin: 5,     // approve/deny'da noto'g'ri user_code (admin va panel umumiy)
 };
@@ -78,10 +79,10 @@ function createPairing({ now = Date.now, writer, registry, audit = () => {}, ver
     const t = now();
     for (const [dh, r] of recs) if (r.expiresAt + o.expiresIn * 1000 <= t) drop(dh);
   }
-  const liveCount = () => {
+  const liveCount = (ip) => {
     const t = now();
     let n = 0;
-    for (const r of recs.values()) if (isLive(r, t)) n++;
+    for (const r of recs.values()) if (isLive(r, t) && (ip === undefined || r.ip === ip)) n++;
     return n;
   };
   // Tasdiqlangan, hali olinmagan juftlash nomni band qiladi (admin add ham shu nomni ololmaydi)
@@ -106,6 +107,10 @@ function createPairing({ now = Date.now, writer, registry, audit = () => {}, ver
       return reply(429, { error: "rate" });
     }
     starts.hit(ip);
+    if (liveCount(ip) >= o.maxLivePerIp) {
+      audit("pair-start", { ip, name: requestedName, result: "rate-live" });
+      return reply(429, { error: "rate" });
+    }
     if (liveCount() >= o.maxLive) {
       audit("pair-start", { ip, name: requestedName, result: "busy" });
       return reply(503, { error: "busy" });

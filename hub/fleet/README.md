@@ -93,7 +93,7 @@ Noutbukdagi `npm run fleet:pair` (`server/fleet-pair.js`) uchun, auth'siz. Har s
 ```
 POST /fleet/v0/pair/start  {name?}
   200 {device_code, user_code:"XXXX-XXXX", interval:5, expires_in:600, verification_uri:"<birinchi origin>/fleet/"}
-  400 {error:"invalid_request"} (name noto'g'ri) · 429 {error:"rate"} (IP boshiga > 5/daq) · 503 {error:"busy"} (tirik ≥ 16)
+  400 {error:"invalid_request"} (name noto'g'ri) · 429 {error:"rate"} (IP boshiga > 5/daq yoki shu IP'dan tirik ≥ 3) · 503 {error:"busy"} (tirik ≥ 16)
 
 POST /fleet/v0/pair/poll   {device_code}
   200 {token, device_id, name}                       — BIR marta; registry qatori shu paytda yaratiladi
@@ -110,7 +110,7 @@ Holatlar: `pending → approved → consumed` | `pending → denied` | `pending/
 - Xotirada faqat xeshlar: sha256(device_code) → yozuv, sha256(user_code) → indeks; to'liq kodlar saqlanmaydi va hech qayerda ko'rsatilmaydi. Admin kodni noutbuk ekranidan teradi — ro'yxatdan ko'r-ko'rona tasdiqlab bo'lmaydi (phishing'ga qarshi).
 - Tasdiqda nom band qilinadi: registry'da faol nom yoki boshqa tasdiqlangan (olinmagan) juftlash nomi — 409; admin `devices` ham band nomni 409 bilan rad etadi.
 - Audit: `pair-start {ip, name, result}`, `pair-approve {name, ip, result, via}`, `pair-deny {ip, result, via}`, `pair-poll {deviceId?, name, result}` (faqat consumed/denied/expired/name-conflict).
-- Limitlar va vaqtlar `createHub({pair: {interval, expiresIn, perIpPerMin, maxLive, pollFailsPerMin, wrongCodePerMin}})` bilan almashtiriladi (testlar uchun).
+- Limitlar va vaqtlar `createHub({pair: {interval, expiresIn, perIpPerMin, maxLive, maxLivePerIp, pollFailsPerMin, wrongCodePerMin}})` bilan almashtiriladi (testlar uchun).
 
 ## Runner WS: `/fleet/v0/runner`
 
