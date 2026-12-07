@@ -539,6 +539,34 @@ test("initialOffice: ro'yxatda yo'q yoki allaqachon tanlangan bo'lsa server ofis
   }
 });
 
+test("initialOffice ro'yxat: ?office last-office'dan ustun, ro'yxatda yo'q nomzod o'tkazib yuboriladi", () => {
+  const cases = [
+    { want: ["cp-b", "cp-c"], sent: "cp-b" },     // ?office bor — u tanlanadi
+    { want: ["cp-z", "cp-c"], sent: "cp-c" },     // ?office noma'lum — last-office
+    { want: [null, "cp-c"], sent: "cp-c" },       // ?office yo'q — last-office
+    { want: ["cp-z", "cp-y"], sent: null },       // ikkalasi noma'lum — server ofisi (cp-a)
+    { want: ["cp-a", "cp-c"], sent: null },       // ?office allaqachon joriy — last-office ustidan yozmaydi
+    { want: ["<img src=x onerror=1>", 5, "x".repeat(201), "cp-b"], sent: "cp-b" },   // satr emas / juda uzun — tashlanadi
+  ];
+  for (const { want, sent } of cases) {
+    const { ws, store, last } = setup({ initialOffice: want });
+    ws.connect(); last().open();
+    const n = last().sent.length;
+    last().msg({ t: "state", offices: ["cp-a", "cp-b", "cp-c"], office: office([]) });
+    if (sent) {
+      assert.deepEqual(last().sent.at(-1), { t: "office", sess: sent }, JSON.stringify(want));
+      assert.equal(store.get().office, null);
+    } else {
+      assert.equal(last().sent.length, n, JSON.stringify(want));
+      assert.equal(store.get().office.sess, "cp-a");
+    }
+    // faqat birinchi state'da: keyingisida qayta so'ralmaydi
+    const m = last().sent.length;
+    last().msg({ t: "state", offices: ["cp-a", "cp-b", "cp-c"], office: { ...office([]), sess: sent || "cp-a" } });
+    assert.equal(last().sent.length, m);
+  }
+});
+
 test("auth: server o'chiq (fetch xato) — yana 2 ta yopilishdan keyin qayta so'raladi, ok:false → denied", async () => {
   const { ws, store, last, fetches, fire } = setupAuth({ mode: "owner", ok: false }, { down: 1 });
   ws.connect(); last().fail(); fire(); last().fail(); await flush();

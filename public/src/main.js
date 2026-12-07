@@ -24,9 +24,11 @@ import { mount as mountAttention } from "./ui3/attention.js";
 // 2-bosqich modullari (ui3'da muqobili yo'q): terminal ko'zgusi, sahna yorliqlari, kamera HUD
 import { mount as mountTerminal } from "./ui/terminal.js";
 import { mount as mountLabels } from "./ui/labels.js";
+import { parseEntryUrl } from "./core/entry-url.js";
 
-// Egasi kodi (`#c=<kod>`, bir martalik, 60 s) cookie bor bo'lsa ham manzil satrida qolmasin (tarix/ekran)
-if (location.hash.startsWith("#c=")) history.replaceState(null, "", location.pathname + location.search);
+// Fleet "Kirish" (?office) va egasi kodi (#c=) manzildan olinadi — core/entry-url.js
+const entry = parseEntryUrl(location);
+if (entry.cleanUrl) history.replaceState(null, "", entry.cleanUrl);
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -38,7 +40,7 @@ const autoLow = () => !prefs.hasQuality();
 if (autoLow() && matchMedia("(pointer: coarse)").matches) store.set({ ui: { ...store.get().ui, quality: "low" } });
 const bus = createBus();
 const ws = createWs({ store, url: defaultWsUrl(), statusUrl: defaultStatusUrl(), transformOffice: params.has("demo") ? demoOffice : null,
-  initialOffice: prefs.lastOffice() });
+  initialOffice: [entry.office, prefs.lastOffice()] });
 store.subscribe((s) => s.office && s.office.sess, (sess) => { if (sess) prefs.saveLastOffice(sess); });
 
 // --- sahna ---
