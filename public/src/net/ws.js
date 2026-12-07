@@ -17,7 +17,9 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
   let failedOpens = 0, statusAsked = false;
   let pendingSess = null;   // so'ralgan ofis: kelguncha boshqa ofis holati store'ga yozilmaydi
   let visSent = null;       // oxirgi yuborilgan visibility (takrorlanmasin)
-  let wantSess = initialOffice || null;   // prefs'dagi oxirgi ofis: birinchi state'da ro'yxatda bo'lsa tanlanadi
+  // Ochilishda tanlanadigan ofis nomzodlari, ustuvorlik tartibida ([?office, prefs'dagi oxirgi ofis]).
+  // Birinchi state'da server ro'yxatida bor BIRINCHI nomzod so'raladi; ro'yxatda yo'q nom hech qayerga ishlatilmaydi.
+  let wantSess = [].concat(initialOffice || []).filter((x) => typeof x === "string" && x && x.length <= 200);
   const proto = createProtocol();          // kiruvchi → normalize, chiquvchi → wire (versiya faqat adapterda)
   let greeted = false;                     // shu ulanishda hello javobi yuborildimi
   let helloTimer = null;
@@ -82,11 +84,11 @@ export function createWs({ store, url, WebSocketImpl = globalThis.WebSocket, doc
       }
       case "state": {
         const offices = m.offices || [];
-        if (wantSess) {
-          const w = wantSess;
-          wantSess = null;
+        if (wantSess.length) {
+          const w = wantSess.find((x) => offices.includes(x));
+          wantSess = [];
           // server standart ofisni (offices[0]) berdi — u store'ga yozilmaydi, saqlangan ofis so'raladi
-          if (offices.includes(w) && (m.office ? m.office.sess : null) !== w && send({ t: "office", sess: w })) {
+          if (w && (m.office ? m.office.sess : null) !== w && send({ t: "office", sess: w })) {
             store.set({ offices: reuseStrings(s.offices, offices) });
             break;
           }
