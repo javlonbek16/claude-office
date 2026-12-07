@@ -61,6 +61,16 @@ Cookie: http'da `fleet_sess=<id>; HttpOnly; SameSite=Strict; Path=/fleet; Max-Ag
 
 "Kirish" URL'i: `new URL("/", enter_url)` + `?office=<office>` + `#c=<kod>`. Kod fragment'da turadi, shuning uchun server loglariga tushmaydi.
 
+## Panel (`public/`)
+
+Bundler yo'q: `index.html`, `app.js`, `style.css`, `tokens.css` (`public/styles/tokens.css` nusxasi — manba o'zgarsa shu yerga ham ko'chiring). Inline skript/stil yo'q (CSP), ma'lumot faqat `textContent` bilan chiqadi.
+
+- Ochilganda `GET /fleet/api/me`: 401 bo'lsa kod formasi (`POST /fleet/api/login`), aks holda ro'yxat.
+- `GET /fleet/api/devices` har 3 s da (tab yashirin bo'lsa to'xtaydi). 401 kelsa — kod formasi.
+- "Kirish": tab bosish paytida sinxron ochiladi (popup bloker), keyin `POST /fleet/api/enter`. Faqat `http(s):` URL ochiladi; brauzer tabni to'ssa, bannerda havola chiqadi.
+  `429 busy` — shu qurilma tugmalari 5 s o'chadi; `429 rate` — barcha tugmalar 1 daqiqa o'chadi; 403/404/409/502/504 — bannerda tushuntirish.
+- Kirish tugmasi o'chiq: qurilma oflayn, `enter:false` (runner'da `CO_FLEET_ENTER=1` yoki enter_url yo'q), so'rov kutilmoqda yoki limit.
+
 ## Runner WS: `/fleet/v0/runner`
 
 Auth upgrade'da, `handleUpgrade` dan oldin bajariladi: `Authorization: Bearer <token>` sarlavhasi bilan. Token yo'q, noto'g'ri yoki bekor qilingan bo'lsa 401. Query bor bo'lsa 400, Host begona bo'lsa 421, Origin bo'lsa 403. Hello'gacha bo'lgan ulanishlar 16 tadan oshsa 503. Boshqa yo'llarda socket uziladi. Har qurilmaga bitta ulanish: yangisi eskisini 4409 bilan yopadi. `deviceId` faqat tokendan olinadi, kadr ichidan hech qachon.
