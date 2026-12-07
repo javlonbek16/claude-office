@@ -28,6 +28,9 @@ const PING_MS = 30 * 1000;                   // WS ping; keyingi ping'gacha pong
 const BACKOFF_MIN = 1000;
 const BACKOFF_MAX = 60 * 1000;
 const STABLE_MS = 30 * 1000;                 // shundan uzoq tirik bo'lgan ulanishdan keyin backoff boshidan
+const DUP_HOLD_MS = 5 * 60 * 1000;           // 4409 (shu token boshqa joyda ulangan) dan keyin kutish
+const TOKEN_CHECK_MS = 5 * 1000;             // 401/403/4401 dan keyin token faylini shu oraliqda o'qish (tarmoqsiz)
+const REVOKED_RETRY_MS = 30 * 60 * 1000;     // 401/403/4401 dan keyin shu token bilan qayta urinish oralig'i
 const HANDSHAKE_MS = 10 * 1000;
 const MINT_PER_MIN = 5;
 const IN_PER_SEC = 5;                        // hub'dan kiruvchi kadrlar: ortig'i tashlanadi
@@ -86,7 +89,7 @@ const backoffDelay = (attempt, random = Math.random) => {
 function createFleetLink({
   hubUrl, tokenFile, enter = false, runnerVersion = "", poller, owner = null, notify = () => {},
   WebSocket = require("ws"), now = Date.now, random = Math.random, warn = log.warn, info = log.info,
-  setTimer = setTimeout, clearTimer = clearTimeout, backoff = (n) => backoffDelay(n, random),
+  setTimer = setTimeout, clearTimer = clearTimeout, backoff = (n) => backoffDelay(n, random), dupHold = DUP_HOLD_MS, tokenCheck = TOKEN_CHECK_MS, revokedRetry = REVOKED_RETRY_MS,
 }) {
   const url = hubUrlOk(hubUrl);
   if (!hubUrl) return null;
@@ -102,6 +105,7 @@ function createFleetLink({
   }
 
   let ws = null, stopped = false, attempt = 0, openedAt = 0;
+  let authWarned = false;  // 401/403/4401 warn'i faqat birinchi marta (muvaffaqiyatli ulanishgacha)
   let reconnectT = null, heartbeatT = null, pingT = null, debounceT = null, pumpT = null, alive = true;
   let queue = [];          // {kind, frame?} — "state" kadri yuborilish paytida quriladi (eng yangisi)
   let sentAt = [];         // oxirgi yuborilgan kadrlar vaqti (chiquvchi limit)
@@ -237,10 +241,29 @@ function createFleetLink({
     for (const t of [heartbeatT, pingT, debounceT, pumpT]) if (t) clearTimer(t);
     heartbeatT = pingT = debounceT = pumpT = null;
   }
-  function schedule() {
+  function schedule(minDelay = 0) {
     if (stopped || reconnectT) return;
-    const d = backoff(attempt++);
+    const d = Math.max(backoff(attempt++), minDelay);
     reconnectT = setTimer(() => { reconnectT = null; connect(); }, d);
+  }
+  // 401/403/4401: token yaroqsiz — shu token bilan faqat har revokedRetry da bir urinish; fayl o'zgarsa darhol ulanadi
+  function waitNewToken(bad) {
+    const retryAt = now() + revokedRetry;
+    const next = () => setTimer(check, Math.max(0, Math.min(tokenCheck, retryAt - now())));
+    const check = () => {
+      reconnectT = null;
+      if (stopped) return;
+      let t = null;
+      try { t = loadToken(); } catch {}
+      if (t && t !== bad) {
+        info("fleet: token fayli yangilandi — qayta ulanish");
+        attempt = 0;
+        return connect();
+      }
+      if (now() >= retryAt) return connect();
+      reconnectT = next();
+    };
+    reconnectT = next();
   }
   function connect() {
     if (stopped) return;
@@ -258,10 +281,12 @@ function createFleetLink({
       return schedule();
     }
     ws = sock;
+    let authFail = false;    // HTTP 401/403 qo'l siqishda
     sock.on("open", () => {
       if (ws !== sock) return;
       openedAt = now();
       alive = true;
+      authWarned = false;
       queue = [];
       sentAt = [];
       lastSent = null;
@@ -278,7 +303,10 @@ function createFleetLink({
     });
     sock.on("pong", () => { alive = true; });
     sock.on("message", (data, isBinary) => { if (ws === sock) onMessage(data, isBinary); });
-    sock.on("error", (e) => warn(`fleet: hub: ${e.message}`));
+    sock.on("error", (e) => {
+      if (/Unexpected server response: 40[13]\b/.test(e.message)) authFail = true;
+      warn(`fleet: hub: ${e.message}`);
+    });
     sock.on("close", (code) => {
       if (ws !== sock) return;
       ws = null;
@@ -287,9 +315,16 @@ function createFleetLink({
       queue = [];
       if (openedAt && now() - openedAt >= STABLE_MS) attempt = 0;
       openedAt = 0;
-      if (code === 4401) warn("fleet: hub tokenni bekor qilgan (4401) — yangi token kerak");
-      else if (code === 4409) warn("fleet: shu qurilma boshqa joydan ulandi (4409)");
-      else info(`fleet: hub ulanishi yopildi (${code})`);
+      if (code === 4401 || authFail) {
+        if (!authWarned) warn(`fleet: hub tokenni ${code === 4401 ? "bekor qilgan (4401)" : "qabul qilmadi (HTTP 401/403)"} — token fayli almashtirilsa darhol, aks holda har ${Math.round(revokedRetry / 60000)} daq da bir marta qayta urinadi`);
+        authWarned = true;
+        return waitNewToken(token);
+      }
+      if (code === 4409) {
+        warn(`fleet: shu token bilan boshqa joydan ulanilgan (4409) — bitta token ikki mashinada ishlatilmasin; ${Math.round(dupHold / 60000)} daq dan keyin qayta urinish`);
+        return schedule(dupHold);
+      }
+      info(`fleet: hub ulanishi yopildi (${code})`);
       schedule();
     });
   }
