@@ -118,8 +118,12 @@ test("login flow: cookie flags, me 200, single-use code, expired code, logout cl
 });
 
 test("https mode: __Host-fleet_sess with Path=/ and Secure; only the matching name is accepted", async (t) => {
-  const h = await startHub(t);
-  const https = { "X-Forwarded-Proto": "https" };
+  // plain hub: klient X-Forwarded-Proto'si https rejimini yoqmaydi
+  const plain = await startHub(t);
+  const pr = await post(plain.port, "/fleet/api/login", { code: (await adminCode(plain)).json().code }, { headers: { "X-Forwarded-Proto": "https" } });
+  assert.match(pr.headers["set-cookie"][0], /^fleet_sess=.*Path=\/fleet;/);
+  const h = await startHub(t, { secure: true });
+  const https = {};
   const code = (await adminCode(h)).json().code;
   const r = await post(h.port, "/fleet/api/login", { code }, { headers: https });
   const sc = r.headers["set-cookie"][0];
@@ -128,7 +132,6 @@ test("https mode: __Host-fleet_sess with Path=/ and Secure; only the matching na
   const sid = sc.split(";")[0].split("=")[1];
   assert.equal((await get(h.port, "/fleet/api/me", `__Host-fleet_sess=${sid}`, https)).status, 200);
   assert.equal((await get(h.port, "/fleet/api/me", `fleet_sess=${sid}`, https)).status, 401);
-  assert.equal((await get(h.port, "/fleet/api/me", `__Host-fleet_sess=${sid}`)).status, 401);
   const out = await post(h.port, "/fleet/api/logout", {}, { cookie: `__Host-fleet_sess=${sid}`, headers: https });
   assert.equal(out.status, 204);
   assert.match(out.headers["set-cookie"][0], /^__Host-fleet_sess=; .*Path=\/;.*Max-Age=0; Secure$/);

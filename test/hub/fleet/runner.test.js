@@ -45,7 +45,8 @@ test("wrong/missing/query token, foreign Host, Origin, other path → rejected b
   assert.equal(await status({ headers: { Origin: `http://127.0.0.1:${h.port}` } }), 403);
   assert.notEqual(await status({ path: "/fleet/v0/other" }), 101);
   assert.equal(await status({ headers: { Host: `localhost:${h.port}` } }), 101);
-  assert.ok(h.audit().some((a) => a.event === "device-auth-fail"));
+  // auth xatosi audit'i IP boshiga ≤ 1 qator/s (yuqoridagi tez urinishlar bitta qator bo'lib tushadi)
+  assert.equal(h.audit().filter((a) => a.event === "device-auth-fail").length, 1);
   assert.ok(!fs.readFileSync(h.files.auditFile, "utf8").includes(token));
 });
 

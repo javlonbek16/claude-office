@@ -65,6 +65,7 @@ function createRunnerLink({ registry, state, audit, hostOk, now = Date.now, log 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const conns = new Map(); // deviceId -> ulanish
   let handshaking = 0;
+  const authFailAt = new Map(); // ip -> oxirgi audit ms: auth xatosi audit'i IP boshiga ≤ 1 qator/s (log cheksiz o'smasin)
   const pendingCount = () => handshaking + [...conns.values()].filter((c) => !c.hello).length;
 
   const online = (c) => !!c && !!c.hello && c.ws.readyState === WebSocket.OPEN && now() - c.lastFrameAt <= T.onlineMs;
@@ -86,7 +87,12 @@ function createRunnerLink({ registry, state, audit, hostOk, now = Date.now, log 
     const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || "");
     const dev = m ? registry.findByToken(m[1]) : null;
     if (!dev) {
-      audit("device-auth-fail", { reason: m ? "token" : "no-token", ip: req.socket.remoteAddress || null });
+      const ip = req.socket.remoteAddress || null, t = now();
+      if (!(t - (authFailAt.get(ip) || -Infinity) < 1000)) {
+        if (authFailAt.size > 1000) authFailAt.clear();
+        authFailAt.set(ip, t);
+        audit("device-auth-fail", { reason: m ? "token" : "no-token", ip });
+      }
       return reject(socket, 401, "Unauthorized");
     }
     handshaking++;

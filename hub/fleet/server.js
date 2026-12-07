@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { ensureToken, readToken, createCodes, createLimiter } = require("./admin");
-const { createRegistryReader, createState } = require("./registry");
+const { createRegistryReader, createState, validateEnterUrl } = require("./registry");
 const { createRunnerLink } = require("./runner");
 const { createAudit } = require("./audit");
 const { LIVE_PORTS } = require("./config");
@@ -78,7 +78,9 @@ function createHub({
 
   link = createRunnerLink({ registry, state, audit, hostOk, now, log, timeouts, maxPending });
 
-  const isSecure = (req) => secure || req.headers["x-forwarded-proto"] === "https";
+  // https rejimi faqat konfiguratsiyadan (CO_FLEET_SECURE yoki https origin) — klient X-Forwarded-Proto'siga ishonilmaydi
+  const secureMode = !!secure || !!(fixedOrigins && fixedOrigins.some((o) => o.startsWith("https:")));
+  const isSecure = () => secureMode;
   const cookieName = (req) => (isSecure(req) ? "__Host-fleet_sess" : "fleet_sess");
   const cookieAttrs = (req) => (isSecure(req) ? "HttpOnly; SameSite=Strict; Path=/" : "HttpOnly; SameSite=Strict; Path=/fleet");
   const cookieTail = (req) => (isSecure(req) ? "; Secure" : "");
@@ -164,10 +166,13 @@ function createHub({
     s.enters.push(t);
     if (!deviceId || !office) return done(400, "bad-request", { error: "bad-request" });
     if (!dev) return done(404, "not-found", { error: "not-found" });
-    if (!dev.enter_url) return done(403, "enter-disabled", { error: "enter-disabled" });
+    // registry.json qo'lda tahrirlangan bo'lsa ham: enter_url har safar qayta tekshiriladi
+    let enterOrigin = null;
+    try { enterOrigin = dev.enter_url ? validateEnterUrl(dev.enter_url) : null; } catch { log(`fleet: ${dev.name}: registry enter_url noto'g'ri — Kirish o'chiq`); }
+    if (!enterOrigin) return done(403, "enter-disabled", { error: "enter-disabled" });
     const r = await link.mint(deviceId, office);
     if (!r.code) return done(r.status, r.error, { error: r.error });
-    const url = new URL("/", dev.enter_url);
+    const url = new URL("/", enterOrigin);
     url.searchParams.set("office", office);
     url.hash = "c=" + encodeURIComponent(r.code);
     done(200, "ok", { url: url.href });

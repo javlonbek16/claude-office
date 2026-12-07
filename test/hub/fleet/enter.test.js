@@ -107,3 +107,18 @@ test("enter is rate-limited to 10 per minute per session → 429 {error:'rate'}"
   h.clock.offset += 61 * 1000;
   assert.equal((await enter(h, cookie, { deviceId: off.id, office: "main" })).status, 409);
 });
+
+test("enter_url re-validated on use: hand-edited registry with a bad enter_url -> 403 enter-disabled", async (t) => {
+  const h = await startHub(t);
+  const cookie = await login(h);
+  const dev = await online(t, h, "mac", { enterUrl: "http://127.0.0.1:7842" });
+  const reg = JSON.parse(fs.readFileSync(h.files.registryFile, "utf8"));
+  reg.devices.find((d) => d.id === dev.id).enter_url = "javascript:alert(1)//";
+  fs.writeFileSync(h.files.registryFile, JSON.stringify(reg));
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(h.files.registryFile, later, later);
+  dev.ws.on("message", () => assert.fail("mint_login yuborilmasligi kerak"));
+  const r = await enter(h, cookie, { deviceId: dev.id, office: "main" });
+  assert.equal(r.status, 403);
+  assert.deepEqual(r.json(), { error: "enter-disabled" });
+});
