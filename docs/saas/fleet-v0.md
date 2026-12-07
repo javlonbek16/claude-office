@@ -36,7 +36,7 @@ Holat: **tasdiqlangan dizayn** (system-architect, 2026-12-07; foydalanuvchi "ha"
 
 ## 5. Tarmoq va portlar
 - Prod (foydalanuvchi "ha"si bilan): hub matrix'da 127.0.0.1:7841, tailnet'ga faqat `tailscale serve` (Funnel EMAS) bilan. Har runner'ning `enterUrl` i — o'z `tailscale serve` tailnet-only HTTPS manzili (masalan `:8444 → 127.0.0.1:7788`). 443/8443/10000 Funnel band — tegilmaydi. Jonli 7788/7799 qayta ishga tushirilmaydi.
-- Dev/QA: hub 7841 (be-1), runner sandbox 7842 (be-2), QA: hub 7845 + runner'lar 7846, 7847 (sandbox HOME, haqiqiy tmux'ga yozmaydi — tools/qa/ws-guard).
+- Dev/QA: hub 7841 (be-1), runner sandbox 7842 (be-2), QA: hub 7845 + runner'lar 7850, 7851 (sandbox HOME, haqiqiy tmux'ga yozmaydi — tools/qa/ws-guard).
 
 ## 6. Bulutga ko'chish (keyin, runner kodi deyarli o'zgarmaydi)
 JSON registry → Postgres `app.devices` (RLS, v0 = bitta tenant); qo'lda token → device-code pairing (RFC 8628); tailnet → ommaviy WSS + TLS; "Kirish" deep-link → hub orqali relay (runner'ga kiruvchi yo'l umuman yo'q) + imzolangan buyruqlar (security T1); admin token → operator akkaunti + TOTP (ADR-0030).
