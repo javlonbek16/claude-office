@@ -1,7 +1,7 @@
 // Asset pipeline (offline, internetsiz). Repo ildizidan:
 //   (cd tools/assets && npm ci)        — bir marta: @gltf-transform, meshoptimizer, gltfpack (wasm), three@0.171
 //   node tools/assets/build.mjs        — hammasi
-//   node tools/assets/build.mjs humans — faqat odamlar (yoki: furniture, devices, garments)
+//   node tools/assets/build.mjs humans — faqat odamlar (yoki: furniture, devices, garments, mocap)
 // Natija: public/models/humans/*.glb, public/models/furniture/*.glb, hisobot: tools/assets/report.json
 // Deterministik: bir xil manba → bayt-bayt bir xil natija.
 import { execFileSync } from "node:child_process";
@@ -128,6 +128,17 @@ if (what === "all" || what === "furniture") {
 if (what === "all" || what === "devices") {
   const { buildDevices } = await import("./devices.mjs");
   report.devices = await buildDevices({ root: ROOT, here: HERE, out: OUT, pack, stats });
+}
+
+// Real mocap kliplari (UBC skeletida, tools/assets/blender/mocap_retarget.py natijasi) — alohida paket (rohr-mocap):
+// litsenziyasi CC0 emas, shuning uchun anims.glb'ga qo'shilmaydi. Xom src/mocap/ repoda yo'q (.gitignore) —
+// ~/Desktop/claude-office-assets/mocap/typing.glb dan nusxa oling yoki mocap_retarget.py bilan qayta yarating.
+// -ac: o'zgarmas treklar (chanoq/oyoq, translation) saqlanadi.
+if (what === "all" || what === "mocap") {
+  const dst = join(ROOT, "public/models/mocap");
+  mkdirSync(dst, { recursive: true });
+  pack(join(HERE, "src/mocap/typing.glb"), join(dst, "typing.glb"), ["-ac"]);
+  report.mocap = { files: { "typing.glb": await stats(join(dst, "typing.glb")) } };
 }
 
 writeFileSync(join(HERE, "report.json"), JSON.stringify(report, null, 1) + "\n");

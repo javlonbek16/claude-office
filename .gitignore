@@ -2,3 +2,5 @@ node_modules/
 *.log
 /dist/
 .playwright-mcp/
+# Xom mocap (Rohr litsenziyasi: paketni alohida tarqatish mumkin emas) — repoga kirmaydi; asl nusxa ~/Desktop/claude-office-assets/mocap/
+/tools/assets/src/mocap/

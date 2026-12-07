@@ -21,12 +21,18 @@ export const OW_FILES = { male: ["ow2", "ow1", "ow3"], female: ["ow6"] };
  * faol bo'lganda dinamik yuklanadi va tijoriy build'dan chiqariladi (build.sh --commercial).
  * @param male/female URL ro'yxatlari
  */
-export async function loadOWKits(male, female = [], onProgress) {
+export async function loadOWKits(male, female = [], onProgress, { mocap } = {}) {
   let done = 0;
   const total = male.length + female.length;
   const one = (u) => loadOWKit(u).then((k) => { onProgress && onProgress(++done, total); return k; });
+  const mp = mocap ? loadGLB(mocap).catch((err) => { console.warn("[ow] mocap kliplari yuklanmadi — yozish eski usulda", err); return null; }) : null;
   const [m, f] = await Promise.all([Promise.all(male.map(one)), Promise.all(female.map(one))]);
   shareOWClips([...m, ...f]);
+  const src = await mp;
+  if (src) {
+    const S = sampleMocap(src);
+    for (const k of [...m, ...f]) k.mocap = retargetMocap(S, k);
+  }
   return { ow: m, owF: f, makeOW };
 }
 const makeOW = (base, look, shirt, role, female, seed) => makeHumanOW(base, look, shirt, owRoleLook(role, seed), female, seed);
@@ -100,6 +106,81 @@ export function shareOWClips(kits) {
   return kits;
 }
 
+// Real mocap (rohr-mocap paketi, UBC skeletida) → OW asosi. Mocap'dan faqat tananing yuqori qismi olinadi; chanoq, oyoqlar
+// va barcha translation'lar — asosning o'z klipi 0-kadri (sitCalibration ham shu kadrdan, o'rindiq o'zgarmaydi).
+// Yuqori suyak dunyo burilishi: G_B = G_A · W_A⁻¹ · W_B (W — tinch pozadagi dunyo kvaternionlari), lokal = ota_dunyo⁻¹ · G_B.
+const UPPER = /^(spine_0[123]|neck_01|Head|(upperarm|lowerarm|hand)_[lr]|(thumb|index|middle|ring|pinky)_0[123]_[lr])$/;
+
+/** Manba kliplarini bir marta namunalaydi: { rest: Map(nom → W_A), clips: [{ name, times, world: Map(nom → Float32Array xyzw…) }] } */
+export function sampleMocap(gltf) {
+  const scene = gltf.scene, rest = new Map(), clips = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => { if (UPPER.test(o.name)) rest.set(o.name, o.getWorldQuaternion(new THREE.Quaternion())); });
+  const mixer = new THREE.AnimationMixer(scene), q = new THREE.Quaternion();
+  for (const clip of gltf.animations) {
+    const tr = clip.tracks.find((t) => t.name.endsWith(".quaternion") && UPPER.test(t.name.slice(0, t.name.lastIndexOf("."))));
+    if (!tr) continue;
+    const times = Float32Array.from(tr.times), world = new Map([...rest.keys()].map((n) => [n, new Float32Array(times.length * 4)]));
+    const objs = [...world].map(([n, arr]) => [scene.getObjectByName(n), arr]);
+    const a = mixer.clipAction(clip).play();
+    times.forEach((t, i) => {
+      a.time = t; mixer.update(0); scene.updateMatrixWorld(true);
+      for (const [o, arr] of objs) o.getWorldQuaternion(q).toArray(arr, i * 4);
+    });
+    a.stop();
+    clips.push({ name: clip.name, times, world });
+  }
+  mixer.uncacheRoot(scene);
+  return { rest, clips };
+}
+
+/** sampleMocap natijasi → shu OW asosi uchun kliplar { Sitting_Typing, Sitting_Mouse } (asos klipi bo'lmasa — null). */
+export function retargetMocap(S, kit) {
+  const base = kit.clips[0];
+  if (!base) return null;
+  const model = SkeletonUtils.clone(kit.scene), bones = new Map();
+  model.traverse((o) => { if (o.isBone) bones.set(o.name, o); });
+  model.updateMatrixWorld(true);
+  const WB = new Map([...bones].map(([n, b]) => [n, b.getWorldQuaternion(new THREE.Quaternion())]));
+  // asos klipi 0-kadri: pastki qism (o'zgarmas) va ota-ona dunyo burilishlari
+  const mixer = new THREE.AnimationMixer(model);
+  mixer.clipAction(base).play(); mixer.update(0); model.updateMatrixWorld(true);
+  const W0 = new Map([...bones].map(([n, b]) => [n, b.getWorldQuaternion(new THREE.Quaternion())]));
+  mixer.uncacheRoot(model);
+  // yuqori suyaklar ota-onadan oldin keladigan tartibda (traverse — chuqurlik bo'yicha)
+  const upper = [];
+  model.traverse((o) => { if (o.isBone && S.rest.has(o.name)) upper.push(o.name); });
+  const C = new Map(upper.map((n) => [n, S.rest.get(n).clone().invert().multiply(WB.get(n))]));   // W_A⁻¹ · W_B
+  const out = {}, G = new Map(), q = new THREE.Quaternion(), pq = new THREE.Quaternion();
+  for (const c of S.clips) {
+    const tracks = [], vals = new Map(upper.map((n) => [n, new Float32Array(c.times.length * 4)]));
+    for (let i = 0; i < c.times.length; i++) {
+      G.clear();
+      for (const n of upper) {
+        const g = new THREE.Quaternion().fromArray(c.world.get(n), i * 4).multiply(C.get(n));
+        G.set(n, g);
+        const p = bones.get(n).parent?.name;
+        pq.copy(G.get(p) || W0.get(p) || q.identity()).invert();
+        pq.multiply(g).normalize().toArray(vals.get(n), i * 4);
+      }
+    }
+    for (const n of upper) {
+      const v = vals.get(n);
+      for (let i = 4; i < v.length; i += 4) if (v[i] * v[i - 4] + v[i + 1] * v[i - 3] + v[i + 2] * v[i - 2] + v[i + 3] * v[i - 1] < 0) for (let k = 0; k < 4; k++) v[i + k] *= -1;
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, c.times, v));
+    }
+    const end = c.times[c.times.length - 1];
+    for (const t of base.tracks) {
+      const n = t.name.slice(0, t.name.lastIndexOf("."));
+      if (upper.includes(n) && t.name.endsWith(".quaternion")) continue;
+      const k = t.getValueSize(), v = t.values.slice(0, k);
+      tracks.push(new t.constructor(t.name, [0, end], [...v, ...v]));
+    }
+    out[c.name] = new THREE.AnimationClip(c.name, end, tracks);
+  }
+  return out;
+}
+
 // Bind (tinch) pozadagi suyaklarning dunyo kvaternionlari: q — suyak, pq — ota-ona
 function restWorld(scene) {
   scene.updateMatrixWorld(true);
@@ -153,6 +234,11 @@ export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
   // bitta klip (stulda yozish) — agents.js nomlari bilan
   const clip = ow.clips[0];
   if (clip) for (const n of ["Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Typing"]) H.actions[n] = H.mixer.clipAction(clip);
+  // real mocap (bo'lsa): yozish va sichqoncha — agents.js busy shularni ishlatadi, engashtirmaydi
+  if (ow.mocap?.Sitting_Typing) {
+    for (const [n, c] of Object.entries(ow.mocap)) H.actions[n] = H.mixer.clipAction(c);
+    H.mocap = true;
+  }
   H.rest = new Map(Object.values(bones).map((b) => [b, b.quaternion.clone()]));
   H.sit = sitCalibration(H);
   H.setLod = (l) => {

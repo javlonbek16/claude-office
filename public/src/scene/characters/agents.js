@@ -113,6 +113,16 @@ const SEAT_FWD = 0.1;
 const TIP_GAP = 0.004;       // barmoq uchi tugma ustidan (tegib turadi)
 // Laptop ish joyi: qo'shimcha engashish (rad) va nigohning boshga ulushi (monitorda 0.55) — ekran past, bosh egiladi
 const LAPTOP_LEAN = 0.14, LAPTOP_GAZE = 0.85;
+// Real mocap bilan yozish: qo'l tabiiy cho'ziladi (tirsak 105° o'rniga 135° gacha ochiladi), keyin yelka, tana ko'pi bilan
+// 0.06 rad (bukchaymasin). reachAssist(H, side, wrist, maxElbow, maxClav, maxLean)
+const MOCAP_REACH = [2.35, 0.3, 0.06];
+// Sichqoncha qatlami: Sitting_Mouse og'irligi w, yozish klipi 1 − w (playState busy'da ikkalasini ishga tushiradi)
+function mocapMouseWeight(H, w) {
+  const m = H.actions.Sitting_Mouse, k = H.actions.Sitting_Typing;
+  if (!m || !k) return;
+  m.setEffectiveWeight(w);
+  k.setEffectiveWeight(1 - w);
+}
 // Klaviaturaga qaraganda nigohning boshga ulushi (bosh ko'proq egiladi)
 const KB_GAZE = 0.9;
 const _g = new THREE.Vector3();
@@ -524,9 +534,16 @@ function disposeHuman(H) {
   H.materials().forEach((m) => { if (!m.userData.shared) m.dispose(); });   // aksessuar materiallari umumiy (kesh)
 }
 
-// Holat → o'tirish klipi; uxlash (off) — idle klipi 0-kadrda qotgan
+// Holat → o'tirish klipi; uxlash (off) — idle klipi 0-kadrda qotgan. busy + real mocap (H.mocap): yozish klipi, ustida
+// sichqoncha klipi qatlam sifatida (og'irligi har kadr busy'da — o'ng qo'l sichqonchaga o'tish ulushi), boshqa holatda so'nadi.
 function playState(H, state, fade) {
-  if (state === "waiting") play(H, "Sitting_Talking_Loop", fade);
+  const mouse = H.mocap && H.actions.Sitting_Mouse;
+  if (mouse) {
+    if (state === "busy") mouse.stopFading().reset().setEffectiveWeight(0).play();
+    else if (mouse.isRunning()) mouse.fadeOut(fade);
+  }
+  if (state === "busy" && H.mocap) play(H, "Sitting_Typing", fade);
+  else if (state === "waiting") play(H, "Sitting_Talking_Loop", fade);
   else if (state === "off") { play(H, "Sitting_Idle_Loop", fade, 0); H.cur.time = 0; }
   else play(H, "Sitting_Idle_Loop", fade);
 }
@@ -568,7 +585,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       const A = st.anchors || {}, seat = A.seat, k = chairK(e), sz = seat ? seat.z : 0;
       const back = e.H.sit ? 0 : UBC_BACK * (seat ? seat.y : 0.458) * (1 - k);
       // chanoq z (ish joyi lokal); ayol — stolga yaqinroq, stul ham shuncha oldinga (seat-fit.js; new.js chairScales orqali suradi)
-      const ow = !!e.H.sit, fit = seatFit(e.H.female, ow, k, (ow ? e.H.sit.fwd : 0) + sz * k + SEAT_FWD - back, sz, (A.knee || KNEE_STUB).front);
+      const ow = !!e.H.sit, fit = seatFit(e.H.female, ow, k, (ow ? e.H.sit.fwd : 0) + sz * k + SEAT_FWD - back, sz, (A.knee || KNEE_STUB).front, !!e.H.mocap);
       e.chairDz = fit.chairDz;
       e.H.model.position.z = fit.pelvisZ + (ow ? -e.H.sit.pelvisZ : SIT_BACK);   // = sitBack + … (chanoq klipda ildizdan shuncha orqada)
       e.H.model.position.y = sitLift(e.H, seat, k);
@@ -764,9 +781,13 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           if (s === "busy") {
             // laptop (touchpad anchor'i bor): ekran past — ko'proq engashadi, bosh pastga egiladi; sichqoncha o'rniga touchpad
             const lap = !!A.touchpad, M = A.mouse || A.touchpad;
-            leanForward(H, 0.28 + P.lean + (lap ? LAPTOP_LEAN : 0));
+            // real mocap: tana tik (klipdagi odam kabi), faqat shaxsiy ±0.04 rad; noutbukda ham engashmaydi — bosh pastga qaraydi.
+            // mocap'siz (paket yo'q) — eski usul: idle klip ustidan engashish
+            if (!H.mocap) leanForward(H, 0.28 + P.lean + (lap ? LAPTOP_LEAN : 0));
+            else if (P.lean) leanForward(H, P.lean);
             // sichqoncha/touchpad (anchor bo'lsa): o'ng qo'l vaqti-vaqti bilan klaviaturadan unga o'tadi (silliq)
             const mw = M ? THREE.MathUtils.smoothstep(Math.sin(t * P.mouse + e.phase * 2), 0.35, 0.75) * (lap ? 0.85 : 1) : 0;
+            if (H.mocap) mocapMouseWeight(H, M ? mw : 0);
             const tgt = ["l", "r"].map((sd) => {
               const k = sd === "l" ? A.kbL : A.kbR, sg = sd === "l" ? 1 : -1;
               const tap = (i) => Math.pow(Math.max(0, Math.sin(t * 11 * P.tempo * motion + e.phase * 3 + i * 2.3 + (sd === "r" ? 1.1 : 0))), 6) * 0.35;
@@ -780,7 +801,8 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
             });
             // kalta qo'l / chetdagi sichqoncha: tirsak to'g'rilanib ketmasin — avval yelka, yetmasa tana nishon tomonga engashadi
             const rt = tgt[1];
-            reachAssist(H, "r", wristGuess(rt.key, rt.top, rt.fwd));
+            if (H.mocap) reachAssist(H, "r", wristGuess(rt.key, rt.top, rt.fwd), ...MOCAP_REACH);
+            else reachAssist(H, "r", wristGuess(rt.key, rt.top, rt.fwd));
             for (const g of tgt) placeHand(H, g.sd, g.key, g.top, g.fwd, g.down, g.pole, g.tp);
             // vaqti-vaqti bilan klaviaturaga qarab oladi (sichqonchada emas paytda); reduced motion — yo'q
             const gw = motion ? glanceWeight(t, e.seed) * (1 - mw) : 0;

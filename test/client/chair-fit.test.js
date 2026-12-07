@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chairScaleOf, lookFor } from "../../public/src/scene/characters/looks.js";
 import { computeLayout, DESK_KNEE, DEVICES, stationAnchors, laptopAnchors } from "../../public/src/scene/world/layout.js";
-import { seatFit, kneeMaxX, SEAT_CLOSER, SEAT_REF, CHAIR_FRONT, DESK_GAP, KNEE_R } from "../../public/src/scene/characters/seat-fit.js";
+import { seatFit, kneeMaxX, SEAT_CLOSER, SEAT_CLOSER_MOCAP, SEAT_REF, CHAIR_FRONT, DESK_GAP, KNEE_R } from "../../public/src/scene/characters/seat-fit.js";
 
 const female = (role) => ["long", "bun"].includes(lookFor(role).style);
 const ROLES = ["team-lead", "system-architect", "backend-developer", "frontend-developer", "qa-engineer", "ui-ux-designer", "technical-artist",
@@ -66,4 +66,15 @@ test("layout: ish joyi va laptop anchor'larida tizza bo'shlig'i; tizza chegarasi
   assert.ok(Math.abs(DESK_KNEE.front - (d.at[1] - d.size[2] / 2)) < 1e-9);
   assert.ok(kneeMaxX(DESK_KNEE.drawerX) + KNEE_R < DESK_KNEE.drawerX && kneeMaxX(DESK_KNEE.drawerX) > 0.08);
   assert.equal(kneeMaxX(undefined), Infinity);
+});
+
+test("seatFit: real mocap (tana tik) bilan ayol stolga to'liq yaqinlashadi, stul baribir stoldan orqada", () => {
+  const seatZ = -0.5, front = 0.0;
+  for (const ow of [true, false]) {
+    const rig = ow ? "ow" : "ubc", p0 = 0.1, f = seatFit(true, ow, 0.88, p0, seatZ, front, true);
+    assert.equal(f.pelvisZ, p0 + SEAT_CLOSER_MOCAP[rig]);
+    assert.ok(SEAT_CLOSER_MOCAP[rig] > SEAT_CLOSER[rig], `${rig}: mocap bilan yaqinroq`);
+    assert.ok(seatZ + f.chairDz + CHAIR_FRONT * 0.88 <= front - DESK_GAP + 1e-9);
+  }
+  assert.deepEqual(seatFit(false, true, 1, 0.1, seatZ, front, true), { pelvisZ: 0.1, chairDz: 0 }, "erkak o'zgarmaydi");
 });
