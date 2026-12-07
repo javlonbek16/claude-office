@@ -69,7 +69,7 @@ function link(hub, dir, opts = {}) {
   const notes = [];
   const l = createFleetLink({
     hubUrl: hub.url, tokenFile: tokenFile(dir), runnerVersion: "0.1.0", poller: opts.poller || fakePoller(STATES),
-    owner: { mintCode: () => "c".repeat(32) }, notify: (x) => notes.push(x), backoff: () => 100,
+    owner: { mintCode: () => "c".repeat(32) }, notify: (x) => notes.push(x), backoff: () => 100, dupHold: 150, tokenCheck: 50,
     warn: (s) => logs.push(String(s)), info: (s) => logs.push(String(s)), ...opts,
   });
   return { l, logs, notes };
@@ -210,22 +210,62 @@ test("noma'lum va buzilgan kadrlar e'tiborsiz qoldiriladi va log'ga yoziladi, ul
   } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("qayta ulanish: hub uzsa yoki 401 bersa backoff bilan qayta ulanadi, 4401 log'ga yoziladi", async () => {
+test("qayta ulanish: oddiy uzilishda backoff bilan tez, 4409 da dupHold dan keyin qayta ulanadi", async () => {
+  const dir = tmp();
+  const hub = await startHub();
+  const { l, logs } = link(hub, dir);
+  try {
+    l.start();
+    await until(() => hub.conns.length === 1);
+    hub.conns[0].terminate();
+    await until(() => hub.conns.length === 2, 4000);
+    hub.conns[1].close(4409);
+    await until(() => logs.some((s) => /4409.*ikki mashinada/.test(s)));
+    await until(() => hub.conns.length === 3, 4000);
+    await until(() => hub.frames.filter((f) => f.m.t === "hello").length === 3);
+  } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("4409: dupHold tugamaguncha qayta urinmaydi", async () => {
+  const dir = tmp();
+  const hub = await startHub();
+  const { l, logs } = link(hub, dir, { dupHold: 60000 });
+  try {
+    l.start();
+    await until(() => hub.conns.length === 1);
+    hub.conns[0].close(4409);
+    await until(() => logs.some((s) => /4409.*1 daq dan keyin/.test(s)));
+    await sleep(500);
+    assert.strictEqual(hub.conns.length, 1, "4409 dan keyin darhol qayta ulanmasligi kerak");
+  } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("401 va 4401: token fayli o'zgarmaguncha qayta urinmaydi (bitta warn), o'zgarsa ulanadi", async () => {
   const dir = tmp();
   let reject = true;
   const hub = await startHub({ verify: (_info, cb) => (reject ? cb(false, 401) : cb(true)) });
   const { l, logs } = link(hub, dir);
+  const tok = () => crypto.randomBytes(32).toString("base64url");
+  const stopWarns = () => logs.filter((s) => /almashtirilguncha/.test(s)).length;
   try {
     l.start();
-    await until(() => logs.some((s) => /401/.test(s)));
+    await until(() => stopWarns() === 1);
+    await sleep(400);                                   // tokenCheck=50 ms: bir necha tekshiruv o'tadi
+    assert.strictEqual(logs.filter((s) => /Unexpected server response: 401/.test(s)).length, 1, "401 dan keyin shu token bilan qayta urinmaydi");
+    assert.strictEqual(stopWarns(), 1);
     reject = false;
-    await until(() => hub.conns.length === 1, 4000);
+    const t2 = tok();
+    tokenFile(dir, { tok: t2 });
+    await until(() => hub.conns.length === 1);
+    assert.strictEqual(hub.headers.at(-1).authorization, `Bearer ${t2}`);
+    assert.ok(logs.some((s) => /token fayli yangilandi/.test(s)));
     hub.conns[0].close(4401);
-    await until(() => logs.some((s) => /4401/.test(s)));
-    await until(() => hub.conns.length === 2, 4000);
+    await until(() => stopWarns() === 2 && logs.some((s) => /4401/.test(s)));
+    await sleep(400);
+    assert.strictEqual(hub.conns.length, 1, "4401 dan keyin qayta ulanmaydi");
+    tokenFile(dir, { tok: tok() });
+    await until(() => hub.conns.length === 2);
     await until(() => hub.frames.filter((f) => f.m.t === "hello").length === 2);
-    hub.conns[1].terminate();
-    await until(() => hub.conns.length === 3, 6000);
   } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

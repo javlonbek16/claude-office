@@ -27,7 +27,9 @@ const HEARTBEAT_MS = 15 * 1000;
 const PING_MS = 30 * 1000;                   // WS ping; keyingi ping'gacha pong kelmasa — ulanish o'lik
 const BACKOFF_MIN = 1000;
 const BACKOFF_MAX = 60 * 1000;
-const STABLE_MS = 30 * 1000;                 // shundan uzoq tirik bo'lgan ulanishdan keyin backoff boshidan
+const STABLE_MS = 30 * 1000;
+const DUP_HOLD_MS = 5 * 60 * 1000;          // 4409 (shu token boshqa joyda ulangan) dan keyin kutish
+const TOKEN_CHECK_MS = 30 * 1000;            // 401/4401 dan keyin token faylini shu oraliqda tekshirish (tarmoqsiz)                 // shundan uzoq tirik bo'lgan ulanishdan keyin backoff boshidan
 const HANDSHAKE_MS = 10 * 1000;
 const MINT_PER_MIN = 5;
 const IN_PER_SEC = 5;                        // hub'dan kiruvchi kadrlar: ortig'i tashlanadi
@@ -86,7 +88,7 @@ const backoffDelay = (attempt, random = Math.random) => {
 function createFleetLink({
   hubUrl, tokenFile, enter = false, runnerVersion = "", poller, owner = null, notify = () => {},
   WebSocket = require("ws"), now = Date.now, random = Math.random, warn = log.warn, info = log.info,
-  setTimer = setTimeout, clearTimer = clearTimeout, backoff = (n) => backoffDelay(n, random),
+  setTimer = setTimeout, clearTimer = clearTimeout, backoff = (n) => backoffDelay(n, random), dupHold = DUP_HOLD_MS, tokenCheck = TOKEN_CHECK_MS,
 }) {
   const url = hubUrlOk(hubUrl);
   if (!hubUrl) return null;
@@ -237,10 +239,26 @@ function createFleetLink({
     for (const t of [heartbeatT, pingT, debounceT, pumpT]) if (t) clearTimer(t);
     heartbeatT = pingT = debounceT = pumpT = null;
   }
-  function schedule() {
+  function schedule(minDelay = 0) {
     if (stopped || reconnectT) return;
-    const d = backoff(attempt++);
+    const d = Math.max(backoff(attempt++), minDelay);
     reconnectT = setTimer(() => { reconnectT = null; connect(); }, d);
+  }
+  // 401/4401: token yaroqsiz — shu token bilan qayta ulanilmaydi; fayl o'zgarsa (yoki server qayta ishga tushsa) davom etadi
+  function waitNewToken(bad) {
+    const check = () => {
+      reconnectT = null;
+      if (stopped) return;
+      let t = null;
+      try { t = loadToken(); } catch {}
+      if (t && t !== bad) {
+        info("fleet: token fayli yangilandi — qayta ulanish");
+        attempt = 0;
+        return connect();
+      }
+      reconnectT = setTimer(check, tokenCheck);
+    };
+    reconnectT = setTimer(check, tokenCheck);
   }
   function connect() {
     if (stopped) return;
@@ -258,6 +276,7 @@ function createFleetLink({
       return schedule();
     }
     ws = sock;
+    let authFail = false;    // HTTP 401/403 qo'l siqishda
     sock.on("open", () => {
       if (ws !== sock) return;
       openedAt = now();
@@ -278,7 +297,10 @@ function createFleetLink({
     });
     sock.on("pong", () => { alive = true; });
     sock.on("message", (data, isBinary) => { if (ws === sock) onMessage(data, isBinary); });
-    sock.on("error", (e) => warn(`fleet: hub: ${e.message}`));
+    sock.on("error", (e) => {
+      if (/Unexpected server response: 40[13]\b/.test(e.message)) authFail = true;
+      warn(`fleet: hub: ${e.message}`);
+    });
     sock.on("close", (code) => {
       if (ws !== sock) return;
       ws = null;
@@ -287,9 +309,15 @@ function createFleetLink({
       queue = [];
       if (openedAt && now() - openedAt >= STABLE_MS) attempt = 0;
       openedAt = 0;
-      if (code === 4401) warn("fleet: hub tokenni bekor qilgan (4401) — yangi token kerak");
-      else if (code === 4409) warn("fleet: shu qurilma boshqa joydan ulandi (4409)");
-      else info(`fleet: hub ulanishi yopildi (${code})`);
+      if (code === 4401 || authFail) {
+        warn(`fleet: hub tokenni ${code === 4401 ? "bekor qilgan (4401)" : "qabul qilmadi (HTTP 401/403)"} — token fayli almashtirilguncha yoki server qayta ishga tushguncha ulanilmaydi`);
+        return waitNewToken(token);
+      }
+      if (code === 4409) {
+        warn(`fleet: shu token bilan boshqa joydan ulanilgan (4409) — bitta token ikki mashinada ishlatilmasin; ${Math.round(dupHold / 60000)} daq dan keyin qayta urinish`);
+        return schedule(dupHold);
+      }
+      info(`fleet: hub ulanishi yopildi (${code})`);
       schedule();
     });
   }
