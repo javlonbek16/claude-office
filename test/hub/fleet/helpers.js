@@ -1,5 +1,6 @@
 "use strict";
-// Fleet hub testlari uchun: vaqtinchalik papka (haqiqiy ~/.config emas), hub (127.0.0.1, port 0), HTTP so'rov, soxta runner.
+// Fleet hub testlari uchun: vaqtinchalik papka (haqiqiy ~/.config emas), hub (127.0.0.1, port 0), HTTP so'rov, admin API,
+// juftlash so'rovi, soxta runner. h.add/h.revoke registry faylini to'g'ridan-to'g'ri yozadi (qo'lda tahrir kabi — hub qayta o'qiydi).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -75,6 +76,17 @@ function adminCode(h, headers = { Authorization: `Bearer ${adminToken(h)}` }) {
   return request(h.port, { method: "POST", path: "/fleet/admin/code", headers });
 }
 
+// Admin API: loopback, Bearer admin token; body bo'lsa JSON
+function admin(h, method, p, body, headers = {}) {
+  return request(h.port, {
+    method, path: p, body,
+    headers: { Authorization: `Bearer ${adminToken(h)}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
+  });
+}
+
+// Juftlash (runner tomoni): Origin'siz, JSON
+const pairPost = (port, p, body, headers = {}) => request(port, { method: "POST", path: p, body, headers: { "Content-Type": "application/json", ...headers } });
+
 // Admin kod -> login -> "fleet_sess=..." (Cookie sarlavhasi uchun)
 async function login(h, headers = {}) {
   const r = await adminCode(h);
@@ -140,4 +152,4 @@ const STATE = {
   offices: [{ office: "main", name: "Asosiy", agents: [{ agentId: "main:be-1", role: "be-1", status: "busy", model: "opus", pane: "%3", text: "maxfiy" }] }],
 };
 
-module.exports = { CLI, tmpFiles, startHub, request, post, get, originOf, adminToken, adminCode, login, devices, runner, sleep, until, STATE };
+module.exports = { CLI, tmpFiles, startHub, request, post, get, originOf, adminToken, adminCode, admin, pairPost, login, devices, runner, sleep, until, STATE };

@@ -75,13 +75,12 @@ function link(hub, dir, opts = {}) {
   return { l, logs, notes };
 }
 
-test("ishga tushmaydi: hubUrl yo'q, token fayli yo'q, huquqlar noto'g'ri, format noto'g'ri, ochiq ws:// yoki http://", () => {
+test("ishga tushmaydi: hubUrl yo'q, huquqlar noto'g'ri, format noto'g'ri, ochiq ws:// yoki http://", () => {
   const dir = tmp();
   try {
     const logs = [];
     const base = { poller: fakePoller({}), warn: (s) => logs.push(s), info: (s) => logs.push(s) };
     assert.strictEqual(createFleetLink({ ...base, hubUrl: "", tokenFile: tokenFile(dir) }), null);
-    assert.strictEqual(createFleetLink({ ...base, hubUrl: "wss://hub.example.ts.net/fleet/v0/runner", tokenFile: path.join(dir, "yoq") }), null);
     const f = tokenFile(dir, { mode: 0o644 });
     assert.strictEqual(createFleetLink({ ...base, hubUrl: "wss://h.ts.net/x", tokenFile: f }), null);
     assert.strictEqual(createFleetLink({ ...base, hubUrl: "wss://h.ts.net/x", tokenFile: tokenFile(dir, { tok: "a".repeat(64) }) }), null, "base64url 43 belgi");
@@ -296,6 +295,28 @@ test("503 va 421: oddiy backoff bilan tez qayta urinadi, revokedRetry qo'llanmay
       assert.ok(!logs.some((s) => /almashtirilsa darhol/.test(s)), `${status}: token xatosi deb ko'rilmaydi`);
     } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   }
+});
+
+test("token fayli yo'q: tarmoqqa chiqmay kutadi, fleet-pair yozgach ulanadi (server qayta ishga tushmaydi)", async () => {
+  const dir = tmp();
+  const hub = await startHub();
+  const f = path.join(dir, "fleet.token");
+  const logs = [];
+  const l = createFleetLink({
+    hubUrl: hub.url, tokenFile: f, runnerVersion: "0.1.0", poller: fakePoller(STATES),
+    owner: { mintCode: () => "c".repeat(32) }, backoff: () => 100, tokenCheck: 50,
+    warn: (s) => logs.push(String(s)), info: (s) => logs.push(String(s)),
+  });
+  try {
+    assert.ok(l, "token fayli yo'q bo'lsa ham link yaratiladi");
+    l.start();
+    await sleep(400);
+    assert.strictEqual(hub.conns.length, 0);
+    assert.strictEqual(logs.filter((s) => /juftlash kutilmoqda/.test(s)).length, 1, "xabar bir marta");
+    tokenFile(dir);
+    await until(() => hub.conns.length === 1, 2000);
+    assert.strictEqual(hub.headers[0].authorization, `Bearer ${TOKEN}`);
+  } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("backoff: 1 s dan 60 s gacha eksponensial, jitter [base/2, base]", () => {
