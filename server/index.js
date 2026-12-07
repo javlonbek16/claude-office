@@ -28,6 +28,7 @@ const { createServiceWatcher, composeEnrich } = require("./service-watch");
 const { createLogger, announce } = require("./log");
 const { createGuestAudit } = require("./guest-audit");
 const { createOfficeCloser } = require("./office-close");
+const { createFleetLink, createRemoteGate } = require("./fleet-link");
 
 const log = createLogger("server");
 
@@ -60,9 +61,14 @@ if (GUEST) {
 }
 const auth = GUEST ? createAuth({ audit: guestAudit }) : null;
 // Egasi tokeni (standart yoqilgan, OFFICE_OWNER_TOKEN=off — o'chiq); fayl huquqlari noto'g'ri bo'lsa yoki on+mehmon — ishga tushmaydi
+// Masofaviy egasi kirishi (CO_FLEET_REMOTE_ORIGIN; sukut — yo'q, null): mehmon/HOST/login shartlari createRemoteGate'da
+const remote = createRemoteGate({
+  origin: config.FLEET.remoteOrigin, ownerLogin: config.FLEET.ownerLogin, host: HOST, guest: GUEST,
+  ownerEnabled: !GUEST && config.OWNER_TOKEN !== "off", tailscaleCmd: config.FLEET.tailscaleCmd,
+});
 let owner;
 try {
-  owner = setupOwner({ guest: GUEST, mode: config.OWNER_TOKEN, file: config.OWNER_TOKEN_FILE, port: PORT });
+  owner = setupOwner({ guest: GUEST, mode: config.OWNER_TOKEN, file: config.OWNER_TOKEN_FILE, port: PORT, remote });
 } catch (e) {
   log.error(`egasi tokeni: ${e.message}`);
   process.exit(1);
@@ -104,7 +110,7 @@ const actions = createActions({ runtime, sessions, poller });
 
 const server = http.createServer(createHttpHandler({
   publicDir: config.PUBLIC, xtermDir: config.XTERM, threeDir: config.THREE_DIR, threeFiles: config.THREE_FILES,
-  guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE,
+  guest: GUEST, auth, owner, port: PORT, csp: config.CSP_MODE, remote,
   health: createHealth({ poller, serve: config.STATE_SERVE ? { health: () => runtime.status().serve } : null, ws: () => ws.stats() }),
 }));
 
@@ -114,12 +120,26 @@ const ws = attachWs({
   makeMirror: (send) => createMirror({ send, runtime }), port: PORT, audit: guestAudit, runtime, legacy,
   // ofisni yopish (close_office) — faqat egasi serverida; mehmonga baribir err:"guest"
   closeOffice: GUEST ? null : createOfficeCloser({ runtime }),
+  remote,
 });
 
 // Bildirishnomalar mehmonga yuborilmaydi — mehmon rejimida umuman kuzatilmaydi
 if (!GUEST) {
   notifs = createNotifs({ onChange: (change) => ws.broadcastNotifs(change, notifs.items()) });
   notifs.start();
+}
+
+// Fleet hub'ga chiquvchi ulanish (CO_FLEET_HUB_URL + token fayli bo'lsagina; mehmon serverida hech qachon)
+if (!GUEST && config.FLEET.hubUrl) {
+  const fleet = createFleetLink({
+    hubUrl: config.FLEET.hubUrl, tokenFile: config.FLEET.tokenFile, enter: config.FLEET.enter,
+    runnerVersion: require("../package.json").version, poller, owner,
+    notify: (item) => { if (notifs) notifs.add(item); },
+  });
+  if (fleet) {
+    fleet.start();
+    process.on("exit", () => fleet.stop());
+  }
 }
 
 // Ishga tushish qatori stdout'ga oddiy matn sifatida ham chiqadi (odam va skriptlar o'qiydi) — server/log.js announce

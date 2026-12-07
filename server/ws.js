@@ -382,6 +382,7 @@ function attachWs({
   runtime = null, legacy = null, // AgentRuntime (resolve) va uning legacyPaneMap'i (v2 chekkasi)
   maxGuests = MAX_GUESTS, maxPerIp = config.GUEST_MAX_PER_IP, clientIp = guestIp, now = Date.now,
   audit = NOOP, // server/guest-audit.js (faqat mehmon rejimi): ws_reject, ws_close, close_denied
+  remote = null, // server/fleet-link.js createRemoteGate() (CO_FLEET_REMOTE_ORIGIN) yoki null — xulq avvalgidek
 }) {
   if (!guest && owner === undefined) throw new Error("attachWs: owner berilmagan (egasi tokeni yoki aniq false)");
   const clients = new Set();
@@ -410,7 +411,11 @@ function attachWs({
         return cb(true);
       }
       const p = port || req.socket.localPort;
-      if (!(isLocalRequest(req, p) && isLocalOrigin(origin, p))) return cb(false, 403);
+      if (!(isLocalRequest(req, p) && isLocalOrigin(origin, p))) {
+        // masofadan (tailscale serve): gate (Host/Origin/login/Funnel) + faqat egasi cookie (X-Office-Token emas)
+        if (remote && owner && remote.allows(req, { needOrigin: true }) && owner.cookieOk(req)) return cb(true);
+        return cb(false, 403);
+      }
       if (owner && !owner.authed(req)) return cb(false, 403);
       return cb(true);
     },

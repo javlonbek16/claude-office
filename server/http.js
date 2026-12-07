@@ -99,15 +99,22 @@ const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options
 
 // auth — mehmon rejimida { guestGate, preauthFile }; csp — config.CSP_MODE.
 // owner — mehmon emas rejimida majburiy: server/owner.js createOwner() yoki aniq false (OFFICE_OWNER_TOKEN=off).
-// health — server/health.js createHealth() (berilmasa /health doim "ok", JSON yo'q)
-function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "enforce", health = null }) {
+// health — server/health.js createHealth() (berilmasa /health doim "ok", JSON yo'q).
+// remote — server/fleet-link.js createRemoteGate() yoki null (CO_FLEET_REMOTE_ORIGIN yo'q — xulq avvalgidek)
+function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = false, auth = null, owner, port, csp = "enforce", health = null, remote = null }) {
   if (!guest && owner === undefined) throw new Error("createHttpHandler: owner berilmagan (egasi tokeni yoki aniq false)");
   // Noma'lum csp satri sarlavhasiz qolmasin (fail-closed): faqat aniq "off" o'chiradi
   if (csp !== "off" && !CSP_HEADER[csp]) csp = "enforce";
+  const remoteOpen = (req, p) => ((req.method === "GET" || req.method === "HEAD") && (p === "/" || p === "/index.html"))
+    || (req.method === "POST" && p === "/owner");
+  const remoteAllowed = (req, url) => !!owner && remote.allows(req, { needOrigin: req.method !== "GET" && req.method !== "HEAD" })
+    && (remoteOpen(req, url.pathname) || owner.cookieOk(req));
   return (req, res) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
-    // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham
-    if (!guest && !isLocalRequest(req, port)) {
+    // Mehmon emas (to'liq terminal) — faqat lokal so'rov, /health ham. Masofaviy (remote) — faqat createRemoteGate
+    // tekshiruvidan o'tsa: cookie'siz faqat egasi sahifasi va POST /owner, qolgani — egasi cookie bilan
+    const local = guest || isLocalRequest(req, port);
+    if (!local && !remote) {
       res.writeHead(403);
       return res.end();
     }
@@ -115,6 +122,11 @@ function createHttpHandler({ publicDir, xtermDir, threeDir, threeFiles, guest = 
     // "//x" kabi yo'l protokolsiz URL deb o'qilmasin — yo'l har doim host'dan keyin qo'shiladi
     try { url = new URL(`http://localhost${req.url}`); } catch {
       res.writeHead(400);
+      return res.end();
+    }
+    if (!local && !remoteAllowed(req, url)) {
+      req.resume();
+      res.writeHead(403);
       return res.end();
     }
     if (url.pathname === "/health" || url.pathname === "/health.json") {
