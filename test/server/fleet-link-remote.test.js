@@ -64,8 +64,11 @@ test("gate: Funnel aniqlansa yoki holatni tekshirib bo'lmasa — o'chiq (fail cl
     assert.strictEqual(g.active(), false);
     assert.strictEqual(g.allows(fakeReq(viaServe())), false);
     assert.match(logs.join("\n"), /Funnel/);
+    assert.ok(!logs.join("\n").includes(LOGIN), "login log'da to'liq yozilmaydi");
     cfg = {};
     await g.check();
+    assert.match(logs.join("\n"), /e\*\*\*@github/);
+    assert.ok(!logs.join("\n").includes(LOGIN));
     assert.strictEqual(g.allows(fakeReq(viaServe())), true);
     cfg = null;
     const bad = gate({ funnelStatus: async () => { throw new Error("tailscale yo'q"); } });
@@ -86,7 +89,8 @@ test("gate.allows: Funnel sarlavhasi, login yo'q/boshqa, Host/X-Forwarded-Host/O
     const { "Tailscale-User-Login": _l, ...noLogin } = viaServe();
     no(noLogin);
     no(viaServe({ "Tailscale-User-Login": "begona@github" }));
-    no(viaServe({ "Tailscale-User-Login": "EGASI@github" }));
+    assert.strictEqual(g.allows(fakeReq(viaServe({ "Tailscale-User-Login": "EGASI@GitHub" }))), true, "login katta-kichik harfga sezgir emas");
+    no(viaServe({ "Tailscale-User-Login": "egasi@github.evil" }));
     no(viaServe({ Host: "evil.ts.net:8444" }));
     no(viaServe({ "X-Forwarded-Host": "evil.ts.net" }));
     no(viaServe({ Origin: "https://evil.example" }));

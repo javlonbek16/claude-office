@@ -315,6 +315,9 @@ function createFleetLink({
 const FUNNEL_EVERY = 60 * 1000;
 const LOOPBACK_IPS = new Set(["127.0.0.1", "::1"]);
 
+// Log uchun: "dev@example.com" -> "d***@example.com" (login to'liq yozilmaydi)
+const maskLogin = (v) => { const [u, d] = String(v).split("@"); return `${u.slice(0, 1)}***${d !== undefined ? `@${d}` : ""}`; };
+
 function originOk(v) {
   let u;
   try { u = new URL(v); } catch { return null; }
@@ -352,6 +355,7 @@ function createRemoteGate({
   const u = originOk(origin);
   if (!u) return off("faqat https://<host>[:<port>] shaklida (yo'l/so'rovsiz)");
   const status = funnelStatus || defaultFunnelStatus(tailscaleCmd);
+  const wantLogin = ownerLogin.toLowerCase(); // login (email) katta-kichik harfga sezgir emas
   let active = false, timer = null, stopped = false, lastWhy = "";
 
   async function check() {
@@ -361,7 +365,7 @@ function createRemoteGate({
     const was = active;
     active = !why;
     if (why && why !== lastWhy) warn(`fleet: masofaviy kirish o'chiq — ${why}`);
-    if (!was && active) info(`fleet: masofaviy kirish yoqildi: ${u.origin} (login ${ownerLogin})`);
+    if (!was && active) info(`fleet: masofaviy kirish yoqildi: ${u.origin} (login ${maskLogin(ownerLogin)})`);
     lastWhy = why;
     return active;
   }
@@ -379,7 +383,7 @@ function createRemoteGate({
     if (!LOOPBACK_IPS.has(normalizeIp(req.socket.remoteAddress))) return false;    // faqat lokal tailscaled proxy
     if (req.headers["tailscale-funnel-request"] !== undefined) return false;        // Funnel orqali kelgan
     const login = header(req, "tailscale-user-login");
-    if (!login || login !== ownerLogin) return false;
+    if (!login || login.toLowerCase() !== wantLogin) return false;
     if (header(req, "host") !== u.host) return false;
     const xfh = req.headers["x-forwarded-host"];
     if (xfh !== undefined && xfh !== u.host) return false;
@@ -391,6 +395,6 @@ function createRemoteGate({
 }
 
 module.exports = {
-  createFleetLink, createRemoteGate, buildState, officeEntry, backoffDelay, hubUrlOk, originOk, funnelOn,
+  createFleetLink, createRemoteGate, buildState, maskLogin, officeEntry, backoffDelay, hubUrlOk, originOk, funnelOn,
   TOKEN_RE, MAX_FRAME, MAX_OFFICES, MAX_AGENTS, DEBOUNCE_MS, HEARTBEAT_MS, MINT_PER_MIN, PROTO,
 };
