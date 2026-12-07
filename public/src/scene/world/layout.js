@@ -69,6 +69,9 @@ export const DEVICES = {
   computerMouse:    DEVICE_SETS.kenney.computerMouse,
 };
 export const DESK_H = DEVICES.desk.size[1];
+// Stol ostidagi tizza bo'shlig'i (ish joyi lokalida, desk.glb geometriyasidan o'lchangan): front — stol old cheti z, tortma
+// xodimning chap tomonida (+x) osilgan: ichki devori x = drawerX, pastki yuzasi y = drawerY, old yuzasi (tutqich bilan) z ≈ 0.446.
+export const DESK_KNEE = Object.freeze({ front: DEVICES.desk.at[1] - DEVICES.desk.size[2] / 2, drawerX: 0.177, drawerY: 0.479 });
 // Team-lead ish joyi: monitor/klaviatura/sichqoncha o'rniga laptop — xodim qarshisida, klaviatura qo'l ostida
 // (laptop klaviaturasi markazi = oddiy klaviatura joyi z 0.6, x 0). Laptop old tomoni (klaviatura) −Z, qopqoq +Z.
 // Ichki nuqtalar laptop lokal tizimida (tools/assets/src/kenney-furniture/laptop.obj × furniture.json scale·_scale, metr):
@@ -84,7 +87,8 @@ const SEAT_TOP = 0.458, SCREEN_GAP = 0.0015;
 
 /**
  * Kontakt nuqtalari (ish joyi lokal tizimida, metr): kbL/kbR — klaviatura tepa yuzasidagi kaft nuqtalari,
- * mouse — sichqoncha tepasi markazi, screen — displey old markazi, seat — o'rindiq tepasi markazi.
+ * mouse — sichqoncha tepasi markazi, screen — displey old markazi, seat — o'rindiq tepasi markazi, knee — stol ostidagi
+ * tizza bo'shlig'i (DESK_KNEE).
  * IK: H.root (st.x, 0, st.z, ry = st.ry) → H.root.localToWorld(a).
  */
 export function stationAnchors(set = DEVICE_SETS.kenney) {
@@ -97,6 +101,7 @@ export function stationAnchors(set = DEVICE_SETS.kenney) {
     screen: { x: sc.at[0], y: DESK_H + P.y, z: sc.at[1] + P.z },
     screenN: { x: 0, y: Math.sin(P.tilt), z: -Math.cos(P.tilt) },
     seat: { x: D.chairOffice.at[0], y: SEAT_TOP, z: D.chairOffice.at[1] },
+    knee: DESK_KNEE,
   };
 }
 const ANCHORS = new Map(Object.values(DEVICE_SETS).flatMap((set) => [set, withWhiteKeyboard(set)]).map((set) => [set, Object.freeze(stationAnchors(set))]));
@@ -116,6 +121,7 @@ export function laptopAnchors() {
     screen: { x: L.at[0], y: DESK_H + P.y, z: L.at[1] + P.z },
     screenN: { x: 0, y: Math.sin(P.tilt), z: -Math.cos(P.tilt) },
     seat: { x: DEVICES.chairOffice.at[0], y: SEAT_TOP, z: DEVICES.chairOffice.at[1] },
+    knee: DESK_KNEE,
   };
 }
 const LEAD_ANCHORS = Object.freeze(laptopAnchors());

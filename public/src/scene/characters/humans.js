@@ -563,6 +563,23 @@ export function plantFeet(H, floor = 0) {
   }
 }
 
+// Tizzalar ichkariga (fix-female-seat-closer): stol tortmasi xodimning chap tizzasi ustida — tizza bo'g'ini ildiz lokalida
+// |x| ≤ maxX bo'lguncha son (thigh) son-bo'g'in atrofida vertikal o'q bo'yicha buriladi (boldir va panja birga). Kerak bo'lmasa
+// tegmaydi. plantFeet'dan oldin chaqiriladi.
+export function kneesIn(H, maxX) {
+  if (!Number.isFinite(maxX)) return;
+  const r = H.root;
+  for (const sd of ["l", "r"]) {
+    const sg = sd === "l" ? 1 : -1, hip = H.bones["thigh_" + sd], knee = H.bones["calf_" + sd];
+    const A = r.worldToLocal(wpos(hip, _v1)), K = r.worldToLocal(wpos(knee, _v2));
+    if (K.x * sg <= maxX) continue;
+    const dx = K.x - A.x, dz = K.z - A.z, h = Math.hypot(dx, dz), tx = sg * maxX - A.x;
+    if (Math.abs(tx) >= h) continue;
+    const ang = Math.atan2(tx, Math.sqrt(h * h - tx * tx)) - Math.atan2(dx, dz);   // +y atrofida burish: (x, z) burchagi atan2(x, z) ga qo'shiladi
+    rotateWorld(hip, _q1.setFromAxisAngle(_v3.set(0, 1, 0), ang));
+  }
+}
+
 function limbIK(a, b, c, target, pole, w = 1) {
   const A = wpos(a, new THREE.Vector3()), B = wpos(b, new THREE.Vector3()), C = wpos(c, new THREE.Vector3());
   const T = new THREE.Vector3().lerpVectors(C, target, w);

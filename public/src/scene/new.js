@@ -146,7 +146,7 @@ export function createScene(container, opts = {}) {
     };
     if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 800 }); else setTimeout(run, 50);
   }
-  // Stullar o'tirgan odam bo'yiga moslashadi (agents.chairScales): mebel bitta statik mesh — masshtab o'zgarsa qayta bake
+  // Stullar o'tirgan odam bo'yiga moslashadi va ayolda stolga suriladi (agents.chairScales): mebel bitta statik mesh — masshtab o'zgarsa qayta bake
   // (draw call o'zgarmaydi; faqat xodimlar tarkibi/odam modeli almashganda, ~20–30 ms).
   let chairKey = "";
   function furniturePlacements() {
@@ -154,10 +154,11 @@ export function createScene(container, opts = {}) {
     chairKey = JSON.stringify([nPods, list]);
     if (!list.length) return layout.placements;
     const P = layout.placements.slice();
-    for (const [seat, k] of list) {
+    for (const [seat, k, dz] of list) {   // dz — stul ish joyi +z (stol) tomonga surilishi (agents seat-fit)
       const st = layout.stations[seat], i = st && st.chair;
       if (i == null || !P[i]) continue;
       P[i] = P[i].slice(); P[i][5] *= k;
+      if (dz) { P[i][1] += dz * Math.sin(st.ry); P[i][2] += dz * Math.cos(st.ry); }
     }
     return P;
   }
