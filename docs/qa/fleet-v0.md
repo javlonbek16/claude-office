@@ -1,7 +1,7 @@
 # Fleet v0 — QA test-plan
 
 - Muallif: qa-engineer · Sana: 2026-12-07 · Holat: v1 (branch'lar kelmasdan oldin yozildi).
-- Test asosi: `docs/saas/fleet-v0.md` (main dcaad7f, ayniqsa §3 protokol, §4 auth, §7 qabul), SA vazifa kartasi (07.12).
+- Test asosi: `docs/saas/fleet-v0.md` (main 10b99ad, ayniqsa §3 protokol, §4 auth, §4a security talablari H1/H2/M1–M3, §7 qabul), SA vazifa kartasi (07.12).
 - Branch'lar: `feat-fleet-hub` (be-1), `feat-fleet-link` (be-2, security ko'rigidan keyin), `feat-fleet-ui` + `fix-office-query` (fe-1).
 - Hujjat, karta va kod bir-biriga zid bo'lsa, QA o'zi bittasini tanlamaydi: farq SA'ga va team-lead'ga yuboriladi.
 - Belgilar: **[Q]** — §7 qabul mezoni (majburiy), **[S]** — xavfsizlik, **[R]** — regress. Qolganlari chegaraviy holatlar.
@@ -80,12 +80,26 @@
 | ID | Holat | Kutilgan natija |
 |---|---|---|
 | FL-A1 [Q][S] | Noto'g'ri token bilan runner ulanishi; tokensiz; token URL'da | rad (401/close), log; ulanish o'rnatilmaydi |
-| FL-A2 [Q][S] | Bekor qilingan (revoke) token: yangi ulanish va **mavjud ochiq** ulanish | yangi ulanish rad; ochiq ulanish uziladi (dizaynda aytilmagan — §8 savol 1) |
+| FL-A2 [Q][S] | Bekor qilingan (revoke) token: yangi ulanish va **mavjud ochiq** ulanish | yangi ulanish rad; ochiq ulanish darhol uziladi (4401, M3) |
 | FL-A3 [Q][S] | Cookie'siz `/fleet/api/*` (GET va POST) | 401, ma'lumot yo'q |
 | FL-A4 [Q][S] | Begona `Origin`, `Origin`siz POST, `Content-Type: text/plain` POST | 403/415, amal bajarilmaydi |
 | FL-A5 [S] | `cli.js login` kodi: bir marta, 60 s | cookie `HttpOnly; SameSite=Strict`, https'da (tls-proxy) `Secure`; kodni qayta ishlatish rad |
 | FL-A6 [S] | CSP | `default-src 'self'`, inline skript yo'q, konsolda CSP buzilishi 0 |
 | FL-A7 | Logout / cookie muddati 12 soat | muddat o'tgan cookie rad (vaqtni surish imkoni bo'lmasa — unit test ko'riladi) |
+
+## 6a. Security talablari §4a (FL-H)
+
+| ID | Holat | Kutilgan natija |
+|---|---|---|
+| FL-H1 [S] | `cli.js add --enter-url` ga `javascript:`, `http://evil.com`, `https://user@x.ts.net`, `http://10.0.0.5:7846` | rad; faqat `https://*.ts.net[:port]` yoki `http://127.0.0.1\|localhost:port` |
+| FL-H2 [S] | Runner `hello` da `enterUrl` yuboradi (soxta runner) | hub e'tiborsiz qoldiradi, "Kirish" URL'i faqat reyestrdagi qiymat |
+| FL-H3 [S] | Ofis nomida `"><img onerror>`, `?`, `#`, `&`, bo'shliq | panelda matn sifatida (textContent), URL'da `encodeURIComponent`; yangi tab `noopener` |
+| FL-H4 [S] | `CO_FLEET_REMOTE_ORIGIN` bor: `Tailscale-Funnel-Request` bilan; `Tailscale-User-Login` siz; boshqa login; boshqa Host/Origin; `CO_FLEET_OWNER_LOGIN` yo'q; mehmon rejimi yoki 0.0.0.0 | hammasi 403 yoki bayroq ishga tushmaydi; masofadan `POST /owner/code` — 403 |
+| FL-H5 [S] | M1: har mint | runner lokal logida (vaqt, office, reqId, kodsiz), ofis UI'da bildirishnoma; 6-mint/daq rad; ro'yxatda yo'q office — rad |
+| FL-H6 [S] | M2: fleet kodi bilan olingan cookie | Max-Age 12 soat; egasi tokeni almashtirilsa cookie yaroqsiz |
+| FL-H7 [S] | M3: `login` kadri boshqa device'ning reqId'si bilan; bitta token bilan 2 ulanish; auth'siz upgrade (401 + destroy, WS ochilmaydi); 70 KB kadr; ko'p auth'siz ulanishlar | rad / eski ulanish uziladi / limit; hub tirik |
+| FL-H8 [S] | Admin: logout'dan keyin eski cookie; login xatolari ketma-ket 20 marta; begona Host; CORS so'rovi | rad / rate-limit / 403 / `Access-Control-Allow-Origin` yo'q |
+| FL-H9 [S] | Runner → hub `ws://` ni loopback bo'lmagan manzilga | rad (faqat `wss://` yoki loopback) |
 
 ## 7. Panel UI (FL-U)
 
@@ -109,7 +123,7 @@
 
 ## 9. Ochiq savollar (SA'ga)
 
-1. Revoke qilinganda mavjud ochiq WS ulanish darhol uziladimi? (QA "uziladi" deb kutadi.)
+1. ~~Revoke va ochiq WS~~ — §4a M3 da javob: darhol uziladi.
 2. FL-E2: sukutdagi runner'da UI tugma umuman ko'rinadimi yoki bosilganda xato beradimi? (`hello.enter:false` dan.)
 3. "Oflayn ≤ 20 s" — heartbeat 15 s bo'lsa, SIGKILL'da (TCP close yo'q) hub qaysi taymer bilan aniqlaydi? QA SIGKILL holatini alohida o'lchaydi.
 
