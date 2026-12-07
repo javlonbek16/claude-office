@@ -8,13 +8,14 @@ Holat: **tasdiqlangan dizayn** (system-architect, 2026-12-07; foydalanuvchi "ha"
 
 ## 2. Tarkib
 - **Runner** = har noutbukdagi `server/` (yangi modul `server/fleet-link.js`). `CO_FLEET_HUB_URL` va device token fayli (`~/.config/claude-office/fleet.token`, 0600, symlink emas) bo'lsagina ishga tushadi; aks holda butunlay o'chiq (bugungi xulq o'zgarmaydi). Faqat **chiquvchi** WS hub'ga — runner'da yangi port yo'q.
-- **Hub** = `hub/fleet/` (alohida jarayon, `@co/hub` ichida; lokal mahsulot build'iga kirmaydi). Registry — JSON fayl (`~/.config/claude-office/fleet/registry.json`), ustunlari db-schema `app.devices` dan olingan (id, name, token_hash, runner_version, last_seen_at, revoked_at), keyin Postgres'ga 1:1 ko'chadi. Snapshotlar faqat xotirada.
+- **Hub** = `hub/fleet/` (alohida jarayon, `@co/hub` ichida; lokal mahsulot build'iga kirmaydi). Registry — JSON fayl (`~/.config/claude-office/fleet/registry.json`, faqat CLI yozadi; hub yozadigan last_seen/versiya — alohida `state.json`, ikki yozuvchi poygasi bo'lmasin), ustunlari db-schema `app.devices` dan olingan (id, name, token_hash, runner_version, last_seen_at, revoked_at), keyin Postgres'ga 1:1 ko'chadi. Snapshotlar faqat xotirada.
 - **Panel** = hub beradigan statik sahifa (`hub/fleet/public/`, bundler yo'q, design tokenlari `public/` dan nusxa). Brauzer hub API'ni 3 s da poll qiladi (v0 da brauzer WS yo'q — yuzani kichik tutish uchun).
 
 ## 3. Protokol `fleet/0` (v3 ning qism-to'plami)
 - Runner → hub: `hello {v:3, proto:"fleet/0", runnerVersion, enterUrl, enter:bool}`; keyin `fleet-state {offices:[{office, name, agents:[{agentId, role, status, model}]}]}` — o'zgarganda (debounce 1 s) va har 15 s da heartbeat. `pane`, terminal matni, yo'llar, notif matni **yo'q** — allowlist bilan yig'iladi (G8). `status` ∈ busy|waiting|idle|off.
 - `agentId` — runner'ning mavjud v3 id'si (`(office, role)` dan); hub kaliti `deviceId + "/" + agentId` (protocol-v3 §2 dagi hub shakli), klient parse qilmaydi. `status` va `model` — runner'ning hozirgi `state.office.agents[]` maydonlaridan (state-source.js), yangi hisob yo'q.
 - Hub → runner yagona buyruq: `mint_login {reqId, office}` → runner egasi kodini (owner.js'ga yangi eksport `mintCode()` — o'sha xotiradagi 60 s, bir martalik kod do'koni, ikkinchi do'kon yo'q) qaytaradi: `login {reqId, code}` yoki `{reqId, err}`. Boshqa har qanday kadr e'tiborsiz + log. Runner'da `CO_FLEET_ENTER=1` bo'lmasa `mint_login` rad etiladi (**sukut: faqat o'qish**).
+- Kadr nomlari, `t` maydoni va WS yopish kodlari (4401 revoke, 4409 qayta ulan va h.k.) — batafsil `hub/fleet/README.md` (be-1).
 - Cheklovlar: kadr ≤ 64 KB, ≤ 2 kadr/s, ≤ 50 ofis × 64 xodim; oshsa uziladi. Qayta ulanish 1→60 s eksponensial + jitter.
 
 ## 4. Auth (tailnet ichida ham)
