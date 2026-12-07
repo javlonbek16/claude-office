@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chairScaleOf, lookFor } from "../../public/src/scene/characters/looks.js";
-import { computeLayout } from "../../public/src/scene/world/layout.js";
+import { computeLayout, DESK_KNEE, DEVICES, stationAnchors, laptopAnchors } from "../../public/src/scene/world/layout.js";
+import { seatFit, kneeMaxX, SEAT_CLOSER, SEAT_REF, CHAIR_FRONT, DESK_GAP, KNEE_R } from "../../public/src/scene/characters/seat-fit.js";
 
 const female = (role) => ["long", "bun"].includes(lookFor(role).style);
 const ROLES = ["team-lead", "system-architect", "backend-developer", "frontend-developer", "qa-engineer", "ui-ux-designer", "technical-artist",
@@ -37,4 +38,32 @@ test("layout: har ish joyida stul indeksi chairOffice placement'iga ishora qilad
       assert.ok(!seen.has(st.chair)); seen.add(st.chair);
     }
   }
+});
+
+// fix-female-seat-closer: ayol stolga yaqinroq — stul oldinga suriladi, chanoq o'rindiqda erkakdagidek chuqur, stul stolga kirmaydi
+test("seatFit: erkak — o'zgarmaydi; OW ayoli — tana yaqinlashadi, stul suriladi, stol chetidan o'tmaydi", () => {
+  const { front } = DESK_KNEE, seatZ = DEVICES.chairOffice.at[1];
+  assert.deepEqual(seatFit(false, true, 1, 0.02, seatZ, front), { pelvisZ: 0.02, chairDz: 0 });
+  for (const k of [0.8, 0.84, 0.94]) {
+    const p0 = 0.12, f = seatFit(true, true, k, p0, seatZ, front);
+    assert.equal(f.pelvisZ, p0 + SEAT_CLOSER.ow);
+    assert.ok(f.chairDz > 0.1, `k ${k}: stul surildi ${f.chairDz}`);
+    assert.ok(seatZ + f.chairDz + CHAIR_FRONT * k <= front - DESK_GAP + 1e-9, `k ${k}: stul old cheti stoldan orqada`);
+    // chanoq o'rindiqda erkakdagidek joyda; stol chegarasida to'xtagan bo'lsa — biroz oldinroqda (orqaga emas)
+    const rel = f.pelvisZ - (seatZ + f.chairDz), atEdge = seatZ + f.chairDz + CHAIR_FRONT * k > front - DESK_GAP - 2e-3;
+    assert.ok(atEdge ? rel >= SEAT_REF.ow * k - 1e-3 : Math.abs(rel - SEAT_REF.ow * k) < 1e-3, `k ${k}: chanoq o'rindiqda ${rel}`);
+  }
+  // UBC: tana joyida (klip allaqachon engashgan), stul faqat orqada qolgan bo'lsa suriladi
+  const u = seatFit(true, false, 0.9, 0.038, seatZ, front);
+  assert.equal(u.pelvisZ, 0.038); assert.equal(u.chairDz, 0);
+  // stol juda yaqin — surilish chegarada to'xtaydi, manfiy emas
+  assert.equal(seatFit(true, true, 0.84, 0.5, seatZ, 0.2).chairDz, 0);
+});
+
+test("layout: ish joyi va laptop anchor'larida tizza bo'shlig'i; tizza chegarasi tortmadan ichkarida", () => {
+  for (const a of [stationAnchors(), laptopAnchors()]) assert.deepEqual(a.knee, DESK_KNEE);
+  const d = DEVICES.desk;
+  assert.ok(Math.abs(DESK_KNEE.front - (d.at[1] - d.size[2] / 2)) < 1e-9);
+  assert.ok(kneeMaxX(DESK_KNEE.drawerX) + KNEE_R < DESK_KNEE.drawerX && kneeMaxX(DESK_KNEE.drawerX) > 0.08);
+  assert.equal(kneeMaxX(undefined), Infinity);
 });
