@@ -8,7 +8,7 @@ Holat: **tasdiqlangan dizayn** (system-architect, 2026-12-07; foydalanuvchi "ha"
 
 ## 2. Tarkib
 - **Runner** = har noutbukdagi `server/` (yangi modul `server/fleet-link.js`). `CO_FLEET_HUB_URL` va device token fayli (`~/.config/claude-office/fleet.token`, 0600, symlink emas) bo'lsagina ishga tushadi; aks holda butunlay o'chiq (bugungi xulq o'zgarmaydi). Faqat **chiquvchi** WS hub'ga — runner'da yangi port yo'q.
-- **Hub** = `hub/fleet/` (alohida jarayon, `@co/hub` ichida; lokal mahsulot build'iga kirmaydi). Registry — JSON fayl (`~/.config/claude-office/fleet/registry.json`, faqat CLI yozadi; hub yozadigan last_seen/versiya — alohida `state.json`, ikki yozuvchi poygasi bo'lmasin), ustunlari db-schema `app.devices` dan olingan (id, name, token_hash, runner_version, last_seen_at, revoked_at), keyin Postgres'ga 1:1 ko'chadi. Snapshotlar faqat xotirada.
+- **Hub** = `hub/fleet/` (alohida jarayon, `@co/hub` ichida; lokal mahsulot build'iga kirmaydi). Registry — JSON fayl (`~/.config/claude-office/fleet/registry.json`, 07.12 dan yagona yozuvchi — hub, CLI hub'ning loopback admin API'si orqali; last_seen/versiya — alohida `state.json`), ustunlari db-schema `app.devices` dan olingan (id, name, token_hash, runner_version, last_seen_at, revoked_at), keyin Postgres'ga 1:1 ko'chadi. Snapshotlar faqat xotirada.
 - **Panel** = hub beradigan statik sahifa (`hub/fleet/public/`, bundler yo'q, design tokenlari `public/` dan nusxa). Brauzer hub API'ni 3 s da poll qiladi (v0 da brauzer WS yo'q — yuzani kichik tutish uchun).
 
 ## 3. Protokol `fleet/0` (v3 ning qism-to'plami)
