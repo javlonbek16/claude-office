@@ -4,6 +4,7 @@
   "private": true,
   "description": "SaaS hub (M-1b: DB migratsiyalari va withTenant). Lokal mahsulot build'iga kirmaydi.",
   "dependencies": {
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "ws": "^8.23.1"
   }
 }
