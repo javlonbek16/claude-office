@@ -225,10 +225,10 @@ Manba: `scene/legacy/office3d.js` (OrbitControls sozlamalari, `panPixels`, `onWh
 | Harakat | Natija |
 |---|---|
 | Chap tugma bosish (siljish ≤ 6 px) | xodim/rack tanlanadi (`select`); bo'sh joy — tanlov bekor (`select null`) |
-| Chap tugma sudrash | surish, pol tekisligida (`screenSpacePanning = false`) |
-| Shift/Ctrl/⌘ + chap sudrash | gorizontal aylantirish |
+| Chap tugma sudrash | surish, pol tekisligida (`screenSpacePanning = false`); vertikal tezlik balandlikka moslanadi (`panUpScale`, izometrikda eskicha) |
+| Shift/Ctrl/⌘ + chap sudrash | aylantirish: 360° gorizontal + balandlik 10°…85° (feat-free-camera) |
 | O'rta tugma sudrash | surish |
-| O'ng tugma sudrash | gorizontal aylantirish (kontekst menyusi chiqmaydi) |
+| O'ng tugma sudrash | aylantirish: 360° gorizontal + balandlik 10°…85°, pol ostiga tushmaydi (kontekst menyusi chiqmaydi) |
 | Sichqoncha g'ildiragi | kursor nuqtasiga silliq zoom: pog'ona ×1.18 (Linux 53 px ham to'liq pog'ona), ~0.15 s yumshoq yetib boradi (`rig.zoomAt`, `wheelZoomFactor`, `easeZoom`) |
 | Touchpad: chimdish (Ctrl + g'ildirak; Safari — gesture*) | kursorga silliq zoom, barmoqlar bilan 1:1 (masshtab e^(−deltaY/100)); kanvas va yorliqlar ustida sahifa zoom'i bloklanadi, panellar ustida — yo'q |
 | Touchpad: 2 barmoq | surish (kichik qadamlar oqimi, 150 ms oyna) |
@@ -238,4 +238,5 @@ Manba: `scene/legacy/office3d.js` (OrbitControls sozlamalari, `panPixels`, `onWh
 | Kursor | `grab`; xodim yoki rack ustida `pointer` |
 | Inersiya | `dampingFactor 0.08` |
 | Klaviatura (UI, `ui3/hud.js`) | strelkalar/WASD — surish 60 px darhol, Q/E — 90° burish 0.6 s, +/− — zoom ×1.35 0.3 s, Home — boshlang'ich kadr |
-| Chegara | kamera nishoni xona maydoni ichida |
+| Chegara | kamera nishoni xona maydoni ichida; zoom 0.5 (yoki butun xona) … 32 (`MAX_ZOOM`, yuz/klaviatura ekranni to'ldiradi); near/far xona o'lchamidan (`cameraDepth`) |
+| Uy (Home) | har doim sukut kadr: az 45°, balandlik 35.26°, uy zoom'i; inersiya qoldig'i o'chiriladi |
