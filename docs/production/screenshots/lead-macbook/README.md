@@ -13,7 +13,7 @@ Kenney → MacBook: draw call o'zgarmadi (n=12 harness'da 131 → 131), uchburch
 - Kumush (foydalanuvchi qarori, 2026-12-07): noutbukka alohida `macbookSilver` sloti — #A9ADB3, roughness 0.62, metalness 0.25
   (bead-blast aluminium; umumiy `aluminium` — stul oyoqlari, monitor tirgagi — o'zgarmadi). Draw call +1: n=12 sukut kadr 131 → 132.
   - `silver-variants.png`: 4 variant yaqin kadrda (chapdan: #A9ADB3 r.62 m.25 — tanlandi; #B4B8BE r.70 m.15; #9EA2A8 r.75 m.30; #C2C5CA r.80 m.10).
-  - `silver-close-compare.png`: yaqin kadr, oldin (Space Black) | keyin (kumush).
+  - `silver-close-compare.png`: yaqin kadr, oldin (Space Black) | keyin (kumush); main build'idan (fa36bcc, team-lead tik o'tiradi), "oldin" — shu build'da palitraga graphite qiymatlari qo'yilgan.
   - `silver-home-crop.png`, `silver-meeting-crop.png`: sukut kamera kadridan kesma ×3 (team-lead stoli, yig'ilish stoli) — oq yaltirash yo'q.
   - `silver-home-compare.png`: sukut kamera, to'liq kadr (×0.5).
 - Kontakt (scene-contact L, D, S, T): bo'laklar orasidagi tirqish 0.7 mm, displey korpusdan 0.1 mm, fx ekran displeydan 1.5 mm
