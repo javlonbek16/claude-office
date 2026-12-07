@@ -7,6 +7,7 @@
   const POLL_MS = 3000;
   const BUSY_MS = 5000;     // hub "busy" — runner javobi kutilmoqda (enter timeout 5 s)
   const RATE_MS = 60000;    // hub "rate" — sessiyaga minutiga 10 urinish
+  const LINK_TTL_MS = 60000; // egasi bir martalik kodi TTL
   const STATUS_LABEL = { busy: "ishlayapti", waiting: "kutyapti", idle: "bo'sh", off: "o'chiq" };
 
   const $ = (id) => document.getElementById(id);
@@ -77,9 +78,10 @@
     el.className = `fl-banner fl-banner--${kind}`;
     el.hidden = false;
     clearTimeout(st.noticeTimer);
-    if (!link) st.noticeTimer = setTimeout(hideNotice, kind === "ok" ? 6000 : 12000);
+    // Havolada bir martalik kod (#c=, 60 s) bor — kod eskirganda banner ham yo'qoladi
+    st.noticeTimer = setTimeout(hideNotice, link ? LINK_TTL_MS : kind === "ok" ? 6000 : 12000);
   }
-  function hideNotice() { $("notice").hidden = true; }
+  function hideNotice() { const el = $("notice"); el.hidden = true; el.replaceChildren(); }
 
   // ── Login ──
   function showLogin(msg) {
@@ -113,8 +115,9 @@
   }
 
   async function onLogout() {
-    await api("logout", {});
-    showLogin();
+    const r = await api("logout", {});
+    if (r.status === 204 || r.status === 200 || r.status === 401) return showLogin();
+    notice(r.status ? `Chiqish bajarilmadi (HTTP ${r.status}). Qayta urinib ko'ring.` : "Chiqish bajarilmadi: hub bilan aloqa yo'q.");
   }
 
   // ── Poll ──
