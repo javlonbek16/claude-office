@@ -3,6 +3,7 @@
 # Jonli ofislarga input/task/model yubormaslik uchun. Faqat test paytida ishlating, keyin `down`.
 #
 #   tools/qa/sandbox.sh up [N]                 N rol (1..12, standart 4) + srv:echo, srv:dead; qa-foreign sessiyasi
+#   QA_SANDBOX_SESS=cp-qa-<nom>|cp-demo-<nom>    ofis nomi (standart cp-qa-sandbox)
 #   tools/qa/sandbox.sh down [--force|--legacy] hammasini o'chiradi (qa-co tmux serveri, /tmp/qa-co/home, proj);
 #                                              sandbox HOME'li server ishlayotgan bo'lsa rad etadi (--force bilan majburan)
 #   tools/qa/sandbox.sh who                    sandbox'ni ishlatayotgan jarayonlar
@@ -37,8 +38,10 @@ case "$ROOT" in /tmp/?*) ;; *) echo "QA_SANDBOX_ROOT faqat /tmp/<nom> bo'lishi m
 case "$ROOT" in *..*) echo "QA_SANDBOX_ROOT'da '..' bo'lmasin" >&2; exit 1 ;; esac
 QH="$ROOT/home"
 PROJ="$ROOT/proj"
-SESS=cp-qa-sandbox
-REPO=qa-sandbox
+# Ofis (tmux sessiya) nomi: standart cp-qa-sandbox; QA_SANDBOX_SESS bilan faqat cp-qa-* yoki cp-demo-* (fleet demo)
+SESS="${QA_SANDBOX_SESS:-cp-qa-sandbox}"
+[[ "$SESS" =~ ^cp-(qa|demo)-[a-z0-9-]{1,32}$ ]] || { echo "QA_SANDBOX_SESS faqat cp-qa-<nom> yoki cp-demo-<nom>: '$SESS'" >&2; exit 1; }
+REPO="${SESS#cp-}"
 FOREIGN=qa-foreign
 ROLES=(team-lead system-architect project-manager business-analyst backend-developer frontend-developer qa-engineer database-engineer database-architect security-engineer ui-ux-designer technical-artist)
 COLORS=(yellow colour39 magenta cyan blue green colour177 colour208 colour141 red colour45 colour214)
