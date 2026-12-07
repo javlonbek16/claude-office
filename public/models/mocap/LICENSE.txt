@@ -1,0 +1,13 @@
+Yozish va sichqoncha animatsiyalari (typing.glb: Sitting_Typing, Sitting_Mouse) — real motion capture:
+Anderson Rohr, "Free mocap pack 07: Everyday Actions 2", klip "17_Seated_Typing" (Rokoko mocap, 60 fps).
+Manba: https://andersonrohr.gumroad.com/l/mocap_pack7
+
+Litsenziya (Gumroad sahifasi, 2026-12-07 holati):
+  "This pack can be used for free in both personal and commercial projects. Attribution is not required,
+  but feel free to tag me. You may not redistribute, resell, or repackage this pack as a standalone product."
+
+O'ZGARTIRILGAN: UE5 Manny skeletidan UBC (Quaternius) skeletiga retarget qilingan, faqat tananing yuqori qismi
+(umurtqa, bo'yin, bosh, yelka, qo'l, barmoqlar) olingan, ikki parcha (10 s yozish, 5.4 s sichqoncha) halqa qilingan,
+30 fps ga qayta namunalangan va gltfpack bilan siqilgan (tools/assets/blender/mocap_retarget.py, tools/assets/build.mjs).
+Bu fayl claude-office ichida personaj animatsiyasi sifatida ishlatiladi. Uni alohida animatsiya paketi sifatida
+qayta tarqatish yoki sotish mumkin emas (asl litsenziya sharti).

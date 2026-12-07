@@ -14,6 +14,7 @@ Mundarija / Contents
   3. ws (server)         — MIT
   4. Inter, JetBrains Mono — SIL Open Font License 1.1
   5. 3D asset'lar        — CC0 1.0 (Quaternius, Kenney)
+  5b. Real mocap (yozish) — Anderson Rohr, bepul (tijoriy ham)
   6. Ixtiyoriy shaxsiy "ow" paketi — tijoriy build'ga KIRMAYDI
 
 ==============================================================================
@@ -255,6 +256,22 @@ Litsenziya: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
   (tools/assets/blender/keyboard_white.py): teksturalar (tugma yozuvlari) va
   ulagich olib tashlangan; tugmalar kesik piramidaga, korpus qavariq qobiqqa
   soddalashtirilgan (≤ 1k uchburchak); palitra materiallari; eni 0.40 m.
+
+==============================================================================
+5b. Real mocap: yozish va sichqoncha (barcha build'lar, tijoriy ham) /
+    Real mocap: typing and mouse (all builds)
+==============================================================================
+
+"Free mocap pack 07: Everyday Actions 2", klip "17_Seated_Typing" — muallif Anderson Rohr
+(Rokoko mocap). Manba: https://andersonrohr.gumroad.com/l/mocap_pack7
+Litsenziya (muallif sahifasi): "This pack can be used for free in both personal and
+commercial projects. Attribution is not required [...] You may not redistribute, resell,
+or repackage this pack as a standalone product."
+  Paket: rohr-mocap. Fayl: public/models/mocap/typing.glb, izoh: public/models/mocap/LICENSE.txt.
+  O'ZGARTIRILGAN versiya (tools/assets/blender/mocap_retarget.py): UBC skeletiga retarget
+  qilingan, faqat tananing yuqori qismi olingan, ikki halqa klip (yozish 10 s, sichqoncha 5.4 s),
+  30 fps, gltfpack. Asl FBX repoga kirmaydi; klip claude-office ichida personaj animatsiyasi
+  sifatida ishlatiladi va alohida animatsiya paketi sifatida tarqatilmaydi.
 
 ==============================================================================
 6. Ixtiyoriy shaxsiy "ow" paketi — tijoriy build'ga KIRMAYDI

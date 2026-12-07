@@ -1,0 +1,32 @@
+{
+  "id": "rohr-mocap",
+  "kind": "props",
+  "version": "1.0.0",
+  "name": {
+    "uz": "Real mocap: klaviaturada yozish va sichqoncha",
+    "en": "Real mocap: typing and mouse"
+  },
+  "author": "Anderson Rohr",
+  "source": "biz",
+  "minPlatform": "0.1.0",
+  "license": {
+    "spdx": "LicenseRef-AndersonRohr-Free-Mocap",
+    "commercial": true,
+    "file": "models/mocap/LICENSE.txt",
+    "notes": "Shaxsiy va tijoriy loyihalarda bepul, atributsiya shart emas; paketni alohida mahsulot sifatida qayta tarqatish/sotish mumkin emas",
+    "attribution": [
+      {
+        "title": "Free mocap pack 07: Everyday Actions 2 — 17_Seated_Typing",
+        "author": "Anderson Rohr",
+        "url": "https://andersonrohr.gumroad.com/l/mocap_pack7",
+        "license": "LicenseRef-AndersonRohr-Free-Mocap",
+        "changes": "UBC skeletiga retarget (faqat tananing yuqori qismi), 2 halqa klip (yozish, sichqoncha), 30 fps, gltfpack (tools/assets/blender/mocap_retarget.py)"
+      }
+    ]
+  },
+  "base": "models/mocap/",
+  "files": [
+    "models/mocap/LICENSE.txt",
+    "models/mocap/typing.glb"
+  ]
+}

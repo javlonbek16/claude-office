@@ -23,14 +23,20 @@ function useBaked(scene) {
   return scene;
 }
 
-/** @param {string} base — ".../models/humans/" */
-export async function loadHumanKit(base, onProgress) {
+/**
+ * @param {string} base — ".../models/humans/"
+ * @param {{mocap?: string}} [opt] — mocap — real yozish/sichqoncha kliplari GLB'i (rohr-mocap paketi, UBC skeletida);
+ *   yuklanmasa xodim eski usulda (idle klip + engashish) yozadi
+ */
+export async function loadHumanKit(base, onProgress, { mocap } = {}) {
   let done = 0;
   const tick = (p) => p.then((x) => { onProgress && onProgress(++done, 7); return x; });
+  const mp = mocap ? loadGLB(mocap).catch((err) => { console.warn("[scene] mocap kliplari yuklanmadi — yozish eski usulda", err); return null; }) : null;
   const [m, f, h, a] = await Promise.all(["male", "female", "hair", "anims"].map((n) => tick(loadGLB(`${base}${n}.glb`))));
   const kit = { male: useBaked(m.scene), female: useBaked(f.scene), hair: {}, clips: {}, lod: null };
   h.scene.traverse((o) => { if (o.isSkinnedMesh) kit.hair[o.name] = o; });
   for (const c of a.animations) kit.clips[c.name] = c;
+  for (const c of (await mp)?.animations || []) kit.clips[c.name] = c;
   // LOD1 ixtiyoriy: bo'lmasa odamlar doim LOD0 da
   try {
     const [lm, lf, lh] = await Promise.all(["male_lod1", "female_lod1", "hair_lod1"].map((n) => tick(loadGLB(`${base}${n}.glb`))));
@@ -457,6 +463,7 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
   model.updateMatrixWorld(true);
   const H = { root, model, bones, body, female, shirt: body.material.userData.u.uShirt.value, mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0 };
   for (const [n, c] of Object.entries(kit.clips)) H.actions[n] = H.mixer.clipAction(c);
+  H.mocap = !!kit.clips.Sitting_Typing;   // real mocap yozish klipi (rohr-mocap) — agents.js busy'da engashtirmaydi
   both.push(...addAccessories(H, look, body.material.userData.u.uShirt.value).meshes);
   H.rest = new Map(Object.values(bones).map((b) => [b, b.quaternion.clone()]));   // bog'lanish pozasi (barmoqlar tekis)
   H.setLod = (l) => {
