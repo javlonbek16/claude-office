@@ -68,6 +68,10 @@ export function createPairUi({ notice, onUnauthorized, onChanged }) {
     const hint = codeHint(code.value);
     const m = hint ? rows.filter((x) => x.status === "pending" && x.hint === hint && x.name) : [];
     name.value = m.length === 1 ? m[0].name : "";
+    // Nom so'rovchidan kelgan — admin buni avtomatik deb emas, runner so'ragani deb ko'rsin (IP bilan)
+    const src = $("pair-name-src");
+    src.textContent = m.length === 1 ? `Runner so'ragan nom · ${m[0].ip || "IP noma'lum"}` : "";
+    src.hidden = m.length !== 1;
   }
 
   // ── natija ──
@@ -136,6 +140,7 @@ export function createPairUi({ notice, onUnauthorized, onChanged }) {
   // ── dialog ──
   function open() {
     say("", "ok");
+    $("pair-cmd").textContent = `npm run fleet:pair -- ${location.origin.replace(/^http/, "ws")}`;
     code.value = ""; name.value = ""; enterUrl.value = ""; nameTouched = false; rows = [];
     list.replaceChildren();
     $("pair-empty").hidden = true;
@@ -147,7 +152,7 @@ export function createPairUi({ notice, onUnauthorized, onChanged }) {
   function close() { clearTimeout(timer); if (dlg.open) dlg.close(); }
 
   code.addEventListener("input", () => { code.value = formatCode(code.value); suggestName(); syncButtons(); });
-  name.addEventListener("input", () => { nameTouched = name.value !== ""; });
+  name.addEventListener("input", () => { nameTouched = name.value !== ""; if (nameTouched) $("pair-name-src").hidden = true; });
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit("approve"); });
   denyBtn.addEventListener("click", () => submit("deny"));
   $("pair-close").addEventListener("click", close);
@@ -181,6 +186,7 @@ export function createPairUi({ notice, onUnauthorized, onChanged }) {
     const r = await api("devices/revoke", { deviceId: dev.id });
     if (r.status === 401) { rdlg.close(); return onUnauthorized(); }
     if (r.status === 200 || r.status === 404) {
+      openerKey = null;   // karta yo'qoladi — fokus "Noutbuk qo'shish"ga
       rdlg.close();
       notice(r.status === 200 ? `"${dev.name}" o'chirildi — runner uzildi.` : `"${dev.name}" allaqachon o'chirilgan.`, "ok");
       return onChanged();

@@ -44,7 +44,7 @@
     <form id="pair-form" autocomplete="off" novalidate>
       <h2 class="fl-dialog__title" id="pair-title">Noutbuk qo'shish</h2>
       <ol class="fl-steps">
-        <li>Noutbukda (claude-office papkasida) <code>npm run fleet:pair -- &lt;hub manzili&gt;</code> ni ishga tushiring.</li>
+        <li>Noutbukda (claude-office papkasida) <code id="pair-cmd">npm run fleet:pair -- wss://&lt;hub manzili&gt;</code> ni ishga tushiring.</li>
         <li>Noutbuk ekranidagi 8 belgili kodni shu yerga o'zingiz tering — ro'yxatdan nusxa olinmaydi.</li>
       </ol>
 
@@ -54,7 +54,8 @@
       <p class="fl-help" id="pair-code-help">Kod 10 daqiqa amal qiladi. 0, O, 1, I, L, U harflari ishlatilmaydi.</p>
 
       <label class="fl-label" for="pair-name">Qurilma nomi</label>
-      <input class="fl-input" id="pair-name" type="text" maxlength="64" spellcheck="false" placeholder="masalan, mac" required>
+      <input class="fl-input" id="pair-name" type="text" maxlength="64" spellcheck="false" placeholder="masalan, mac" aria-describedby="pair-name-src" required>
+      <p class="fl-help" id="pair-name-src" hidden></p>
 
       <details class="fl-adv">
         <summary>Qo'shimcha: Kirish manzili</summary>
