@@ -19,6 +19,7 @@ const MAX_FAILS = 10;
 const STAT_EVERY = 5000;                    // token fayli ko'pi bilan shuncha ms da bir marta tekshiriladi
 const MAX_BODY = 1024;
 const COOKIE_MAX_AGE = 30 * 24 * 3600;      // s
+const FLEET_COOKIE_MAX_AGE = 12 * 3600;     // s: hub (mint_login) kodi yoki masofaviy (CO_FLEET_REMOTE_ORIGIN) kirish cookie'si
 const COOKIE_LABEL = "co_owner-v1";
 
 const sha = (x) => crypto.createHash("sha256").update(String(x)).digest();
@@ -27,8 +28,8 @@ const cookieFor = (token) => crypto.createHmac("sha256", token).update(COOKIE_LA
 const sigOf = (st) => `${st.dev}:${st.ino}:${st.mtimeMs}:${st.size}:${st.mode}:${st.uid}`;
 
 // Token faylini o'qiydi: oddiy fayl (symlink emas), egasi joriy foydalanuvchi, guruh/boshqalarga huquq yo'q.
-// Aks holda throw. Qaytaradi {token, sig}
-function readToken(file) {
+// Aks holda throw. Qaytaradi {token, sig}. re — token formati (standart: egasi tokeni, 64 hex; fleet tokeni boshqa)
+function readToken(file, re = TOKEN_RE) {
   let fd;
   try { fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); } catch (e) {
     if (e.code === "ENOENT") throw e;
@@ -40,7 +41,7 @@ function readToken(file) {
     if (st.uid !== process.getuid()) throw new Error(`${file}: egasi boshqa foydalanuvchi (uid ${st.uid})`);
     if (st.mode & 0o077) throw new Error(`${file}: huquqlar ${(st.mode & 0o777).toString(8)}, 600 bo'lishi kerak (chmod 600)`);
     const token = fs.readFileSync(fd, "utf8").trim();
-    if (!TOKEN_RE.test(token)) throw new Error(`${file}: token formati noto'g'ri (64 ta kichik hex belgi kerak)`);
+    if (!re.test(token)) throw new Error(`${file}: token formati noto'g'ri${re === TOKEN_RE ? " (64 ta kichik hex belgi kerak)" : ""}`);
     return { token, sig: sigOf(st) };
   } finally { fs.closeSync(fd); }
 }
@@ -90,8 +91,9 @@ function readBody(req, res, done) {
   req.on("end", () => { if (!over) done(body); });
 }
 
-// file — token fayli; port — server porti (lokal Host/Origin tekshiruvi uchun)
-function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = PAGE_FILE, statEveryMs = STAT_EVERY }) {
+// file — token fayli; port — server porti (lokal Host/Origin tekshiruvi uchun).
+// remote — server/fleet-link.js createRemoteGate() yoki null: POST /owner masofadan (tailscale serve) faqat shu orqali
+function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = PAGE_FILE, statEveryMs = STAT_EVERY, remote = null }) {
   let cur = ensureToken(file);
   let cookie = cookieFor(cur.token);
   let seen = cur.sig, checkedAt = now();
@@ -142,23 +144,24 @@ function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = P
 
   const authed = (req) => cookieOk(req) || headerOk(req);
 
-  const codes = new Map(); // sha256(kod) hex -> amal qilish muddati (ms)
-  function newCode() {
+  // Yagona kod do'koni: CLI (POST /owner/code) va fleet hub (mintCode) kodlari shu yerda. fleet — cookie 12 soatlik
+  const codes = new Map(); // sha256(kod) hex -> { exp (ms), fleet }
+  function newCode(fleet = false) {
     const t = now();
-    for (const [k, exp] of codes) if (exp <= t) codes.delete(k);
+    for (const [k, c] of codes) if (c.exp <= t) codes.delete(k);
     while (codes.size >= MAX_CODES) codes.delete(codes.keys().next().value);
     const code = crypto.randomBytes(16).toString("hex");
-    codes.set(sha(code).toString("hex"), t + CODE_TTL);
+    codes.set(sha(code).toString("hex"), { exp: t + CODE_TTL, fleet });
     return code;
   }
-  // Bir martalik: topilsa (muddati o'tgan bo'lsa ham) o'chiriladi
+  // Bir martalik: topilsa (muddati o'tgan bo'lsa ham) o'chiriladi. Yaroqli bo'lsa {fleet}, aks holda null
   function useCode(code) {
-    if (typeof code !== "string" || !CODE_RE.test(code)) return false;
+    if (typeof code !== "string" || !CODE_RE.test(code)) return null;
     const k = sha(code).toString("hex");
-    const exp = codes.get(k);
-    if (exp === undefined) return false;
+    const c = codes.get(k);
+    if (c === undefined) return null;
     codes.delete(k);
-    return exp > now();
+    return c.exp > now() ? c : null;
   }
 
   let fails = [];
@@ -181,19 +184,22 @@ function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = P
     reply(res, 200, { "Content-Type": "application/json" }, JSON.stringify({ code: newCode() }));
   }
 
-  // POST /owner {"code"}: kod to'g'ri bo'lsa co_owner cookie
-  function login(req, res) {
+  // POST /owner {"code"}: kod to'g'ri bo'lsa co_owner cookie. remoteReq — masofaviy (tailscale serve) so'rov: cookie Secure
+  function login(req, res, remoteReq = false) {
     readBody(req, res, (body) => {
       let code;
       try { code = JSON.parse(body).code; } catch { return reply(res, 400); }
       // Yaroqli kod (128 bit, bir martalik) limiter'dan o'tadi; limiter faqat xatolarni cheklaydi
-      if (!useCode(code)) {
+      const used = useCode(code);
+      if (!used) {
         if (limited()) return reply(res, 429);
         fail();
         return reply(res, 401);
       }
       if (!token()) return reply(res, 401);
-      reply(res, 204, { "Set-Cookie": `co_owner=${cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_MAX_AGE}` });
+      // fleet kodi yoki masofaviy kirish — 12 soat; masofadan (https) — Secure. Oddiy lokal kirish — avvalgidek
+      const maxAge = used.fleet || remoteReq ? FLEET_COOKIE_MAX_AGE : COOKIE_MAX_AGE;
+      reply(res, 204, { "Set-Cookie": `co_owner=${cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${remoteReq ? "; Secure" : ""}` });
     });
   }
 
@@ -203,10 +209,14 @@ function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = P
     if (p === "/owner" || p === "/owner/code") {
       if (req.method !== "POST") { req.resume(); reply(res, 405, { Allow: "POST" }); return true; }
       const lp = port || req.socket.localPort;
-      if (!isLocalRequest(req, lp) || !isLocalOrigin(req.headers.origin, lp)) { req.resume(); reply(res, 403); return true; }
+      const local = isLocalRequest(req, lp) && isLocalOrigin(req.headers.origin, lp);
+      // masofadan faqat POST /owner (kod bilan kirish); /owner/code (token -> kod) — faqat lokal
+      const remoteReq = !local && p === "/owner" && !!remote && remote.allows(req, { needOrigin: true });
+      if (!local && !remoteReq) { req.resume(); reply(res, 403); return true; }
       // faqat JSON: boshqa saytdan "oddiy" (preflight'siz) so'rov bu yerga yetmaydi
       if (String(req.headers["content-type"] || "").trim().toLowerCase() !== "application/json") { req.resume(); reply(res, 415); return true; }
-      (p === "/owner/code" ? issue : login)(req, res);
+      if (p === "/owner/code") issue(req, res);
+      else login(req, res, remoteReq);
       return true;
     }
     // Statik fayllar (JS/CSS/modellar/vendor) cookie'siz ham beriladi — ularda maxfiy narsa yo'q
@@ -221,7 +231,9 @@ function createOwner({ file, port, now = Date.now, warn = log.warn, pageFile = P
     return false;
   }
 
-  return { handle, authed, cookieOk, headerOk, token, csp, sizes: () => ({ codes: codes.size, fails: fails.length }) };
+  // mintCode — fleet hub'ning mint_login'i uchun (server/fleet-link.js): o'sha do'kon, 60 s, bir martalik, cookie 12 soat
+  const mintCode = () => newCode(true);
+  return { handle, authed, cookieOk, headerOk, token, csp, mintCode, sizes: () => ({ codes: codes.size, fails: fails.length }) };
 }
 
 // index.js uchun. mode (config.OWNER_TOKEN): "default"/"on" — egasi tokeni yoqilgan; "off" — yo'q (false, fayl yaratilmaydi,
@@ -240,4 +252,4 @@ function setupOwner({ guest = false, mode = "default", warn = log.warn, info = l
   return owner;
 }
 
-module.exports = { createOwner, setupOwner, readToken, ensureToken, cookieFor, pageCsp, PAGE_FILE, CODE_TTL, MAX_CODES, MAX_FAILS, COOKIE_MAX_AGE };
+module.exports = { createOwner, setupOwner, readToken, ensureToken, cookieFor, pageCsp, PAGE_FILE, CODE_TTL, MAX_CODES, MAX_FAILS, COOKIE_MAX_AGE, FLEET_COOKIE_MAX_AGE };

@@ -116,6 +116,18 @@ const GUEST_AUDIT_FILE = process.env.OFFICE_GUEST_AUDIT || path.join(DATA_DIR, "
 // yo'l, DATA_DIR ichida emas (~/.cache/), shuning uchun OFFICE_DATA_DIR unga ta'sir qilmaydi
 const GUEST_SHARE_FILE = process.env.OFFICE_GUEST_SHARE_FILE || path.join(HOME, ".cache", "claude-office-guest.json");
 
+// Fleet v0 (server/fleet-link.js, docs/saas/fleet-v0.md). Hammasi sukut bo'yicha o'chiq: hubUrl va token fayli bo'lsagina
+// hub'ga ulanadi; enter — CO_FLEET_ENTER=1 (hub'ning mint_login'i); remoteOrigin + ownerLogin — masofaviy egasi kirishi
+const FLEET = {
+  hubUrl: process.env.CO_FLEET_HUB_URL || "",
+  tokenFile: process.env.CO_FLEET_TOKEN_FILE
+    || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, ".config"), "claude-office", "fleet.token"),
+  enter: process.env.CO_FLEET_ENTER === "1",
+  remoteOrigin: process.env.CO_FLEET_REMOTE_ORIGIN || "",
+  ownerLogin: process.env.CO_FLEET_OWNER_LOGIN || "",
+  tailscaleCmd: process.env.OFFICE_CMD_TAILSCALE || "tailscale",
+};
+
 // Runtime (tmux + cpanel-*) tashqi buyruq nomlari — server/index.js runtime adapteriga beradi (modullar o'qimaydi). OFFICE_CMD_* ustun; OFFICE_STATE_CMD / OFFICE_CLOSE_CMD — eski nomlar,
 // ishlashda davom etadi. Standart — hozirgi nomlar (PATH'dan, yuqorida ~/.local/bin qo'shilgan)
 const envCmd = (names, def) => names.map((n) => process.env[n]).find((v) => v) || def;
@@ -147,7 +159,7 @@ module.exports = {
   GUEST_OFFICES, GUEST_SHOW_BRANCH, parseGuestOffices,
   PUBLIC, XTERM, THREE_DIR, THREE_FILES, LOGIN_FILE,
   MODELS, MODELS_FILE, CLAUDE_DIR, NOTIF_FILE, STATE_CMD, CLOSE_CMD, OWNER_TOKEN_FILE, OWNER_TOKEN, parseOwnerToken,
-  CONFIG_DIR, DATA_DIR, PERMISSION_AUDIT_FILE, GUEST_AUDIT_FILE, GUEST_SHARE_FILE, runtime,
+  CONFIG_DIR, DATA_DIR, PERMISSION_AUDIT_FILE, GUEST_AUDIT_FILE, GUEST_SHARE_FILE, runtime, FLEET,
 };
 
 // Mehmon rejimi limitlari (Reliz B). Musbat butun son env'dan, aks holda standart qiymat
