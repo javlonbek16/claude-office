@@ -14,3 +14,14 @@ Bu O'ZGARTIRILGAN versiya (tools/assets/blender/keyboard_white.py, tools/assets/
 va orqa ulagich olib tashlangan; har bir tugma kesik piramidaga, korpus qavariq qobiqqa soddalashtirilgan (≤ 1k uchburchak);
 materiallar palitra slotlariga almashtirilgan; eni 0.40 m ga keltirilgan; gltfpack -cc (meshopt).
 Fayl: keyboardWhite.glb.
+
+Noutbuk: "macbook pro M3 16 inch 2024" — muallif jackbaeten (https://sketchfab.com/jackbaeten), Sketchfab:
+https://sketchfab.com/3d-models/macbook-pro-m3-16-inch-2024-8e34fc2b303144f78490007d91ff57c4
+Litsenziya: Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+Bu O'ZGARTIRILGAN versiya (tools/assets/blender/laptop_macbook.py, tools/assets/devices.mjs): teksturalar (tugma yozuvlari,
+ekran fon rasmi, "MacBook Pro" yozuvi) va qopqoqdagi Apple logotipi olib tashlangan; kamera, portlar, vintlar, oyoqchalar
+o'chirilgan; korpus, qopqoq va sharnir asl o'lchamlarida soddalashtirilgan plitalar sifatida qayta qurilgan, tugmalar asl
+joylashuvida tekis to'rtburchaklarga aylantirilgan (≤ 1.5k uchburchak); materiallar palitra slotlariga almashtirilgan;
+metrga keltirilgan; gltfpack -cc (meshopt).
+"Apple", "MacBook" — Apple Inc. savdo belgilari; bu model Apple bilan bog'liq emas va undan homiylik yoki ma'qullash anglatmaydi.
+Fayl: laptop.glb.

@@ -7,7 +7,9 @@ import { computeLayout, DEVICES, DESK_H, LEAD_LAPTOP, laptopAnchors, stationAnch
 
 const catalog = JSON.parse(readFileSync(new URL("../../public/models/furniture/catalog.json", import.meta.url), "utf8")).models;
 // monitor — barcha to'plamlarda bitta (layout.js MONITOR, models/devices/)
-catalog.computerScreen = JSON.parse(readFileSync(new URL("../../public/models/devices/catalog.json", import.meta.url), "utf8")).models.computerScreen;
+const devCatalog = JSON.parse(readFileSync(new URL("../../public/models/devices/catalog.json", import.meta.url), "utf8")).models;
+catalog.computerScreen = devCatalog.computerScreen;
+catalog.laptop = devCatalog.laptop;
 const EPS = 1e-3;
 
 /** Ish joyi lokal tizimidagi AABB (hamma qurilma ish joyi bilan bir xil burilgan; stul π — simmetrik bbox). */
@@ -24,7 +26,12 @@ test("qurilmalar o'lchami catalog.json (GLB) bilan bir xil", () => {
   near(DESK_H, catalog.desk.size[1], "stol balandligi");
 });
 
-test("laptop o'lchami catalog.json bilan bir xil", () => assert.deepEqual(LEAD_LAPTOP.size, catalog.laptop.size));
+test("laptop o'lchami va displeyi devices/catalog.json bilan bir xil", () => {
+  assert.deepEqual(LEAD_LAPTOP.size, catalog.laptop.size);
+  const d = catalog.laptop.display, P = LEAD_LAPTOP.panel;
+  assert.deepEqual([P.y, P.z, P.w, P.h, P.tilt], [d.center[1], d.center[2], d.w, d.h, d.tilt]);
+  near(d.center[0], 0, "displey markazda");
+});
 
 test("qurilmalar real o'lchamda (monitor ~24–27\", klaviatura, sichqoncha)", () => {
   const [mw, mh] = DEVICES.computerScreen.size, [kw, kh, kd] = DEVICES.computerKeyboard.size, [sw, , sd] = DEVICES.computerMouse.size;
@@ -125,7 +132,7 @@ test("team-lead laptopi to'liq stol ustida, xodim qarshisida; monitor/klaviatura
 
 test("team-lead anchors: qo'llar laptop klaviaturasida, touchpad, ko'z laptop displeyiga; fx ekran qopqoq bilan qiya", () => {
   const a = laptopAnchors(), L = LEAD_LAPTOP, P = L.panel, top = DESK_H + L.deck;
-  const keys = { x0: L.at[0] - 0.062, x1: L.at[0] + 0.146, z0: L.at[1] - 0.071, z1: L.at[1] + 0.025 };   // laptop.obj asosiy tugmalar bloki
+  const keys = { x0: L.at[0] - 0.1365, x1: L.at[0] + 0.1365, z0: L.at[1] - 0.0572, z1: L.at[1] + 0.0514 };   // laptop_macbook.py tugmalar bloki
   for (const k of ["kbL", "kbR"]) { assert.ok(insideXZ(a[k], keys), `${k} laptop tugmalari ustida emas`); near(a[k].y, top, `${k} balandligi`); }
   assert.ok(a.kbL.x > a.kbR.x, "chap qo'l +x, o'ng qo'l −x");
   assert.equal(a.mouse, undefined, "laptopda sichqoncha yo'q");

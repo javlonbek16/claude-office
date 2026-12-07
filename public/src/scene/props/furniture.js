@@ -62,7 +62,7 @@ async function loadParts(url) {
   return parts;
 }
 
-const COMMON = ["computerScreen", "keyboardWhite"];   // barcha paketlarda umumiy qurilmalar (commonBase)
+const COMMON = ["computerScreen", "keyboardWhite", "laptop"];   // barcha paketlarda umumiy qurilmalar (commonBase)
 
 /**
  * Mebel GLB'larini yuklaydi. Topilmagan model o'tkazib yuboriladi (sahna baribir ishlaydi).
@@ -70,7 +70,8 @@ const COMMON = ["computerScreen", "keyboardWhite"];   // barcha paketlarda umumi
  * aniqlanayotgan bo'lsa qolgan mebel parallel yuklanadi): klaviatura/sichqoncha shu yerdan, ikkalasi yoki hech biri —
  * catalog.json "set" (layout.js DEVICE_SETS kaliti) noma'lum yoki biror GLB yuklanmasa, sukut (Kenney) qurilmalari olinadi
  * (aralash to'plam qo'l kontaktini buzadi). Natija: lib.__devices — ishlatilgan to'plam kaliti.
- * commonBase — barcha paketlarda umumiy qurilmalar papkasi (COMMON: monitor — layout.js MONITOR, oq klaviatura — KEYBOARD_WHITE);
+ * commonBase — barcha paketlarda umumiy qurilmalar papkasi (COMMON: monitor — layout.js MONITOR, oq klaviatura — KEYBOARD_WHITE,
+ * noutbuk — LEAD_LAPTOP);
  * yuklanmasa boshqa mebel kabi o'tkaziladi.
  */
 export async function loadFurniture(base, onError, onProgress, devicesBase = null, commonBase = `${base}../devices/`) {

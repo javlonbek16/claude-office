@@ -1,5 +1,5 @@
 {
- "_doc": "Ish joyi umumiy qurilmalari — barcha build va paketlarda (layout.js MONITOR, KEYBOARD_WHITE; test tenglikni tekshiradi). tools/assets/build.mjs devices. size — [x, y, z] metr, pivot pastki markazda, old tomon −Z, slots — palitra slotlari (models/furniture/catalog.json palette), display — displey tekisligi.",
+ "_doc": "Ish joyi umumiy qurilmalari — barcha build va paketlarda (layout.js MONITOR, KEYBOARD_WHITE, LEAD_LAPTOP; test tenglikni tekshiradi). tools/assets/build.mjs devices. size — [x, y, z] metr, pivot pastki markazda, old tomon −Z, slots — palitra slotlari (models/furniture/catalog.json palette), display — displey tekisligi.",
  "models": {
   "computerScreen": {
    "size": [
@@ -36,6 +36,29 @@
     "white"
    ],
    "tris": 900
+  },
+  "laptop": {
+   "size": [
+    0.356,
+    0.239,
+    0.338
+   ],
+   "slots": [
+    "graphite",
+    "metalDark",
+    "screen"
+   ],
+   "tris": 432,
+   "display": {
+    "center": [
+     0,
+     0.1291,
+     0.1184
+    ],
+    "w": 0.3447,
+    "h": 0.2231,
+    "tilt": 0.3487
+   }
   }
  }
 }

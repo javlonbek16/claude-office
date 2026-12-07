@@ -3,7 +3,8 @@
 // Harness prototype/scene-dev.html (repo ildizidan `python3 -m http.server <port>`), jonli serverga ulanmaydi.
 //   node tools/qa/scene-contact.js <port> <papka> [--only=D,L,S,T,I] [--no-sheet]
 //
-//   L  laptop modeli: qopqoq/korpus bitta bo'lak yoki bo'laklar orasidagi tirqish ≤ 1 mm; displey yuzasi korpusdan ≤ 3 mm;
+//   L  laptop modeli (MacBook: korpus graphite + ramka/tugmalar metalDark, displey "screen"): bo'laklar bir-biriga tegadi (bo'lak uchidan qolganlari
+//      yuzasigacha ≤ 1 mm); displey yuzasi korpusdan ≤ 3 mm;
 //      sahnadagi har laptop o'z sirtida (stol/yig'ilish stoli balandligi ± 2 mm).
 //   D  stol qurilmalari (DEV_MODELS: monitor, klaviatura, sichqoncha, laptop): (a) model bo'laklari (har material, har bog'langan
 //      bo'lak) bir-biriga tegib turadi — bo'laklar grafi bog'langan, eng katta tirqish ≤ 2 mm (monitor paneli↔oyog'i, laptop
@@ -175,7 +176,7 @@ const HELPERS = async () => {
   const D = () => window.__scene._debug;
   const r3 = (v) => +v.toFixed(3), mm = (v) => +(v * 1000).toFixed(1);
   const cat = await (await fetch("/public/models/furniture/catalog.json")).json();
-  const lapG = await loadGLB("/public/models/furniture/laptop.glb");
+  const lapG = await loadGLB("/public/models/devices/laptop.glb");   // MacBook (desk-devices paketi)
   lapG.scene.updateMatrixWorld(true);
   // laptop qismlari model lokal tizimida: material → nuqtalar va uchburchaklar
   const parts = {};
@@ -196,8 +197,10 @@ const HELPERS = async () => {
   const tris = (P, I) => { const out = []; for (let i = 0; i < I.length; i += 3) out.push(new T.Triangle(P[I[i]], P[I[i + 1]], P[I[i + 2]])); return out; };
   const distToTris = (v, TR) => { let d = Infinity; const c = new T.Vector3(); for (const t of TR) { t.closestPointToPoint(v, c); d = Math.min(d, c.distanceTo(v)); } return d; };
   const placeM = (pl) => { const [, x, z, ry, y = 0, s = 1] = pl; return new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(s, s, s)); };
-  // displey kvadrati (aluminium, 4 verteks) — model lokal
-  const disp = parts.aluminium;
+  // MacBook (desk-devices, tools/assets/blender/laptop_macbook.py): korpus va qopqoq — graphite, ramka/tugmalar/sharnir — metalDark,
+  // displey — "screen" sloti (displey to'rtburchagi + klaviatura o'yig'i; displey — eng katta uchburchak). Model lokal tizimida.
+  const LAP_BODY = ["graphite", "metalDark"], LAP_DISPLAY = "screen";
+  const disp = parts[LAP_DISPLAY];
 
   const ROLE_COLORS = ["#F0916B", "#7aa2f7", "#9ece6a", "#e0af68", "#bb9af7", "#7dcfff", "#f7768e", "#73daca"];
   let current = [];
@@ -284,14 +287,14 @@ const HELPERS = async () => {
       cam.zoom = zz; cam.lookAt(t); cam.updateProjectionMatrix(); rig.controls.update(); window.__scene.invalidate();
     },
     laptop() {
-      const body = parts.metalDark, cs = comps(body.P, body.I);
+      const body = LAP_BODY.reduce((b, m) => { const p = parts[m], o = b.P.length; b.P.push(...p.P); b.I.push(...p.I.map((i) => i + o)); return b; }, { P: [], I: [] });
+      const cs = comps(body.P, body.I), bodyTris = tris(body.P, body.I);
       let gap = 0;
-      if (cs.length > 1) {   // har bo'lakdan qolganlarigacha eng yaqin masofa; eng kattasi — "osilib turgan" bo'lak
-        const boxes = cs.map((c) => new T.Box3().setFromPoints(c));
-        gap = Math.max(...cs.map((c, i) => Math.min(...cs.map((d, j) => (i === j ? Infinity : Math.min(...c.map((v) => Math.min(...d.map((w) => v.distanceTo(w))))))))));
-        void boxes;
+      if (cs.length > 1) {   // har bo'lak uchidan boshqa bo'laklar yuzasigacha eng yaqin masofa; eng kattasi — "osilib turgan" bo'lak
+        const own = cs.map((c) => new Set(c));
+        const triOf = bodyTris.map((t) => own.findIndex((o) => o.has(t.a) || o.has(t.b) || o.has(t.c)));
+        gap = Math.max(...cs.map((c, i) => Math.min(...c.map((v) => distToTris(v, bodyTris.filter((_, k) => triOf[k] !== i))))));
       }
-      const bodyTris = tris(body.P, body.I);
       const displayMM = disp ? mm(Math.max(...disp.P.map((v) => distToTris(v, bodyTris)))) : null;
       const L = D().layout, places = [];
       for (const pl of L.placements.filter((x) => x[0] === "laptop")) {
@@ -310,9 +313,9 @@ const HELPERS = async () => {
       }
       return { model: { parts: cs.length, gapMM: mm(gap), displayMM }, places };
     },
-    // fx kod ekrani (st.screen tekisligi) ↔ eng yaqin displey: laptop (aluminium) yoki monitor ("screen" sloti)
+    // fx kod ekrani (st.screen tekisligi) ↔ eng yaqin displey: laptop yoki monitor ("screen" sloti)
     screens() {
-      const L = D().layout, out = [], DISP = { laptop: "aluminium", computerScreen: "screen" };
+      const L = D().layout, out = [], DISP = { laptop: LAP_DISPLAY, computerScreen: "screen" };
       const quads = {}; for (const [n, mat] of Object.entries(DISP)) { const pt = devParts(n).find((x) => x.mat === mat); if (pt) quads[n] = pt; }
       L.stations.forEach((st, i) => {
         const sc = st.screen; if (!sc) return;

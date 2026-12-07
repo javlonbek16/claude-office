@@ -38,7 +38,6 @@
     "chairOffice": { "_src": "claude-chairs", "_unit": 1, "_pivot": "origin" },
     "computerKeyboard": { "_scale": [0.8, 0.6, 0.6] },
     "computerMouse": { "_scale": 0.68 },
-    "laptop": { "_scale": 0.7 },
     "pottedPlant": { "wood": "pot", "woodDark": "soil", "plant": "plantDark" },
     "plantSmall1": { "wood": "white" },
     "plantSmall2": { "wood": "white" },

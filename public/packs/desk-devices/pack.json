@@ -1,19 +1,19 @@
 {
   "id": "desk-devices",
   "kind": "props",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": {
-    "uz": "Ish joyi monitori va oq klaviatura",
-    "en": "Desk monitor and white keyboard"
+    "uz": "Ish joyi monitori, oq klaviatura va noutbuk",
+    "en": "Desk monitor, white keyboard and laptop"
   },
-  "author": "dub (dub12), Scarecrow_original",
+  "author": "dub (dub12), Scarecrow_original, jackbaeten",
   "source": "biz",
   "minPlatform": "0.1.0",
   "license": {
     "spdx": "CC-BY-4.0",
     "commercial": true,
     "file": "models/devices/LICENSE.txt",
-    "notes": "\"Dell\" — Dell Inc. savdo belgisi; logotiplar olib tashlangan, model Dell bilan bog'liq emas",
+    "notes": "\"Dell\" — Dell Inc., \"Apple\", \"MacBook\" — Apple Inc. savdo belgilari; logotiplar olib tashlangan, modellar Dell va Apple bilan bog'liq emas",
     "attribution": [
       {
         "title": "Dell P2314H 23\" LED Monitor",
@@ -28,6 +28,13 @@
         "url": "https://sketchfab.com/3d-models/keyboard-a36310c1988c4b7abaa63443fcf73b81",
         "license": "CC-BY-4.0",
         "changes": "o'zgartirilgan: teksturalar (tugma yozuvlari) va ulagich olib tashlangan; tugmalar kesik piramidaga, korpus qavariq qobiqqa soddalashtirilgan (≤1k uchburchak); palitra materiallari; eni 0.40 m (models/devices/LICENSE.txt)"
+      },
+      {
+        "title": "macbook pro M3 16 inch 2024",
+        "author": "jackbaeten",
+        "url": "https://sketchfab.com/3d-models/macbook-pro-m3-16-inch-2024-8e34fc2b303144f78490007d91ff57c4",
+        "license": "CC-BY-4.0",
+        "changes": "o'zgartirilgan: teksturalar, Apple logotipi, kamera, portlar, vintlar, oyoqchalar olib tashlangan; korpus, qopqoq va sharnir asl o'lchamlarida soddalashtirilgan plitalar, tugmalar asl joylashuvida tekis to'rtburchaklar (432 uchburchak); palitra materiallari; eni 0.3557 m (models/devices/LICENSE.txt)"
       }
     ]
   },
@@ -36,6 +43,7 @@
     "models/devices/LICENSE.txt",
     "models/devices/catalog.json",
     "models/devices/computerScreen.glb",
-    "models/devices/keyboardWhite.glb"
+    "models/devices/keyboardWhite.glb",
+    "models/devices/laptop.glb"
   ]
 }

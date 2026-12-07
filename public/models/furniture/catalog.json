@@ -150,19 +150,6 @@
    ],
    "tris": 71
   },
-  "laptop": {
-   "size": [
-    0.362,
-    0.222,
-    0.329
-   ],
-   "slots": [
-    "aluminium",
-    "graphite",
-    "metalDark"
-   ],
-   "tris": 68
-  },
   "pottedPlant": {
    "size": [
     0.416,
