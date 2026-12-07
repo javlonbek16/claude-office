@@ -36,7 +36,9 @@ LOGIN_CMD="( . $ENVFILE && node $REPO/hub/fleet/cli.js login )"
 for v in $(compgen -e); do case "$v" in OFFICE_*|CO_FLEET_*) unset "$v" ;; esac; done
 export NODE_PATH="${NODE_PATH:-$REPO/node_modules}"
 
-sb() { QA_SANDBOX_ROOT="$1" QA_TMUX_SOCK="$2" "$SANDBOX" "${@:3}"; }
+# Har noutbukda alohida ofis nomi (panelda farqlansin): socket -> cp-demo-a / cp-demo-b
+sess_of() { if [ "$1" = "$SOCK_A" ]; then echo cp-demo-a; else echo cp-demo-b; fi; }
+sb() { QA_SANDBOX_ROOT="$1" QA_TMUX_SOCK="$2" QA_SANDBOX_SESS="$(sess_of "$2")" "$SANDBOX" "${@:3}"; }
 
 # Pid haqiqatan bizniki: tirik va muhitida shu demo belgisi bor (pid qayta ishlatilgan bo'lsa tegilmaydi)
 ours() {
@@ -138,7 +140,7 @@ start_runner() {
   local root="$1" sock="$2" port="$3" enter="$4" log="$5"
   (
     cd "$REPO"
-    export QA_SANDBOX_ROOT="$root" QA_TMUX_SOCK="$sock"
+    export QA_SANDBOX_ROOT="$root" QA_TMUX_SOCK="$sock" QA_SANDBOX_SESS="$(sess_of "$sock")"
     eval "$("$SANDBOX" env)"
     export OFFICE_PORT="$port" CO_FLEET_HUB_URL="ws://127.0.0.1:$HUB_PORT/fleet/v0/runner" CO_FLEET_DEMO_ROOT="$DEMO"
     [ "$enter" = 1 ] && export CO_FLEET_ENTER=1
