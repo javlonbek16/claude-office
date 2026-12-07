@@ -2,7 +2,8 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — o'z stulida tik o'tirib uxlaydi (orqa to'g'ri, bosh egilmagan, ko'z yumuq, juda sekin nafas). Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, kneesIn, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { seatFit, kneeMaxX } from "./seat-fit.js";
 import { lookFor, personaOf, chairScaleOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
 import { diamondScale, zzzScale } from "../fx/scale.js";
@@ -502,6 +503,8 @@ function idlePose(H, e, pose, t, A, L, dirW) {
 // k — stul masshtabi (pivot — pol, o'rindiq tepasi seat.y·k): OW chanoqni o'rindiqqa qo'yadi, UBC klipi sukut stulga
 // (o'rindiq 0.458) kalibrlangan — o'rindiq qancha pastlasa shuncha tushadi.
 const sitBack = (H) => (H.sit ? -H.sit.pelvisZ + H.sit.fwd : SIT_BACK);
+// Stol ostidagi tizza bo'shlig'i — layout anchor bermasa (eski layout) sukut stol qiymatlari
+const KNEE_STUB = { front: 0.4455, drawerX: 0.177, drawerY: 0.479 };
 const sitLift = (H, seat, k = 1) => {
   const y = seat ? seat.y : 0.458;
   return H.sit ? y * k + H.sit.above - H.sit.pelvisY : SIT_LIFT - y * (1 - k);
@@ -579,9 +582,12 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
   function place(e) {
     const st = e.st;
     if (e.H) {
-      const seat = st.anchors && st.anchors.seat, k = chairK(e);
+      const A = st.anchors || {}, seat = A.seat, k = chairK(e), sz = seat ? seat.z : 0;
       const back = e.H.sit ? 0 : UBC_BACK * (seat ? seat.y : 0.458) * (1 - k);
-      e.H.model.position.z = sitBack(e.H) + (seat ? seat.z * k : 0) + SEAT_FWD - back;
+      // chanoq z (ish joyi lokal); ayol — stolga yaqinroq, stul ham shuncha oldinga (seat-fit.js; new.js chairScales orqali suradi)
+      const ow = !!e.H.sit, fit = seatFit(e.H.female, ow, k, (ow ? e.H.sit.fwd : 0) + sz * k + SEAT_FWD - back, sz, (A.knee || KNEE_STUB).front);
+      e.chairDz = fit.chairDz;
+      e.H.model.position.z = fit.pelvisZ + (ow ? -e.H.sit.pelvisZ : SIT_BACK);   // = sitBack + … (chanoq klipda ildizdan shuncha orqada)
       e.H.model.position.y = sitLift(e.H, seat, k);
       e.H.root.position.set(st.x, 0, st.z); e.H.root.rotation.y = st.ry; e.H.root.updateMatrixWorld(true);
     }
@@ -640,10 +646,11 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       H.root.traverse((o) => { if (o.isMesh) o.visible = true; });
       return { object: H.root, dispose: () => disposeHuman(H) };
     },
-    /** O'rin indeksi → stul masshtabi (faqat sukutdan farqlilari; new.js mebelni shunga qarab qayta bake qiladi). */
+    /** O'rin indeksi → [o'rin, stul masshtabi, oldinga surilish (m, ish joyi +z)] — faqat sukutdan farqlilari; new.js mebelni
+     * shunga qarab qayta bake qiladi. */
     chairScales() {
       const out = [];
-      for (const e of ents.values()) { const k = chairK(e); if (k < 1) out.push([e.seat, +k.toFixed(3)]); }
+      for (const e of ents.values()) { const k = chairK(e), dz = e.chairDz || 0; if (k < 1 || dz > 0) out.push([e.seat, +k.toFixed(3), dz]); }
       return out.sort((a, b) => a[0] - b[0]);
     },
     setShadows(on) { shadows = on; for (const e of ents.values()) if (e.H) e.H.setShadow(on); },
@@ -761,6 +768,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           H.setLod(lod);
           updateAnim(H, dt);
           H.root.updateMatrixWorld(true);
+          if (H.female) kneesIn(H, kneeMaxX(((e.st.anchors && e.st.anchors.knee) || KNEE_STUB).drawerX));   // tizza tortmaga kirmasin
           plantFeet(H);          // OW: bo'y farqi — taglik polda (UBC'da ankleH yo'q, o'zgarmaydi)
           const r = H.root;
           const L = (x, y, z) => r.localToWorld(_v.set(x, y, z)).clone();
