@@ -131,7 +131,9 @@ if (what === "all" || what === "devices") {
 }
 
 // Real mocap kliplari (UBC skeletida, tools/assets/blender/mocap_retarget.py natijasi) — alohida paket (rohr-mocap):
-// litsenziyasi CC0 emas, shuning uchun anims.glb'ga qo'shilmaydi. -ac: o'zgarmas treklar (chanoq/oyoq, translation) saqlanadi.
+// litsenziyasi CC0 emas, shuning uchun anims.glb'ga qo'shilmaydi. Xom src/mocap/ repoda yo'q (.gitignore) —
+// ~/Desktop/claude-office-assets/mocap/typing.glb dan nusxa oling yoki mocap_retarget.py bilan qayta yarating.
+// -ac: o'zgarmas treklar (chanoq/oyoq, translation) saqlanadi.
 if (what === "all" || what === "mocap") {
   const dst = join(ROOT, "public/models/mocap");
   mkdirSync(dst, { recursive: true });

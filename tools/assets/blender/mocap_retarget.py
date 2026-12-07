@@ -3,6 +3,7 @@
 #   blender -b --disable-autoexec --factory-startup --python tools/assets/blender/mocap_retarget.py -- \
 #     <17_Seated_Typing_ue5.fbx> tools/assets/src/humans/anims.glb tools/assets/src/mocap/typing.glb \
 #     Sitting_Typing:61:661 Sitting_Mouse:1061:1381
+# Natija (src/mocap/typing.glb) ham repoga kirmaydi (.gitignore); asl nusxa ~/Desktop/claude-office-assets/mocap/.
 # Keyin: node tools/assets/build.mjs mocap → public/models/mocap/typing.glb (gltfpack).
 # Tananing yuqori qismi (umurtqa..barmoqlar) mocap'dan: dunyo tizimida tinch pozaga nisbatan burilish, tinch poza suyak
 # yo'nalishlari bo'yicha moslangan, yuz +Z ga (glTF) burilgan. Pastki qism (root, chanoq, oyoqlar) va barcha
