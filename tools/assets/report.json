@@ -550,5 +550,17 @@
     "clips": []
    }
   }
+ },
+ "mocap": {
+  "files": {
+   "typing.glb": {
+    "bytes": 114268,
+    "tris": {},
+    "clips": [
+     "Sitting_Typing",
+     "Sitting_Mouse"
+    ]
+   }
+  }
  }
 }

@@ -56,6 +56,8 @@ export function createScene(container, opts = {}) {
   const humansBase = opts.humansBase ?? `${assetsBase}humans/`;
   const packRoot = opts.packRoot ?? `${assetsBase}../`;   // public/ ildizi: pack.json yo'llari (base, files) shunga nisbatan
   const packsBase = opts.packsBase ?? `${packRoot}packs/`;
+  // real mocap yozish/sichqoncha kliplari (rohr-mocap paketi); opts.mocapUrl === false — o'chirilgan (eski engashib yozish)
+  const mocapUrl = opts.mocapUrl === false ? undefined : opts.mocapUrl ?? `${packRoot}models/mocap/typing.glb`;
   let activePack = null;                               // faol personaj paketi manifesti (loadPeople)
   const labelLayer = opts.labelLayer || null;
   const motion = opts.reducedMotion ? 0 : 1;
@@ -275,12 +277,12 @@ export function createScene(container, opts = {}) {
       try {
         // OW kodi dinamik: faqat shu paket faol bo'lganda yuklanadi, tijoriy build'da fayl yo'q (build.sh --commercial)
         const { loadOWKits, OW_FILES } = await import("./characters/humans-ow.js");
-        const kit = await loadOWKits(list(opts.owUrl, OW_FILES.male), list(opts.owFemaleUrl, OW_FILES.female), (l, t) => progress("humans", l, t));
+        const kit = await loadOWKits(list(opts.owUrl, OW_FILES.male), list(opts.owFemaleUrl, OW_FILES.female), (l, t) => progress("humans", l, t), { mocap: mocapUrl });
         setPack(m);
         return kit;
       } catch (err) { console.warn(`[scene] '${m.id}' personaj paketi yuklanmadi — sukut (UBC)`, err); }
     }
-    const kit = await loadHumanKit(opts.humansBase ?? (m && m.loader === "ubc" ? packRoot + m.base : humansBase), (loaded, total) => progress("humans", loaded, total));
+    const kit = await loadHumanKit(opts.humansBase ?? (m && m.loader === "ubc" ? packRoot + m.base : humansBase), (loaded, total) => progress("humans", loaded, total), { mocap: mocapUrl });
     setPack(m && m.loader === "ubc" ? m : await fetchPack(DEFAULT_PACK));
     return kit;
   }
