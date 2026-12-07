@@ -1,0 +1,121 @@
+/* Fleet v0 panel. Rang/o'lcham faqat tokens.css (--co-*) orqali. */
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--co-bg-app);
+  color: var(--co-text);
+  font: var(--co-text-body);
+  font-feature-settings: var(--co-font-features);
+  -webkit-font-smoothing: antialiased;
+}
+code { font: var(--co-text-mono-sm); color: var(--co-text-strong); background: var(--co-surface-3); padding: 0 var(--co-space-2); border-radius: var(--co-radius-xs); }
+
+/* ── Yuqori panel ── */
+.fl-top {
+  display: flex; align-items: center; gap: var(--co-space-5);
+  padding: var(--co-space-5) var(--co-space-8);
+  border-bottom: 1px solid var(--co-divider);
+  background: var(--co-surface-1);
+}
+.fl-title { margin: 0; font: var(--co-text-title); color: var(--co-text-strong); }
+.fl-sync { margin-left: auto; font: var(--co-text-caption); color: var(--co-text-muted); }
+.fl-sync--bad { color: var(--co-waiting); }
+
+main { padding: var(--co-space-8); max-width: 1280px; margin: 0 auto; }
+.fl-muted { color: var(--co-text-muted); }
+
+/* ── Tugmalar ── */
+.fl-btn {
+  font: var(--co-text-body-strong);
+  border: 1px solid transparent; border-radius: var(--co-radius-sm);
+  padding: var(--co-space-3) var(--co-space-6);
+  cursor: pointer; white-space: nowrap;
+}
+.fl-btn:focus-visible, .fl-input:focus-visible, .fl-banner__link:focus-visible { outline: none; box-shadow: var(--co-focus-ring); }
+.fl-btn--primary { background: var(--co-accent); color: var(--co-text-on-accent); }
+.fl-btn--primary:hover:not(:disabled) { background: var(--co-accent-hover); }
+.fl-btn--primary:active:not(:disabled) { background: var(--co-accent-press); }
+.fl-btn--ghost { background: transparent; color: var(--co-text); border-color: var(--co-border-strong); }
+.fl-btn--ghost:hover { background: var(--co-surface-hover); }
+.fl-btn--sm { font: var(--co-text-caption); padding: var(--co-space-2) var(--co-space-5); }
+.fl-btn:disabled { background: var(--co-surface-3); color: var(--co-text-disabled); cursor: not-allowed; }
+
+/* ── Login ── */
+.fl-login {
+  max-width: 420px; margin: var(--co-space-11) auto;
+  padding: var(--co-space-8);
+  background: var(--co-surface-1); border: 1px solid var(--co-border); border-radius: var(--co-radius-lg);
+}
+.fl-login__title { margin: 0 0 var(--co-space-4); font: var(--co-text-display); color: var(--co-text-strong); }
+.fl-login form { display: flex; flex-direction: column; gap: var(--co-space-4); margin-top: var(--co-space-6); }
+.fl-label { font: var(--co-text-caption); color: var(--co-text-muted); }
+.fl-input {
+  font: var(--co-text-mono); color: var(--co-text-strong);
+  background: var(--co-surface-3); border: 1px solid var(--co-border-strong); border-radius: var(--co-radius-sm);
+  padding: var(--co-space-4) var(--co-space-5);
+}
+.fl-error { margin: 0; color: var(--co-error); font: var(--co-text-small); }
+
+/* ── Xabar banneri ── */
+.fl-banner {
+  margin: 0 0 var(--co-space-6); padding: var(--co-space-4) var(--co-space-6);
+  border-radius: var(--co-radius-sm); border: 1px solid; font: var(--co-text-small);
+}
+.fl-banner--error { background: var(--co-error-soft); border-color: var(--co-error-line); color: var(--co-text-strong); }
+.fl-banner--warn  { background: var(--co-waiting-soft); border-color: var(--co-waiting-line); color: var(--co-text-strong); }
+.fl-banner--ok    { background: var(--co-busy-soft); border-color: var(--co-busy-line); color: var(--co-text-strong); }
+.fl-banner__link { color: var(--co-accent-text); font-weight: 600; border-radius: var(--co-radius-xs); }
+
+/* ── Qurilma kartalari ── */
+.fl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--co-space-6); }
+.fl-card {
+  background: var(--co-surface-1); border: 1px solid var(--co-border); border-radius: var(--co-radius-md);
+  padding: var(--co-space-6);
+}
+.fl-card--off { opacity: 0.72; }
+.fl-card__head { display: flex; align-items: center; gap: var(--co-space-4); }
+.fl-card__name { margin: 0; font: var(--co-text-heading); color: var(--co-text-strong); overflow-wrap: anywhere; }
+.fl-card__meta { margin: var(--co-space-2) 0 var(--co-space-5); font: var(--co-text-caption); color: var(--co-text-muted); }
+.fl-card__empty { margin: 0; font: var(--co-text-small); }
+
+.fl-dot { width: 8px; height: 8px; border-radius: var(--co-radius-pill); background: currentColor; flex: none; }
+.fl-pill {
+  margin-left: auto; display: inline-flex; align-items: center; gap: var(--co-space-3);
+  padding: var(--co-space-1) var(--co-space-4); border-radius: var(--co-radius-pill);
+  font: var(--co-text-caption); border: 1px solid;
+}
+.fl-pill--on  { color: var(--co-busy); background: var(--co-busy-soft); border-color: var(--co-busy-line); }
+.fl-pill--off { color: var(--co-off); background: var(--co-off-soft); border-color: var(--co-off-line); }
+
+/* ── Ofislar ── */
+.fl-offices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--co-space-4); }
+.fl-office { background: var(--co-surface-2); border: 1px solid var(--co-border); border-radius: var(--co-radius-sm); padding: var(--co-space-5); }
+.fl-office__head { display: flex; align-items: center; gap: var(--co-space-5); }
+.fl-office__title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fl-office__name { font: var(--co-text-body-strong); color: var(--co-text-strong); overflow-wrap: anywhere; }
+.fl-office__sum { font: var(--co-text-caption); color: var(--co-text-muted); }
+
+.fl-agents { list-style: none; margin: var(--co-space-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--co-space-3); }
+.fl-agent {
+  display: inline-flex; align-items: center; gap: var(--co-space-3);
+  padding: var(--co-space-1) var(--co-space-4); border-radius: var(--co-radius-pill);
+  font: var(--co-text-caption); color: var(--co-text); border: 1px solid; max-width: 100%;
+}
+.fl-agent__role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-agent--busy    { background: var(--co-busy-soft);    border-color: var(--co-busy-line); }
+.fl-agent--waiting { background: var(--co-waiting-soft); border-color: var(--co-waiting-line); }
+.fl-agent--idle    { background: var(--co-idle-soft);    border-color: var(--co-idle-line); }
+.fl-agent--off     { background: var(--co-off-soft);     border-color: var(--co-off-line); color: var(--co-text-muted); }
+.fl-agent--busy .fl-dot    { color: var(--co-busy); }
+.fl-agent--waiting .fl-dot { color: var(--co-waiting); }
+.fl-agent--idle .fl-dot    { color: var(--co-idle); }
+.fl-agent--off .fl-dot     { color: var(--co-off); }
+
+@media (max-width: 560px) {
+  main, .fl-top { padding-left: var(--co-space-5); padding-right: var(--co-space-5); }
+  .fl-grid { grid-template-columns: 1fr; }
+}

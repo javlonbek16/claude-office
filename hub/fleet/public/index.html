@@ -3,14 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>Fleet — claude-office</title>
-  <!-- Vaqtinchalik sahifa: haqiqiy panelni frontend yozadi (/fleet/app.js, /fleet/style.css). Inline skript yo'q (CSP). -->
+  <!-- CSP: default-src 'self' — inline skript va inline stil yo'q. -->
+  <link rel="icon" href="/fleet/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fleet/tokens.css">
+  <link rel="stylesheet" href="/fleet/style.css">
   <script src="/fleet/app.js" defer></script>
 </head>
 <body>
+  <header class="fl-top">
+    <h1 class="fl-title">Fleet</h1>
+    <span class="fl-sync" id="sync" hidden></span>
+    <button type="button" class="fl-btn fl-btn--ghost" id="logout" hidden>Chiqish</button>
+  </header>
+
   <main id="app">
-    <h1>Fleet</h1>
-    <p>Panel tayyorlanmoqda.</p>
+    <p class="fl-muted" id="boot">Yuklanmoqda…</p>
+
+    <section class="fl-login" id="login" hidden>
+      <h2 class="fl-login__title">Panelga kirish</h2>
+      <p class="fl-muted">Hub kompyuterida <code>node hub/fleet/cli.js login</code> buyrug'i bergan bir martalik kodni kiriting (60 s amal qiladi).</p>
+      <form id="login-form" autocomplete="off" novalidate>
+        <label class="fl-label" for="code">Kod</label>
+        <input class="fl-input" id="code" name="code" type="text" spellcheck="false" maxlength="128" required>
+        <button type="submit" class="fl-btn fl-btn--primary" id="login-btn">Kirish</button>
+        <p class="fl-error" id="login-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section id="panel" hidden>
+      <p class="fl-banner" id="notice" role="status" hidden></p>
+      <p class="fl-muted" id="empty" hidden>Hali qurilma qo'shilmagan. <code>node hub/fleet/cli.js add &lt;nom&gt;</code> bilan qo'shing.</p>
+      <div class="fl-grid" id="devices"></div>
+    </section>
   </main>
 </body>
 </html>
