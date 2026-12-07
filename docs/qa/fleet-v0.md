@@ -12,12 +12,12 @@
 |---|---|
 | Integratsiya worktree | `git worktree add --detach /tmp/qa-fleet main` → 4 branch'ni ketma-ket `git merge --no-commit` (decisions.md ziddiyati — ikkala qator qoladi), node_modules symlink (`[ -e node_modules ] \|\| ln -s ...`) |
 | Hub | 127.0.0.1:**7845**, HOME=`/tmp/qa-fl/hub-home` (registry, admin token, audit log shu yerda) |
-| Runner A | 127.0.0.1:**7846**, HOME=`/tmp/qa-fl/a-home`, `QA_SANDBOX_ROOT=/tmp/qa-fl/a` `QA_TMUX_SOCK=qafla`, `CO_FLEET_ENTER=1` |
-| Runner B | 127.0.0.1:**7847**, HOME=`/tmp/qa-fl/b-home`, `QA_SANDBOX_ROOT=/tmp/qa-fl/b` `QA_TMUX_SOCK=qaflb`, `CO_FLEET_ENTER` yo'q (sukut) |
+| Runner A | 127.0.0.1:**7850**, HOME=`/tmp/qa-fl/a-home`, `QA_SANDBOX_ROOT=/tmp/qa-fl/a` `QA_TMUX_SOCK=qafla`, `CO_FLEET_ENTER=1` |
+| Runner B | 127.0.0.1:**7851**, HOME=`/tmp/qa-fl/b-home`, `QA_SANDBOX_ROOT=/tmp/qa-fl/b` `QA_TMUX_SOCK=qaflb`, `CO_FLEET_ENTER` yo'q (sukut) |
 | Soxta hub | 127.0.0.1:7845 o'rniga (hub to'xtatilgan holda) — har kadrni faylga yozadigan kichik WS server (G8 tekshiruvi uchun) |
 | Brauzer | `/usr/bin/google-chrome` headless, bir vaqtda bitta; `tools/qa/ws-guard.js` har skriptda |
 
-- Portlar boshqalar bilan to'qnashishi mumkin (07.12 da 7846/7847 da TA-2 statik serveri turgan, 05.12 da 7845 — DB-engineer'ning PG'si). Har ishga tushirishdan oldin `ss -ltnp | grep -E ':784[5-7]'`; band bo'lsa egasiga yoziladi, o'ldirilmaydi.
+- Portlar: hub 7845, runner'lar 7850/7851 (`docs/saas/fleet-v0.md` §5, main 01d6c81; 7846/7847 — TA-2 statik serverlari, tegilmaydi). 7845 avval DB-engineer PG'si bo'lgan. Har ishga tushirishdan oldin `ss -ltnp | grep -E ':(7845|785[01])'`; band bo'lsa egasiga yoziladi, o'ldirilmaydi.
 - 7788/7799 va Funnel portlari (443, 3200, 3410, 3500, 3600, 7890, 8443, 10000) — tegilmaydi. Runner'lar faqat sandbox tmux socket'ini ko'radi: jonli `cp-*` ofislariga hech narsa yozilmaydi.
 - Ikkala runner versiyasi bir xil bo'lsa (bitta package.json), "versiya to'g'ri" = har birida `package.json` versiyasi. Farqni ko'rish uchun B runner'ni boshqa versiya bilan yurgizish imkoni bo'lsa (env/override), u ham tekshiriladi.
 
@@ -93,7 +93,7 @@ Hammasi sandbox'da, Tailscale header'lari curl/soxta so'rov bilan qo'lda qo'yila
 
 | ID | Holat | Kutilgan natija |
 |---|---|---|
-| FL-H1 [S] | `cli.js add --enter-url` ga `javascript:`, `http://evil.com`, `https://user@x.ts.net`, `http://10.0.0.5:7846` | rad; faqat `https://*.ts.net[:port]` yoki `http://127.0.0.1\|localhost:port` |
+| FL-H1 [S] | `cli.js add --enter-url` ga `javascript:`, `http://evil.com`, `https://user@x.ts.net`, `http://10.0.0.5:7850` | rad; faqat `https://*.ts.net[:port]` yoki `http://127.0.0.1\|localhost:port` |
 | FL-H2 [S] | Runner `hello` da `enterUrl` yuboradi (soxta runner) | hub e'tiborsiz qoldiradi, "Kirish" URL'i faqat reyestrdagi qiymat |
 | FL-H3 [S] | Ofis nomida `"><img onerror>`, `?`, `#`, `&`, bo'shliq | panelda matn sifatida (textContent), URL'da `encodeURIComponent`; yangi tab `noopener` |
 | FL-H4 [S] | `CO_FLEET_REMOTE_ORIGIN` bor: `Tailscale-Funnel-Request` bilan; `Tailscale-User-Login` siz; boshqa login; boshqa Host/Origin; `CO_FLEET_OWNER_LOGIN` yo'q; mehmon rejimi yoki 0.0.0.0 | hammasi 403 yoki bayroq ishga tushmaydi; masofadan `POST /owner/code` — 403 |
