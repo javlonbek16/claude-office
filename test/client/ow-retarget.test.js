@@ -98,3 +98,37 @@ test("ko'rinish variatsiyasi: seed bo'yicha barqaror, teri asosdan uzoq tonga o'
   assert.ok(seen.size >= 6, "variantlar yetarli");
   assert.deepEqual(owVariation({}, 5).skinK.toArray(), [1, 1, 1], "atlas o'qilmasa variatsiya o'chadi");
 });
+
+test("retargetMocap: yuqori tana dunyo burilishi manbadagidek (tinch pozaga nisbatan), pastki qism — asos klipi 0-kadri", async () => {
+  const { sampleMocap, retargetMocap } = await import("../../public/src/scene/characters/humans-ow.js");
+  const A = rig([Q(0, 0, 0), Q(0, 0, 0), Q(0, 0, 0)]);
+  A.traverse((o) => { if (o.isBone && o.name === "spine_01") o.name = "spine_02"; });        // UPPER: spine_02, Head
+  const B = rig([Q(0.05, 0, 0), Q(0.3, 0.2, 0), Q(-0.33, 0, 0.4)]);
+  B.traverse((o) => { if (o.isBone && o.name === "spine_01") o.name = "spine_02"; });
+  const lean = Q(0.25, 0, 0), times = [0, 1];
+  const src = { scene: A, animations: [new THREE.AnimationClip("Sitting_Typing", 1, [
+    new THREE.QuaternionKeyframeTrack("spine_02.quaternion", times, [...lean.toArray(), ...Q(0.35, 0, 0).toArray()]),
+  ])] };
+  const pelvisPose = Q(-0.2, 0, 0);
+  const base = new THREE.AnimationClip("own", 2, [
+    new THREE.QuaternionKeyframeTrack("pelvis.quaternion", [0, 2], [...pelvisPose.toArray(), ...Q(0.4, 0, 0).toArray()]),
+    new THREE.VectorKeyframeTrack("pelvis.position", [0], [0, 0.6, 0]),
+  ]);
+  const S = sampleMocap(src);
+  const out = retargetMocap(S, { scene: B, clips: [base] });
+  assert.ok(out.Sitting_Typing);
+  const c = out.Sitting_Typing, names = c.tracks.map((t) => t.name);
+  assert.ok(names.includes("spine_02.quaternion") && names.includes("Head.quaternion") && names.includes("pelvis.position"));
+  const pel = c.tracks.find((t) => t.name === "pelvis.quaternion");
+  assert.deepEqual([...pel.values.slice(4)], [...pel.values.slice(0, 4)], "pastki qism o'zgarmas (0-kadr)");
+  // B'da klipni qo'yib, spine_02 dunyo burilishi / tinch = manbadagi (A) bilan bir xil
+  const restW = (root, n) => { root.updateMatrixWorld(true); return root.getObjectByName(n).getWorldQuaternion(new THREE.Quaternion()); };
+  const RA = restW(A, "spine_02"), RB = restW(B, "spine_02");
+  for (const t of [0, 1]) {
+    const mB = new THREE.AnimationMixer(B), aB = mB.clipAction(c).play(); aB.time = t; mB.update(0);
+    const mA = new THREE.AnimationMixer(A), aA = mA.clipAction(src.animations[0]).play(); aA.time = t; mA.update(0);
+    const dA = restW(A, "spine_02").multiply(RA.clone().invert()), dB = restW(B, "spine_02").multiply(RB.clone().invert());
+    assert.ok(Math.abs(Math.abs(dA.dot(dB)) - 1) < 1e-4, `t=${t}: dunyo deformatsiyasi bir xil`);
+    mA.stopAllAction(); mB.stopAllAction();
+  }
+});

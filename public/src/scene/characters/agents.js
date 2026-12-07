@@ -585,7 +585,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
       const A = st.anchors || {}, seat = A.seat, k = chairK(e), sz = seat ? seat.z : 0;
       const back = e.H.sit ? 0 : UBC_BACK * (seat ? seat.y : 0.458) * (1 - k);
       // chanoq z (ish joyi lokal); ayol — stolga yaqinroq, stul ham shuncha oldinga (seat-fit.js; new.js chairScales orqali suradi)
-      const ow = !!e.H.sit, fit = seatFit(e.H.female, ow, k, (ow ? e.H.sit.fwd : 0) + sz * k + SEAT_FWD - back, sz, (A.knee || KNEE_STUB).front);
+      const ow = !!e.H.sit, fit = seatFit(e.H.female, ow, k, (ow ? e.H.sit.fwd : 0) + sz * k + SEAT_FWD - back, sz, (A.knee || KNEE_STUB).front, !!e.H.mocap);
       e.chairDz = fit.chairDz;
       e.H.model.position.z = fit.pelvisZ + (ow ? -e.H.sit.pelvisZ : SIT_BACK);   // = sitBack + … (chanoq klipda ildizdan shuncha orqada)
       e.H.model.position.y = sitLift(e.H, seat, k);
