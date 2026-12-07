@@ -69,7 +69,7 @@ function link(hub, dir, opts = {}) {
   const notes = [];
   const l = createFleetLink({
     hubUrl: hub.url, tokenFile: tokenFile(dir), runnerVersion: "0.1.0", poller: opts.poller || fakePoller(STATES),
-    owner: { mintCode: () => "c".repeat(32) }, notify: (x) => notes.push(x), backoff: () => 100, dupHold: 150, tokenCheck: 50,
+    owner: { mintCode: () => "c".repeat(32) }, notify: (x) => notes.push(x), backoff: () => 100, dupHold: 150, tokenCheck: 50, revokedRetry: 60000,
     warn: (s) => logs.push(String(s)), info: (s) => logs.push(String(s)), ...opts,
   });
   return { l, logs, notes };
@@ -240,13 +240,13 @@ test("4409: dupHold tugamaguncha qayta urinmaydi", async () => {
   } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("401 va 4401: token fayli o'zgarmaguncha qayta urinmaydi (bitta warn), o'zgarsa ulanadi", async () => {
+test("401 va 4401: revokedRetry gacha qayta urinmaydi (bitta warn), token fayli o'zgarsa darhol ulanadi", async () => {
   const dir = tmp();
   let reject = true;
   const hub = await startHub({ verify: (_info, cb) => (reject ? cb(false, 401) : cb(true)) });
   const { l, logs } = link(hub, dir);
   const tok = () => crypto.randomBytes(32).toString("base64url");
-  const stopWarns = () => logs.filter((s) => /almashtirilguncha/.test(s)).length;
+  const stopWarns = () => logs.filter((s) => /almashtirilsa darhol/.test(s)).length;
   try {
     l.start();
     await until(() => stopWarns() === 1);
@@ -267,6 +267,35 @@ test("401 va 4401: token fayli o'zgarmaguncha qayta urinmaydi (bitta warn), o'zg
     await until(() => hub.conns.length === 2);
     await until(() => hub.frames.filter((f) => f.m.t === "hello").length === 2);
   } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("401/403: har revokedRetry da bitta urinish, warn faqat birinchi marta", async () => {
+  for (const status of [401, 403]) {
+    const dir = tmp();
+    const at = [];
+    const hub = await startHub({ verify: (_info, cb) => { at.push(Date.now()); cb(false, status); } });
+    const { l, logs } = link(hub, dir, { revokedRetry: 250 });
+    try {
+      l.start();
+      await until(() => at.length >= 3, 3000);
+      for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 200, `${status}: urinishlar oralig'i ${at[i] - at[i - 1]} ms`);
+      assert.strictEqual(logs.filter((s) => /almashtirilsa darhol/.test(s)).length, 1, `${status}: warn bir marta`);
+    } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test("503 va 421: oddiy backoff bilan tez qayta urinadi, revokedRetry qo'llanmaydi", async () => {
+  for (const status of [503, 421]) {
+    const dir = tmp();
+    let n = 0;
+    const hub = await startHub({ verify: (_info, cb) => { n++; cb(false, status); } });
+    const { l, logs } = link(hub, dir);
+    try {
+      l.start();
+      await until(() => n >= 3, 2000);
+      assert.ok(!logs.some((s) => /almashtirilsa darhol/.test(s)), `${status}: token xatosi deb ko'rilmaydi`);
+    } finally { l.stop(); await hub.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  }
 });
 
 test("backoff: 1 s dan 60 s gacha eksponensial, jitter [base/2, base]", () => {
