@@ -376,6 +376,41 @@ function browMaterial(m, geo) {
   m.customProgramCacheKey = () => FACE_KEY + "-brow";
   return m;
 }
+/**
+ * UBC boshi: ko'z ostidan yonoqqa tushgan tik och chiziqlar ("ko'z yoshi" izi). Sabab — pastki qovoq chetidagi cho'qqilar
+ * normali ko'z kosasi ichiga (yuqoriga) qaragan, ular esa yonoqqa uzun ingichka uchburchaklar bilan ulangan: shu normal
+ * yonoq bo'ylab interpolyatsiya qilinib, qo'shni uchburchak (oddiy yonoq normali) bilan chegarada keskin chiziq beradi
+ * (tekstura, normal xarita va soyada chiziq yo'q). Pastki qovoq chetidagi (ko'z markazi ostida, normali yuqoriga og'gan)
+ * cho'qqilar normali ularning pastdagi (yonoq) uchburchaklari normallarining maydon og'irlikdagi o'rtachasiga almashtiriladi.
+ * Kosa ichi ko'z olmasi ortida qoladi; yuzning qolgan qismi o'zgarmaydi. eyeC: (markaz y, radius, |x| markaz). Bir marta.
+ * @returns almashtirilgan cho'qqilar soni
+ */
+export function fixLowerRimNormals(geo, eyeC) {
+  if (geo.userData.rimFixed !== undefined) return geo.userData.rimFixed;
+  const p = geo.attributes.position, n = geo.attributes.normal, ix = geo.index;
+  if (!n || !ix || !eyeC) return (geo.userData.rimFixed = 0);
+  const cy = eyeC.x, r = eyeC.y, cx = eyeC.z;
+  const rim = (i) => p.getZ(i) > 0 && n.getY(i) > RIM_NY && Math.abs(Math.abs(p.getX(i)) - cx) < 1.5 * r &&
+    p.getY(i) < cy - 0.2 * r && p.getY(i) > cy - 1.4 * r;
+  const acc = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3();
+  for (let t = 0; t < ix.count; t += 3) {
+    const v = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+    if (!v.some(rim)) continue;
+    a.fromBufferAttribute(p, v[0]); b.fromBufferAttribute(p, v[1]); c.fromBufferAttribute(p, v[2]);
+    f.subVectors(c, b).cross(a.clone().sub(b));                    // uzunligi = 2 × maydon
+    if (f.y > 0) continue;                                         // kosa ichidagi (yuqoriga qaragan) yuzalar hisobga kirmaydi
+    for (const i of v) if (rim(i)) (acc.get(i) || acc.set(i, new THREE.Vector3()).get(i)).add(f);
+  }
+  let fixed = 0;
+  for (const [i, w] of acc) {
+    if (w.lengthSq() < 1e-20) continue;
+    w.normalize();
+    n.setXYZ(i, w.x, w.y, w.z); fixed++;
+  }
+  if (fixed) n.needsUpdate = true;
+  return (geo.userData.rimFixed = fixed);
+}
+const RIM_NY = 0.05;   // normal y shundan katta — kosa ichiga qaragan (yonoq normali ~0 yoki manfiy)
 /** Qosh mesh'idagi kipriklarni belgilaydi (aLash = 1): bog'langan bo'lak o'rtacha y'i ko'z markazi + 0.7 r dan past bo'lsa.
  *  Bo'laklar — uchburchaklar va bir xil pozitsiyali cho'qqilar (UV choki) bo'yicha. Geometriya kit'da umumiy — bir marta. */
 export function lashAttr(geo, eyeY, eyeR) {
@@ -445,6 +480,7 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
   });
   const eyeM = face.eye && lod0.find((o) => o.material.userData.face === face.eye);
   const browM = face.brow && lod0.find((o) => o.material.userData.face === face.brow);
+  if (eyeM && body) fixLowerRimNormals(body.geometry, eyeM.material.userData.eyeC);
   if (eyeM && browM) {                          // kipriklar qovoq bilan yumiladi
     const c = eyeM.material.userData.eyeC;
     lashAttr(browM.geometry, c.x, c.y);
