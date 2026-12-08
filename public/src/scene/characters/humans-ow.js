@@ -64,7 +64,37 @@ export async function loadOWKit(url) {
     return k;
   });
   const step = partStep(scene);
-  return { scene, clips, report, lod1, partStep: step, height: bindHeight(scene), ref: partRefs(scene, step) };
+  return { scene, clips, report, lod1, partStep: step, height: bindHeight(scene), ref: partRefs(scene, step), blinkGain: blinkGain(scene) };
+}
+
+/**
+ * eyeBlink=1 qovoqni to'liq yumadimi: OW3/OW6 morph'lari OW2 boshidan ko'chirilgan — OW6 ko'zi kattaroq, 1 da ~3 mm tirqish
+ * qoladi (ko'z oqi ko'rinadi). Yuqori qovoq chekkasi (eng ko'p pastga siljiydigan cho'qqi) va uning ostidagi pastki qovoq
+ * chekkasi (yuqoriga siljiydigan — qimirlamaydigan ko'z olmasi emas, eng tepadagisi) qaysi t da uchrashadi — shu t (+4 % ustma-ust) qaytadi, [1, 1.35].
+ * Pozitsiya va morph bir xil (kvantlangan) fazoda — nisbat masshtabga bog'liq emas. Morph yo'q bo'lsa 1.
+ */
+export function blinkGain(scene) {
+  let m = null;
+  scene.traverse((o) => { if (o.isMesh && o.morphTargetDictionary && !m) m = o; });
+  const k = m ? m.morphTargetDictionary.eyeBlinkLeft : undefined, a = k !== undefined && m.geometry.morphAttributes.position?.[k];
+  if (!a) return 1;
+  const p = m.geometry.attributes.position;
+  let u = -1, ud = 0, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < a.count; i++) {
+    y0 = Math.min(y0, p.getY(i)); y1 = Math.max(y1, p.getY(i));
+    const dy = a.getY(i), d = Math.hypot(a.getX(i), dy, a.getZ(i));
+    if (dy < 0 && d > ud) { ud = d; u = i; }
+  }
+  if (u < 0) return 1;
+  const tol = 0.012 * (y1 - y0), ux = p.getX(u), uy = p.getY(u), uz = p.getZ(u), udy = a.getY(u);
+  let l = -1;
+  for (let i = 0; i < a.count; i++) {
+    if (a.getY(i) < -0.05 * udy || Math.abs(p.getX(i) - ux) > tol || p.getY(i) >= uy || p.getZ(i) < uz - 2 * tol) continue;
+    if (l < 0 || p.getY(i) > p.getY(l)) l = i;
+  }
+  if (l < 0) return 1;
+  const t = (uy - p.getY(l)) / (a.getY(l) - udy);
+  return Number.isFinite(t) ? THREE.MathUtils.clamp(t * 1.04, 1, 1.35) : 1;
 }
 
 /**
@@ -230,7 +260,7 @@ export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
   model.scale.setScalar((OW_HEIGHT[female ? "female" : "male"] / (ow.height || 1.85)) * (look.height || 1));
   model.updateMatrixWorld(true);
   const ankleH = ankleHeight(model, bones, lod0);
-  const H = { kind: "ow", root, model, bones, body: head, female, shirt: new THREE.Color(shirt), mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0, ankleH };
+  const H = { kind: "ow", root, model, bones, body: head, female, blinkGain: ow.blinkGain || 1, shirt: new THREE.Color(shirt), mixer: new THREE.AnimationMixer(model), actions: {}, cur: null, lod: 0, ankleH };
   // bitta klip (stulda yozish) — agents.js nomlari bilan
   const clip = ow.clips[0];
   if (clip) for (const n of ["Sitting_Idle_Loop", "Sitting_Talking_Loop", "Sitting_Typing"]) H.actions[n] = H.mixer.clipAction(clip);
@@ -248,10 +278,10 @@ export function makeHumanOW(ow, look, shirt, cloth, female = false, seed = 0) {
     lod0.forEach((m) => (m.visible = !l));
     lod1.forEach((m) => (m.visible = !!l));
   };
-  // lid 0..1, brow/browIn metrda (UBC shader shkalasi, ±0.004 atrofida) → ARKit 0..1
+  // lid 0..1 (× blinkGain — asos ko'zi 1 da to'liq yumilmasa), brow/browIn metrda (UBC shader shkalasi, ±0.004 atrofida) → ARKit 0..1
   const set = (name, v) => { for (const m of morphs) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
   H.setFace = (lid, brow = 0, browIn = 0) => {
-    const l = THREE.MathUtils.clamp(lid, 0, 1);
+    const l = THREE.MathUtils.clamp(lid, 0, 1) * H.blinkGain;
     set("eyeBlinkLeft", l); set("eyeBlinkRight", l);
     const up = THREE.MathUtils.clamp(brow / 0.003, -1, 1), inn = THREE.MathUtils.clamp(browIn / 0.003, -1, 1);
     set("browOuterUpLeft", Math.max(0, up)); set("browOuterUpRight", Math.max(0, up));
