@@ -2,7 +2,7 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — o'z stulida tik o'tirib uxlaydi (orqa to'g'ri, bosh egilmagan, ko'z yumuq, juda sekin nafas). Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, kneesIn, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, spreadTwist, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, kneesIn, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { seatFit, kneeMaxX } from "./seat-fit.js";
 import { lookFor, personaOf, chairScaleOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
@@ -158,17 +158,101 @@ function wristGuess(key, keyTop, fwd) {
   return _w.copy(fwd).setY(0).normalize().multiplyScalar(-0.15).add(key).setY(keyTop + PALM_LIFT).clone();
 }
 
-// Idle: kaftlar son ustida (tizzaga yaqin), barmoqlar bo'shashgan. Nishon son suyagi bo'ylab — bo'y/to'lalikdan qat'i nazar
-// son yuzasiga tushadi (son qalinligi ~ 0.075 m + kaft).
-const THIGH_TOP = 0.085;
+// Idle/uxlash: kaftlar son ustida, barmoqlar bo'shashgan. Bilak nishoni — son suyagi bo'ylab, haqiqiy son (shim/tana mesh)
+// yuzasidan PALM_H yuqorida; barmoqlar son yuzasi bo'ylab (tizza tomonga qiyalik bilan). Oldin son qalinligi o'zgarmas (0.085 m)
+// edi — UBC erkaklarida kaft shimga botardi, UBC ayollarida barmoqlar songa kirib "erib" ketardi. Yuza bir marta (birinchi
+// o'tirgan kadrda) T_GRID nuqtalarida o'lchanadi va keshlanadi. Stol ostida kaftga joy yo'q (UBC son usti ≈ stol usti) — barmoq
+// uchlari stol old chetidan (anchors.knee.front) DESK_GAP oldinda qolguncha kaft son bo'ylab tanaga suriladi (QA BUG: MacBook ichidan chiqardi).
+const THIGH_TOP = 0.085;     // zaxira (mesh topilmasa)
+const WRIST_AT = 0.62, TIP_DT = 0.24, WRIST_MIN = 0.3;   // son uzunligi ulushi: bilak (eng ko'p / eng kam) va barmoq uchlari bilakdan keyin
+const PALM_H = 0.024;        // bilak bo'g'ini son yuzasidan shuncha yuqorida (kaft qalinligi, bo'y shkalasida)
+const MAX_TILT = 0.4;        // kaftning bilak tomonga eng ko'p egilishi (rad)
+const DESK_GAP = 0.015;      // barmoq uchi stol old chetidan shuncha oldinda (m)
+const HAND_REACH = 2.1;      // bilak → o'rta barmoq uchi ≈ bilak → o'rta bo'g'im (middle_01) × shu
+export const T_GRID = Array.from({ length: 15 }, (_, i) => 0.2 + i * 0.05);   // 0.2 … 0.9
+const THIGH_PICK = new WeakMap();   // geometry → { "thigh,calf" indekslari: cho'qqilar (shu suyaklarga og'irlik ≥ 0.4) }
+const _sv = new THREE.Vector3(), _su = new THREE.Vector3(), _w2 = new THREE.Vector3();
+/** Son yuzasining suyak o'qidan balandligi (m, dunyo) T_GRID ulushlarida. Test qilinadi (soxta mesh bilan). */
+export function thighLift(H, sd) {
+  const thigh = H.bones["thigh_" + sd], calf = H.bones["calf_" + sd];
+  const hip = thigh.getWorldPosition(new THREE.Vector3()), knee = calf.getWorldPosition(new THREE.Vector3());
+  const L = hip.distanceTo(knee), u = _su.copy(knee).sub(hip).normalize(), band = 0.03;
+  const best = T_GRID.map(() => -Infinity);
+  // LOD0 ham, LOD1 ham (ko'rinmasa ham): o'lchov qaysi LOD ko'ringanidan qat'i nazar bir xil bo'lsin (LOD1 siyrak)
+  H.root.traverse((m) => {
+    if (!m.isSkinnedMesh || !m.skeleton) return;
+    const bis = [m.skeleton.bones.indexOf(thigh), m.skeleton.bones.indexOf(calf)];
+    if (bis[0] < 0) return;
+    let pick = THIGH_PICK.get(m.geometry);
+    if (!pick) THIGH_PICK.set(m.geometry, (pick = {}));
+    const key = bis.join(",");
+    if (!pick[key]) {   // son yoki tizza (calf) suyagiga og'irligi ≥ 0.4 cho'qqilar
+      const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, ids = [];
+      for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (bis.includes(si.getComponent(i, k)) && sw.getComponent(i, k) >= 0.4) { ids.push(i); break; }
+      pick[key] = ids;
+    }
+    for (const i of pick[key]) {
+      m.getVertexPosition(i, _sv); m.localToWorld(_sv);
+      const t = _w2.copy(_sv).sub(hip).dot(u) / L;
+      const off = _sv.sub(hip).addScaledVector(u, -t * L);   // o'qqa perpendikulyar; eng balandi — son qirrasi
+      T_GRID.forEach((g, j) => { if (Math.abs(t - g) * L < band && off.y > best[j]) best[j] = off.y; });
+    }
+  });
+  // bo'sh nuqtalar — qo'shnisidan, hech narsa topilmasa — zaxira
+  const fb = (THIGH_TOP - PALM_H) * H.model.scale.y, ok = best.map(Number.isFinite);
+  return best.map((b, j) => {
+    if (ok[j]) return b;
+    let k = 1;
+    while (k < T_GRID.length && !ok[j - k] && !ok[j + k]) k++;
+    return ok[j - k] ? best[j - k] : ok[j + k] ? best[j + k] : fb;
+  });
+}
+/** T_GRID bo'yicha chiziqli interpolyatsiya */
+export function liftAt(lifts, t) {
+  const x = THREE.MathUtils.clamp((t - T_GRID[0]) / (T_GRID[1] - T_GRID[0]), 0, T_GRID.length - 1), i = Math.min(Math.floor(x), T_GRID.length - 2);
+  return THREE.MathUtils.lerp(lifts[i], lifts[i + 1], x - i);
+}
+/**
+ * Bilak ulushi: WRIST_AT, lekin barmoq uchlari (bilakdan reach m oldinda) stol old chetidan (root lokal z = front) DESK_GAP
+ * oldinda qolsin; eng kami WRIST_MIN. hipZ/kneeZ — root lokal z. Test qilinadi.
+ */
+export function wristAt(hipZ, kneeZ, reach, front) {
+  const dz = kneeZ - hipZ;
+  if (!Number.isFinite(front) || dz <= 1e-4) return WRIST_AT;
+  return THREE.MathUtils.clamp((front - DESK_GAP - reach - hipZ) / dz, WRIST_MIN, WRIST_AT);
+}
+function thighFlat(H, sd) {
+  const a = H.bones["thigh_" + sd].getWorldPosition(_p), b = H.bones["calf_" + sd].getWorldPosition(_t);
+  return Math.abs(b.y - a.y) < 0.5 * a.distanceTo(b);
+}
 function restOnLap(H, dirW, only) {
   for (const sd of only ? [only] : ["l", "r"]) {
+    // kesh faqat son deyarli gorizontal bo'lganda (o'tirgan) — o'tish blendida "yuqori" son o'qi bo'ylab bo'lib qoladi
+    const LL = H.lapLift || (H.lapLift = {});
+    let lifts = LL[sd];
+    if (!lifts) { lifts = thighLift(H, sd); if (thighFlat(H, sd)) LL[sd] = lifts; }
     const hip = H.bones["thigh_" + sd].getWorldPosition(_p), knee = H.bones["calf_" + sd].getWorldPosition(_t);
-    const along = _w.copy(knee).sub(hip);
-    const target = hip.clone().addScaledVector(along, 0.62).add(_d2.set(0, THIGH_TOP * H.model.scale.y, 0));
-    along.setY(0).normalize();
-    armIK(H, sd, target, dirW(sd === "l" ? 1 : -1, -0.6, -0.6));
-    orientHand(H, sd, along, _d2.set(0, -1, 0));
+    const hb = H.bones["hand_" + sd], reach = HAND_REACH * hb.getWorldPosition(_w2).distanceTo(H.bones["middle_01_" + sd].getWorldPosition(_su));
+    const tw = wristAt(H.root.worldToLocal(_w2.copy(hip)).z, H.root.worldToLocal(_su.copy(knee)).z, reach, H.deskFront);
+    const tt = Math.min(tw + TIP_DT, 0.95);
+    const lw = liftAt(lifts, tw), lt = THREE.MathUtils.clamp(liftAt(lifts, tt), lw - 0.03, lw + 0.03);   // barmoqlar son yonidan osilmasin
+    const along = _w.copy(knee).sub(hip), palm = PALM_H * H.model.scale.y;
+    const target = hip.clone().addScaledVector(along, tw).add(_d2.set(0, lw + palm, 0));
+    const tip = hip.clone().addScaledVector(along, tt).add(_d2.set(0, lt + palm * 0.6, 0));
+    const pole = dirW(sd === "l" ? 1 : -1, -0.6, -0.6), fwd = tip.sub(target).normalize();
+    armIK(H, sd, target, pole);
+    // bilak orqaga juda bukilmasin (UBC'da bilak terisi buklanib "qanot" chiqaradi): kaft bilak yo'nalishiga qarab
+    // ext/2 (≤ MAX_TILT) ga egiladi, bilak shunchaga ko'tariladi — bo'g'imlar (knuckle) son yuzasida qoladi
+    const fa = hb.getWorldPosition(_t).sub(H.bones["lowerarm_" + sd].getWorldPosition(_su)).normalize();
+    const tilt = Math.min(fwd.angleTo(fa) * 0.5, MAX_TILT);
+    if (tilt > 0.02) {
+      const ax = _w2.copy(fwd).cross(fa).normalize();
+      fwd.applyAxisAngle(ax, tilt);
+      target.y += hb.getWorldPosition(_t).distanceTo(H.bones["middle_01_" + sd].getWorldPosition(_su)) * Math.sin(tilt);
+      armIK(H, sd, target, pole);
+    }
+    orientHand(H, sd, fwd, _d2.set(0, -1, 0));
+    spreadTwist(H, sd);   // kaft pastga burilgani bilakda to'planmasin (konfet o'rami) — bilak va kaft o'rtasida bo'linadi
     resetFingers(H, sd);
     curlFingers(H, sd, () => 0.35, 0.2);
   }
@@ -774,6 +858,7 @@ export function createAgents(root, fx, { onActivity, alias = {}, helperColors = 
           const L = (x, y, z) => r.localToWorld(_v.set(x, y, z)).clone();
           const dirW = (x, y, z) => _d.set(x, y, z).applyQuaternion(r.quaternion).clone();
           const A = e.st.anchors || ANCHOR_STUB;
+          H.deskFront = (A.knee || KNEE_STUB).front;   // restOnLap: barmoq uchlari stol ostiga kirmasin
           const fc = FACE[s] || FACE.idle, P = e.persona;
           H.setFace(s === "off" ? 1 : Math.max(Math.max(0, fc[0] + P.lid), motion ? blink(t, e.phase) : 0), fc[1] + P.brow, fc[2]);
           // nafas: ko'krak qafasi (shader, normal bo'yicha) — faqat kadr baribir chizilganda (off — sleepSeated ichida)
