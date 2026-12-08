@@ -46,7 +46,7 @@ test("rest yo'q bo'lsa tegmaydi", () => {
 });
 
 // Son yuzasi: soxta son (gorizontal quti, tepasi o'qdan 6 sm yuqorida), hammasi thigh suyagiga bog'langan
-import { thighLift } from "../../public/src/scene/characters/agents.js";
+import { thighLift, liftAt, wristAt, T_GRID } from "../../public/src/scene/characters/agents.js";
 test("thighLift: son yuzasi balandligi haqiqiy mesh bo'yicha (o'zgarmas 8.5 sm emas)", () => {
   for (const top of [0.05, 0.08]) {
     const root = new THREE.Group(), base = new THREE.Bone(), thigh = new THREE.Bone(), calf = new THREE.Bone();
@@ -59,7 +59,20 @@ test("thighLift: son yuzasi balandligi haqiqiy mesh bo'yicha (o'zgarmas 8.5 sm e
     root.add(base, m); root.updateMatrixWorld(true);
     m.bind(new THREE.Skeleton([base, thigh, calf]));
     const H = { root, bones: { thigh_l: thigh, calf_l: calf }, model: { scale: { y: 1 } } };
-    const [w, t] = thighLift(H, "l");
-    assert.ok(Math.abs(w - top) < 0.002 && Math.abs(t - top) < 0.002, `top ${top}: ${w.toFixed(3)}, ${t.toFixed(3)}`);
+    const lifts = thighLift(H, "l");
+    assert.equal(lifts.length, T_GRID.length);
+    for (const [i, l] of lifts.entries()) assert.ok(Math.abs(l - top) < 0.002, `top ${top}, t=${T_GRID[i]}: ${l.toFixed(3)}`);
+    assert.ok(Math.abs(liftAt(lifts, 0.47) - top) < 0.002);
   }
+});
+
+test("wristAt: barmoq uchlari stol old chetidan oldinda qoladi, son bo'ylab 0.3…0.62 oralig'ida", () => {
+  // son: chanoq z=0.10, tizza z=0.52; stol cheti 0.4455; kaft uzunligi 0.18
+  const t = wristAt(0.1, 0.52, 0.18, 0.4455);
+  const tipZ = 0.1 + t * 0.42 + 0.18;
+  assert.ok(tipZ <= 0.4455 - 0.0149, `barmoq uchi z=${tipZ.toFixed(3)}`);
+  assert.ok(t >= 0.3 && t < 0.62);
+  assert.equal(wristAt(0.1, 0.52, 0.18, 2), 0.62, "stol uzoq — odatiy joy");
+  assert.equal(wristAt(0.1, 0.52, 0.18, 0.2), 0.3, "eng kami 0.3 (chanoqqa kirib ketmaydi)");
+  assert.equal(wristAt(0.1, 0.52, 0.18, undefined), 0.62, "stol ma'lumoti yo'q");
 });
