@@ -220,7 +220,7 @@ function clothMaterial(src, look, shirt, female) {
     uNeck: { value: new THREE.Vector2(9, 0) },          // bo'yin oldidagi teri: y ≥ neckCullY va |x| ≤ neckHalfW qoladi (TA-2 landmarks)   // kiyim geometriyasi ostidagi qobiq: x ko'ylak, y shim, z tufli, w — old V saqlansin
     uSkin: { value: new THREE.Color(look.skin || "#d9a77c") },
     // teksturaning o'rtacha (chiziqli) rangi: ayollarda aniq o'lchangan — teri berilgan rangda chiqadi
-    uSkinRef: { value: female ? new THREE.Vector3(0.37, 0.2, 0.1) : new THREE.Vector3(0.8, 0.6, 0.47) },
+    uSkinRef: { value: new THREE.Vector3(...SKIN_REF[female ? "female" : "male"]) },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -302,17 +302,24 @@ function clothMaterial(src, look, shirt, female) {
 // Ko'z: qovoq yuqoridan pastga tushadi (uLid 0 — ochiq, 1 — yumuq), qovoq = teri rangi, chetida kiprik chizig'i.
 // Qosh: vertex shader'da siljish (uBrow — butun qosh yuqoriga/pastga, uBrowIn — ichki uchlari: manfiy = jiddiy/diqqat).
 // Chegara qiymatlari geometriya bbox'idan (bind poza, metr) — boshqa model kelsa ham ishlaydi.
-const FACE_KEY = "office-face-v1";
-function eyeMaterial(src, geo, skin) {
+const FACE_KEY = "office-face-v2";
+// Teri teksturasining o'rtacha (chiziqli) rangi: SKIN_REF — butun tana (clothMaterial: teri = tekstura × uSkin / SKIN_REF),
+// EYE_SKIN — ko'z atrofi (ko'z mesh bbox'idan yuqori va pastdagi bosh cho'qqilari UV'si, 2026-12-08 o'lchangan). Qovoq rangi
+// = uSkin × EYE_SKIN / SKIN_REF × LID_K — yuz bilan bir xil ton (oldin uSkin × 0.8: erkaklarda yumuq qovoq och-bej "dog'" edi).
+const SKIN_REF = { male: [0.8, 0.6, 0.47], female: [0.37, 0.2, 0.1] };
+const EYE_SKIN = { male: [0.285, 0.135, 0.08], female: [0.335, 0.164, 0.085] };
+const LID_K = { male: 0.92, female: 1.2 };   // render bo'yicha moslangan: ayol ko'zi chuqurroq (soyada), erkakda kosa biroz soyada
+function eyeMaterial(src, geo, skin, female) {
   const m = src.clone();
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
   const u = {
     uLid: { value: 0 },
     uEye: { value: new THREE.Vector2((bb.min.y + bb.max.y) / 2, (bb.max.y - bb.min.y) / 2) },   // markaz y, radius
-    uLidCol: { value: new THREE.Color(skin || "#d9a77c").multiplyScalar(0.8) },
+    uLidCol: { value: lidColor(skin, female) },
   };
   m.userData.face = u;
+  m.userData.eyeC = new THREE.Vector3(u.uEye.value.x, u.uEye.value.y, bb.max.x - u.uEye.value.y);   // kipriklar uchun: markaz y, radius, |x|
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -321,33 +328,74 @@ function eyeMaterial(src, geo, skin) {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uLid;\nuniform vec2 uEye;\nuniform vec3 uLidCol;\nvarying vec3 vFace;")
       .replace("#include <map_fragment>", `#include <map_fragment>
-        // qovoq cheti: uLid=0 da ko'z qorachig'idan biroz yuqorida (tabiiy ochiq ko'z), 1 da pastki chetgacha
-        float lidY = uEye.x + uEye.y * mix(0.62, -1.05, uLid);
+        // qovoq cheti: uLid=0 da ko'z qorachig'idan biroz yuqorida (tabiiy ochiq ko'z); pastga tushib -0.3 r da to'xtaydi —
+        // yumuqda (shut) pastki qovoq ko'tarilib shu chiziqda uchrashadi: ko'z olmasi ko'rinmaydi, chokda ingichka kiprik chizig'i
+        float lidY = uEye.x + uEye.y * max(mix(0.62, -1.05, uLid), -0.3);
         float lid = smoothstep(lidY - 0.0006, lidY + 0.0006, vFace.y);
-        float lash = smoothstep(0.0024, 0.0, abs(vFace.y - lidY)) * (1.0 - lid * 0.6);
+        float shut = smoothstep(0.55, 0.8, uLid);
         float lower = smoothstep(uEye.x - uEye.y * 0.78, uEye.x - uEye.y * 0.92, vFace.y);   // pastki qovoq chizig'i
-        diffuseColor.rgb = mix(diffuseColor.rgb, uLidCol, max(lid, lower));
-        diffuseColor.rgb *= 1.0 - 0.75 * lash;`);
+        float faceLid = max(max(lid, lower), shut);
+        float lash = smoothstep(mix(0.0024, 0.0012, shut), 0.0, abs(vFace.y - lidY)) * (1.0 - lid * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLidCol, faceLid);
+        diffuseColor.rgb *= 1.0 - 0.75 * lash;`)
+      // qovoq — teri: ko'z olmasidek yaltiramaydi (aks holda yumuq ko'z oqarib "ko'r ko'z"dek ko'rinadi)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n        roughnessFactor = mix(roughnessFactor, 0.85, faceLid);")
+      // ... va qorachiq normal xaritasi (halqalar) qovoq ustida ko'rinmaydi
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n        normal = normalize(mix(normal, nonPerturbedNormal, faceLid));");
   };
   m.customProgramCacheKey = () => FACE_KEY + "-eye";
   return m;
 }
+export function lidColor(skin, female) {
+  const g = female ? "female" : "male", c = new THREE.Color(skin || "#d9a77c");
+  return new THREE.Color(c.r * EYE_SKIN[g][0] / SKIN_REF[g][0], c.g * EYE_SKIN[g][1] / SKIN_REF[g][1], c.b * EYE_SKIN[g][2] / SKIN_REF[g][2]).multiplyScalar(LID_K[g]);
+}
 function browMaterial(m, geo) {
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
-  const u = { uBrow: { value: 0 }, uBrowIn: { value: 0 }, uBrowX: { value: Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)) } };
+  // mesh'da qoshdan tashqari kipriklar ham bor (alohida bo'laklar, ayollarda yuqori+pastki "bodom" qanoti bilan). Yumuqda
+  // (uLid → 1) ular ochiq ko'z holatida qolib, yumuq qovoq ustida qora yoy/bo'yoqdek ko'rinardi — endi chok (cy − 0.3 r)
+  // atrofiga ingichka chiziq bo'lib yig'iladi (aLash — lashAttr; uLid va uEye makeHuman'da ko'z materialidan ulanadi).
+  const u = { uBrow: { value: 0 }, uBrowIn: { value: 0 }, uBrowX: { value: Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)) },
+    uLid: { value: 0 }, uEye: { value: new THREE.Vector3(0, 0, 0) } };
   m.userData.face = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uBrow, uBrowIn, uBrowX;")
+      .replace("#include <common>", "#include <common>\nattribute float aLash;\nuniform float uBrow, uBrowIn, uBrowX, uLid;\nuniform vec3 uEye;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
+        float lashK = aLash * step(1e-5, uEye.y);
         float inner = 1.0 - smoothstep(0.15, 0.85, abs(position.x) / uBrowX);
-        transformed.y += uBrow + uBrowIn * inner;
-        transformed.z += 0.25 * abs(uBrow + uBrowIn * inner);   // peshona egri — siljiganda teriga botmasin`);
+        float bro = (uBrow + uBrowIn * inner) * (1.0 - lashK);
+        transformed.y += bro;
+        transformed.z += 0.25 * abs(bro);   // peshona egri — siljiganda teriga botmasin
+        float shut = smoothstep(0.55, 0.8, uLid) * lashK;
+        transformed.y = mix(transformed.y, uEye.x - 0.3 * uEye.y + (position.y - uEye.x) * 0.15, shut);
+        transformed.x = mix(transformed.x, sign(position.x) * (uEye.z + (abs(position.x) - uEye.z) * 0.85), shut);   // qanot uchi yuzdan chiqmasin`);
   };
   m.customProgramCacheKey = () => FACE_KEY + "-brow";
   return m;
+}
+/** Qosh mesh'idagi kipriklarni belgilaydi (aLash = 1): bog'langan bo'lak o'rtacha y'i ko'z markazi + 0.7 r dan past bo'lsa.
+ *  Bo'laklar — uchburchaklar va bir xil pozitsiyali cho'qqilar (UV choki) bo'yicha. Geometriya kit'da umumiy — bir marta. */
+export function lashAttr(geo, eyeY, eyeR) {
+  if (geo.attributes.aLash) return geo.attributes.aLash;
+  const p = geo.attributes.position, ix = geo.index, n = p.count, par = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+  const seen = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = `${p.getX(i).toFixed(5)},${p.getY(i).toFixed(5)},${p.getZ(i).toFixed(5)}`;
+    if (seen.has(k)) join(i, seen.get(k)); else seen.set(k, i);
+  }
+  if (ix) for (let t = 0; t < ix.count; t += 3) { join(ix.getX(t), ix.getX(t + 1)); join(ix.getX(t), ix.getX(t + 2)); }
+  const sum = new Map();
+  for (let i = 0; i < n; i++) { const r = find(i), c = sum.get(r) || [0, 0]; c[0] += p.getY(i); c[1]++; sum.set(r, c); }
+  const a = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const c = sum.get(find(i)); a[i] = c[0] / c[1] < eyeY + 0.7 * eyeR ? 1 : 0; }
+  const attr = new THREE.BufferAttribute(a, 1);
+  geo.setAttribute("aLash", attr);
+  return attr;
 }
 
 // ---------- odam ----------
@@ -392,9 +440,16 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
     lod0.push(o);
     const nm = o.name + " " + (o.parent ? o.parent.name : "");
     if (o.userData.body) { body = o; o.material = clothMaterial(o.material, look, shirt, female); }
-    else if (/Eyes/i.test(o.material.name) || /\bEyes\b/.test(nm)) { o.material = eyeMaterial(o.material, o.geometry, look.skin); face.eye = o.material.userData.face; }
+    else if (/Eyes/i.test(o.material.name) || /\bEyes\b/.test(nm)) { o.material = eyeMaterial(o.material, o.geometry, look.skin, female); face.eye = o.material.userData.face; }
     else if (/Hair/.test(o.material.name)) { const bm = hairMat(o.material); bm.color.multiplyScalar(0.8); o.material = browMaterial(bm, o.geometry); face.brow = o.material.userData.face; }   // qosh sochdan biroz to'qroq   // qoshlar
   });
+  const eyeM = face.eye && lod0.find((o) => o.material.userData.face === face.eye);
+  const browM = face.brow && lod0.find((o) => o.material.userData.face === face.brow);
+  if (eyeM && browM) {                          // kipriklar qovoq bilan yumiladi
+    const c = eyeM.material.userData.eyeC;
+    lashAttr(browM.geometry, c.x, c.y);
+    face.brow.uLid = face.eye.uLid; face.brow.uEye.value.copy(c);
+  }
   // soch turmagi (va soqol)
   const HAIR = { parted: "Hair_SimpleParted", buzz: "Hair_Buzzed", long: "Hair_Long", bun: "Hair_Buns", bald: null };
   // yangi turmaklar (TA-2, Head'ga bog'langan): bor bo'lsa UBC sochi o'rniga

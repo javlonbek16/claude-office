@@ -16,6 +16,8 @@ O'zgartirishlar (CC BY talabi — o'zgartirilgani ko'rsatiladi):
   - OW2 galstugidagi brend naqsh yo'l-yo'l naqshga almashtirildi;
   - kiyim dekimatsiyasi, LOD1 (-lod1.glb), soch silliqlandi; OW1/OW6 ko'zoynak oynasi olib tashlandi;
   - OW3/OW6 ga OW2 yuz morph'lari ko'chirildi, skelet normallashtirildi (Mixamo prefiksi, masshtab, o'qlar);
+  - yuz teksturasi: qovoqdagi bo'yoq (qora qanotli "eyeliner", to'q sariq soya) teri bilan almashtirildi, qovoq chekkasiga
+    ingichka kiprik chizig'i chizildi (yumuq ko'z tabiiy ko'rinsin; 2026-12-08, tools/assets/ow_lids.py);
   - meshopt/kvantlash bilan siqilgan. Build skripti: tools/assets/blender/ow_build.py
 
 Ish joyi qurilmalari (devices/computerScreen.glb, devices/computerKeyboard.glb, devices/computerMouse.glb):

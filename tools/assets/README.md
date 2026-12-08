@@ -27,6 +27,7 @@ node tools/assets/build.mjs furniture
 | `blender/hair.py` | Sochlar (Blender headless): bosh sirtiga ray-cast + turmak qalinligi, uzunlarda parda, dumcha/tugun qo'shimchalari; Head suyagiga bog'langan, LOD1 45% |
 | `garments-post.mjs` | Blender eksportidan keyin suyak TRS va IBM'ni asl UBC GLB'dan nom bo'yicha qo'yadi (rebind aniq tushadi) |
 | `garments.mjs` | Blender → post → `src/garments/{male,female}.glb + .json` (Blender kerak, natija repoda; `build.mjs garments` Blender'siz ishlaydi) |
+| `ow_lids.py` + `ow_lids_dump.cjs` | OW yuz atlasi: qovoqdagi asl makiyajni (qora liner, to'q sariq soya) teri bilan almashtiradi, kiprik chizig'i chizadi — yumuq ko'z tabiiy. Faqat `ow_col` rasmi qayta kodlanadi, GLB'da `asset.extras.owLids` belgisi (qayta ishlov yo'q, `--force`). Qovoq geometriyasi `src/ow-lids.json` (dump: harness + playwright). `python3 tools/assets/ow_lids.py public/models/ow/ow{1,2,3,6}.glb [--preview <papka>]` (numpy, opencv, Pillow) |
 | `inspect.mjs` | GLB tuzilishi: node, skin, atributlar, tri. `node tools/assets/inspect.mjs <f.glb>…` |
 | `src/humans/` | Quaternius xom GLB'lari (CC0) + LICENSE |
 | `src/kenney-furniture/` | Kenney Furniture Pack 1.0 dan tanlangan OBJ/MTL (CC0) + asl `License.txt` |
