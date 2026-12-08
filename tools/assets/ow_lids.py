@@ -11,7 +11,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEO = json.load(open(os.path.join(HERE, "src", "ow-lids.json")))
-VERSION = 1
+VERSION = 2                # 2: ichki burchak (ko'z yoshi bezi pushti dog'i) ham teri soyasiga
 SS = 4                     # rasterlash supersampling
 DARK_K = 0.15              # bo'yoq: yorqinlik < teri × DARK_K (qosh ~0.35, soqol ~0.3 — tegilmaydi)
 ORANGE_STRONG = 40         # kuchli to'q sariq bo'yoq: to'yinganlik > teri + 40
@@ -20,6 +20,8 @@ LID_SHADE = 0.96           # qovoq terisi atrofdagidan biroz to'qroq
 LASH_W = {"default": 1.4, "female": 2.0}   # kiprik chizig'i qalinligi (atlas px, 2048)
 RIM_W = 3.0               # ichki chekka (ochiq ko'z kiprik qatori) eni, atlas px
 LASH_K = 0.38              # kiprik rangi = teri × LASH_K
+CORNER_R = (6.0, 4.5)      # ichki burchak dog'i yarim o'qlari (atlas px)
+CORNER_K = 0.78            # ichki burchak — teri soyasi
 LOWER_K = 0.72             # pastki qovoq chekkasi biroz to'qroq — chok o'rnida och "yaltiroq" chiziq bo'lmasin
 
 
@@ -143,6 +145,18 @@ def clean(img, female=False):
     # to'q sariq yaltiroq chiziq bo'lib ko'rinardi
     low = np.maximum(poly(GEO["lowerMargin"], 3.0, 0.8), poly(GEO["lowerMargin"], RIM_W, -RIM_W * 0.5 - 0.2))
     out = out * (1 - low) + out * LOWER_K * low
+    # 4) ichki burchak: yuqori va pastki chekka uchrashadigan joy (ko'z yoshi bezi — asl teksturada och pushti/to'q sariq) yumuq
+    # ko'zda chok uchida yaltiroq dog' bo'lib qolardi — teri soyasi bilan to'ldiriladi
+    corner = np.zeros((h * SS, w * SS), np.float32)
+    for up, lo in zip(GEO["upperMargin"], GEO["lowerMargin"]):
+        if not up or not lo:
+            continue
+        inner = 1 if abs(up[-1][0] - 256) < abs(up[0][0] - 256) else 0      # burunga yaqin uch
+        a, b = np.array(up[-inner]), np.array(lo[-inner])
+        c = (a + b) / 2 + [np.sign(256 - a[0]) * 1.5, 0]
+        cv2.ellipse(corner, tuple(P(c)), (int(SS * k * CORNER_R[0]), int(SS * k * CORNER_R[1])), 0, 0, 360, 1.0, -1, cv2.LINE_AA)
+    corner = cv2.GaussianBlur(cv2.resize(corner, (w, h), interpolation=cv2.INTER_AREA), (0, 0), 1.0)[..., None]
+    out = out * (1 - corner) + fill * CORNER_K * corner
     res = img.copy()
     res[y0:y1, x0:x1] = np.clip(out + 0.5, 0, 255).astype(np.uint8)
     return res, (x0, y0, x1, y1)

@@ -40,7 +40,7 @@ if (["7788", "7799"].includes(String(port))) { console.error("7788/7799 taqiq");
       if (!e.H || (want && !want.includes(e.role))) continue;
       const H = e.H, hd = H.bones.Head || H.bones.head;
       H.root.updateMatrixWorld(true);
-      // ko'z markazi: OW — qovoq cho'qqisi (eyeBlink siljishi eng katta, morph + skinning bilan); UBC — Head suyagi + 8.5 sm
+      // ko'z markazi: OW — qovoq cho'qqisi (eyeBlink siljishi eng katta, morph + skinning bilan); UBC — ko'z mesh'i markazi
       let m = null; H.root.traverse((x) => { if (x.isSkinnedMesh && x.morphTargetDictionary && x.visible && !m) m = x; });
       const bi = m ? m.morphTargetDictionary.eyeBlinkLeft : undefined;
       if (bi !== undefined && m.geometry.morphAttributes.position) {
@@ -50,7 +50,10 @@ if (["7788", "7799"].includes(String(port))) { console.error("7788/7799 taqiq");
         const hv = hd.getWorldPosition(new THREE.Vector3()), q = H.root.getWorldQuaternion(new THREE.Quaternion());
         const rgt = new THREE.Vector3(1, 0, 0).applyQuaternion(q), off = v.clone().sub(hv).dot(rgt);
         v.addScaledVector(rgt, -off);                      // ikki ko'z o'rtasi (burun ustida)
-      } else { hd.getWorldPosition(v); v.y += 0.085; }
+      } else {                                           // UBC: ko'z mesh'i (qovoq shaderi) — skinlangan bbox markazi
+        let eye = null; H.root.traverse((x) => { if (x.isMesh && x.visible && x.material.userData.face?.uLid && !eye) eye = x; });
+        if (eye) new THREE.Box3().setFromObject(eye, true).getCenter(v); else { hd.getWorldPosition(v); v.y += 0.085; }
+      }
       fw.set(0, 0, 1).applyQuaternion(H.root.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
       if (side) fw.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4);
       cam.position.copy(v).addScaledVector(fw, 0.32); cam.position.y += 0.03;   // yaqin: monitor (ayollar pastroq) kadrni to'smasin
@@ -59,7 +62,7 @@ if (["7788", "7799"].includes(String(port))) { console.error("7788/7799 taqiq");
       const im = g.createImageData(S, S);
       for (let y = 0; y < S; y++) im.data.set(px.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);
       g.putImageData(im, 0, 0);
-      res.push({ role: e.role, state: e.state, kind: H.kind, female: !!H.female, url: c.toDataURL("image/png") });
+      res.push({ role: e.role, state: e.state, kind: H.kind || "ubc", female: !!H.female, url: c.toDataURL("image/png") });
     }
     rt.dispose();
     return res;
