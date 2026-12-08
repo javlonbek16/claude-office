@@ -11,7 +11,7 @@
 // with ffmpeg (two-pass palette). Nothing here reads real sessions, so the output is safe to publish.
 //
 // Needs: Google Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome), ffmpeg, repo node_modules (ws).
-// Heavy-job rule: waits while the 1-minute load average is above LOAD_MAX (default 16).
+// Heavy-job rule: waits while the 1-minute load average is above LOAD_MAX (default 18).
 "use strict";
 
 const fs = require("fs");
@@ -43,7 +43,7 @@ function parseArgs(argv) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function waitForLoad(max = Number(process.env.LOAD_MAX || 16)) {
+async function waitForLoad(max = Number(process.env.LOAD_MAX || 18)) {
   for (;;) {
     const l = os.loadavg()[0];
     if (l <= max) return;

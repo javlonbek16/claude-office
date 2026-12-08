@@ -170,7 +170,7 @@ Iliq keshda ishga tushish long task'i ~300 ms. Sovuq birinchi yuklanishda 2.06 s
 
 ### Qayta o'lchash
 ```bash
-uptime   # 1 daqiqalik load ≤ 16, boshqa brauzer testi yo'qligini tekshiring
+uptime   # 1 daqiqalik load ≤ 18, boshqa brauzer testi yo'qligini tekshiring
 QA_SANDBOX_ROOT=/tmp/ta-sb QA_TMUX_SOCK=ta tools/qa/sandbox.sh up 12   # o'z sandbox'ingiz
 ( eval "$(QA_SANDBOX_ROOT=/tmp/ta-sb QA_TMUX_SOCK=ta tools/qa/sandbox.sh env)" && OFFICE_PORT=7785 node server.js ) &
 # measure.js'da --quality yo'q: localStorage'ga `claude-office-quality` = low|med|high yozadigan init script qo'shing
