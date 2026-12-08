@@ -691,6 +691,30 @@ export function orientHand(H, side, fwd, palm, w = 1) {
   if (_v4.copy(n).cross(pa).dot(fw) < 0) ang = -ang;
   rotateWorld(h, _q1.setFromAxisAngle(fw, ang * w));
 }
+// Bilak buralishini taqsimlash: rig'larda (OW/Mixamo, UBC) twist suyagi yo'q — kaft bilakka nisbatan o'z o'qi atrofida
+// 90°+ burilsa, LBS bilakni "konfet o'rami"dek siqadi. Buralish (bind pozaga nisbatan, lowerarm→hand o'qi atrofida) lowerarm
+// va hand o'rtasida teng bo'linadi: lowerarm o'z o'qi atrofida φ ga, hand teskari −φ ga buriladi — kaftning dunyo holati,
+// tirsak va bilak nuqtalari o'zgarmaydi. Qaytaradi: [oldingi, keyingi] kaft buralishi (rad, ishorali).
+const _tq = new THREE.Quaternion(), _tq2 = new THREE.Quaternion();
+export function twistAbout(q, ax) {   // q ning (birlik) ax o'qi atrofidagi twist burchagi (rad, −π..π)
+  let a = 2 * Math.atan2(ax.x * q.x + ax.y * q.y + ax.z * q.z, q.w);
+  if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI;
+  return a;
+}
+export function spreadTwist(H, side) {
+  const lo = H.bones["lowerarm_" + side], h = H.bones["hand_" + side];
+  const rl = lo && H.rest.get(lo), rh = h && H.rest.get(h);
+  if (!rl || !rh) return null;
+  const ax = _v1.copy(h.position).normalize();                                                 // lowerarm lokalida bilak o'qi
+  const th = twistAbout(_tq.copy(h.quaternion).multiply(_tq2.copy(rh).invert()), ax);         // ota tizimida
+  const tl = twistAbout(_tq.copy(rl).invert().multiply(lo.quaternion), ax);                   // o'z (bind) tizimida
+  const phi = (th - tl) / 2;
+  lo.quaternion.multiply(_tq.setFromAxisAngle(ax, phi));
+  h.quaternion.premultiply(_tq.setFromAxisAngle(ax, -phi));
+  lo.updateMatrixWorld(true);
+  return [th, th - phi];
+}
+
 function palmNormal(H, side, P) {
   const f = wpos(H.bones["middle_01_" + side], new THREE.Vector3()).sub(P);
   const across = wpos(H.bones["index_01_" + side], new THREE.Vector3()).sub(wpos(H.bones["pinky_01_" + side], _v4));
