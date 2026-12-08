@@ -26,7 +26,7 @@ Taqiqlangan portlarga (7788 ishlab turgan nusxa; 7799 va Funnel'dagi boshqa port
 ## Tez boshlash
 
 ```bash
-uptime                                     # 1 daqiqalik load ≤ 16
+uptime                                     # 1 daqiqalik load ≤ 18
 tools/qa/sandbox.sh up 12                  # 12 rolli soxta ofis
 ( cd ../claude-office-stage1 && eval "$(../claude-office/tools/qa/sandbox.sh env)" && OFFICE_PORT=7781 node server.js ) &
 tools/qa/sandbox.sh state frontend-developer waiting "Bash npm install"
