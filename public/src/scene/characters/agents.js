@@ -131,6 +131,7 @@ const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3
 // Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
 // PALM_LIFT balandda, barmoqlar uch tugmaga tekkuncha bukiladi (qo'l havoda ham, klaviatura ichida ham emas).
 // Bilak nishoni 4 iteratsiyada tuzatiladi: gorizontal — barmoq uchi xatosi, vertikal — kaft balandligi xatosi.
+const TYPE_TWIST_SHARE = 0.6;   // yozishda jami bilak buralishining lowerarm ulushi (kaftda ≤ ~45° qoladi)
 function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   const hand = H.bones["hand_" + sd], knuckle = H.bones["middle_01_" + sd], tip = H.bones["middle_04_leaf_" + sd] || H.bones["middle_03_" + sd];
   _w.copy(fwd).setY(0).normalize().multiplyScalar(-0.15).add(key).setY(keyTop + PALM_LIFT);   // boshlang'ich taxmin
@@ -148,6 +149,8 @@ function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   }
   armIK(H, sd, _w, pole, w);
   orientHand(H, sd, fwd, down, w);
+  // kaft pastga (klaviaturaga) burilishi 85–106° — bilakda to'planib "konfet o'rami" bo'lardi; ko'p qismi bilak suyagiga
+  spreadTwist(H, sd, TYPE_TWIST_SHARE);
   // yozish: barmoqlar navbatma-navbat ko'tarilib tushadi (bukilish kamayadi — uch tugmadan uziladi, yana tegadi)
   resetFingers(H, sd);
   curlFingers(H, sd, (i) => c - tap(i), 0.35);
@@ -169,6 +172,10 @@ const PALM_H = 0.024;        // bilak bo'g'ini son yuzasidan shuncha yuqorida (k
 const MAX_TILT = 0.4;        // kaftning bilak tomonga eng ko'p egilishi (rad)
 const DESK_GAP = 0.015;      // barmoq uchi stol old chetidan shuncha oldinda (m)
 const HAND_REACH = 2.1;      // bilak → o'rta barmoq uchi ≈ bilak → o'rta bo'g'im (middle_01) × shu
+const EDGE_GAP = 0.01;       // haqiqiy uch suyagi (leaf) stol old chetidan shuncha oldinda; mesh uchi leaf'dan ~0.8 sm orqada
+const LAP_MIN = 0.2;         // stol juda yaqin bo'lsa bilakning son bo'ylab eng kam ulushi (pastroq — ikki kaft o'rtada to'qnashadi)
+const MAX_CURL = 0.5, CURL_Z = 0.3;   // son ustidagi barmoqlar qo'shimcha bukilishi (0.35 ustiga) va uning uchni qisqartirishi (× reach)
+const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
 export const T_GRID = Array.from({ length: 15 }, (_, i) => 0.2 + i * 0.05);   // 0.2 … 0.9
 const THIGH_PICK = new WeakMap();   // geometry → { "thigh,calf" indekslari: cho'qqilar (shu suyaklarga og'irlik ≥ 0.4) }
 const _sv = new THREE.Vector3(), _su = new THREE.Vector3(), _w2 = new THREE.Vector3();
@@ -225,37 +232,80 @@ function thighFlat(H, sd) {
   const a = H.bones["thigh_" + sd].getWorldPosition(_p), b = H.bones["calf_" + sd].getWorldPosition(_t);
   return Math.abs(b.y - a.y) < 0.5 * a.distanceTo(b);
 }
+/**
+ * Stol old cheti tuzatishi (fix-type-wrist): haqiqiy barmoq uchi (root lokal z) stol old chetidan EDGE_GAP dan oldinda
+ * bo'lsa: avval bilak son bo'ylab tanaga (LAP_MIN gacha), yetmasa barmoqlar ko'proq bukiladi (≤ MAX_CURL qo'shimcha).
+ * HAND_REACH taxmini UBC ayollarida 3–4 sm kam chiqardi (son kalta, stul stolga yaqin) — uchlar stol apron'iga kirardi.
+ * Barmoqlarni o'rta chiziq tomon burish sinab ko'rildi: UBC ayollarida (sonlar yaqin) ikki qo'l barmoqlari bir-biriga kirardi.
+ * excess — oshgan masofa (m), dz — son ulushi birligiga z o'zgarishi, reach — bilak → barmoq uchi (m). Test qilinadi.
+ */
+export function lapFix(tw, curl, excess, dz, reach) {
+  let left = excess * 1.1;
+  if (!(left > 0)) return { tw, curl };
+  if (dz > 1e-4 && tw > LAP_MIN) {
+    const nt = Math.max(LAP_MIN, tw - left / dz);
+    left -= (tw - nt) * dz; tw = nt;
+  }
+  // bukilish: o'rta barmoq uchi taxminan reach·CURL_Z ga yaqinlashadi (bukilish birligiga)
+  if (left > 1e-4 && reach > 0) curl = Math.min(MAX_CURL, curl + left / (reach * CURL_Z));
+  return { tw, curl };
+}
+// barmoq uchlari (leaf, bo'lmasa 3-bo'g'im) ichida eng oldingisi — root lokal z
+function tipFront(H, sd) {
+  let z = -Infinity;
+  for (const fn of FINGERS) {
+    const b = H.bones[`${fn}_04_leaf_${sd}`] || H.bones[`${fn}_03_${sd}`];
+    if (b) z = Math.max(z, H.root.worldToLocal(b.getWorldPosition(_sv)).z);
+  }
+  return z;
+}
 function restOnLap(H, dirW, only) {
   for (const sd of only ? [only] : ["l", "r"]) {
     // kesh faqat son deyarli gorizontal bo'lganda (o'tirgan) — o'tish blendida "yuqori" son o'qi bo'ylab bo'lib qoladi
-    const LL = H.lapLift || (H.lapLift = {});
+    const LL = H.lapLift || (H.lapLift = {}), LF = H.lapFix || (H.lapFix = {}), flat = thighFlat(H, sd);
     let lifts = LL[sd];
-    if (!lifts) { lifts = thighLift(H, sd); if (thighFlat(H, sd)) LL[sd] = lifts; }
-    const hip = H.bones["thigh_" + sd].getWorldPosition(_p), knee = H.bones["calf_" + sd].getWorldPosition(_t);
+    if (!lifts) { lifts = thighLift(H, sd); if (flat) LL[sd] = lifts; }
+    const hip = H.bones["thigh_" + sd].getWorldPosition(new THREE.Vector3()), knee = H.bones["calf_" + sd].getWorldPosition(new THREE.Vector3());
     const hb = H.bones["hand_" + sd], reach = HAND_REACH * hb.getWorldPosition(_w2).distanceTo(H.bones["middle_01_" + sd].getWorldPosition(_su));
-    const tw = wristAt(H.root.worldToLocal(_w2.copy(hip)).z, H.root.worldToLocal(_su.copy(knee)).z, reach, H.deskFront);
-    const tt = Math.min(tw + TIP_DT, 0.95);
-    const lw = liftAt(lifts, tw), lt = THREE.MathUtils.clamp(liftAt(lifts, tt), lw - 0.03, lw + 0.03);   // barmoqlar son yonidan osilmasin
-    const along = _w.copy(knee).sub(hip), palm = PALM_H * H.model.scale.y;
-    const target = hip.clone().addScaledVector(along, tw).add(_d2.set(0, lw + palm, 0));
-    const tip = hip.clone().addScaledVector(along, tt).add(_d2.set(0, lt + palm * 0.6, 0));
-    const pole = dirW(sd === "l" ? 1 : -1, -0.6, -0.6), fwd = tip.sub(target).normalize();
-    armIK(H, sd, target, pole);
-    // bilak orqaga juda bukilmasin (UBC'da bilak terisi buklanib "qanot" chiqaradi): kaft bilak yo'nalishiga qarab
-    // ext/2 (≤ MAX_TILT) ga egiladi, bilak shunchaga ko'tariladi — bo'g'imlar (knuckle) son yuzasida qoladi
-    const fa = hb.getWorldPosition(_t).sub(H.bones["lowerarm_" + sd].getWorldPosition(_su)).normalize();
-    const tilt = Math.min(fwd.angleTo(fa) * 0.5, MAX_TILT);
-    if (tilt > 0.02) {
-      const ax = _w2.copy(fwd).cross(fa).normalize();
-      fwd.applyAxisAngle(ax, tilt);
-      target.y += hb.getWorldPosition(_t).distanceTo(H.bones["middle_01_" + sd].getWorldPosition(_su)) * Math.sin(tilt);
-      armIK(H, sd, target, pole);
+    const hz = H.root.worldToLocal(_w2.copy(hip)).z, dz = H.root.worldToLocal(_su.copy(knee)).z - hz;
+    let fix = LF[sd] || { tw: wristAt(hz, hz + dz, reach, H.deskFront), curl: 0 };
+    const limit = Number.isFinite(H.deskFront) ? H.deskFront - EDGE_GAP : Infinity;
+    // ko'pi bilan 4 o'tish: odatda kesh bilan 1 ta (uch stoldan oldinda bo'lsa tuzatish shart emas)
+    for (let i = 0; i < 4; i++) {
+      lapHand(H, sd, dirW, hip, knee, lifts, fix.tw, fix.curl);
+      const ex = tipFront(H, sd) - limit;
+      if (!(ex > 0.002)) break;
+      const n = lapFix(fix.tw, fix.curl, ex, dz, reach);
+      if (n.tw === fix.tw && n.curl === fix.curl) break;   // boshqa iloj yo'q
+      fix = n;
     }
-    orientHand(H, sd, fwd, _d2.set(0, -1, 0));
-    spreadTwist(H, sd);   // kaft pastga burilgani bilakda to'planmasin (konfet o'rami) — bilak va kaft o'rtasida bo'linadi
-    resetFingers(H, sd);
-    curlFingers(H, sd, () => 0.35, 0.2);
+    if (flat) LF[sd] = fix;
   }
+}
+// Bitta kaft son ustida: bilak son ulushi tw da, barmoqlar son bo'ylab, bo'shashgan (curl — qo'shimcha bukilish)
+function lapHand(H, sd, dirW, hip, knee, lifts, tw, curl) {
+  const hb = H.bones["hand_" + sd];
+  const tt = Math.min(tw + TIP_DT, 0.95);
+  const lw = liftAt(lifts, tw), lt = THREE.MathUtils.clamp(liftAt(lifts, tt), lw - 0.03, lw + 0.03);   // barmoqlar son yonidan osilmasin
+  const along = _w.copy(knee).sub(hip), palm = PALM_H * H.model.scale.y;
+  const target = hip.clone().addScaledVector(along, tw).add(_d2.set(0, lw + palm, 0));
+  const tip = hip.clone().addScaledVector(along, tt).add(_d2.set(0, lt + palm * 0.6, 0));
+  const pole = dirW(sd === "l" ? 1 : -1, -0.6, -0.6), fwd = tip.sub(target).normalize();
+  armIK(H, sd, target, pole);
+  // bilak orqaga juda bukilmasin (UBC'da bilak terisi buklanib "qanot" chiqaradi): kaft bilak yo'nalishiga qarab
+  // ext/2 (≤ MAX_TILT) ga egiladi, bilak shunchaga ko'tariladi — bo'g'imlar (knuckle) son yuzasida qoladi
+  const fa = hb.getWorldPosition(_t).sub(H.bones["lowerarm_" + sd].getWorldPosition(_su)).normalize();
+  const tilt = Math.min(fwd.angleTo(fa) * 0.5, MAX_TILT);
+  if (tilt > 0.02) {
+    const ax = _w2.copy(fwd).cross(fa).normalize();
+    fwd.applyAxisAngle(ax, tilt);
+    target.y += hb.getWorldPosition(_t).distanceTo(H.bones["middle_01_" + sd].getWorldPosition(_su)) * Math.sin(tilt);
+    armIK(H, sd, target, pole);
+  }
+  orientHand(H, sd, fwd, _d2.set(0, -1, 0));
+  spreadTwist(H, sd);   // kaft pastga burilgani bilakda to'planmasin (konfet o'rami) — bilak va kaft o'rtasida bo'linadi
+  resetFingers(H, sd);
+  curlFingers(H, sd, () => 0.35 + curl, 0.2);
 }
 
 // Uxlash (off): xodim o'z stulida tik o'tiradi — orqasi to'g'ri (klip engashishi tekislanadi), bosh egilmagan (oldinga,
