@@ -221,6 +221,9 @@ function clothMaterial(src, look, shirt, female) {
     uSkin: { value: new THREE.Color(look.skin || "#d9a77c") },
     // teksturaning o'rtacha (chiziqli) rangi: ayollarda aniq o'lchangan — teri berilgan rangda chiqadi
     uSkinRef: { value: new THREE.Vector3(...SKIN_REF[female ? "female" : "male"]) },
+    // ko'z atrofidagi teksturadagi makiyaj (ayol UBC: ko'kimtir-kulrang soya) teri tusiga — makeHuman ko'z mesh'idan to'ldiradi
+    uEyeC: { value: new THREE.Vector4(0, 0, 0, 0) },        // |x| markaz, y, old chegara z, radius (0 — o'chiq)
+    uEyeSkin: { value: new THREE.Vector3(...EYE_SKIN[female ? "female" : "male"]) },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -232,8 +235,14 @@ function clothMaterial(src, look, shirt, female) {
         vObj = position;
         ${BODY_VS}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie;\nuniform float uOutfit;\nuniform vec4 uG, uG2, uHide;\nuniform vec2 uNeck;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uShirt, uPants, uShoes, uSkin, uSkinRef, uInner, uTie, uEyeSkin;\nuniform float uOutfit;\nuniform vec4 uG, uG2, uHide, uEyeC;\nuniform vec2 uNeck;\nvarying vec3 vCloth;\nvarying vec3 vObj;")
       .replace("#include <map_fragment>", `#include <map_fragment>
+        if (uEyeC.w > 0.0) {   // ko'z kosasi: teksturadagi soya (ko'kimtir-kulrang, to'q) — teri tusi, to'q joylar teriga yaqinlashadi
+          vec2 dq = vec2((abs(vObj.x) - uEyeC.x) / (uEyeC.w * 2.1), (vObj.y - uEyeC.y - uEyeC.w * 0.35) / (uEyeC.w * 1.6));
+          float zone = (1.0 - smoothstep(0.7, 1.0, length(dq))) * step(uEyeC.z, vObj.z);
+          float sl = dot(uEyeSkin, vec3(0.299, 0.587, 0.114)), l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uEyeSkin / sl * mix(l, max(l, sl), 0.75), zone);
+        }
         // Kiyim chegaralari ANALITIK (bind poza chiziqlari, fwidth bilan silliq): yoqa, yeng uchi, kamar, pocha.
         // Qobiqning geometrik (tishli) cheti chiziqdan tashqarida qoladi va teri/shim rangiga bo'yaladi — "yirtiq" ko'rinmaydi.
         float isT = 1.0 - step(0.5, abs(uOutfit - 1.0)), isShirt = 1.0 - step(0.5, abs(uOutfit - 2.0)), isBlazer = 1.0 - step(0.5, abs(uOutfit - 3.0));
@@ -294,7 +303,7 @@ function clothMaterial(src, look, shirt, female) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.88, clothK);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clothK));");
   };
-  m.customProgramCacheKey = () => "office-cloth-v9";
+  m.customProgramCacheKey = () => "office-cloth-v10";
   return m;
 }
 
@@ -320,6 +329,7 @@ function eyeMaterial(src, geo, skin, female) {
   };
   m.userData.face = u;
   m.userData.eyeC = new THREE.Vector3(u.uEye.value.x, u.uEye.value.y, bb.max.x - u.uEye.value.y);   // kipriklar uchun: markaz y, radius, |x|
+  m.userData.socket = new THREE.Vector4(bb.max.x - u.uEye.value.y, u.uEye.value.x, (bb.min.z + bb.max.z) / 2 - u.uEye.value.y, u.uEye.value.y);   // tana shaderi (uEyeC)
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
@@ -371,7 +381,7 @@ function browMaterial(m, geo) {
         transformed.z += 0.25 * abs(bro);   // peshona egri — siljiganda teriga botmasin
         float shut = smoothstep(0.55, 0.8, uLid) * lashK;
         transformed.y = mix(transformed.y, uEye.x - 0.3 * uEye.y + (position.y - uEye.x) * 0.15, shut);
-        transformed.x = mix(transformed.x, sign(position.x) * (uEye.z + (abs(position.x) - uEye.z) * 0.85), shut);   // qanot uchi yuzdan chiqmasin`);
+        transformed.x = mix(transformed.x, sign(position.x) * (uEye.z + (abs(position.x) - uEye.z) * 0.62), shut);   // qanot uchi yuzdan chiqmasin`);
   };
   m.customProgramCacheKey = () => FACE_KEY + "-brow";
   return m;
@@ -450,6 +460,7 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
     lashAttr(browM.geometry, c.x, c.y);
     face.brow.uLid = face.eye.uLid; face.brow.uEye.value.copy(c);
   }
+  if (eyeM && body && female) body.material.userData.u.uEyeC.value.copy(eyeM.material.userData.socket);
   // soch turmagi (va soqol)
   const HAIR = { parted: "Hair_SimpleParted", buzz: "Hair_Buzzed", long: "Hair_Long", bun: "Hair_Buns", bald: null };
   // yangi turmaklar (TA-2, Head'ga bog'langan): bor bo'lsa UBC sochi o'rniga
