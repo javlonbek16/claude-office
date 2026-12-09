@@ -52,7 +52,7 @@ Server `~/.cache/cpanel/notifications.jsonl` ni o'qiydi (yo'l qattiq yozilgan). 
 - Shu env bo'lmasa notif testlari (F-19, F-20, P-11, PF-S8, G-07) **o'tkazilmaydi** va hisobotda "bloklangan" deb yoziladi. Haqiqiy faylga yozilmaydi.
 
 ### 0.5 Resurs qoidalari
-- Bir vaqtda bitta og'ir ish. Oldin `uptime`: 1 daqiqalik load > 16 bo'lsa kutiladi. `pgrep -f 'Unity/Hub/Editor|surefire|GradleDaemon'` bo'sh bo'lishi kerak.
+- Bir vaqtda bitta og'ir ish. Oldin `uptime`: 1 daqiqalik load > 18 bo'lsa kutiladi. `pgrep -f 'Unity/Hub/Editor|surefire|GradleDaemon'` bo'sh bo'lishi kerak.
 - Perf o'lchovlari ketma-ket bajariladi. Har o'lchovdan oldin load yoziladi; load 8 dan yuqori bo'lsa natija "shovqinli" deb belgilanadi va qayta o'lchanadi.
 - Tugagach QA ochgan barcha server, brauzer, tmux sandbox va worktree yopiladi yoki o'chiriladi.
 

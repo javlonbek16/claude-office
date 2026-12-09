@@ -5,7 +5,7 @@
 # Qadamlar: git archive → /tmp (node_modules symlink) · test/client (keyin) · sandbox 12 rol · ikki server (keyin 7781, oldin 7784)
 #   · VIS-01 sukut kadr oldin|keyin (haqiqiy ilova, 12 xodim) · VIS-02 harness 20 xodim (kunduz + kechqurun)
 #   · VIS-04 tri/draw 12/20 va idle 0 fps · VIS-05 IK/ifoda probe 12/20 · VIS-08 kontakt (scene-contact.js) · page-smoke (CSP, 404, konsol, close UI) keyin serverida.
-# ~12–15 daqiqa (SwiftShader). Og'ir ish: oldin `uptime` (1-min load ≤ 16). Portlar: 7781–7784 (QA). Jonliga tegmaydi.
+# ~12–15 daqiqa (SwiftShader). Og'ir ish: oldin `uptime` (1-min load ≤ 18). Portlar: 7781–7784 (QA). Jonliga tegmaydi.
 set -u
 BEFORE_REF=${1:?oldin-ref kerak}; AFTER_REF=${2:?keyin-ref kerak}; OUT=${3:-/tmp/qa-acc-$(date +%H%M)}
 REPO=$(cd "$(dirname "$0")/../.." && pwd); QA="$REPO/tools/qa"
@@ -14,7 +14,7 @@ NM="$(dirname "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-di
 [ -d "$NM" ] || { echo "node_modules topilmadi: $NM"; exit 1; }
 sha() { git -C "$REPO" rev-parse --short "$1^{commit}"; }
 W=/tmp/qa-acc; export QA_SANDBOX_ROOT=$W/sb QA_TMUX_SOCK=qaacc
-load=$(cut -d' ' -f1 /proc/loadavg); if awk "BEGIN{exit !($load > 16)}"; then echo "load $load > 16 — keyinroq"; exit 3; fi
+load=$(cut -d' ' -f1 /proc/loadavg); if awk "BEGIN{exit !($load > 18)}"; then echo "load $load > 18 — keyinroq"; exit 3; fi
 for p in 7781 7782 7783 7784; do if ss -ltn | grep -q ":$p "; then echo "port $p band — bo'shating"; exit 3; fi; done
 mkdir -p "$OUT"; rm -rf "$W/before" "$W/after"; mkdir -p "$W/before" "$W/after"
 PIDS=()
