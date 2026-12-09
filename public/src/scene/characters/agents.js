@@ -358,6 +358,9 @@ function headShapeAtBind(H) {
   // sirt faqat OW paketida: soch (dumcha, turmak) tana mesh'ida, ellipsoid uni qamramaydi. UBC'da soch alohida va ellipsoid + HAIR_PAD
   // yetarli (main'dagi kabi) — sirt tekshiruvi u yerda cho'zilgan qo'l IK'sini beqaror qiladi (QA BUG-K2-3)
   H.headSurf = H.kind === "ow" ? headSurfAtBind(H, bone) : null;
+  // iyak pozasi uchun sirt har paketda (faqat musht pastga suriladi — ensa IK'siga ta'sir qilmaydi): UBC'da ham ko'rsatkich
+  // barmoq uchi iyakka 6–8 mm kirardi (QA, cfd3ca6)
+  H.chinSurf = H.headSurf || headSurfAtBind(H, bone);
   let sh = HEAD_SHAPE.get(m.geometry);
   if (!sh) {
     H.root.updateMatrixWorld(true);
@@ -565,12 +568,59 @@ function chinOnFist(H, dirW, sd = "r", collar = 0) {
     H.bones["index_02_" + sd].getWorldPosition(_k).add(H.bones["middle_02_" + sd].getWorldPosition(_p)).multiplyScalar(0.5);
     w.add(_d2.copy(goal).sub(_k));
   }
-  armIK(H, sd, w, pole);
-  orientHand(H, sd, fingers, palm);
-  resetFingers(H, sd);
-  curlFingers(H, sd, () => FIST, 0.5);
+  const pose = () => { armIK(H, sd, w, pole); orientHand(H, sd, fingers, palm); resetFingers(H, sd); curlFingers(H, sd, () => FIST, 0.5); };
+  pose();
+  // OW: iyak cho'qqisi (o'rta chiziq, eng past) har boshda boshqa joyda — barmoq uchlari iyak/jag' sirtiga 7–11 mm kirardi
+  // (pose-probe), UBC'da 6–8 mm. Sirt bo'yicha eng chuqur kirish shuncha musht pastga tushiriladi (≤ 4 o'tish).
+  // Bo'yin: kaft bo'yinga qaragan, bukilgan barmoq uchlari bo'yin kapsulasiga kirsa musht oldinga suriladi (UBC erkak 7 mm)
+  // Faqat barmoq uchlari (03 va leaf) tekshiriladi — musht tepasi (02 bo'g'inlar) iyakka tegib turishi kerak. Kirgan uch
+  // sirt normali bo'ylab (lab/iyak oldidan — oldinga, ostidan — pastga), bo'yindan — gorizontal tashqariga suriladi; jami
+  // surilish FIST_MOVE bilan cheklanadi (musht iyakdan uzoqlashib "havoda" qolmasin)
+  const surf = ch.surf || H.chinSurf;
+  let moved = 0;
+  for (let i = 0; i < 5 && moved < FIST_MOVE; i++) {
+    const d = surf ? fistInSurf(H, sd, ch.bone, surf, _d2) : 0, n = d >= 0.001 ? 0 : fistInNeck(H, sd, collar, _d2);
+    const m = Math.min(Math.max(d, n) * 1.2 + 0.001, FIST_MOVE - moved);
+    if (Math.max(d, n) < 0.001) break;
+    w.addScaledVector(_d2, m); moved += m;
+    pose();
+  }
   thumbOffNeck(H, sd, collar);
   return true;
+}
+// Barmoq uchlari bo'yin kapsulasiga (NECK_R + NECK_PAD + yoqa + FINGER_R) eng chuqur kirishi, m; dir — gorizontal surish yo'nalishi
+function fistInNeck(H, sd, collar, dir) {
+  const neck = H.bones.neck_01, head = H.bones.Head;
+  if (!neck || !head) return 0;
+  H.bones["hand_" + sd].updateWorldMatrix(true, true);
+  const R = (NECK_R + NECK_PAD + collar + FINGER_R) * head.getWorldScale(_hp).x;
+  _ns.set(neck.getWorldPosition(_n0), head.getWorldPosition(_n1));
+  let worst = 0;
+  for (const n of FIST_PTS) {
+    const b = H.bones[`${n}_${sd}`];
+    if (!b) continue;
+    _hl.setFromMatrixPosition(b.matrixWorld);
+    const c = _ns.closestPointToPoint(_hl, true, _hc), depth = R - _hl.distanceTo(c);
+    if (depth > worst) { worst = depth; dir.subVectors(_hl, c).setY(0).normalize(); }
+  }
+  return worst;
+}
+// Barmoq uchlari bosh sirtiga (headSurf, Head lokal) eng chuqur kirishi, m (0 — tashqarida)
+const FIST_PTS = ["index", "middle", "ring", "pinky"].flatMap((f) => [`${f}_03`, `${f}_04_leaf`]), FIST_MOVE = 0.03;   // OW: ba'zi boshlarda (iyagi kichik) uch labga kirardi — 2–3 sm surish kerak
+function fistInSurf(H, sd, bone, surf, dir) {
+  const s = bone.getWorldScale(_hp).x, toHead = _hm.copy(bone.matrixWorld).invert(), hq = bone.getWorldQuaternion(_hq);
+  H.bones["hand_" + sd].updateWorldMatrix(true, true);
+  let worst = 0;
+  for (const n of FIST_PTS) {
+    const b = H.bones[`${n}_${sd}`];
+    if (!b) continue;
+    _hl.setFromMatrixPosition(b.matrixWorld).applyMatrix4(toHead);
+    // ulush (conf) bilan ko'paytirilmaydi: lab/iyak burchagida normallar turlicha — ulush kichik, kirish ko'rinmay qolardi (OW)
+    if (surfPlane(surf, _hl, SURF_R / s, _sp, _sn) < 0.15) continue;
+    const depth = FINGER_R + SURF_PAD - _sn.dot(_hv.copy(_hl).sub(_sp)) * s;
+    if (depth > worst) { worst = depth; dir.copy(_sn).applyQuaternion(hq).normalize(); }
+  }
+  return worst;
 }
 // Bosh barmoq bo'yindan tashqarida (VIS-08, UBC'da bosh barmoq mesh'i bo'yinga 8–15 mm kirardi): kaft bo'yinga qaragan, bosh
 // barmoq musht oldida — uning nuqtalari bo'yin kapsulasidan (NECK_R + NECK_PAD + yoqa + THUMB_R) ichkarida bo'lsa, thumb_01

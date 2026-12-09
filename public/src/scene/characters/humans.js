@@ -202,6 +202,23 @@ function hairMaterial(src, tint) {
   return m;
 }
 
+// UBC sochi (Buzzed, SimpleParted, Long, Buns, soqol) bosh terisiga juda yaqin yupqa qobiq: tepada va chakkada teri undan bir
+// necha mm chiqib turadi — yaqin kadrda qora sochda teri rangidagi "teshik" dog'lar. Qobiq skinning'dan keyin normal bo'ylab
+// HAIR_INFLATE (m, dunyo) tashqariga suriladi (modelMatrix masshtabi hisobga olinadi; gltfpack lokal birligi metr emas).
+export const HAIR_INFLATE = 0.003;   // 2 mm da dog'lar yo'qoladi (qa-v8-110 yaqin kadr), 1 mm zaxira
+export function inflateHair(m, d = HAIR_INFLATE) {
+  const u = { uInflate: { value: d } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uInflate;")
+      .replace("#include <skinning_vertex>", "#include <skinning_vertex>\ntransformed += normalize(objectNormal) * (uInflate / length(modelMatrix[0].xyz));");
+  };
+  m.customProgramCacheKey = () => "office-ubc-hair-v1";
+  m.userData.inflate = u.uInflate;
+  return m;
+}
+
 function clothMaterial(src, look, shirt, female) {
   const m = src.clone();
   const tones = clothTones(shirt, look.skin, look.pants);
@@ -527,7 +544,7 @@ export function makeHuman(kit, look, shirt, seed = 0, role = "") {
   for (const name of extras) {
     const src = kit.hair[name];
     if (!src) continue;
-    hm = hm || hairMat(src.material);
+    hm = hm || inflateHair(hairMat(src.material));
     lod0.push(bindTo(src, bones, hm, body.parent));
     const lsrc = kit.lod && kit.lod.hair[name];
     if (lsrc) lod1.push(bindTo(lsrc, bones, hm, body.parent));

@@ -113,3 +113,15 @@ test("thumbOffNeck: bo'yindan uzoq bosh barmoqqa tegmaydi; suyak yo'q bo'lsa 0",
   assert.ok(b[0].quaternion.angleTo(q) < 1e-9);
   assert.equal(thumbOffNeck({ bones: {} }, "r"), 0);
 });
+
+import { inflateHair, HAIR_INFLATE } from "../../public/src/scene/characters/humans.js";
+test("inflateHair: UBC soch qobig'i skinning'dan keyin normal bo'ylab (dunyo metrida) suriladi", () => {
+  const m = inflateHair(new THREE.MeshStandardMaterial());
+  const sh = { uniforms: {}, vertexShader: "#include <common>\n#include <skinning_vertex>\n", fragmentShader: "" };
+  m.onBeforeCompile(sh);
+  assert.equal(sh.uniforms.uInflate.value, HAIR_INFLATE);
+  assert.ok(HAIR_INFLATE >= 0.002 && HAIR_INFLATE <= 0.005, "2 mm da dog'lar yo'qoladi, 5 mm dan ortig'i soch chizig'ini qalinlashtiradi");
+  assert.match(sh.vertexShader, /#include <skinning_vertex>\ntransformed \+= normalize\(objectNormal\) \* \(uInflate \/ length\(modelMatrix\[0\]\.xyz\)\)/);
+  assert.equal(m.userData.inflate, sh.uniforms.uInflate);
+  assert.notEqual(m.customProgramCacheKey(), new THREE.MeshStandardMaterial().customProgramCacheKey());
+});
