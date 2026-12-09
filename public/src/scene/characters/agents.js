@@ -2,7 +2,7 @@
 // Holat → poza: busy — yozadi (IK qo'llar klaviaturada, barmoqlar), waiting — qo'l ko'taradi, idle — atrofga qaraydi,
 // off — o'z stulida tik o'tirib uxlaydi (orqa to'g'ri, bosh egilmagan, ko'z yumuq, juda sekin nafas). Indikatorlar fx/indicators.js da (instanced).
 import * as THREE from "three";
-import { makeHuman, play, updateAnim, armIK, orientHand, spreadTwist, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, plantFeet, kneesIn, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
+import { makeHuman, play, updateAnim, armIK, orientHand, spreadTwist, curlFingers, resetFingers, lookAt, leanForward, levelHead, reachAssist, rotateWorld, plantFeet, kneesIn, shiftTorso, SIT_BACK, SIT_LIFT } from "./humans.js";
 import { seatFit, kneeMaxX } from "./seat-fit.js";
 import { lookFor, personaOf, chairScaleOf } from "./looks.js";
 import { helperColor, hashStr } from "../world/palette.js";
@@ -131,7 +131,7 @@ const _p = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3
 // Qo'lni klaviaturaga qo'yish: o'rta barmoq uchi `key` nuqtasiga (home row) tushadi, kaft markazi tugmalar tepasidan
 // PALM_LIFT balandda, barmoqlar uch tugmaga tekkuncha bukiladi (qo'l havoda ham, klaviatura ichida ham emas).
 // Bilak nishoni 4 iteratsiyada tuzatiladi: gorizontal — barmoq uchi xatosi, vertikal — kaft balandligi xatosi.
-const TYPE_TWIST_SHARE = 0.6;   // yozishda jami bilak buralishining lowerarm ulushi (kaftda ≤ ~45° qoladi)
+const TYPE_TWIST_SHARE = 0.6, TYPE_HAND_TWIST = 0.76;   // yozishda jami buralishning lowerarm ulushi; kaftda ≤ 0.76 rad (~44°) qoladi (OW ayol jami ~115°)
 function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   const hand = H.bones["hand_" + sd], knuckle = H.bones["middle_01_" + sd], tip = H.bones["middle_04_leaf_" + sd] || H.bones["middle_03_" + sd];
   _w.copy(fwd).setY(0).normalize().multiplyScalar(-0.15).add(key).setY(keyTop + PALM_LIFT);   // boshlang'ich taxmin
@@ -150,7 +150,7 @@ function placeHand(H, sd, key, keyTop, fwd, down, pole, tap, w = 1) {
   armIK(H, sd, _w, pole, w);
   orientHand(H, sd, fwd, down, w);
   // kaft pastga (klaviaturaga) burilishi 85–106° — bilakda to'planib "konfet o'rami" bo'lardi; ko'p qismi bilak suyagiga
-  spreadTwist(H, sd, TYPE_TWIST_SHARE);
+  spreadTwist(H, sd, TYPE_TWIST_SHARE, TYPE_HAND_TWIST);
   // yozish: barmoqlar navbatma-navbat ko'tarilib tushadi (bukilish kamayadi — uch tugmadan uziladi, yana tegadi)
   resetFingers(H, sd);
   curlFingers(H, sd, (i) => c - tap(i), 0.35);
@@ -172,7 +172,7 @@ const PALM_H = 0.024;        // bilak bo'g'ini son yuzasidan shuncha yuqorida (k
 const MAX_TILT = 0.4;        // kaftning bilak tomonga eng ko'p egilishi (rad)
 const DESK_GAP = 0.015;      // barmoq uchi stol old chetidan shuncha oldinda (m)
 const HAND_REACH = 2.1;      // bilak → o'rta barmoq uchi ≈ bilak → o'rta bo'g'im (middle_01) × shu
-const EDGE_GAP = 0.01;       // haqiqiy uch suyagi (leaf) stol old chetidan shuncha oldinda; mesh uchi leaf'dan ~0.8 sm orqada
+const EDGE_GAP = 0.015;      // haqiqiy uch suyagi (leaf) stol old chetidan shuncha oldinda; mesh uchi leaf'dan 0.8–1.3 sm oldinda (QA: team-lead 1 sm da 3 mm kirardi)
 const LAP_MIN = 0.2;         // stol juda yaqin bo'lsa bilakning son bo'ylab eng kam ulushi (pastroq — ikki kaft o'rtada to'qnashadi)
 const MAX_CURL = 0.5, CURL_Z = 0.3;   // son ustidagi barmoqlar qo'shimcha bukilishi (0.35 ustiga) va uning uchni qisqartirishi (× reach)
 const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
@@ -268,17 +268,21 @@ function restOnLap(H, dirW, only) {
     const hip = H.bones["thigh_" + sd].getWorldPosition(new THREE.Vector3()), knee = H.bones["calf_" + sd].getWorldPosition(new THREE.Vector3());
     const hb = H.bones["hand_" + sd], reach = HAND_REACH * hb.getWorldPosition(_w2).distanceTo(H.bones["middle_01_" + sd].getWorldPosition(_su));
     const hz = H.root.worldToLocal(_w2.copy(hip)).z, dz = H.root.worldToLocal(_su.copy(knee)).z - hz;
-    let fix = LF[sd] || { tw: wristAt(hz, hz + dz, reach, H.deskFront), curl: 0 };
+    // kesh stol old cheti bo'yicha: xodim boshqa stolga/yig'ilishga o'tsa (deskFront o'zgaradi) qayta hisoblanadi
+    let fix = LF[sd] && LF[sd].df === H.deskFront ? LF[sd] : { tw: wristAt(hz, hz + dz, reach, H.deskFront), curl: 0, df: H.deskFront };
     const limit = Number.isFinite(H.deskFront) ? H.deskFront - EDGE_GAP : Infinity;
     // ko'pi bilan 4 o'tish: odatda kesh bilan 1 ta (uch stoldan oldinda bo'lsa tuzatish shart emas)
+    let ex = 0;
     for (let i = 0; i < 4; i++) {
       lapHand(H, sd, dirW, hip, knee, lifts, fix.tw, fix.curl);
-      const ex = tipFront(H, sd) - limit;
+      ex = tipFront(H, sd) - limit;
       if (!(ex > 0.002)) break;
       const n = lapFix(fix.tw, fix.curl, ex, dz, reach);
       if (n.tw === fix.tw && n.curl === fix.curl) break;   // boshqa iloj yo'q
-      fix = n;
+      fix = { ...n, df: H.deskFront };
     }
+    // debug (QA B4): chegaralarda ham uch stol chetidan o'tib qolsa — qancha (m); 0 — tuzatildi
+    (H.lapMiss || (H.lapMiss = {}))[sd] = ex > 0.002 ? ex : 0;
     if (flat) LF[sd] = fix;
   }
 }
@@ -543,7 +547,7 @@ function headPush(H, sd, sh, pad, collar, out) {
 // kaft bo'yinga qaragan, bilak pastda va bo'yindan oldinda. Bilak nishoni 3 iteratsiyada musht tepasi bo'yicha tuzatiladi.
 const FIST = 3.4, CHIN_GAP = 0.016, CHIN_FWD = 0.012;
 const _c = new THREE.Vector3(), _k = new THREE.Vector3();
-function chinOnFist(H, dirW, sd = "r") {
+function chinOnFist(H, dirW, sd = "r", collar = 0) {
   const ch = headShapeOf(H);
   if (!ch || !ch.chin) return false;
   const chin = ch.bone.localToWorld(_c.copy(ch.chin));
@@ -565,7 +569,43 @@ function chinOnFist(H, dirW, sd = "r") {
   orientHand(H, sd, fingers, palm);
   resetFingers(H, sd);
   curlFingers(H, sd, () => FIST, 0.5);
+  thumbOffNeck(H, sd, collar);
   return true;
+}
+// Bosh barmoq bo'yindan tashqarida (VIS-08, UBC'da bosh barmoq mesh'i bo'yinga 8–15 mm kirardi): kaft bo'yinga qaragan, bosh
+// barmoq musht oldida — uning nuqtalari bo'yin kapsulasidan (NECK_R + NECK_PAD + yoqa + THUMB_R) ichkarida bo'lsa, thumb_01
+// eng chuqur nuqtani kapsuladan tashqariga chiqaradigan burchakka buriladi (3 o'tishgacha). Suyak nuqtasi o'lchanadi,
+// kesishuv esa mesh sirtida — THUMB_R bosh barmoq mesh'i qalinligi (UBC ~1.4 sm).
+const THUMB_R = 0.016, THUMB_PTS = [["thumb_02", "thumb_03", 0.5], ["thumb_03", null, 0], ["thumb_03", "thumb_04_leaf", 0.5], ["thumb_04_leaf", null, 0]];
+const _tc = new THREE.Vector3(), _tp = new THREE.Vector3(), _ta = new THREE.Vector3(), _tb = new THREE.Vector3();
+const _tl = new THREE.Line3(), _tqq = new THREE.Quaternion();
+export function thumbOffNeck(H, sd, collar = 0) {
+  const t1 = H.bones["thumb_01_" + sd], neck = H.bones.neck_01, head = H.bones.Head;
+  if (!t1 || !neck || !head) return 0;
+  const s = head.getWorldScale(_tp).x, R = (NECK_R + NECK_PAD + collar + THUMB_R) * s;
+  let worst = 0;
+  for (let it = 0; it < 3; it++) {
+    t1.updateWorldMatrix(true, true);
+    _tl.set(neck.getWorldPosition(_ta), head.getWorldPosition(_tb));
+    worst = 0;
+    let wp = null;
+    for (const [a, b, k] of THUMB_PTS) {
+      const A = H.bones[`${a}_${sd}`], B = b && H.bones[`${b}_${sd}`];
+      if (!A) continue;
+      const pt = A.getWorldPosition(new THREE.Vector3());
+      if (B) pt.lerp(B.getWorldPosition(_tp), k);
+      const d = pt.distanceTo(_tl.closestPointToPoint(pt, true, _tc)), depth = R - d;
+      if (depth > worst) { worst = depth; wp = pt; }
+    }
+    if (worst < 0.001) break;
+    // eng chuqur nuqtani kapsula o'qidan tashqariga: thumb_01 atrofida (pivot → nuqta) × (surish) o'qi bo'yicha
+    const piv = t1.getWorldPosition(_ta), arm = _tb.copy(wp).sub(piv), out = _tl.closestPointToPoint(wp, true, _tc);
+    const push = out.subVectors(wp, out).normalize(), ax = new THREE.Vector3().crossVectors(arm, push);
+    if (ax.lengthSq() < 1e-10) break;
+    const ang = Math.min(0.6, Math.atan2(worst * 1.15, arm.length()));
+    rotateWorld(t1, _tqq.setFromAxisAngle(ax.normalize(), ang));
+  }
+  return worst;
 }
 
 /**
@@ -601,9 +641,10 @@ function idlePose(H, e, pose, t, A, L, dirW) {
     lookAt(H, L(Math.sin(t * 0.3 + e.phase) * 1.2, 1.22, 2), 0.4);   // juda tepaga qarasa qorachiq qovoq ostida qoladi
   } else if (pose === IDLE.CHIN) {
     leanForward(H, 0.3);
-    restOnLap(H, dirW, "l");
-    if (!chinOnFist(H, dirW, "r")) restOnLap(H, dirW, "r");
+    // bosh avval (qarash) — musht va bosh barmoq boshning oxirgi holatiga qo'yiladi (keyin bosh burilsa iyak mushtdan siljiydi)
     lookAt(H, L(A.screen.x + Math.sin(t * 0.25 + e.phase) * 0.4, A.screen.y, A.screen.z), 0.5);
+    restOnLap(H, dirW, "l");
+    if (!chinOnFist(H, dirW, "r", COLLAR_PAD[e.look.outfit] || 0)) restOnLap(H, dirW, "r");
   } else if (pose === IDLE.STRETCH) {
     // cho'zilish: orqaga egilib, qo'llar bosh tepasida (bilaklar bosh tepasidan biroz yuqorida, kaftlar tepaga), tirsaklar yonga
     leanForward(H, -0.22);
