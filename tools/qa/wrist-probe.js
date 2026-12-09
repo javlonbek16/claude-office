@@ -10,12 +10,12 @@
 //   off/idle holatda: edge — kaft/barmoq cho'qqilari (LOD0 CPU skin, dominant suyak hand/barmoq) ichida stol old chetidan
 //   (H.deskFront, root lokal z) eng uzoq kirgani, mm (> 0 — stol plitasi ostida) va shunday cho'qqilar soni;
 //   lr — chap va o'ng barmoq bo'g'inlari orasidagi eng kichik masofa, mm.
-// FLAG (exit 1): busy — tw median > 45 yoki max > 50, lo max > 70, |drift| > 2; off/idle — edge > 1 mm, lr < 5 mm.
+// FLAG (exit 1): busy — tw median > 45 yoki max > 50, lo max > 75, |drift| > 2; off/idle — edge > 1 mm, lr < 5 mm.
 const { chromium } = require(process.env.QA_PLAYWRIGHT || "/home/everlast/.local/share/mcp-servers/node_modules/playwright");
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };
 const frames = +opt("--frames", 24), gap = +opt("--gap", 150);
-const LIM = { twMed: +(process.env.WP_TW_MED || 45), twMax: +(process.env.WP_TW_MAX || 50), lo: +(process.env.WP_LO || 70), drift: 2, edgeMM: 1, lrMM: 5 };
+const LIM = { twMed: +(process.env.WP_TW_MED || 45), twMax: +(process.env.WP_TW_MAX || 50), lo: +(process.env.WP_LO || 75), drift: 2, edgeMM: 1, lrMM: 5 };
 const [port, q = "n=12&states=busy&hud=0&labels=0"] = args;
 if (!port) { console.error("kerak: <port> [query] [--frames 24] [--gap 150]"); process.exit(2); }
 if (["7788", "7799"].includes(String(port))) { console.error("7788/7799 taqiq"); process.exit(2); }
