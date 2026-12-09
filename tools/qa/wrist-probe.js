@@ -6,7 +6,7 @@
 // Har xodim × qo'l, <frames> kadr (har <gap> ms):
 //   tw    — kaftning lowerarm'ga nisbatan buralishi (bind pozadan, bilak o'qi atrofida; hand-shots.js twist) — median/max
 //   lo    — lowerarm'ning o'z bind pozasidan buralishi (o'sha o'q) — max
-//   drift — birinchi va oxirgi kadr tw farqi (yig'ilib borayotgan buralish)
+//   drift — birinchi va oxirgi kadr tw farqi (yig'ilib borayotgan buralish); FLAG faqat chap qo'lda (o'ng sichqonchaga o'tadi)
 //   off/idle holatda: edge — kaft/barmoq cho'qqilari (LOD0 CPU skin, dominant suyak hand/barmoq) ichida stol old chetidan
 //   (H.deskFront, root lokal z) eng uzoq kirgani, mm (> 0 — stol plitasi ostida) va shunday cho'qqilar soni;
 //   lr — chap va o'ng barmoq bo'g'inlari orasidagi eng kichik masofa, mm.
@@ -101,12 +101,12 @@ if (["7788", "7799"].includes(String(port))) { console.error("7788/7799 taqiq");
       const tws = rows.map((r) => r.sd[sd] && r.sd[sd].tw).filter(Number.isFinite), los = rows.map((r) => r.sd[sd] && r.sd[sd].lo).filter(Number.isFinite);
       const m = med(tws), mx = Math.max(...tws), lmx = Math.max(...los), drift = last.sd[sd].tw - a.sd[sd].tw;
       const edge = Math.max(a.sd[sd].edge ?? -Infinity, last.sd[sd].edge ?? -Infinity), nEdge = Math.max(a.sd[sd].nEdge, last.sd[sd].nEdge);
-      parts.push(`${sd.toUpperCase()} tw ${r1(m)}/${r1(mx)}° lo ${r1(lmx)}° drift ${r1(drift)}°${Number.isFinite(edge) ? ` edge ${r1(edge)}mm(${nEdge})` : ""}`);
+      parts.push(`${sd.toUpperCase()} tw ${r1(m)}/${r1(mx)}° lo ${r1(lmx)}° drift ${r1(drift)}°${sit && Number.isFinite(edge) ? ` edge ${r1(edge)}mm(${nEdge})` : ""}`);
       const id = `${a.role} ${a.kind}${a.female ? "F" : "M"} ${a.build || ""}/${a.outfit || ""} ${a.state} ${sd}`;
       if (a.state === "busy") {
         if (m > LIM.twMed || mx > LIM.twMax) flag(`${id}: kaft buralishi median ${r1(m)}° max ${r1(mx)}° (≤ ${LIM.twMed}/${LIM.twMax})`);
         if (lmx > LIM.lo) flag(`${id}: lowerarm buralishi ${r1(lmx)}° (≤ ${LIM.lo})`);
-        if (Math.abs(drift) > LIM.drift) flag(`${id}: buralish drift ${r1(drift)}° ${frames} kadrda`);
+        if (sd === "l" && Math.abs(drift) > LIM.drift) flag(`${id}: buralish drift ${r1(drift)}° ${frames} kadrda`);
       }
       if (sit && Number.isFinite(edge) && edge > LIM.edgeMM) flag(`${id}: kaft/barmoq stol old chetidan ${r1(edge)} mm ichkarida (${nEdge} cho'qqi)`);
     }
